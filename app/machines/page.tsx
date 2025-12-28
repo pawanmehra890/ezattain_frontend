@@ -94,7 +94,7 @@ export default function MachinesPage() {
     const fetchDepartments = async () => {
         try {
             const response = await getDepartments({});
-            if (response.data) {
+            if (response.data && response.data.data) {
                 // Flatten hierarchical departments
                 const flattenDepartments = (depts: any[]): any[] => {
                     const result: any[] = [];
@@ -106,7 +106,7 @@ export default function MachinesPage() {
                     });
                     return result;
                 };
-                setDepartments(flattenDepartments(response.data));
+                setDepartments(flattenDepartments(response.data.data));
             }
         } catch (err) {
             console.error('Failed to fetch departments:', err);
@@ -122,7 +122,7 @@ export default function MachinesPage() {
                         .filter((emp) => emp.enrollId)
                         .map((emp) => ({
                             id: parseInt(emp.enrollId || '0'),
-                            name: `${emp.firstName} ${emp.lastName}`.trim() || emp.name || '',
+                            name: `${emp.firstName} ${emp.lastName}`.trim() || '',
                             enrollId: emp.enrollId || '',
                         }))
                         .filter((emp) => emp.id > 0)
