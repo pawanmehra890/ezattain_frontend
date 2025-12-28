@@ -1,0 +1,686 @@
+import { API_CONFIG, EMPLOYEE_API_CONFIG } from '../config';
+import axiosInstance from './interceptor';
+import axios from 'axios';
+import { AxiosError } from 'axios';
+
+export interface Client {
+    _id?: string;
+    firstName: string;
+    lastName: string;
+    phone: string;
+    email?: string;
+    caresId?: string;
+    language?: string;
+    country?: string;
+    bedNumber?: string;
+    assignMachine?: string;
+    status: 'Checked In' | 'Checked Out' | 'AWOL' | 'checked in' | 'checked out' | 'awol';
+    checkInDate?: string;
+    machineId?: string;
+}
+
+export interface CreateClientRequest {
+    firstName: string;
+    lastName: string;
+    phone: string;
+    email?: string;
+    caresId?: string;
+    language?: string;
+    country?: string;
+    bedNumber?: string;
+    assignMachine?: string;
+    status: string;
+}
+
+// Employee API Request interfaces (Yunatt)
+export interface AddEmployeeRequest {
+    enrollId: number;
+    staffNumber: string;
+    name: string;
+    departmentId: number;
+    idNumber?: string;
+    icCard?: number;
+    punchPwd?: string;
+    password?: string;
+    staffDateStr?: string;
+    staffStatus?: 0 | 1 | 2; // 0: regular; 1: probationary; 2: part-time
+    sex?: 0 | 1; // 0: Male 1: Female
+    address?: string;
+    mobile?: string;
+    email?: string;
+    punch?: 0 | 1; // 0: No; 1: Yes
+    senior?: 0 | 1; // 0: No; 1: Yes
+    phone?: string;
+    remark?: string;
+    photoBase64?: string;
+}
+
+export interface UpdateEmployeeRequest {
+    enrollId: number;
+    staffNumber: string;
+    name: string;
+    departmentId: number;
+    idNumber?: string;
+    icCard?: number;
+    punchPwd?: string;
+    password?: string;
+    staffDateStr?: string;
+    staffStatus?: 0 | 1 | 2;
+    sex?: 0 | 1;
+    address?: string;
+    mobile?: string;
+    email?: string;
+    punch?: 0 | 1;
+    senior?: 0 | 1;
+    phone?: string;
+    remark?: string;
+    photoBase64?: string;
+}
+
+export interface RemoveEmployeeRequest {
+    enrollId: number[];
+}
+
+export interface EmployeeApiResponse {
+    result: 200 | 500;
+    errCode: number;
+    msg: string;
+    data: string;
+}
+
+export interface UploadExcelRequest {
+    file: string; // base64 encoded file
+}
+
+export interface ApiResponse<T> {
+    data?: T;
+    message?: string;
+    error?: string;
+}
+
+export interface GetEmployeesParams {
+    enrollId?: number;
+    staffNumber?: string;
+    name?: string;
+    mobile?: string;
+    departmentIds?: number[];
+    pageNum?: number;
+    limit?: number;
+    queryPic?: 0 | 1;
+    customerId?: number;
+}
+
+// Employee interface (from Yunatt API / employee JSON)
+export interface Employee {
+    id: number;
+    enrollId: string;
+    staffNumber: string;
+    name: string;
+    idNumber?: string;
+    icCard?: string;
+    mobile?: string;
+    punchPwd?: string;
+    departmentId?: number;
+    staffTypeId?: string;
+    staffType?: string;
+    staffDate?: string;
+    staffDateStr?: string;
+    staffStatus?: number;
+    sex?: string;
+    stationId?: string;
+    station?: string;
+    address?: string;
+    degreeId?: string;
+    degree?: string;
+    email?: string;
+    phone?: string;
+    appLogin?: boolean;
+    punch?: boolean;
+    senior?: boolean;
+    admin?: boolean;
+    superAdmin?: boolean;
+    adminRemark?: string;
+    leave?: boolean;
+    leaveType?: string;
+    leaveDate?: string;
+    leaveDateStr?: string;
+    leaveReason?: string;
+    photo?: string;
+    customerId?: number;
+    remark?: string;
+}
+
+export interface EmployeeResponse {
+    result: 200 | 500;
+    errCode: number;
+    msg: string;
+    data: {
+        total: number;
+        rows: Employee[];
+    };
+}
+
+/**
+ * Load employee data from local JSON file
+ */
+async function loadLocalEmployeeData(): Promise<EmployeeResponse | null> {
+    try {
+        // Fetch from public folder - Next.js serves files from /public at root
+        const response = await fetch('/employe.json');
+        if (!response.ok) {
+            throw new Error('Failed to fetch employee data');
+        }
+        const data = await response.json();
+
+        return {
+            result: (data.result === 200 || data.result === 500) ? data.result : 200,
+            errCode: data.errCode || 0,
+            msg: data.msg || '',
+            data: {
+                total: data.data?.total || 0,
+                rows: (data.data?.rows || []).map((emp: any) => ({
+                    id: emp.id,
+                    enrollId: emp.enrollId || '',
+                    staffNumber: emp.staffNumber || '',
+                    name: emp.name || '',
+                    idNumber: emp.idNumber || '',
+                    icCard: emp.icCard || '',
+                    mobile: emp.mobile || '',
+                    punchPwd: emp.punchPwd || '',
+                    departmentId: emp.departmentId,
+                    staffTypeId: emp.staffTypeId || '',
+                    staffType: emp.staffType || '',
+                    staffDate: emp.staffDate || '',
+                    staffDateStr: emp.staffDateStr || '',
+                    staffStatus: emp.staffStatus || 0,
+                    sex: emp.sex || '',
+                    stationId: emp.stationId || '',
+                    station: emp.station || '',
+                    address: emp.address || '',
+                    degreeId: emp.degreeId || '',
+                    degree: emp.degree || '',
+                    email: emp.email || '',
+                    phone: emp.phone || '',
+                    appLogin: emp.appLogin || false,
+                    punch: emp.punch || false,
+                    senior: emp.senior || false,
+                    admin: emp.admin || false,
+                    superAdmin: emp.superAdmin || false,
+                    adminRemark: emp.adminRemark || '',
+                    leave: emp.leave || false,
+                    leaveType: emp.leaveType || '',
+                    leaveDate: emp.leaveDate || '',
+                    leaveDateStr: emp.leaveDateStr || '',
+                    leaveReason: emp.leaveReason || '',
+                    photo: emp.photo || '',
+                    customerId: emp.customerId || 0,
+                    remark: emp.remark || '',
+                })) as Employee[],
+            },
+        };
+    } catch (error) {
+        console.error('Failed to load local employee data:', error);
+        return null;
+    }
+}
+
+/**
+ * Extended Client interface with all employee fields
+ */
+export interface ExtendedClient extends Client {
+    // Employee fields
+    enrollId?: string;
+    staffNumber?: string;
+    idNumber?: string;
+    icCard?: string;
+    punchPwd?: string;
+    departmentId?: number;
+    staffTypeId?: string;
+    staffType?: string;
+    staffStatus?: number;
+    sex?: string | number;
+    stationId?: string;
+    station?: string;
+    address?: string;
+    degreeId?: string;
+    degree?: string;
+    appLogin?: boolean;
+    punch?: boolean;
+    senior?: boolean;
+    admin?: boolean;
+    superAdmin?: boolean;
+    adminRemark?: string;
+    leave?: boolean;
+    leaveType?: string;
+    leaveDate?: string;
+    leaveDateStr?: string;
+    leaveReason?: string;
+    photo?: string;
+    customerId?: number;
+    remark?: string;
+}
+
+/**
+ * Convert Employee to Client format (with all employee fields)
+ */
+function mapEmployeeToClient(employee: Employee): ExtendedClient {
+    // Split name into firstName and lastName
+    const nameParts = (employee.name || '').trim().split(' ');
+    const firstName = nameParts[0] || employee.name || '';
+    const lastName = nameParts.slice(1).join(' ') || '';
+
+    // Determine status based on employee data
+    // Page expects lowercase: 'checked in' | 'checked out' | 'awol'
+    let status: 'Checked In' | 'Checked Out' | 'AWOL' | 'checked in' | 'checked out' | 'awol' = 'checked in' as 'checked in';
+    if (employee.leave) {
+        status = 'checked out' as 'checked out';
+    } else if (employee.staffStatus === 2) {
+        status = 'awol' as 'awol';
+    }
+
+    return {
+        _id: employee.id.toString(),
+        firstName,
+        lastName,
+        phone: employee.mobile || employee.phone || '',
+        email: employee.email,
+        caresId: employee.staffNumber || employee.enrollId,
+        language: '',
+        country: '',
+        bedNumber: '',
+        assignMachine: '',
+        status,
+        checkInDate: employee.staffDateStr || employee.staffDate || '',
+        machineId: '',
+        // Extended employee fields
+        enrollId: employee.enrollId,
+        staffNumber: employee.staffNumber,
+        idNumber: employee.idNumber,
+        icCard: employee.icCard,
+        punchPwd: employee.punchPwd?.toString(),
+        departmentId: employee.departmentId,
+        staffTypeId: employee.staffTypeId,
+        staffType: employee.staffType,
+        staffStatus: employee.staffStatus,
+        sex: employee.sex,
+        stationId: employee.stationId,
+        station: employee.station,
+        address: employee.address,
+        degreeId: employee.degreeId,
+        degree: employee.degree,
+        appLogin: employee.appLogin,
+        punch: employee.punch,
+        senior: employee.senior,
+        admin: employee.admin,
+        superAdmin: employee.superAdmin,
+        adminRemark: employee.adminRemark,
+        leave: employee.leave,
+        leaveType: employee.leaveType,
+        leaveDate: employee.leaveDate,
+        leaveDateStr: employee.leaveDateStr,
+        leaveReason: employee.leaveReason,
+        photo: employee.photo,
+        customerId: employee.customerId,
+        remark: employee.remark,
+    };
+}
+
+/**
+ * Upload Excel file for bulk client import
+ */
+export async function uploadClientExcel(file: string): Promise<ApiResponse<any>> {
+    try {
+        const response = await axiosInstance.post(API_CONFIG.ENDPOINTS.CLIENTS.UPLOAD_EXCEL, {
+            file,
+        });
+
+        return response.data;
+    } catch (error) {
+        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
+        return {
+            error: axiosError.response?.data?.error ||
+                axiosError.response?.data?.message ||
+                axiosError.message ||
+                'Failed to upload Excel file',
+        };
+    }
+}
+
+/**
+ * Add employee using Yunatt API
+ */
+export async function addEmployee(employeeData: AddEmployeeRequest): Promise<ApiResponse<EmployeeApiResponse>> {
+    try {
+        const requestBody = {
+            apiToken: EMPLOYEE_API_CONFIG.API_TOKEN,
+            cusId: EMPLOYEE_API_CONFIG.CUSTOMER_ID,
+            enrollId: employeeData.enrollId,
+            staffNumber: employeeData.staffNumber,
+            name: employeeData.name,
+            departmentId: employeeData.departmentId,
+            ...(employeeData.idNumber && { idNumber: employeeData.idNumber }),
+            ...(employeeData.icCard && { icCard: employeeData.icCard }),
+            ...(employeeData.punchPwd && { punchPwd: employeeData.punchPwd }),
+            ...(employeeData.password && { password: employeeData.password }),
+            ...(employeeData.staffDateStr && { staffDate: employeeData.staffDateStr }),
+            ...(employeeData.staffStatus !== undefined && { staffStatus: employeeData.staffStatus }),
+            ...(employeeData.sex !== undefined && { sex: employeeData.sex }),
+            ...(employeeData.address && { address: employeeData.address }),
+            ...(employeeData.mobile && { mobile: employeeData.mobile }),
+            ...(employeeData.email && { email: employeeData.email }),
+            ...(employeeData.punch !== undefined && { punch: employeeData.punch }),
+            ...(employeeData.senior !== undefined && { senior: employeeData.senior }),
+            ...(employeeData.phone && { phone: employeeData.phone }),
+            ...(employeeData.remark && { remark: employeeData.remark }),
+            ...(employeeData.photoBase64 && { photoBase64: employeeData.photoBase64 }),
+        };
+
+        const response = await axios.post<EmployeeApiResponse>(
+            `${EMPLOYEE_API_CONFIG.BASE_URL}${EMPLOYEE_API_CONFIG.ENDPOINTS.ADD_USER}`,
+            requestBody
+        );
+
+        if (response.data.result === 500) {
+            return {
+                error: response.data.msg || 'Failed to add employee',
+            };
+        }
+
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ msg?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.msg ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to add employee',
+        };
+    }
+}
+
+/**
+ * Update employee using Yunatt API
+ */
+export async function updateEmployee(employeeData: UpdateEmployeeRequest): Promise<ApiResponse<EmployeeApiResponse>> {
+    try {
+        const requestBody = {
+            apiToken: EMPLOYEE_API_CONFIG.API_TOKEN,
+            cusId: EMPLOYEE_API_CONFIG.CUSTOMER_ID,
+            enrollId: employeeData.enrollId,
+            staffNumber: employeeData.staffNumber,
+            name: employeeData.name,
+            departmentId: employeeData.departmentId,
+            ...(employeeData.idNumber && { idNumber: employeeData.idNumber }),
+            ...(employeeData.icCard && { icCard: employeeData.icCard }),
+            ...(employeeData.punchPwd && { punchPwd: employeeData.punchPwd }),
+            ...(employeeData.password && { password: employeeData.password }),
+            ...(employeeData.staffDateStr && { staffDate: employeeData.staffDateStr }),
+            ...(employeeData.staffStatus !== undefined && { staffStatus: employeeData.staffStatus }),
+            ...(employeeData.sex !== undefined && { sex: employeeData.sex }),
+            ...(employeeData.address && { address: employeeData.address }),
+            ...(employeeData.mobile && { mobile: employeeData.mobile }),
+            ...(employeeData.email && { email: employeeData.email }),
+            ...(employeeData.punch !== undefined && { punch: employeeData.punch }),
+            ...(employeeData.senior !== undefined && { senior: employeeData.senior }),
+            ...(employeeData.phone && { phone: employeeData.phone }),
+            ...(employeeData.remark && { remark: employeeData.remark }),
+            ...(employeeData.photoBase64 && { photoBase64: employeeData.photoBase64 }),
+        };
+
+        const response = await axios.post<EmployeeApiResponse>(
+            `${EMPLOYEE_API_CONFIG.BASE_URL}${EMPLOYEE_API_CONFIG.ENDPOINTS.UPDATE_USER}`,
+            requestBody
+        );
+
+        if (response.data.result === 500) {
+            return {
+                error: response.data.msg || 'Failed to update employee',
+            };
+        }
+
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ msg?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.msg ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to update employee',
+        };
+    }
+}
+
+/**
+ * Remove employee using Yunatt API
+ */
+export async function removeEmployee(enrollIds: number[]): Promise<ApiResponse<EmployeeApiResponse>> {
+    try {
+        const requestBody = {
+            apiToken: EMPLOYEE_API_CONFIG.API_TOKEN,
+            enrollId: enrollIds,
+            cusId: EMPLOYEE_API_CONFIG.CUSTOMER_ID,
+        };
+
+        const response = await axios.post<EmployeeApiResponse>(
+            `${EMPLOYEE_API_CONFIG.BASE_URL}${EMPLOYEE_API_CONFIG.ENDPOINTS.REMOVE_USER}`,
+            requestBody
+        );
+
+        if (response.data.result === 500) {
+            return {
+                error: response.data.msg || 'Failed to remove employee',
+            };
+        }
+
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ msg?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.msg ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to remove employee',
+        };
+    }
+}
+
+/**
+ * Create a new client manually (legacy - kept for backward compatibility)
+ * TODO: Remove after migration to employee API
+ */
+export async function createClient(clientData: CreateClientRequest): Promise<ApiResponse<Client>> {
+    try {
+        const response = await axiosInstance.post(API_CONFIG.ENDPOINTS.CLIENTS.BASE, clientData);
+        return response.data;
+    } catch (error) {
+        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
+        return {
+            error: axiosError.response?.data?.error ||
+                axiosError.response?.data?.message ||
+                axiosError.message ||
+                'Failed to create client',
+        };
+    }
+}
+
+/**
+ * Filter employees based on parameters
+ */
+function filterEmployees(
+    employees: Employee[],
+    params: GetEmployeesParams
+): Employee[] {
+    let filtered = [...employees];
+
+    // Filter by enrollId
+    if (params.enrollId !== undefined && params.enrollId !== null) {
+        filtered = filtered.filter((emp) =>
+            emp.enrollId === params.enrollId?.toString() || parseInt(emp.enrollId) === params.enrollId
+        );
+    }
+
+    // Filter by staffNumber
+    if (params.staffNumber && params.staffNumber.trim() !== '') {
+        const staffNumberLower = params.staffNumber.toLowerCase().trim();
+        filtered = filtered.filter((emp) =>
+            emp.staffNumber?.toLowerCase().includes(staffNumberLower)
+        );
+    }
+
+    // Filter by name
+    if (params.name && params.name.trim() !== '') {
+        const nameLower = params.name.toLowerCase().trim();
+        filtered = filtered.filter((emp) =>
+            emp.name?.toLowerCase().includes(nameLower)
+        );
+    }
+
+    // Filter by mobile
+    if (params.mobile && params.mobile.trim() !== '') {
+        const mobileLower = params.mobile.toLowerCase().trim();
+        filtered = filtered.filter((emp) =>
+            emp.mobile?.toLowerCase().includes(mobileLower) ||
+            emp.phone?.toLowerCase().includes(mobileLower)
+        );
+    }
+
+    // Filter by departmentIds
+    if (params.departmentIds && params.departmentIds.length > 0) {
+        filtered = filtered.filter((emp) =>
+            emp.departmentId && params.departmentIds?.includes(emp.departmentId)
+        );
+    }
+
+    // Filter by customerId
+    if (params.customerId !== undefined && params.customerId !== null) {
+        filtered = filtered.filter((emp) => emp.customerId === params.customerId);
+    }
+
+    return filtered;
+}
+
+/**
+ * Get all clients from local employee JSON file (temporary solution)
+ * TODO: Replace with API call after implementing employee sync to DB
+ * Future: Call global API every 5 min -> Save to DB -> Fetch from our API
+ */
+export async function getAllClients(params: GetEmployeesParams = {}): Promise<ApiResponse<ExtendedClient[]>> {
+    try {
+        // Load data from local JSON file
+        const localData = await loadLocalEmployeeData();
+
+        if (!localData) {
+            return {
+                error: 'Failed to load employee data from local file',
+            };
+        }
+
+        // Filter employees based on parameters
+        const filteredEmployees = filterEmployees(localData.data.rows, params);
+
+        // Apply pagination
+        const pageNum = params.pageNum || 1;
+        const limit = params.limit || filteredEmployees.length; // Default to all if no limit
+        const startIndex = (pageNum - 1) * limit;
+        const endIndex = startIndex + limit;
+        const paginatedEmployees = filteredEmployees.slice(startIndex, endIndex);
+
+        // Convert employees to clients
+        const clients = paginatedEmployees.map(mapEmployeeToClient);
+
+        return { data: clients };
+    } catch (error) {
+        return {
+            error: error instanceof Error ? error.message : 'Failed to fetch clients',
+        };
+    }
+}
+
+/**
+ * Get all clients from API (original implementation - kept for future use)
+ * TODO: Use this after implementing employee sync to DB
+ */
+export async function getAllClientsFromAPI(): Promise<ApiResponse<Client[]>> {
+    try {
+        const response = await axiosInstance.get(API_CONFIG.ENDPOINTS.CLIENTS.BASE);
+        // API returns: { statusCode: 200, message: "Success", data: [...] }
+        return { data: response.data.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
+        return {
+            error: axiosError.response?.data?.error ||
+                axiosError.response?.data?.message ||
+                axiosError.message ||
+                'Failed to fetch clients',
+        };
+    }
+}
+
+/**
+ * Get a single client by ID
+ */
+export async function getClientById(id: string): Promise<ApiResponse<Client>> {
+    try {
+        const response = await axiosInstance.get(API_CONFIG.ENDPOINTS.CLIENTS.BY_ID(id));
+        return response.data;
+    } catch (error) {
+        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
+        return {
+            error: axiosError.response?.data?.error ||
+                axiosError.response?.data?.message ||
+                axiosError.message ||
+                'Failed to fetch client',
+        };
+    }
+}
+
+/**
+ * Update a client by ID
+ */
+export async function updateClient(
+    id: string,
+    clientData: Partial<CreateClientRequest>
+): Promise<ApiResponse<Client>> {
+    try {
+        const response = await axiosInstance.put(API_CONFIG.ENDPOINTS.CLIENTS.BY_ID(id), clientData);
+        return response.data;
+    } catch (error) {
+        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
+        return {
+            error: axiosError.response?.data?.error ||
+                axiosError.response?.data?.message ||
+                axiosError.message ||
+                'Failed to update client',
+        };
+    }
+}
+
+/**
+ * Delete a client by ID using Yunatt API (removeEmployee)
+ */
+export async function deleteClient(enrollId: number | string): Promise<ApiResponse<void>> {
+    try {
+        if (!enrollId) {
+            throw new Error('Enroll ID is required');
+        }
+
+        const enrollIdNum = typeof enrollId === 'string' ? parseInt(enrollId) : enrollId;
+        if (isNaN(enrollIdNum)) {
+            throw new Error('Invalid Enroll ID');
+        }
+
+        const response = await removeEmployee([enrollIdNum]);
+        if (response.error) {
+            return { error: response.error };
+        }
+
+        return { data: undefined };
+    } catch (error) {
+        return {
+            error: error instanceof Error ? error.message : 'Failed to delete client',
+        };
+    }
+}

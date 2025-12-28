@@ -1,0 +1,63 @@
+{
+  "result": 200,
+  "errCode": 0,
+  "msg": "",
+  "data": [
+    {
+      "id": 28438,
+      "name": "Shelterly ",
+      "code": "",
+      "phone": "",
+      "createDate": "",
+      "createDateStr": "2025-12-21 23:03:20",
+      "remark": "",
+      "parentId": "",
+      "customerId": 9085
+    },
+    {
+      "id": 28578,
+      "name": "Staff",
+      "code": "12",
+      "phone": "",
+      "createDate": "",
+      "createDateStr": "",
+      "remark": "",
+      "parentId": 28438,
+      "customerId": 9085
+    },
+    {
+      "id": 28579,
+      "name": "Director",
+      "code": "10",
+      "phone": "",
+      "createDate": "",
+      "createDateStr": "",
+      "remark": "",
+      "parentId": 28438,
+      "customerId": 9085
+    },
+    {
+      "id": 28580,
+      "name": "Supervisor",
+      "code": "11",
+      "phone": "",
+      "createDate": "",
+      "createDateStr": "",
+      "remark": "",
+      "parentId": 28438,
+      "customerId": 9085
+    },
+    {
+      "id": 28581,
+      "name": "Client",
+      "code": "13",
+      "phone": "",
+      "createDate": "",
+      "createDateStr": "",
+      "remark": "",
+      "parentId": 28438,
+      "customerId": 9085
+    }
+  ]
+}
+

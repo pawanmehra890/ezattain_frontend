@@ -1,0 +1,132 @@
+'use client';
+
+import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { API_CONFIG } from '@/lib/config';
+import axiosInstance from '@/lib/api/interceptor';
+import type { LoginRequest, LoginResponse, AuthUser } from '@/types/auth';
+
+interface AuthContextType {
+    isAuthenticated: boolean;
+    user: AuthUser | null;
+    accessToken: string | null;
+    isLoading: boolean;
+    login: (email: string, password: string) => Promise<boolean>;
+    logout: () => void;
+}
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+    const [isAuthenticated, setIsAuthenticated] = useState(false);
+    const [user, setUser] = useState<AuthUser | null>(null);
+    const [accessToken, setAccessToken] = useState<string | null>(null);
+    const [isLoading, setIsLoading] = useState(true);
+
+    // Check for existing session on mount
+    useEffect(() => {
+        if (typeof window !== 'undefined') {
+            const authStatus = localStorage.getItem('isAuthenticated');
+            const userData = localStorage.getItem('user');
+            const token = localStorage.getItem('access_token');
+
+            if (authStatus === 'true' && userData && token) {
+                setIsAuthenticated(true);
+                setUser(JSON.parse(userData));
+                setAccessToken(token);
+            }
+            setIsLoading(false);
+        } else {
+            setIsLoading(false);
+        }
+    }, []);
+
+    const login = async (email: string, password: string): Promise<boolean> => {
+        try {
+            const loginRequest: LoginRequest = {
+                email,
+                password,
+            };
+
+            // Use skipAuth for login endpoint since we don't have a token yet
+            const response = await axiosInstance.post<LoginResponse>(
+                API_CONFIG.ENDPOINTS.AUTH.LOGIN,
+                loginRequest,
+                { skipAuth: true }
+            );
+
+            const data = response.data;
+
+            if (data.statusCode === 200 && data.data) {
+                const { access_token, user: apiUser } = data.data;
+
+                // Create user object with initials
+                const userInitials = apiUser.email
+                    .split('@')[0]
+                    .split('.')
+                    .map((n) => n[0]?.toUpperCase() || '')
+                    .join('')
+                    .slice(0, 2) || 'AD';
+
+                const userData: AuthUser = {
+                    email: apiUser.email,
+                    role: apiUser.role,
+                    name: apiUser.email.split('@')[0].replace(/\./g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()),
+                    initials: userInitials,
+                };
+
+                setIsAuthenticated(true);
+                setUser(userData);
+                setAccessToken(access_token);
+
+                if (typeof window !== 'undefined') {
+                    localStorage.setItem('isAuthenticated', 'true');
+                    localStorage.setItem('user', JSON.stringify(userData));
+                    localStorage.setItem('access_token', access_token);
+                }
+
+                return true;
+            } else {
+                throw new Error(data.message || 'Login failed');
+            }
+        } catch (error) {
+            console.error('Login error:', error);
+            return false;
+        }
+    };
+
+    const logout = () => {
+        setIsAuthenticated(false);
+        setUser(null);
+        setAccessToken(null);
+
+        if (typeof window !== 'undefined') {
+            localStorage.removeItem('isAuthenticated');
+            localStorage.removeItem('user');
+            localStorage.removeItem('access_token');
+        }
+    };
+
+    const contextValue: AuthContextType = {
+        isAuthenticated,
+        user,
+        accessToken,
+        isLoading,
+        login,
+        logout,
+    };
+
+    return (
+        <AuthContext.Provider value={contextValue}>
+            {children}
+        </AuthContext.Provider>
+    );
+}
+
+export function useAuth() {
+    const context = useContext(AuthContext);
+    if (context === undefined) {
+        throw new Error('useAuth must be used within an AuthProvider');
+    }
+    return context;
+}
+
