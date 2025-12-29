@@ -24,7 +24,7 @@ export default function AttendanceSyncProvider() {
 
         const performSync = async (): Promise<void> => {
             if (isSyncing) {
-                console.log('[Attendance Sync] Sync already in progress, skipping...');
+                console.log('[Attendance Sync] Sync alrea..');
                 return;
             }
 
