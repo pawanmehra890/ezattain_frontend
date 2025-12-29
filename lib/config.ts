@@ -1,6 +1,6 @@
 // API Configuration
 export const API_CONFIG = {
-  BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3002/api',
+  BASE_URL: 'https://shelterly.net',
   ENDPOINTS: {
     AUTH: {
       LOGIN: '/auth/login',
