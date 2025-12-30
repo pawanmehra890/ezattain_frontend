@@ -135,7 +135,7 @@ export default function LeaveManagementPage() {
 
   const getStatusBadge = (status: string) => {
     if (!status) return <span className="px-2 py-1 text-xs rounded-full bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">N/A</span>;
-    
+
     const statusLower = status.toLowerCase();
     if (statusLower.includes('approve') || statusLower.includes('approved')) {
       return <span className="px-2 py-1 text-xs rounded-full bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200">Approved</span>;
@@ -478,11 +478,11 @@ export default function LeaveManagementPage() {
               {/* Pagination */}
               {totalPages > 1 && (
                 <div className="px-4 py-4 border-t border-gray-200 dark:border-gray-700">
-                  <Pagination
+                  {/* <Pagination
                     currentPage={currentPage}
                     totalPages={totalPages}
                     onPageChange={setCurrentPage}
-                  />
+                  /> */}
                 </div>
               )}
             </>
