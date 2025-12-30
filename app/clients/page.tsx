@@ -7,7 +7,7 @@ import {
   getAllClients,
   addEmployee,
   updateEmployee,
-  deleteClient,
+  removeEmployee,
   uploadClientExcel,
   syncUsers,
   type ExtendedClient as ApiClient,
@@ -15,6 +15,7 @@ import {
   type AddEmployeeRequest,
   type UpdateEmployeeRequest,
 } from '@/lib/api/clients';
+import { getDepartments } from '@/lib/api/departments';
 
 interface Pass {
   _id: string;
@@ -105,28 +106,13 @@ export default function ClientsPage() {
     expiryDate: '',
     status: 'active' as 'active' | 'expired' | 'revoked',
   });
+  const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([]);
   const [formData, setFormData] = useState({
-    // Required fields
     enrollId: '',
     staffNumber: '',
     name: '',
     departmentId: '',
-    // Optional fields
-    idNumber: '',
-    icCard: '',
     punchPwd: '',
-    password: '',
-    staffDateStr: new Date().toISOString().split('T')[0],
-    staffStatus: 0 as 0 | 1 | 2, // 0: regular; 1: probationary; 2: part-time
-    sex: 0 as 0 | 1, // 0: Male 1: Female
-    address: '',
-    mobile: '',
-    email: '',
-    punch: 1 as 0 | 1, // 0: No; 1: Yes
-    senior: 0 as 0 | 1, // 0: No; 1: Yes
-    phone: '',
-    remark: '',
-    photoBase64: '',
   });
 
   // Available machines for assignment
@@ -136,10 +122,33 @@ export default function ClientsPage() {
     { id: 'MACH-003', name: 'MACH-003 (192.168.1.102)' },
   ];
 
-  // Fetch clients on mount
+  // Fetch clients and departments on mount
   useEffect(() => {
     fetchClients();
+    fetchDepartments();
   }, []);
+
+  const fetchDepartments = async () => {
+    try {
+      const response = await getDepartments({});
+      if (response.data && response.data.data) {
+        // Flatten hierarchical departments
+        const flattenDepartments = (depts: any[]): any[] => {
+          const result: any[] = [];
+          depts.forEach((dept) => {
+            result.push({ id: dept.id, name: dept.name });
+            if (dept.children && dept.children.length > 0) {
+              result.push(...flattenDepartments(dept.children));
+            }
+          });
+          return result;
+        };
+        setDepartments(flattenDepartments(response.data.data));
+      }
+    } catch (err) {
+      console.error('Failed to fetch departments:', err);
+    }
+  };
 
   const fetchClients = async () => {
     setIsLoading(true);
@@ -288,21 +297,7 @@ export default function ClientsPage() {
         staffNumber: client.staffNumber || client.caresId || '',
         name: fullName || client.name || '',
         departmentId: client.departmentId?.toString() || '',
-        idNumber: client.idNumber || '',
-        icCard: client.icCard || '',
         punchPwd: client.punchPwd || '',
-        password: '',
-        staffDateStr: client.leaveDateStr || client.checkInDate || new Date().toISOString().split('T')[0],
-        staffStatus: (client.staffStatus !== undefined ? client.staffStatus : 0) as 0 | 1 | 2,
-        sex: (client.sex === 0 || client.sex === 1 ? client.sex : 0) as 0 | 1,
-        address: client.address || '',
-        mobile: client.mobile || client.phone || '',
-        email: client.email || '',
-        punch: client.punch ? 1 : 0,
-        senior: client.senior ? 1 : 0,
-        phone: client.phone || '',
-        remark: client.remark || '',
-        photoBase64: client.photo || '',
       });
     } else {
       setEditingClient(null);
@@ -311,21 +306,7 @@ export default function ClientsPage() {
         staffNumber: '',
         name: '',
         departmentId: '',
-        idNumber: '',
-        icCard: '',
         punchPwd: '',
-        password: '',
-        staffDateStr: new Date().toISOString().split('T')[0],
-        staffStatus: 0,
-        sex: 0,
-        address: '',
-        mobile: '',
-        email: '',
-        punch: 1,
-        senior: 0,
-        phone: '',
-        remark: '',
-        photoBase64: '',
       });
     }
     setIsModalOpen(true);
@@ -437,21 +418,7 @@ export default function ClientsPage() {
       staffNumber: '',
       name: '',
       departmentId: '',
-      idNumber: '',
-      icCard: '',
       punchPwd: '',
-      password: '',
-      staffDateStr: new Date().toISOString().split('T')[0],
-      staffStatus: 0,
-      sex: 0,
-      address: '',
-      mobile: '',
-      email: '',
-      punch: 1,
-      senior: 0,
-      phone: '',
-      remark: '',
-      photoBase64: '',
     });
   };
 
@@ -463,47 +430,24 @@ export default function ClientsPage() {
     try {
       // Validate required fields
       if (!formData.enrollId || !formData.staffNumber || !formData.name || !formData.departmentId) {
-        setError('Please fill in all required fields: Enroll ID, Staff Number, Name, and Department ID');
+        setError('Please fill in all required fields: Enroll ID, Staff Number, Name, and Department');
         setIsSubmitting(false);
         return;
       }
 
-      const employeeData: AddEmployeeRequest | UpdateEmployeeRequest = {
+      const employeeData: AddEmployeeRequest = {
         enrollId: parseInt(formData.enrollId),
         staffNumber: formData.staffNumber,
         name: formData.name,
         departmentId: parseInt(formData.departmentId),
-        ...(formData.idNumber && { idNumber: formData.idNumber }),
-        ...(formData.icCard && { icCard: parseInt(formData.icCard) }),
         ...(formData.punchPwd && { punchPwd: formData.punchPwd }),
-        ...(formData.password && { password: formData.password }),
-        ...(formData.staffDateStr && { staffDateStr: formData.staffDateStr }),
-        staffStatus: formData.staffStatus,
-        sex: formData.sex,
-        ...(formData.address && { address: formData.address }),
-        ...(formData.mobile && { mobile: formData.mobile }),
-        ...(formData.email && { email: formData.email }),
-        punch: formData.punch,
-        senior: formData.senior,
-        ...(formData.phone && { phone: formData.phone }),
-        ...(formData.remark && { remark: formData.remark }),
-        ...(formData.photoBase64 && { photoBase64: formData.photoBase64 }),
       };
 
-      if (editingClient && editingClient.enrollId) {
-        // Update existing employee
-        const response = await updateEmployee(employeeData as UpdateEmployeeRequest);
-        if (response.error) {
-          setError(response.error);
-          return;
-        }
-      } else {
-        // Add new employee
-        const response = await addEmployee(employeeData as AddEmployeeRequest);
-        if (response.error) {
-          setError(response.error);
-          return;
-        }
+      // Add new employee (only add is supported for now)
+      const response = await addEmployee(employeeData);
+      if (response.error) {
+        setError(response.error);
+        return;
       }
 
       handleCloseModal();
@@ -532,6 +476,12 @@ export default function ClientsPage() {
       return;
     }
 
+    // Show confirmation alert
+    const confirmMessage = `Are you sure you want to delete client with Enroll ID: ${clientToDelete.enrollId}?`;
+    if (!window.confirm(confirmMessage)) {
+      return; // User cancelled
+    }
+
     setIsDeleting(true);
     setError(null);
 
@@ -544,7 +494,8 @@ export default function ClientsPage() {
         throw new Error('Invalid Enroll ID');
       }
 
-      const response = await deleteClient(enrollId);
+      // Pass as array: [enrollId] for single deletion
+      const response = await removeEmployee([enrollId]);
 
       if (response.error) {
         console.error('Delete API error:', response.error);
@@ -555,6 +506,7 @@ export default function ClientsPage() {
 
       // Success - close modal and refresh list
       console.log('Client deleted successfully');
+      alert('Client deleted successfully!');
       setIsDeleteModalOpen(false);
       setClientToDelete(null);
       await fetchClients();
@@ -1129,243 +1081,35 @@ export default function ClientsPage() {
 
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Department ID <span className="text-red-500">*</span>
+              Department <span className="text-red-500">*</span>
             </label>
-            <input
-              type="number"
+            <select
               required
               value={formData.departmentId}
               onChange={(e) => setFormData({ ...formData, departmentId: e.target.value })}
-              placeholder="Department ID"
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-            />
-          </div>
-
-          {/* Optional Fields */}
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                ID Number
-              </label>
-              <input
-                type="text"
-                value={formData.idNumber}
-                onChange={(e) => setFormData({ ...formData, idNumber: e.target.value })}
-                placeholder="ID number"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                IC Card
-              </label>
-              <input
-                type="number"
-                value={formData.icCard}
-                onChange={(e) => setFormData({ ...formData, icCard: e.target.value })}
-                placeholder="IC card number (max 10 digits)"
-                maxLength={10}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Punch Password
-              </label>
-              <input
-                type="text"
-                value={formData.punchPwd}
-                onChange={(e) => setFormData({ ...formData, punchPwd: e.target.value })}
-                placeholder="Card-punch password (max 8 digits)"
-                maxLength={8}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                App Login Password
-              </label>
-              <input
-                type="password"
-                value={formData.password}
-                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                placeholder="APP login password"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Staff Date
-              </label>
-              <input
-                type="date"
-                value={formData.staffDateStr}
-                onChange={(e) => setFormData({ ...formData, staffDateStr: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Staff Status
-              </label>
-              <select
-                value={formData.staffStatus}
-                onChange={(e) => setFormData({ ...formData, staffStatus: parseInt(e.target.value) as 0 | 1 | 2 })}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              >
-                <option value={0}>Regular</option>
-                <option value={1}>Probationary</option>
-                <option value={2}>Part-time</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Gender
-              </label>
-              <select
-                value={formData.sex}
-                onChange={(e) => setFormData({ ...formData, sex: parseInt(e.target.value) as 0 | 1 })}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              >
-                <option value={0}>Male</option>
-                <option value={1}>Female</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Mobile
-              </label>
-              <input
-                type="tel"
-                value={formData.mobile}
-                onChange={(e) => setFormData({ ...formData, mobile: e.target.value })}
-                placeholder="Phone number"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              />
-            </div>
+            >
+              <option value="">Select a department</option>
+              {departments.map((dept) => (
+                <option key={dept.id} value={dept.id.toString()}>
+                  {dept.name} (ID: {dept.id})
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Email
-            </label>
-            <input
-              type="email"
-              value={formData.email}
-              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              placeholder="Email address"
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Address
+              Punch Password
             </label>
             <input
               type="text"
-              value={formData.address}
-              onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-              placeholder="Address"
+              value={formData.punchPwd}
+              onChange={(e) => setFormData({ ...formData, punchPwd: e.target.value })}
+              placeholder="Card-punch password (max 8 digits)"
+              maxLength={8}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             />
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Phone
-              </label>
-              <input
-                type="tel"
-                value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                placeholder="Telephone"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Remark
-              </label>
-              <input
-                type="text"
-                value={formData.remark}
-                onChange={(e) => setFormData({ ...formData, remark: e.target.value })}
-                placeholder="Remark"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Participate in Attendance
-              </label>
-              <select
-                value={formData.punch}
-                onChange={(e) => setFormData({ ...formData, punch: parseInt(e.target.value) as 0 | 1 })}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              >
-                <option value={0}>No</option>
-                <option value={1}>Yes</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Executive Mode
-              </label>
-              <select
-                value={formData.senior}
-                onChange={(e) => setFormData({ ...formData, senior: parseInt(e.target.value) as 0 | 1 })}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              >
-                <option value={0}>No</option>
-                <option value={1}>Yes</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Photo (BASE64)
-            </label>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) {
-                  const reader = new FileReader();
-                  reader.onloadend = () => {
-                    const base64String = reader.result as string;
-                    const base64Data = base64String.includes(',') ? base64String.split(',')[1] : base64String;
-                    setFormData({ ...formData, photoBase64: base64Data });
-                  };
-                  reader.readAsDataURL(file);
-                }
-              }}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-            />
-            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              Max 300KB, face centered, clear, no distortion
-            </p>
           </div>
 
           <div className="flex justify-end gap-3 pt-4">

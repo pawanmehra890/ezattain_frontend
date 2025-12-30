@@ -1,15 +1,20 @@
 // API Configuration
 export const API_CONFIG = {
-  BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3003',
+  BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL || 'https://shelterly.net',
   ENDPOINTS: {
     AUTH: {
       LOGIN: '/auth/login',
     },
     CLIENTS: {
       BASE: '/users',
+      ADD: '/users/add',
+      REMOVE: '/users/remove',
       UPLOAD_EXCEL: '/clients/upload-excel',
       BY_ID: (id: string) => `/clients/${id}`,
       SYNC: '/users/sync-now',
+    },
+    DEVICES: {
+      ADD: '/devices/add',
     },
     ATTENDANCE: {
       BASE: '/attendance',

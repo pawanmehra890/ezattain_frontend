@@ -1,23 +1,39 @@
-interface PaginationProps {
+export interface PaginationProps {
+  // Required props
   currentPage: number;
-  totalPages: number;
-  onPageChange: (page: number) => void;
-  pageSize: number;
   total: number;
+  onPageChange: (page: number) => void;
+  
+  // Optional props with defaults
+  pageSize?: number;
+  totalPages?: number;
+  showInfo?: boolean; // Show "Showing X to Y of Z results"
+  maxVisiblePages?: number; // Maximum visible page numbers
+  className?: string; // Additional CSS classes
+  showPageSizeSelector?: boolean; // Show page size selector
+  pageSizeOptions?: number[]; // Available page size options
+  onPageSizeChange?: (size: number) => void; // Callback when page size changes
 }
 
 export default function Pagination({
   currentPage,
-  totalPages,
-  onPageChange,
-  pageSize,
   total,
+  onPageChange,
+  pageSize = 15,
+  totalPages: providedTotalPages,
+  showInfo = true,
+  maxVisiblePages = 5,
+  className = '',
+  showPageSizeSelector = false,
+  pageSizeOptions = [10, 15, 20, 50, 100],
+  onPageSizeChange,
 }: PaginationProps) {
+  // Calculate totalPages if not provided
+  const totalPages = providedTotalPages ?? Math.ceil(total / pageSize);
   const getPageNumbers = () => {
     const pages: (number | string)[] = [];
-    const maxVisible = 5;
 
-    if (totalPages <= maxVisible) {
+    if (totalPages <= maxVisiblePages) {
       for (let i = 1; i <= totalPages; i++) {
         pages.push(i);
       }
@@ -48,11 +64,23 @@ export default function Pagination({
     return pages;
   };
 
-  const startRecord = (currentPage - 1) * pageSize + 1;
+  const startRecord = total > 0 ? (currentPage - 1) * pageSize + 1 : 0;
   const endRecord = Math.min(currentPage * pageSize, total);
 
+  const handlePageSizeChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const newSize = parseInt(e.target.value);
+    if (onPageSizeChange) {
+      onPageSizeChange(newSize);
+    }
+  };
+
+  // Don't render if there's no data
+  if (total === 0) {
+    return null;
+  }
+
   return (
-    <div className="flex items-center justify-between border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-4 py-3 sm:px-6">
+    <div className={`flex items-center justify-between border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-4 py-3 sm:px-6 ${className}`}>
       <div className="flex flex-1 justify-between sm:hidden">
         <button
           onClick={() => onPageChange(Math.max(1, currentPage - 1))}
@@ -70,12 +98,32 @@ export default function Pagination({
         </button>
       </div>
       <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm text-gray-700 dark:text-gray-300">
-            Showing <span className="font-medium">{startRecord}</span> to{' '}
-            <span className="font-medium">{endRecord}</span> of{' '}
-            <span className="font-medium">{total}</span> results
-          </p>
+        <div className="flex items-center gap-4">
+          {showInfo && (
+            <p className="text-sm text-gray-700 dark:text-gray-300">
+              Showing <span className="font-medium">{startRecord}</span> to{' '}
+              <span className="font-medium">{endRecord}</span> of{' '}
+              <span className="font-medium">{total}</span> results
+            </p>
+          )}
+          {showPageSizeSelector && onPageSizeChange && (
+            <div className="flex items-center gap-2">
+              <label className="text-sm text-gray-700 dark:text-gray-300">
+                Show:
+              </label>
+              <select
+                value={pageSize}
+                onChange={handlePageSizeChange}
+                className="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              >
+                {pageSizeOptions.map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
         <div>
           <nav className="isolate inline-flex -space-x-px rounded-md shadow-sm" aria-label="Pagination">

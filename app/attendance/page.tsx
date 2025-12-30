@@ -619,13 +619,15 @@ export default function AttendancePage() {
               </table>
 
               {/* Pagination */}
-              {totalPages > 1 && (
+              {totalPages > 0 && (
                 <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700">
-                  {/* <Pagination
+                  <Pagination
                     currentPage={currentPage}
                     totalPages={totalPages}
                     onPageChange={setCurrentPage}
-                  /> */}
+                    pageSize={pageSize}
+                    total={totalRecords}
+                  />
                 </div>
               )}
             </>

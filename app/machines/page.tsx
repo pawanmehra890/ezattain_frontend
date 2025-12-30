@@ -3,7 +3,6 @@
 import { useState, useEffect } from 'react';
 import { addDevice, type AddDeviceRequest, getDeviceTypeLabel } from '@/lib/api/machines';
 import { getDepartments } from '@/lib/api/departments';
-import { getAllClients } from '@/lib/api/clients';
 import Modal from '@/components/Modal';
 
 interface Machine {
@@ -72,23 +71,17 @@ export default function MachinesPage() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([]);
-    const [employees, setEmployees] = useState<Array<{ id: number; name: string; enrollId: string }>>([]);
     const [formData, setFormData] = useState<AddDeviceRequest>({
         series: '',
         type: 9, // Default to AI dynamic face machine
         name: '',
         departmentIds: [],
-        staffIds: [],
-        spstaffIds: [],
         modelname: '',
-        ip: '',
-        remark: '',
     });
 
-    // Fetch departments and employees on mount
+    // Fetch departments on mount
     useEffect(() => {
         fetchDepartments();
-        fetchEmployees();
     }, []);
 
     const fetchDepartments = async () => {
@@ -113,25 +106,6 @@ export default function MachinesPage() {
         }
     };
 
-    const fetchEmployees = async () => {
-        try {
-            const response = await getAllClients();
-            if (response.data) {
-                setEmployees(
-                    response.data
-                        .filter((emp) => emp.enrollId)
-                        .map((emp) => ({
-                            id: parseInt(emp.enrollId || '0'),
-                            name: `${emp.firstName} ${emp.lastName}`.trim() || '',
-                            enrollId: emp.enrollId || '',
-                        }))
-                        .filter((emp) => emp.id > 0)
-                );
-            }
-        } catch (err) {
-            console.error('Failed to fetch employees:', err);
-        }
-    };
 
     const handleOpenModal = () => {
         setFormData({
@@ -139,11 +113,7 @@ export default function MachinesPage() {
             type: 9,
             name: '',
             departmentIds: [],
-            staffIds: [],
-            spstaffIds: [],
             modelname: '',
-            ip: '',
-            remark: '',
         });
         setError(null);
         setIsModalOpen(true);
@@ -157,11 +127,7 @@ export default function MachinesPage() {
             type: 9,
             name: '',
             departmentIds: [],
-            staffIds: [],
-            spstaffIds: [],
             modelname: '',
-            ip: '',
-            remark: '',
         });
     };
 
@@ -171,8 +137,8 @@ export default function MachinesPage() {
         setError(null);
 
         // Validate required fields
-        if (!formData.series || !formData.name || formData.departmentIds.length === 0) {
-            setError('Please fill in all required fields: Series, Name, and at least one Department');
+        if (!formData.series || !formData.name || formData.departmentIds.length === 0 || !formData.modelname) {
+            setError('Please fill in all required fields: Series, Name, Model Name, and at least one Department');
             setIsSubmitting(false);
             return;
         }
@@ -210,33 +176,6 @@ export default function MachinesPage() {
         }
     };
 
-    const handleStaffChange = (staffId: number, checked: boolean, isSuper: boolean = false) => {
-        if (isSuper) {
-            if (checked) {
-                setFormData({
-                    ...formData,
-                    spstaffIds: [...(formData.spstaffIds || []), staffId],
-                });
-            } else {
-                setFormData({
-                    ...formData,
-                    spstaffIds: (formData.spstaffIds || []).filter((id) => id !== staffId),
-                });
-            }
-        } else {
-            if (checked) {
-                setFormData({
-                    ...formData,
-                    staffIds: [...(formData.staffIds || []), staffId],
-                });
-            } else {
-                setFormData({
-                    ...formData,
-                    staffIds: (formData.staffIds || []).filter((id) => id !== staffId),
-                });
-            }
-        }
-    };
 
     const handleDelete = (id: string) => {
         if (confirm('Are you sure you want to delete this machine?')) {
@@ -412,22 +351,14 @@ export default function MachinesPage() {
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                             Device Type <span className="text-red-500">*</span>
                         </label>
-                        <select
+                        <input
+                            type="number"
                             required
                             value={formData.type}
                             onChange={(e) => setFormData({ ...formData, type: parseInt(e.target.value) as AddDeviceRequest['type'] })}
+                            placeholder="Type as int (e.g., 9, 8)"
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        >
-                            <option value={0}>Attendance machine</option>
-                            <option value={1}>Access control machine</option>
-                            <option value={2}>Access control machine (two doors)</option>
-                            <option value={3}>Access control machine (four doors)</option>
-                            <option value={4}>Face attendance machine</option>
-                            <option value={5}>Face access control machine</option>
-                            <option value={6}>Palm print attendance machine</option>
-                            <option value={7}>Palm print access control machine</option>
-                            <option value={9}>AI dynamic face machine</option>
-                        </select>
+                        />
                     </div>
 
                     <div>
@@ -474,104 +405,16 @@ export default function MachinesPage() {
                         )}
                     </div>
 
-                    {/* Optional Fields */}
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Device Administrators
+                            Model Name <span className="text-red-500">*</span>
                         </label>
-                        <div className="max-h-40 overflow-y-auto border border-gray-300 dark:border-gray-600 rounded-md p-2 bg-white dark:bg-gray-700">
-                            {employees.length === 0 ? (
-                                <p className="text-sm text-gray-500 dark:text-gray-400">Loading employees...</p>
-                            ) : (
-                                employees.map((emp) => (
-                                    <label key={emp.id} className="flex items-center gap-2 py-1">
-                                        <input
-                                            type="checkbox"
-                                            checked={formData.staffIds?.includes(emp.id) || false}
-                                            onChange={(e) => handleStaffChange(emp.id, e.target.checked, false)}
-                                            className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                                        />
-                                        <span className="text-sm text-gray-700 dark:text-gray-300">
-                                            {emp.name} (Enroll: {emp.enrollId})
-                                        </span>
-                                    </label>
-                                ))
-                            )}
-                        </div>
-                        {formData.staffIds && formData.staffIds.length > 0 && (
-                            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                                Selected: {formData.staffIds.length} administrator(s)
-                            </p>
-                        )}
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Device Super Users
-                        </label>
-                        <div className="max-h-40 overflow-y-auto border border-gray-300 dark:border-gray-600 rounded-md p-2 bg-white dark:bg-gray-700">
-                            {employees.length === 0 ? (
-                                <p className="text-sm text-gray-500 dark:text-gray-400">Loading employees...</p>
-                            ) : (
-                                employees.map((emp) => (
-                                    <label key={emp.id} className="flex items-center gap-2 py-1">
-                                        <input
-                                            type="checkbox"
-                                            checked={formData.spstaffIds?.includes(emp.id) || false}
-                                            onChange={(e) => handleStaffChange(emp.id, e.target.checked, true)}
-                                            className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                                        />
-                                        <span className="text-sm text-gray-700 dark:text-gray-300">
-                                            {emp.name} (Enroll: {emp.enrollId})
-                                        </span>
-                                    </label>
-                                ))
-                            )}
-                        </div>
-                        {formData.spstaffIds && formData.spstaffIds.length > 0 && (
-                            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                                Selected: {formData.spstaffIds.length} super user(s)
-                            </p>
-                        )}
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-4">
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Model Name
-                            </label>
-                            <input
-                                type="text"
-                                value={formData.modelname || ''}
-                                onChange={(e) => setFormData({ ...formData, modelname: e.target.value })}
-                                placeholder="e.g., AI08"
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                            />
-                        </div>
-
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                IP Address
-                            </label>
-                            <input
-                                type="text"
-                                value={formData.ip || ''}
-                                onChange={(e) => setFormData({ ...formData, ip: e.target.value })}
-                                placeholder="e.g., 192.168.1.100"
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                            />
-                        </div>
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Remark
-                        </label>
-                        <textarea
-                            value={formData.remark || ''}
-                            onChange={(e) => setFormData({ ...formData, remark: e.target.value })}
-                            placeholder="Additional remarks"
-                            rows={3}
+                        <input
+                            type="text"
+                            required
+                            value={formData.modelname || ''}
+                            onChange={(e) => setFormData({ ...formData, modelname: e.target.value })}
+                            placeholder="e.g., AI08"
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                     </div>

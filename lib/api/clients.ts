@@ -32,27 +32,13 @@ export interface CreateClientRequest {
     status: string;
 }
 
-// Employee API Request interfaces (Yunatt)
+// Employee API Request interfaces
 export interface AddEmployeeRequest {
     enrollId: number;
     staffNumber: string;
     name: string;
     departmentId: number;
-    idNumber?: string;
-    icCard?: number;
     punchPwd?: string;
-    password?: string;
-    staffDateStr?: string;
-    staffStatus?: 0 | 1 | 2; // 0: regular; 1: probationary; 2: part-time
-    sex?: 0 | 1; // 0: Male 1: Female
-    address?: string;
-    mobile?: string;
-    email?: string;
-    punch?: 0 | 1; // 0: No; 1: Yes
-    senior?: 0 | 1; // 0: No; 1: Yes
-    phone?: string;
-    remark?: string;
-    photoBase64?: string;
 }
 
 export interface UpdateEmployeeRequest {
@@ -82,10 +68,12 @@ export interface RemoveEmployeeRequest {
 }
 
 export interface EmployeeApiResponse {
-    result: 200 | 500;
-    errCode: number;
-    msg: string;
-    data: string;
+    statusCode?: number;
+    message?: string;
+    result?: 200 | 500;
+    errCode?: number;
+    msg?: string;
+    data?: string;
 }
 
 export interface UploadExcelRequest {
@@ -347,51 +335,42 @@ export async function uploadClientExcel(file: string): Promise<ApiResponse<any>>
 }
 
 /**
- * Add employee using Yunatt API
+ * Add employee using local API
  */
 export async function addEmployee(employeeData: AddEmployeeRequest): Promise<ApiResponse<EmployeeApiResponse>> {
     try {
         const requestBody = {
-            apiToken: EMPLOYEE_API_CONFIG.API_TOKEN,
-            cusId: EMPLOYEE_API_CONFIG.CUSTOMER_ID,
             enrollId: employeeData.enrollId,
             staffNumber: employeeData.staffNumber,
             name: employeeData.name,
             departmentId: employeeData.departmentId,
-            ...(employeeData.idNumber && { idNumber: employeeData.idNumber }),
-            ...(employeeData.icCard && { icCard: employeeData.icCard }),
             ...(employeeData.punchPwd && { punchPwd: employeeData.punchPwd }),
-            ...(employeeData.password && { password: employeeData.password }),
-            ...(employeeData.staffDateStr && { staffDate: employeeData.staffDateStr }),
-            ...(employeeData.staffStatus !== undefined && { staffStatus: employeeData.staffStatus }),
-            ...(employeeData.sex !== undefined && { sex: employeeData.sex }),
-            ...(employeeData.address && { address: employeeData.address }),
-            ...(employeeData.mobile && { mobile: employeeData.mobile }),
-            ...(employeeData.email && { email: employeeData.email }),
-            ...(employeeData.punch !== undefined && { punch: employeeData.punch }),
-            ...(employeeData.senior !== undefined && { senior: employeeData.senior }),
-            ...(employeeData.phone && { phone: employeeData.phone }),
-            ...(employeeData.remark && { remark: employeeData.remark }),
-            ...(employeeData.photoBase64 && { photoBase64: employeeData.photoBase64 }),
         };
 
-        const response = await axios.post<EmployeeApiResponse>(
-            `${EMPLOYEE_API_CONFIG.BASE_URL}${EMPLOYEE_API_CONFIG.ENDPOINTS.ADD_USER}`,
+        const response = await axiosInstance.post<EmployeeApiResponse>(
+            API_CONFIG.ENDPOINTS.CLIENTS.ADD,
             requestBody
         );
 
+        if (response.data.statusCode && response.data.statusCode !== 200) {
+            return {
+                error: response.data.message || 'Failed to add employee',
+            };
+        }
+
+        // Handle both new format (statusCode) and old format (result)
         if (response.data.result === 500) {
             return {
-                error: response.data.msg || 'Failed to add employee',
+                error: response.data.msg || response.data.message || 'Failed to add employee',
             };
         }
 
         return { data: response.data };
     } catch (error) {
-        const axiosError = error as AxiosError<{ msg?: string; error?: string }>;
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
         return {
             error:
-                axiosError.response?.data?.msg ||
+                axiosError.response?.data?.message ||
                 axiosError.response?.data?.error ||
                 axiosError.message ||
                 'Failed to add employee',
@@ -453,32 +432,41 @@ export async function updateEmployee(employeeData: UpdateEmployeeRequest): Promi
 }
 
 /**
- * Remove employee using Yunatt API
+ * Remove employee(s) using local API
  */
 export async function removeEmployee(enrollIds: number[]): Promise<ApiResponse<EmployeeApiResponse>> {
     try {
+        // Ensure enrollIds is always an array
+        const enrollIdArray = Array.isArray(enrollIds) ? enrollIds : [enrollIds];
+
         const requestBody = {
-            apiToken: EMPLOYEE_API_CONFIG.API_TOKEN,
-            enrollId: enrollIds,
-            cusId: EMPLOYEE_API_CONFIG.CUSTOMER_ID,
+            enrollId: enrollIdArray,
         };
 
-        const response = await axios.post<EmployeeApiResponse>(
-            `${EMPLOYEE_API_CONFIG.BASE_URL}${EMPLOYEE_API_CONFIG.ENDPOINTS.REMOVE_USER}`,
+        const response = await axiosInstance.post<EmployeeApiResponse>(
+            API_CONFIG.ENDPOINTS.CLIENTS.REMOVE,
             requestBody
         );
 
+        // Handle both new format (statusCode) and old format (result)
+        if (response.data.statusCode && response.data.statusCode !== 200) {
+            return {
+                error: response.data.message || 'Failed to remove employee',
+            };
+        }
+
         if (response.data.result === 500) {
             return {
-                error: response.data.msg || 'Failed to remove employee',
+                error: response.data.msg || response.data.message || 'Failed to remove employee',
             };
         }
 
         return { data: response.data };
     } catch (error) {
-        const axiosError = error as AxiosError<{ msg?: string; error?: string }>;
+        const axiosError = error as AxiosError<{ message?: string; error?: string; msg?: string }>;
         return {
             error:
+                axiosError.response?.data?.message ||
                 axiosError.response?.data?.msg ||
                 axiosError.response?.data?.error ||
                 axiosError.message ||

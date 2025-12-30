@@ -1,23 +1,19 @@
-import axios, { AxiosError } from 'axios';
-import { MACHINE_API_CONFIG } from '../config';
+import { AxiosError } from 'axios';
+import { API_CONFIG } from '../config';
+import axiosInstance from './interceptor';
 
 export interface AddDeviceRequest {
     series: string; // Required - serial number
     type: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 9; // Required - device type
     name: string; // Required - device name
     departmentIds: number[]; // Required - Department IDs array
-    staffIds?: number[]; // Optional - Device Administrator
-    spstaffIds?: number[]; // Optional - Device Super User
     modelname?: string; // Optional - model
-    ip?: string; // Optional - IP address
-    remark?: string; // Optional - remark
 }
 
 export interface DeviceApiResponse {
-    result: 200 | 500;
-    errCode: number;
-    msg: string;
-    data: string;
+    statusCode: number;
+    message: string;
+    data?: any;
 }
 
 export interface ApiResponse<T> {
@@ -26,41 +22,35 @@ export interface ApiResponse<T> {
 }
 
 /**
- * Add device using Yunatt API
+ * Add device using local API
  */
 export async function addDevice(deviceData: AddDeviceRequest): Promise<ApiResponse<DeviceApiResponse>> {
     try {
         const requestBody = {
-            apiToken: MACHINE_API_CONFIG.API_TOKEN,
-            cusId: MACHINE_API_CONFIG.CUSTOMER_ID,
             series: deviceData.series,
             type: deviceData.type,
             name: deviceData.name,
             departmentIds: deviceData.departmentIds,
-            ...(deviceData.staffIds && deviceData.staffIds.length > 0 && { staffIds: deviceData.staffIds }),
-            ...(deviceData.spstaffIds && deviceData.spstaffIds.length > 0 && { spstaffIds: deviceData.spstaffIds }),
             ...(deviceData.modelname && { modelname: deviceData.modelname }),
-            ...(deviceData.ip && { ip: deviceData.ip }),
-            ...(deviceData.remark && { remark: deviceData.remark }),
         };
 
-        const response = await axios.post<DeviceApiResponse>(
-            `${MACHINE_API_CONFIG.BASE_URL}${MACHINE_API_CONFIG.ENDPOINTS.ADD_DEVICE}`,
+        const response = await axiosInstance.post<DeviceApiResponse>(
+            API_CONFIG.ENDPOINTS.DEVICES.ADD,
             requestBody
         );
 
-        if (response.data.result === 500) {
+        if (response.data.statusCode !== 200) {
             return {
-                error: response.data.msg || 'Failed to add device',
+                error: response.data.message || 'Failed to add device',
             };
         }
 
         return { data: response.data };
     } catch (error) {
-        const axiosError = error as AxiosError<{ msg?: string; error?: string }>;
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
         return {
             error:
-                axiosError.response?.data?.msg ||
+                axiosError.response?.data?.message ||
                 axiosError.response?.data?.error ||
                 axiosError.message ||
                 'Failed to add device',
