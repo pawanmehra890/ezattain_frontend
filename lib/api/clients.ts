@@ -567,34 +567,142 @@ function filterEmployees(
  * TODO: Replace with API call after implementing employee sync to DB
  * Future: Call global API every 5 min -> Save to DB -> Fetch from our API
  */
+/**
+ * Sync users from live server to database
+ */
+export async function syncUsers(): Promise<ApiResponse<{ success: boolean; message: string }>> {
+    try {
+        const response = await axiosInstance.post(API_CONFIG.ENDPOINTS.CLIENTS.SYNC);
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
+        return {
+            error: axiosError.response?.data?.error ||
+                axiosError.response?.data?.message ||
+                axiosError.message ||
+                'Failed to sync users',
+        };
+    }
+}
+
 export async function getAllClients(params: GetEmployeesParams = {}): Promise<ApiResponse<ExtendedClient[]>> {
     try {
-        // Load data from local JSON file
-        const localData = await loadLocalEmployeeData();
+        // Call API endpoint /api/users
+        const response = await axiosInstance.get<{
+            statusCode: number;
+            message: string;
+            data: any[];
+        }>(API_CONFIG.ENDPOINTS.CLIENTS.BASE);
 
-        if (!localData) {
+        if (response.data.statusCode !== 200 || !response.data.data) {
             return {
-                error: 'Failed to load employee data from local file',
+                error: response.data.message || 'Failed to fetch users',
             };
         }
 
-        // Filter employees based on parameters
-        const filteredEmployees = filterEmployees(localData.data.rows, params);
+        // Map API response to ExtendedClient format
+        const users = response.data.data;
+        const clients: ExtendedClient[] = users.map((user: any) => {
+            // Split name into firstName and lastName
+            const nameParts = (user.name || '').trim().split(' ');
+            const firstName = nameParts[0] || user.name || '';
+            const lastName = nameParts.slice(1).join(' ') || '';
+
+            // Determine status based on user data
+            let status: 'Checked In' | 'Checked Out' | 'AWOL' | 'checked in' | 'checked out' | 'awol' = 'checked in' as 'checked in';
+            if (user.leave) {
+                status = 'checked out' as 'checked out';
+            } else if (user.staffStatus === 2) {
+                status = 'awol' as 'awol';
+            }
+
+            return {
+                _id: user._id || user.id?.toString(),
+                firstName,
+                lastName,
+                phone: user.mobile || user.phone || '',
+                email: user.email,
+                caresId: user.staffNumber || user.enrollId,
+                language: '',
+                country: '',
+                bedNumber: '',
+                assignMachine: '',
+                status,
+                checkInDate: user.staffDateStr || user.staffDate || '',
+                machineId: '',
+                // Extended employee fields
+                enrollId: user.enrollId,
+                staffNumber: user.staffNumber,
+                idNumber: user.idNumber,
+                icCard: user.icCard,
+                punchPwd: user.punchPwd?.toString(),
+                departmentId: user.departmentId,
+                staffTypeId: user.staffTypeId,
+                staffType: user.staffType,
+                staffStatus: user.staffStatus,
+                sex: user.sex,
+                stationId: user.stationId,
+                station: user.station,
+                address: user.address,
+                degreeId: user.degreeId,
+                degree: user.degree,
+                appLogin: user.appLogin,
+                punch: user.punch,
+                senior: user.senior,
+                admin: user.admin,
+                superAdmin: user.superAdmin,
+                adminRemark: user.adminRemark,
+                leave: user.leave,
+                leaveType: user.leaveType,
+                leaveDate: user.leaveDate,
+                leaveDateStr: user.leaveDateStr,
+                leaveReason: user.leaveReason,
+                photo: user.photo,
+                customerId: user.customerId,
+                remark: user.remark,
+            };
+        });
+
+        // Filter clients based on parameters
+        let filteredClients = clients;
+
+        if (params.enrollId !== undefined && params.enrollId !== null) {
+            filteredClients = filteredClients.filter((c) => c.enrollId === params.enrollId?.toString());
+        }
+        if (params.staffNumber) {
+            const staffNumberLower = params.staffNumber.toLowerCase();
+            filteredClients = filteredClients.filter((c) =>
+                c.staffNumber?.toLowerCase().includes(staffNumberLower)
+            );
+        }
+        if (params.name) {
+            const nameLower = params.name.toLowerCase();
+            filteredClients = filteredClients.filter((c) =>
+                `${c.firstName} ${c.lastName}`.toLowerCase().includes(nameLower)
+            );
+        }
+        if (params.mobile) {
+            const mobileLower = params.mobile.toLowerCase();
+            filteredClients = filteredClients.filter((c) =>
+                c.phone?.toLowerCase().includes(mobileLower)
+            );
+        }
 
         // Apply pagination
         const pageNum = params.pageNum || 1;
-        const limit = params.limit || filteredEmployees.length; // Default to all if no limit
+        const limit = params.limit || filteredClients.length;
         const startIndex = (pageNum - 1) * limit;
         const endIndex = startIndex + limit;
-        const paginatedEmployees = filteredEmployees.slice(startIndex, endIndex);
+        const paginatedClients = filteredClients.slice(startIndex, endIndex);
 
-        // Convert employees to clients
-        const clients = paginatedEmployees.map(mapEmployeeToClient);
-
-        return { data: clients };
+        return { data: paginatedClients };
     } catch (error) {
+        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
         return {
-            error: error instanceof Error ? error.message : 'Failed to fetch clients',
+            error: axiosError.response?.data?.error ||
+                axiosError.response?.data?.message ||
+                axiosError.message ||
+                'Failed to fetch clients',
         };
     }
 }

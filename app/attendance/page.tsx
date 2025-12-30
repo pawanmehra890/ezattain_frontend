@@ -1,12 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import axios from 'axios';
-import { getAttendanceRecords, type AttendanceRecord, type GetAttendanceRecordsParams } from '@/lib/api/attendance';
+import { useState, useEffect, useRef } from 'react';
+import { getAttendanceRecords, syncAttendance, type AttendanceRecord, type GetAttendanceRecordsParams } from '@/lib/api/attendance';
 import Pagination from '@/components/Pagination';
 import Link from 'next/link';
-import axiosInstance from '@/lib/api/interceptor';
-import { ATTENDANCE_API_CONFIG } from '@/lib/config';
 
 export default function AttendancePage() {
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
@@ -16,6 +13,7 @@ export default function AttendancePage() {
   const [totalRecords, setTotalRecords] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
+  const isInitialMount = useRef(true);
 
   // Filter states
   const [filters, setFilters] = useState<GetAttendanceRecordsParams>({
@@ -31,16 +29,16 @@ export default function AttendancePage() {
     departmentName: '',
   });
 
-  // Sync and fetch records on mount
+  // Fetch records on mount (without syncing)
   useEffect(() => {
-    syncAndFetchRecords();
+    fetchRecords();
+    isInitialMount.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Fetch records when page or page size changes (but not during initial sync)
+  // Fetch records when page or page size changes (but not on initial mount)
   useEffect(() => {
-    // Only fetch if we're not in the middle of syncing (which happens on mount)
-    if (!isSyncing) {
+    if (!isInitialMount.current) {
       fetchRecords();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -48,106 +46,25 @@ export default function AttendancePage() {
 
   /**
    * Sync attendance data from live server, then fetch records
-   * Step 1: Call Yunatt API from client-side
-   * Step 2: POST data to bulk API
    */
   const syncAndFetchRecords = async () => {
     setIsSyncing(true);
     setError(null);
 
     try {
-      console.log('[Attendance Page] Starting sync process...');
-      console.log('[Attendance Page] Step 1: Calling Yunatt API directly...');
+      // Step 1: Sync attendance from live server
+      console.log('[Attendance Page] Starting sync...');
+      const syncResponse = await syncAttendance();
 
-      // Step 1: Call Yunatt API directly (live URL)
-      const today = new Date();
-      const month = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`; // YYYY-MM
-      const queryParams = new URLSearchParams({
-        apiToken: ATTENDANCE_API_CONFIG.API_TOKEN,
-        cusId: ATTENDANCE_API_CONFIG.CUSTOMER_ID.toString(),
-        month, // Use month parameter format
-        pageNum: '1',
-        limit: '2000',
-      });
-
-      // Call Yunatt API directly (live URL)
-      const yunattApiUrl = `${ATTENDANCE_API_CONFIG.BASE_URL}${ATTENDANCE_API_CONFIG.ENDPOINTS.GET_CARD_RECORD}?${queryParams.toString()}`;
-
-      console.log('========================================');
-      console.log('[Attendance Page] Calling Yunatt API directly:');
-      console.log('Full URL:', yunattApiUrl);
-      console.log('Month:', month);
-      console.log('========================================');
-
-      // Use plain axios to call external Yunatt API (no auth token needed)
-      const yunattResponse = await axios.get(yunattApiUrl);
-
-      console.log('[Attendance Page] Yunatt API response received');
-      console.log('[Attendance Page] Response status:', yunattResponse.status);
-      console.log('[Attendance Page] Response data result:', yunattResponse.data.result);
-
-      if (yunattResponse.data.result === 500) {
-        throw new Error(yunattResponse.data.msg || 'Failed to fetch data from Yunatt API');
-      }
-
-      const records = yunattResponse.data.data?.rows || [];
-      console.log(`[Attendance Page] Fetched ${records.length} records from Yunatt API`);
-
-      if (records.length === 0) {
-        console.log('[Attendance Page] No records to sync');
-        // Still fetch existing records
-        if (filters.startdate && filters.enddate) {
-          const startDate = new Date(filters.startdate);
-          const endDate = new Date(filters.enddate);
-          if (endDate >= startDate) {
-            await fetchRecords();
-          }
-        }
+      if (syncResponse.error) {
+        setError(syncResponse.error);
         setIsSyncing(false);
         return;
       }
 
-      // Log sample record to verify data structure
-      if (records.length > 0) {
-        console.log('[Attendance Page] Sample record structure:', JSON.stringify(records[0], null, 2));
-      }
+      console.log('[Attendance Page] Sync successful, fetching records...');
 
-      // Step 2: POST data to bulk API using axiosInstance (which includes token)
-      console.log('[Attendance Page] Step 2: Posting data to bulk API...');
-      console.log('[Attendance Page] Records to sync:', records.length);
-
-      const bulkApiUrl = axiosInstance.defaults.baseURL + '/attendance/bulk';
-      console.log('========================================');
-      console.log('[Attendance Page] Bulk API Details:');
-      console.log('Full URL:', bulkApiUrl);
-      console.log('Method: POST');
-      console.log('Payload format: { rows: [...] }');
-      console.log('Records count:', records.length);
-      console.log('========================================');
-
-      // Prepare payload in the exact format: { rows: [...] }
-      const payload = { rows: records };
-
-      // Log first record to verify structure
-      if (records.length > 0) {
-        console.log('[Attendance Page] First record in payload:', JSON.stringify(payload.rows[0], null, 2));
-      }
-
-      const bulkResponse = await axiosInstance.post<{
-        success: boolean;
-        message: string;
-      }>('/attendance/bulk', payload);
-
-      console.log('[Attendance Page] Bulk API response:', bulkResponse.data);
-
-      if (bulkResponse.data.success) {
-        console.log(`[Attendance Page] Sync successful: ${bulkResponse.data.message}`);
-      } else {
-        console.warn('[Attendance Page] Sync warning:', bulkResponse.data);
-      }
-
-      // Step 3: Fetch attendance records from API
-      // Only fetch if dates are valid
+      // Step 2: Fetch attendance records from API
       if (filters.startdate && filters.enddate) {
         const startDate = new Date(filters.startdate);
         const endDate = new Date(filters.enddate);
@@ -162,23 +79,7 @@ export default function AttendancePage() {
       }
     } catch (err: any) {
       console.error('[Attendance Page] Sync error:', err);
-      console.error('[Attendance Page] Error details:', {
-        message: err?.message,
-        response: err?.response?.data,
-        status: err?.response?.status,
-        statusText: err?.response?.statusText,
-        url: err?.config?.url,
-        baseURL: err?.config?.baseURL,
-      });
       setError(err?.response?.data?.error || err?.message || 'Failed to sync attendance data');
-      // Even if sync fails, try to fetch existing records (only if dates are valid)
-      if (filters.startdate && filters.enddate) {
-        const startDate = new Date(filters.startdate);
-        const endDate = new Date(filters.enddate);
-        if (endDate >= startDate) {
-          await fetchRecords();
-        }
-      }
     } finally {
       setIsSyncing(false);
     }
@@ -362,28 +263,7 @@ export default function AttendancePage() {
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Attendance Management</h1>
           <p className="text-gray-600 dark:text-gray-400">View and filter employee attendance records</p>
         </div>
-        <button
-          onClick={syncAndFetchRecords}
-          disabled={isSyncing || isLoading}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors"
-        >
-          {isSyncing ? (
-            <>
-              <svg className="animate-spin h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-              </svg>
-              Syncing...
-            </>
-          ) : (
-            <>
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-              Refresh & Sync
-            </>
-          )}
-        </button>
+
       </div>
 
       {error && (
@@ -553,23 +433,28 @@ export default function AttendancePage() {
               Total: {totalRecords} records | Page {currentPage} of {totalPages}
             </p>
           </div>
-          <div className="flex items-center gap-3">
-            <label className="text-sm text-gray-700 dark:text-gray-300">Page Size:</label>
-            <select
-              value={pageSize}
-              onChange={(e) => {
-                setPageSize(parseInt(e.target.value));
-                setCurrentPage(1);
-              }}
-              className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-            >
-              <option value={15}>15</option>
-              <option value={30}>30</option>
-              <option value={50}>50</option>
-              <option value={100}>100</option>
-              <option value={2000}>2000 (Max)</option>
-            </select>
-          </div>
+          <button
+            onClick={syncAndFetchRecords}
+            disabled={isSyncing || isLoading}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors"
+          >
+            {isSyncing ? (
+              <>
+                <svg className="animate-spin h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                Syncing...
+              </>
+            ) : (
+              <>
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                Refresh & Sync
+              </>
+            )}
+          </button>
         </div>
 
         <div className="overflow-x-auto">

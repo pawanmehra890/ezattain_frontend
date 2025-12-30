@@ -4,6 +4,8 @@ import { useState, useEffect } from 'react';
 import {
   getDailyReport,
   getMonthlyReport,
+  syncDayReports,
+  syncMonthReports,
   type DailyReportRecord,
   type MonthlyReportRecord,
   type GetDailyReportParams,
@@ -25,6 +27,7 @@ export default function AttendanceReportPage() {
   const [dailyTotal, setDailyTotal] = useState(0);
   const [dailyCurrentPage, setDailyCurrentPage] = useState(1);
   const [dailyPageSize, setDailyPageSize] = useState(15);
+  const [dailySyncing, setDailySyncing] = useState(false);
   const [dailyFilters, setDailyFilters] = useState<GetDailyReportParams>({
     startdate: new Date(new Date().setDate(new Date().getDate() - 7)).toISOString().split('T')[0],
     enddate: new Date().toISOString().split('T')[0],
@@ -46,6 +49,7 @@ export default function AttendanceReportPage() {
   const [monthlyTotal, setMonthlyTotal] = useState(0);
   const [monthlyCurrentPage, setMonthlyCurrentPage] = useState(1);
   const [monthlyPageSize, setMonthlyPageSize] = useState(15);
+  const [monthlySyncing, setMonthlySyncing] = useState(false);
   const [monthlyFilters, setMonthlyFilters] = useState<GetMonthlyReportParams>({
     month: new Date().toISOString().slice(0, 7), // YYYY-MM format
     search: '',
@@ -57,14 +61,37 @@ export default function AttendanceReportPage() {
   // Departments for filter
   const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([]);
 
+  // Fetch departments once on mount
   useEffect(() => {
     fetchDepartments();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Fetch reports when tab changes
+  useEffect(() => {
     if (activeTab === 'daily') {
       fetchDailyReport();
     } else {
       fetchMonthlyReport();
     }
-  }, [activeTab, dailyCurrentPage, dailyPageSize, monthlyCurrentPage, monthlyPageSize]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
+
+  // Fetch daily report when pagination changes
+  useEffect(() => {
+    if (activeTab === 'daily') {
+      fetchDailyReport();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dailyCurrentPage, dailyPageSize]);
+
+  // Fetch monthly report when pagination changes
+  useEffect(() => {
+    if (activeTab === 'monthly') {
+      fetchMonthlyReport();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [monthlyCurrentPage, monthlyPageSize]);
 
   const fetchDepartments = async () => {
     try {
@@ -105,8 +132,8 @@ export default function AttendanceReportPage() {
         setDailyRecords([]);
         setDailyTotal(0);
       } else if (response.data) {
-        setDailyRecords(response.data.data.rows || []);
-        setDailyTotal(response.data.data.total || 0);
+        setDailyRecords(response.data.data?.rows || []);
+        setDailyTotal(response.data.data?.total || 0);
       }
     } catch (err) {
       setDailyError(err instanceof Error ? err.message : 'Failed to fetch daily report');
@@ -135,8 +162,8 @@ export default function AttendanceReportPage() {
         setMonthlyRecords([]);
         setMonthlyTotal(0);
       } else if (response.data) {
-        setMonthlyRecords(response.data.data.rows || []);
-        setMonthlyTotal(response.data.data.total || 0);
+        setMonthlyRecords(response.data.data?.rows || []);
+        setMonthlyTotal(response.data.data?.total || 0);
       }
     } catch (err) {
       setMonthlyError(err instanceof Error ? err.message : 'Failed to fetch monthly report');
@@ -214,6 +241,44 @@ export default function AttendanceReportPage() {
         ? currentIds.filter((id) => id !== deptId)
         : [...currentIds, deptId];
       handleMonthlyFilterChange('departmentIds', newIds);
+    }
+  };
+
+  const handleSyncDayReports = async () => {
+    setDailySyncing(true);
+    setDailyError(null);
+
+    try {
+      const syncResponse = await syncDayReports();
+      if (syncResponse.error) {
+        setDailyError(syncResponse.error);
+      } else {
+        // Refresh data after sync
+        await fetchDailyReport();
+      }
+    } catch (err: any) {
+      setDailyError(err?.message || 'Failed to sync day reports');
+    } finally {
+      setDailySyncing(false);
+    }
+  };
+
+  const handleSyncMonthReports = async () => {
+    setMonthlySyncing(true);
+    setMonthlyError(null);
+
+    try {
+      const syncResponse = await syncMonthReports();
+      if (syncResponse.error) {
+        setMonthlyError(syncResponse.error);
+      } else {
+        // Refresh data after sync
+        await fetchMonthlyReport();
+      }
+    } catch (err: any) {
+      setMonthlyError(err?.message || 'Failed to sync month reports');
+    } finally {
+      setMonthlySyncing(false);
     }
   };
 
@@ -448,9 +513,33 @@ export default function AttendanceReportPage() {
 
           {/* Daily Report Table */}
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
-            <div className="p-4 border-b border-gray-200 dark:border-gray-700">
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Daily Report</h2>
-              <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">Total: {dailyTotal} records</p>
+            <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Daily Report</h2>
+                <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">Total: {dailyTotal} records</p>
+              </div>
+              <button
+                onClick={handleSyncDayReports}
+                disabled={dailySyncing || dailyLoading}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors"
+              >
+                {dailySyncing ? (
+                  <>
+                    <svg className="animate-spin h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    Syncing...
+                  </>
+                ) : (
+                  <>
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    Sync Day Reports
+                  </>
+                )}
+              </button>
             </div>
 
             <div className="overflow-x-auto">
@@ -503,8 +592,8 @@ export default function AttendanceReportPage() {
                     </thead>
                     <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                       {dailyRecords.map((record, index) => (
-                        <tr key={index} className="hover:bg-gray-50 dark:hover:bg-gray-700">
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.day || '-'}</td>
+                        <tr key={record._id || index} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.dateStr || record.date || record.day || '-'}</td>
                           <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.shiftName || '-'}</td>
                           <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">{record.staffName || '-'}</td>
                           <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.staffNumber || '-'}</td>
@@ -512,26 +601,26 @@ export default function AttendanceReportPage() {
                           <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.work1 || '-'}</td>
                           <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.work2 || '-'}</td>
                           <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.work3 || '-'}</td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.should ?? '-'}</td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.ontime ?? '-'}</td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.workHour ?? '-'}</td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.leave ?? '-'}</td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.leaveHour ?? '-'}</td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.holiday ?? '-'}</td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.holidayHour ?? '-'}</td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.vacation ?? '-'}</td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.vacationHour ?? '-'}</td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.absent ?? '-'}</td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.absentHour ?? '-'}</td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.late ?? '-'}</td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.lateMinute ?? '-'}</td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.lv ?? '-'}</td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.lvMinute ?? '-'}</td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.normalOvertimeHour ?? '-'}</td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.weekendOvertimeHour ?? '-'}</td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.holidayOvertimeHour ?? '-'}</td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.trip ?? '-'}</td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.tripHour ?? '-'}</td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.totalShould ?? record.should ?? '-'}</td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.totalOnTime ?? record.ontime ?? '-'}</td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.totalWorkHour ?? record.workHour ?? '-'}</td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.totalLeave ?? record.leave ?? '-'}</td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.totalLeaveHour ?? record.leaveHour ?? '-'}</td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.totalHoliday ?? record.holiday ?? '-'}</td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.totalHolidayHour ?? record.holidayHour ?? '-'}</td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.totalVacation ?? record.vacation ?? '-'}</td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.totalVacationHour ?? record.vacationHour ?? '-'}</td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.totalAbsent ?? record.absent ?? '-'}</td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.totalAbsentHour ?? record.absentHour ?? '-'}</td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.totalLate ?? record.late ?? '-'}</td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.totalLateMinute ?? record.lateMinute ?? '-'}</td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.totalLv ?? record.lv ?? '-'}</td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.totalLvMinute ?? record.lvMinute ?? '-'}</td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.totalNormalOvertimeHour ?? record.normalOvertimeHour ?? '-'}</td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.totalWeekendOvertimeHour ?? record.weekendOvertimeHour ?? '-'}</td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.totalHolidayOvertimeHour ?? record.holidayOvertimeHour ?? '-'}</td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.totalTrip ?? record.trip ?? '-'}</td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.totalTripHour ?? record.tripHour ?? '-'}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -651,9 +740,33 @@ export default function AttendanceReportPage() {
 
           {/* Monthly Report Table */}
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
-            <div className="p-4 border-b border-gray-200 dark:border-gray-700">
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Monthly Report</h2>
-              <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">Total: {monthlyTotal} records</p>
+            <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Monthly Report</h2>
+                <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">Total: {monthlyTotal} records</p>
+              </div>
+              <button
+                onClick={handleSyncMonthReports}
+                disabled={monthlySyncing || monthlyLoading}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors"
+              >
+                {monthlySyncing ? (
+                  <>
+                    <svg className="animate-spin h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    Syncing...
+                  </>
+                ) : (
+                  <>
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    Sync Month Reports
+                  </>
+                )}
+              </button>
             </div>
 
             <div className="overflow-x-auto">
@@ -701,7 +814,7 @@ export default function AttendanceReportPage() {
                     </thead>
                     <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                       {monthlyRecords.map((record, index) => (
-                        <tr key={index} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                        <tr key={record._id || index} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                           <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.staffNumber || '-'}</td>
                           <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">{record.staffName || '-'}</td>
                           <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{record.departmentName || '-'}</td>

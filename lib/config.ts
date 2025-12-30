@@ -6,13 +6,30 @@ export const API_CONFIG = {
       LOGIN: '/auth/login',
     },
     CLIENTS: {
-      BASE: '/clients',
+      BASE: '/users',
       UPLOAD_EXCEL: '/clients/upload-excel',
       BY_ID: (id: string) => `/clients/${id}`,
+      SYNC: '/users/sync-now',
     },
     ATTENDANCE: {
       BASE: '/attendance',
-      BULK_SYNC: '/attendance/bulk',
+      SYNC: '/attendance/sync-now',
+    },
+    DEPARTMENTS: {
+      BASE: '/departments',
+      SYNC: '/departments/sync-now',
+    },
+    LEAVE_RECORDS: {
+      BASE: '/leave-records',
+      SYNC: '/leave-records/sync-now',
+    },
+    DAY_REPORTS: {
+      BASE: '/day-reports',
+      SYNC: '/day-reports/sync-now',
+    },
+    MONTH_REPORTS: {
+      BASE: '/month-reports',
+      SYNC: '/month-reports/sync-now',
     },
   },
 } as const;

@@ -1,47 +1,75 @@
-import axios, { AxiosError } from 'axios';
-import { ATTENDANCE_API_CONFIG } from '../config';
+import { AxiosError } from 'axios';
+import axiosInstance from './interceptor';
+import { API_CONFIG, getApiUrl } from '../config';
 
 // Daily Report Interfaces
 export interface DailyReportRecord {
-    day: string; // date
-    shiftName?: string; // Shift Name
-    work1?: string; // On Work 1/Off work 1
-    work2?: string; // On Work 2 / Off work 2
-    work3?: string; // On work 3 / Off work 3
-    rest?: number; // rest
-    should?: number; // Should (Days)
-    ontime?: number; // Actual (Days)
-    workHour?: number; // Actual (Hrs)
-    leave?: number; // Leave (Days)
-    leaveHour?: number; // leave (hours)
-    holiday?: number; // Holiday (Days)
-    holidayHour?: number; // Length of holiday (hours)
-    vacation?: number; // Vacation (days)
-    vacationHour?: number; // Vacation (hours)
-    absent?: number; // Absence (Days)
-    absentHour?: number; // Absenteeism duration (hours)
-    late?: number; // Late (Times)
-    lateMinute?: number; // Late (minutes)
-    lv?: number; // Leave early (Times)
-    lvMinute?: number; // Leave early (minutes)
-    normalOvertimeHour?: number; // Normal overtime hours (hours)
-    weekendOvertimeHour?: number; // Weekend overtime hours (hours)
-    holidayOvertimeHour?: number; // Holiday overtime hours (hours)
-    trip?: number; // Business Trip (Days)
-    tripHour?: number; // Business trip duration (hours)
-    staffName?: string; // Name
-    staffNumber?: string; // staff number
-    departmentName?: string; // department
+    _id: string;
+    id: number;
+    staffName: string;
+    staffNumber: string;
+    departmentName: string;
+    date: string;
+    dateStr: string;
+    totalShould: number;
+    totalOnTime: number;
+    totalLeave: number;
+    totalLeaveHour: number;
+    totalHoliday: number;
+    totalHolidayHour: number;
+    totalVacation: number;
+    totalVacationHour: number;
+    totalAbsent: number;
+    totalLate: number;
+    totalLateMinute: number;
+    totalLv: number;
+    totalLvMinute: number;
+    totalNormalOvertimeHour: number;
+    totalWeekendOvertimeHour: number;
+    totalHolidayOvertimeHour: number;
+    totalTrip: number;
+    totalTripHour: number;
+    totalAbsentHour: number;
+    totalWorkHour: number;
+    totalOvertimeHour: number;
+    customerId: number;
+    remark: string;
+    createdAt: string;
+    updatedAt: string;
+    __v: number;
+    // Legacy fields for backward compatibility
+    day?: string;
+    shiftName?: string;
+    work1?: string;
+    work2?: string;
+    work3?: string;
+    rest?: number;
+    should?: number;
+    ontime?: number;
+    workHour?: number;
+    leave?: number;
+    leaveHour?: number;
+    holiday?: number;
+    holidayHour?: number;
+    vacation?: number;
+    vacationHour?: number;
+    absent?: number;
+    absentHour?: number;
+    late?: number;
+    lateMinute?: number;
+    lv?: number;
+    lvMinute?: number;
+    normalOvertimeHour?: number;
+    weekendOvertimeHour?: number;
+    holidayOvertimeHour?: number;
+    trip?: number;
+    tripHour?: number;
 }
 
-export interface DailyReportResponse {
-    result: 200 | 500;
-    errCode: number;
-    msg: string;
-    data: {
-        total: number;
-        rows: DailyReportRecord[];
-    };
+export interface DayReportsResponse {
+    statusCode: number;
+    message: string;
+    data: DailyReportRecord[];
 }
 
 export interface GetDailyReportParams {
@@ -60,40 +88,45 @@ export interface GetDailyReportParams {
 
 // Monthly Report Interfaces
 export interface MonthlyReportRecord {
-    staffNumber: string; // staff number
-    staffName: string; // Name
-    departmentName: string; // department
-    totalShould?: number; // should (day)
-    totalOnTime?: number; // Actual (Days)
-    totalWorkHour?: number; // Actual (Hour)
-    totalLeave?: number; // Ask for leave (Days)
-    totalLeaveHour?: number; // Ask for leave (Hour)
-    totalHoliday?: number; // Holiday (Days)
-    totalHolidayHour?: number; // Holidays (Hour)
-    totalVacation?: number; // Vacation (Days)
-    totalVacationHour?: number; // Vacation (Hrs)
-    totalAbsent?: number; // Absence (Days)
-    totalAbsentHour?: number; // Absence (Hour)
-    totalLate?: number; // be late (Times)
-    totalLateMinute?: number; // be late (minute)
-    totalLv?: number; // Leave early (Times)
-    totalLvMinute?: number; // Leave early (minute)
-    totalNormalOvertimeHour?: number; // Normal overtime (Hour)
-    totalWeekendOvertimeHour?: number; // Weekend overtime (Hour)
-    totalHolidayOvertimeHour?: number; // Overtime during holidays (Hour)
-    totalTrip?: number; // business trip (days)
-    totalTripHour?: number; // business trip (Hour)
-    staffId?: number;
+    _id: string;
+    id: number;
+    staffId: number;
+    staffName: string;
+    staffNumber: string;
+    departmentName: string;
+    month: string;
+    totalShould: number;
+    totalOnTime: number;
+    totalLeave: number;
+    totalLeaveHour: number;
+    totalHoliday: number;
+    totalHolidayHour: number;
+    totalVacation: number;
+    totalVacationHour: number;
+    totalAbsent: number;
+    totalLate: number;
+    totalLateMinute: number;
+    totalLv: number;
+    totalLvMinute: number;
+    totalNormalOvertimeHour: number;
+    totalWeekendOvertimeHour: number;
+    totalHolidayOvertimeHour: number;
+    totalTrip: number;
+    totalTripHour: number;
+    totalAbsentHour: number;
+    totalWorkHour: number;
+    totalOvertimeHour: number;
+    customerId: number;
+    remark: string;
+    createdAt: string;
+    updatedAt: string;
+    __v: number;
 }
 
-export interface MonthlyReportResponse {
-    result: 200 | 500;
-    errCode: number;
-    msg: string;
-    data: {
-        total: number;
-        rows: MonthlyReportRecord[];
-    };
+export interface MonthReportsResponse {
+    statusCode: number;
+    message: string;
+    data: MonthlyReportRecord[];
 }
 
 export interface GetMonthlyReportParams {
@@ -110,29 +143,20 @@ export interface ApiResponse<T> {
 }
 
 /**
- * Load daily report data from local JSON file
+ * Sync day reports from live server to database
  */
-async function loadLocalDailyReportData(): Promise<DailyReportResponse | null> {
+export async function syncDayReports(): Promise<ApiResponse<{ success: boolean; message: string }>> {
     try {
-        const response = await fetch('/daily.json');
-        if (!response.ok) {
-            throw new Error('Failed to fetch daily report data');
-        }
-        const data = await response.json();
-        return {
-            result: (data.result === 200 || data.result === 500) ? data.result : 200,
-            errCode: data.errCode || 0,
-            msg: data.msg || '',
-            data: {
-                total: data.data?.total || 0,
-                rows: (data.data?.rows || []).map((record: any) => ({
-                    ...record,
-                })) as DailyReportRecord[],
-            },
-        };
+        const response = await axiosInstance.post(getApiUrl(API_CONFIG.ENDPOINTS.DAY_REPORTS.SYNC));
+        return { data: response.data };
     } catch (error) {
-        console.error('Failed to load local daily report data:', error);
-        return null;
+        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
+        return {
+            error: axiosError.response?.data?.error ||
+                axiosError.response?.data?.message ||
+                axiosError.message ||
+                'Failed to sync day reports',
+        };
     }
 }
 
@@ -156,10 +180,16 @@ function filterDailyReportRecords(
 
     // Filter by date range
     if (params.startdate) {
-        filtered = filtered.filter((record) => record.day >= params.startdate);
+        filtered = filtered.filter((record) => {
+            const recordDate = record.dateStr || record.date || record.day || '';
+            return recordDate >= params.startdate;
+        });
     }
     if (params.enddate) {
-        filtered = filtered.filter((record) => record.day <= params.enddate);
+        filtered = filtered.filter((record) => {
+            const recordDate = record.dateStr || record.date || record.day || '';
+            return recordDate <= params.enddate;
+        });
     }
 
     // Filter by departmentIds
@@ -174,27 +204,27 @@ function filterDailyReportRecords(
     // Filter by late
     if (params.late !== undefined) {
         if (params.late === 1) {
-            filtered = filtered.filter((record) => (record.late || 0) > 0);
+            filtered = filtered.filter((record) => (record.totalLate || record.late || 0) > 0);
         } else {
-            filtered = filtered.filter((record) => (record.late || 0) === 0);
+            filtered = filtered.filter((record) => (record.totalLate || record.late || 0) === 0);
         }
     }
 
     // Filter by lv (early leave)
     if (params.lv !== undefined) {
         if (params.lv === 1) {
-            filtered = filtered.filter((record) => (record.lv || 0) > 0);
+            filtered = filtered.filter((record) => (record.totalLv || record.lv || 0) > 0);
         } else {
-            filtered = filtered.filter((record) => (record.lv || 0) === 0);
+            filtered = filtered.filter((record) => (record.totalLv || record.lv || 0) === 0);
         }
     }
 
     // Filter by absent
     if (params.absent !== undefined) {
         if (params.absent === 1) {
-            filtered = filtered.filter((record) => (record.absent || 0) > 0);
+            filtered = filtered.filter((record) => (record.totalAbsent || record.absent || 0) > 0);
         } else {
-            filtered = filtered.filter((record) => (record.absent || 0) === 0);
+            filtered = filtered.filter((record) => (record.totalAbsent || record.absent || 0) === 0);
         }
     }
 
@@ -202,15 +232,15 @@ function filterDailyReportRecords(
     if (params.overtime !== undefined) {
         if (params.overtime === 1) {
             filtered = filtered.filter((record) =>
-                (record.normalOvertimeHour || 0) > 0 ||
-                (record.weekendOvertimeHour || 0) > 0 ||
-                (record.holidayOvertimeHour || 0) > 0
+                (record.totalNormalOvertimeHour || record.normalOvertimeHour || 0) > 0 ||
+                (record.totalWeekendOvertimeHour || record.weekendOvertimeHour || 0) > 0 ||
+                (record.totalHolidayOvertimeHour || record.holidayOvertimeHour || 0) > 0
             );
         } else {
             filtered = filtered.filter((record) =>
-                (record.normalOvertimeHour || 0) === 0 &&
-                (record.weekendOvertimeHour || 0) === 0 &&
-                (record.holidayOvertimeHour || 0) === 0
+                (record.totalNormalOvertimeHour || record.normalOvertimeHour || 0) === 0 &&
+                (record.totalWeekendOvertimeHour || record.weekendOvertimeHour || 0) === 0 &&
+                (record.totalHolidayOvertimeHour || record.holidayOvertimeHour || 0) === 0
             );
         }
     }
@@ -218,9 +248,9 @@ function filterDailyReportRecords(
     // Filter by leave
     if (params.leave !== undefined) {
         if (params.leave === 1) {
-            filtered = filtered.filter((record) => (record.leave || 0) > 0);
+            filtered = filtered.filter((record) => (record.totalLeave || record.leave || 0) > 0);
         } else {
-            filtered = filtered.filter((record) => (record.leave || 0) === 0);
+            filtered = filtered.filter((record) => (record.totalLeave || record.leave || 0) === 0);
         }
     }
 
@@ -228,23 +258,65 @@ function filterDailyReportRecords(
 }
 
 /**
- * Get daily report from local JSON file (temporary solution)
- * TODO: Replace with API call after implementing 5-minute sync to DB
+ * Get daily report from API endpoint
  */
 export async function getDailyReport(
     params: GetDailyReportParams
-): Promise<ApiResponse<DailyReportResponse>> {
+): Promise<ApiResponse<{ statusCode: number; message: string; data: { total: number; rows: DailyReportRecord[] } }>> {
     try {
-        const localData = await loadLocalDailyReportData();
+        // Build query parameters
+        const queryParams = new URLSearchParams();
+        
+        if (params.pageNum) {
+            queryParams.append('page', params.pageNum.toString());
+        }
+        if (params.limit) {
+            queryParams.append('limit', params.limit.toString());
+        }
+        if (params.startdate) {
+            queryParams.append('startDate', params.startdate);
+        }
+        if (params.enddate) {
+            queryParams.append('endDate', params.enddate);
+        }
+        if (params.search) {
+            queryParams.append('search', params.search);
+        }
+        if (params.departmentIds && params.departmentIds.length > 0) {
+            queryParams.append('departmentIds', params.departmentIds.join(','));
+        }
+        if (params.late !== undefined) {
+            queryParams.append('late', params.late.toString());
+        }
+        if (params.lv !== undefined) {
+            queryParams.append('lv', params.lv.toString());
+        }
+        if (params.absent !== undefined) {
+            queryParams.append('absent', params.absent.toString());
+        }
+        if (params.overtime !== undefined) {
+            queryParams.append('overtime', params.overtime.toString());
+        }
+        if (params.leave !== undefined) {
+            queryParams.append('leave', params.leave.toString());
+        }
 
-        if (!localData) {
+        const url = getApiUrl(API_CONFIG.ENDPOINTS.DAY_REPORTS.BASE);
+        const fullUrl = queryParams.toString() ? `${url}?${queryParams.toString()}` : url;
+
+        const response = await axiosInstance.get<DayReportsResponse>(fullUrl);
+        
+        if (response.data.statusCode !== 200) {
             return {
-                error: 'Failed to load daily report data from local file',
+                error: response.data.message || 'Failed to fetch day reports',
             };
         }
 
-        // Filter records
-        const filteredRecords = filterDailyReportRecords(localData.data.rows, params);
+        // Map the data to match the expected format
+        const records = response.data.data || [];
+        
+        // Apply client-side filtering if needed (for fields not supported by API)
+        const filteredRecords = filterDailyReportRecords(records, params);
 
         // Apply pagination
         const pageNum = params.pageNum || 1;
@@ -255,7 +327,8 @@ export async function getDailyReport(
 
         return {
             data: {
-                ...localData,
+                statusCode: response.data.statusCode,
+                message: response.data.message,
                 data: {
                     total: filteredRecords.length,
                     rows: paginatedRecords,
@@ -263,37 +336,32 @@ export async function getDailyReport(
             },
         };
     } catch (error) {
-        console.error('Error in getDailyReport:', error);
+        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
+        console.error('[Day Reports API] Error fetching day reports:', axiosError);
         return {
-            error: error instanceof Error ? error.message : 'Failed to fetch daily report',
+            error: axiosError.response?.data?.error ||
+                axiosError.response?.data?.message ||
+                axiosError.message ||
+                'Failed to fetch day reports',
         };
     }
 }
 
 /**
- * Load monthly report data from local JSON file
+ * Sync month reports from live server to database
  */
-async function loadLocalMonthlyReportData(): Promise<MonthlyReportResponse | null> {
+export async function syncMonthReports(): Promise<ApiResponse<{ success: boolean; message: string }>> {
     try {
-        const response = await fetch('/monthly.json');
-        if (!response.ok) {
-            throw new Error('Failed to fetch monthly report data');
-        }
-        const data = await response.json();
-        return {
-            result: (data.result === 200 || data.result === 500) ? data.result : 200,
-            errCode: data.errCode || 0,
-            msg: data.msg || '',
-            data: {
-                total: data.data?.total || 0,
-                rows: (data.data?.rows || []).map((record: any) => ({
-                    ...record,
-                })) as MonthlyReportRecord[],
-            },
-        };
+        const response = await axiosInstance.post(getApiUrl(API_CONFIG.ENDPOINTS.MONTH_REPORTS.SYNC));
+        return { data: response.data };
     } catch (error) {
-        console.error('Failed to load local monthly report data:', error);
-        return null;
+        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
+        return {
+            error: axiosError.response?.data?.error ||
+                axiosError.response?.data?.message ||
+                axiosError.message ||
+                'Failed to sync month reports',
+        };
     }
 }
 
@@ -315,11 +383,9 @@ function filterMonthlyReportRecords(
         );
     }
 
-    // Filter by month (if day is in the record, filter by it)
+    // Filter by month
     if (params.month) {
-        // For monthly reports, we typically filter by the month field if available
-        // Since the data structure may vary, we'll keep all records for now
-        // This can be enhanced based on actual data structure
+        filtered = filtered.filter((record) => record.month === params.month);
     }
 
     // Filter by departmentIds
@@ -335,23 +401,47 @@ function filterMonthlyReportRecords(
 }
 
 /**
- * Get monthly report from local JSON file (temporary solution)
- * TODO: Replace with API call after implementing 5-minute sync to DB
+ * Get monthly report from API endpoint
  */
 export async function getMonthlyReport(
     params: GetMonthlyReportParams
-): Promise<ApiResponse<MonthlyReportResponse>> {
+): Promise<ApiResponse<{ statusCode: number; message: string; data: { total: number; rows: MonthlyReportRecord[] } }>> {
     try {
-        const localData = await loadLocalMonthlyReportData();
+        // Build query parameters
+        const queryParams = new URLSearchParams();
+        
+        if (params.pageNum) {
+            queryParams.append('page', params.pageNum.toString());
+        }
+        if (params.limit) {
+            queryParams.append('limit', params.limit.toString());
+        }
+        if (params.month) {
+            queryParams.append('month', params.month);
+        }
+        if (params.search) {
+            queryParams.append('search', params.search);
+        }
+        if (params.departmentIds && params.departmentIds.length > 0) {
+            queryParams.append('departmentIds', params.departmentIds.join(','));
+        }
 
-        if (!localData) {
+        const url = getApiUrl(API_CONFIG.ENDPOINTS.MONTH_REPORTS.BASE);
+        const fullUrl = queryParams.toString() ? `${url}?${queryParams.toString()}` : url;
+
+        const response = await axiosInstance.get<MonthReportsResponse>(fullUrl);
+        
+        if (response.data.statusCode !== 200) {
             return {
-                error: 'Failed to load monthly report data from local file',
+                error: response.data.message || 'Failed to fetch month reports',
             };
         }
 
-        // Filter records
-        const filteredRecords = filterMonthlyReportRecords(localData.data.rows, params);
+        // Map the data to match the expected format
+        const records = response.data.data || [];
+        
+        // Apply client-side filtering if needed (for fields not supported by API)
+        const filteredRecords = filterMonthlyReportRecords(records, params);
 
         // Apply pagination
         const pageNum = params.pageNum || 1;
@@ -362,7 +452,8 @@ export async function getMonthlyReport(
 
         return {
             data: {
-                ...localData,
+                statusCode: response.data.statusCode,
+                message: response.data.message,
                 data: {
                     total: filteredRecords.length,
                     rows: paginatedRecords,
@@ -370,100 +461,15 @@ export async function getMonthlyReport(
             },
         };
     } catch (error) {
-        console.error('Error in getMonthlyReport:', error);
+        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
+        console.error('[Month Reports API] Error fetching month reports:', axiosError);
         return {
-            error: error instanceof Error ? error.message : 'Failed to fetch monthly report',
-        };
-    }
-}
-
-/**
- * Get daily report from the global API (for future use)
- */
-export async function getDailyReportFromAPI(
-    params: GetDailyReportParams
-): Promise<ApiResponse<DailyReportResponse>> {
-    try {
-        const queryParams = new URLSearchParams({
-            apiToken: ATTENDANCE_API_CONFIG.API_TOKEN,
-            cusId: ATTENDANCE_API_CONFIG.CUSTOMER_ID.toString(),
-            startdate: params.startdate,
-            enddate: params.enddate,
-            ...(params.search && { search: params.search }),
-            ...(params.pageNum && { pageNum: params.pageNum.toString() }),
-            ...(params.limit && { limit: params.limit.toString() }),
-            ...(params.departmentIds && params.departmentIds.length > 0 && {
-                departmentIds: params.departmentIds.join(','),
-            }),
-            ...(params.late !== undefined && { late: params.late.toString() }),
-            ...(params.lv !== undefined && { lv: params.lv.toString() }),
-            ...(params.absent !== undefined && { absent: params.absent.toString() }),
-            ...(params.overtime !== undefined && { overtime: params.overtime.toString() }),
-            ...(params.leave !== undefined && { leave: params.leave.toString() }),
-        });
-
-        const response = await axios.get<DailyReportResponse>(
-            `${ATTENDANCE_API_CONFIG.BASE_URL}/getDayReport?${queryParams.toString()}`
-        );
-
-        if (response.data.result === 500) {
-            return {
-                error: response.data.msg || 'Failed to fetch daily report',
-            };
-        }
-
-        return { data: response.data };
-    } catch (error) {
-        const axiosError = error as AxiosError<{ msg?: string; error?: string }>;
-        return {
-            error:
-                axiosError.response?.data?.msg ||
-                axiosError.response?.data?.error ||
+            error: axiosError.response?.data?.error ||
+                axiosError.response?.data?.message ||
                 axiosError.message ||
-                'Failed to fetch daily report',
+                'Failed to fetch month reports',
         };
     }
 }
 
-/**
- * Get monthly report from the global API (for future use)
- */
-export async function getMonthlyReportFromAPI(
-    params: GetMonthlyReportParams
-): Promise<ApiResponse<MonthlyReportResponse>> {
-    try {
-        const queryParams = new URLSearchParams({
-            apiToken: ATTENDANCE_API_CONFIG.API_TOKEN,
-            cusId: ATTENDANCE_API_CONFIG.CUSTOMER_ID.toString(),
-            month: params.month,
-            ...(params.search && { search: params.search }),
-            ...(params.pageNum && { pageNum: params.pageNum.toString() }),
-            ...(params.limit && { limit: params.limit.toString() }),
-            ...(params.departmentIds && params.departmentIds.length > 0 && {
-                departmentIds: params.departmentIds.join(','),
-            }),
-        });
-
-        const response = await axios.get<MonthlyReportResponse>(
-            `${ATTENDANCE_API_CONFIG.BASE_URL}/getMonthReport?${queryParams.toString()}`
-        );
-
-        if (response.data.result === 500) {
-            return {
-                error: response.data.msg || 'Failed to fetch monthly report',
-            };
-        }
-
-        return { data: response.data };
-    } catch (error) {
-        const axiosError = error as AxiosError<{ msg?: string; error?: string }>;
-        return {
-            error:
-                axiosError.response?.data?.msg ||
-                axiosError.response?.data?.error ||
-                axiosError.message ||
-                'Failed to fetch monthly report',
-        };
-    }
-}
 

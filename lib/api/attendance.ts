@@ -1,16 +1,6 @@
-import axios, { AxiosError } from 'axios';
+import { AxiosError } from 'axios';
 import axiosInstance from './interceptor';
-import { ATTENDANCE_API_CONFIG, API_BASE_URL, getApiUrl } from '../config';
-
-// Log configuration on module load (for debugging)
-if (typeof window !== 'undefined') {
-    console.log('[Attendance API] Configuration loaded:');
-    console.log('  API_BASE_URL:', API_BASE_URL);
-    console.log('  getApiUrl("/attendance"):', getApiUrl('/attendance'));
-    console.log('  getApiUrl("/attendance/bulk"):', getApiUrl('/attendance/bulk'));
-    console.log('  Yunatt BASE_URL:', ATTENDANCE_API_CONFIG.BASE_URL);
-    console.log('  Yunatt Endpoint:', ATTENDANCE_API_CONFIG.ENDPOINTS.GET_CARD_RECORD);
-}
+import { API_CONFIG } from '../config';
 
 export interface AttendanceRecord {
     id: number;
@@ -177,24 +167,35 @@ function filterAttendanceRecords(
 }
 
 /**
+ * Sync attendance from live server to database
+ */
+export async function syncAttendance(): Promise<ApiResponse<{ success: boolean; message: string }>> {
+    try {
+        const response = await axiosInstance.post(API_CONFIG.ENDPOINTS.ATTENDANCE.SYNC);
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
+        return {
+            error: axiosError.response?.data?.error ||
+                axiosError.response?.data?.message ||
+                axiosError.message ||
+                'Failed to sync attendance',
+        };
+    }
+}
+
+/**
  * Get attendance records from API endpoint
- * Fetches data from {{base_url}}/attendance?page=1&limit=10
+ * Fetches data from {{base_url}}/api/attendance?page=1&limit=10
  */
 export async function getAttendanceRecords(
     params: GetAttendanceRecordsParams
 ): Promise<ApiResponse<AttendanceResponse>> {
     try {
-        const pageNum = params.pageNum || 1;
-        const limit = params.limit || 15;
-
-        // Log base configuration
-        console.log('[getAttendanceRecords] API Base URL:', getApiUrl('/'));
-        console.log('[getAttendanceRecords] Endpoint:', '/attendance');
-
         // Build query parameters
         const queryParams = new URLSearchParams({
-            page: pageNum.toString(),
-            limit: limit.toString(),
+            page: (params.pageNum || 1).toString(),
+            limit: (params.limit || 15).toString(),
         });
 
         // Add optional filters
@@ -220,43 +221,48 @@ export async function getAttendanceRecords(
             queryParams.append('departmentName', params.departmentName);
         }
 
-        const fullUrl = `${getApiUrl('/attendance')}?${queryParams.toString()}`;
-        console.log('========================================');
-        console.log('[getAttendanceRecords] Generated URL:');
-        console.log('Full URL:', fullUrl);
-        console.log('Base URL:', getApiUrl('/attendance'));
-        console.log('Query Params:', queryParams.toString());
-        console.log('All Params:', Object.fromEntries(queryParams));
-        console.log('========================================');
+        // Call API endpoint /api/attendance
+        const response = await axiosInstance.get<{
+            message: string;
+            data: {
+                total: number;
+                rows: any[];
+            };
+        }>(`${API_CONFIG.ENDPOINTS.ATTENDANCE.BASE}?${queryParams.toString()}`);
 
-        const response = await axiosInstance.get<AttendanceResponse>(fullUrl);
-
-        if (response.data.result === 500) {
+        if (response.data.message !== 'Success' || !response.data.data) {
             return {
-                error: response.data.msg || 'Failed to fetch attendance records',
+                error: response.data.message || 'Failed to fetch attendance records',
             };
         }
 
-        return { data: response.data };
-    } catch (error) {
-        // Fallback to local JSON if API fails
-        console.warn('API call failed, falling back to local data:', error);
-        const localData = await loadLocalAttendanceData();
-        if (!localData) {
-            return {
-                error: error instanceof Error ? error.message : 'Failed to fetch attendance records',
-            };
-        }
-
-        // Filter the records based on parameters
-        const filteredRecords = filterAttendanceRecords(localData.data.rows, params);
-
-        // Apply pagination
-        const pageNum = params.pageNum || 1;
-        const limit = params.limit || 15;
-        const startIndex = (pageNum - 1) * limit;
-        const endIndex = startIndex + limit;
-        const paginatedRecords = filteredRecords.slice(startIndex, endIndex);
+        // Map API response to AttendanceRecord format
+        const records: AttendanceRecord[] = response.data.data.rows.map((row: any) => ({
+            id: row.id || 0,
+            staffId: row.staffId || 0,
+            staffNumber: row.staffNumber || '',
+            enrollId: row.enrollId || 0,
+            staffName: row.staffName || '',
+            type: (row.type !== undefined ? row.type : 0) as 0 | 1 | 2 | 3,
+            supplementId: row.supplementId || '',
+            arriveTime: row.arriveTime || '',
+            arriveTimeStr: row.arriveTimeStr || '',
+            series: row.series || '',
+            mode: row.mode || 0,
+            inout: (row.inout !== undefined ? row.inout : 0) as 0 | 1,
+            event: row.event || 0,
+            checkpointId: row.checkpointId || '',
+            longitude: row.longitude || '',
+            latitude: row.latitude || '',
+            address: row.address || '',
+            remark: row.remark || '',
+            customerId: row.customerId || 0,
+            logimage: row.logimage || '',
+            temperature: row.temperature || 0,
+            temperatureFah: row.temperatureFah || '',
+            deptId: row.deptId || 0,
+            deptName: row.deptName || '',
+        }));
 
         return {
             data: {
@@ -264,179 +270,21 @@ export async function getAttendanceRecords(
                 errCode: 0,
                 msg: '',
                 data: {
-                    total: filteredRecords.length,
-                    rows: paginatedRecords,
+                    total: response.data.data.total,
+                    rows: records,
                 },
             },
         };
-    }
-}
-
-/**
- * Sync attendance data from live server to database
- * Calls {{base_url}}/attendance/bulk with current date data
- */
-export interface BulkAttendanceSyncRequest {
-    rows: AttendanceRecord[];
-}
-
-export async function syncAttendanceBulk(
-    records: AttendanceRecord[],
-    token?: string
-): Promise<ApiResponse<{ success: boolean; message: string }>> {
-    try {
-        console.log('[syncAttendanceBulk] Starting bulk sync...');
-        console.log('[syncAttendanceBulk] Records count:', records.length);
-        console.log('[syncAttendanceBulk] Token provided:', !!token);
-
-        const config: any = {
-            headers: {
-                'Content-Type': 'application/json',
-            },
-        };
-
-        if (token) {
-            config.headers.Authorization = `Bearer ${token}`;
-        }
-
-        const payload = { rows: records };
-        const fullUrl = getApiUrl('/attendance/bulk');
-
-        console.log('========================================');
-        console.log('[syncAttendanceBulk] Generated URL:');
-        console.log('Full URL:', fullUrl);
-        console.log('Method: POST');
-        console.log('Payload rows count:', payload.rows.length);
-        console.log('Headers:', config.headers);
-        console.log('========================================');
-
-        const response = await axiosInstance.post<{ success: boolean; message: string }>(
-            fullUrl,
-            payload,
-            config
-        );
-
-        console.log('[syncAttendanceBulk] Sync successful:', response.data);
-        return { data: response.data };
     } catch (error) {
-        console.error('[syncAttendanceBulk] Error:', error);
-        const axiosError = error as AxiosError<{ msg?: string; error?: string; message?: string }>;
+        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
         return {
-            error:
-                axiosError.response?.data?.msg ||
-                axiosError.response?.data?.error ||
+            error: axiosError.response?.data?.error ||
                 axiosError.response?.data?.message ||
-                axiosError.message ||
-                'Failed to sync attendance data',
-        };
-    }
-}
-
-/**
- * Get current date attendance records from live server (Yunatt API)
- * Used for syncing current date data every 5 minutes
- */
-export async function getCurrentDateAttendanceFromLiveServer(): Promise<ApiResponse<AttendanceResponse>> {
-    console.log('========================================');
-    console.log('[getCurrentDateAttendanceFromLiveServer] Function called');
-    console.log('[getCurrentDateAttendanceFromLiveServer] Timestamp:', new Date().toISOString());
-
-    try {
-        const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
-        console.log('[getCurrentDateAttendanceFromLiveServer] Fetching data for date:', today);
-
-        const queryParams = new URLSearchParams({
-            apiToken: ATTENDANCE_API_CONFIG.API_TOKEN,
-            cusId: ATTENDANCE_API_CONFIG.CUSTOMER_ID.toString(),
-            startdate: today,
-            enddate: today,
-            pageNum: '1',
-            limit: '2000', // Get all records for current date
-        });
-
-        const apiUrl = `${ATTENDANCE_API_CONFIG.BASE_URL}${ATTENDANCE_API_CONFIG.ENDPOINTS.GET_CARD_RECORD}?${queryParams.toString()}`;
-
-        console.log('========================================');
-        console.log('[getCurrentDateAttendanceFromLiveServer] Generated URL:');
-        console.log('Full URL:', apiUrl);
-        console.log('Base URL:', ATTENDANCE_API_CONFIG.BASE_URL);
-        console.log('Endpoint:', ATTENDANCE_API_CONFIG.ENDPOINTS.GET_CARD_RECORD);
-        console.log('Query Params:', queryParams.toString());
-        console.log('All Params:', Object.fromEntries(queryParams));
-        console.log('API Token:', ATTENDANCE_API_CONFIG.API_TOKEN);
-        console.log('Customer ID:', ATTENDANCE_API_CONFIG.CUSTOMER_ID);
-        console.log('========================================');
-
-        const response = await axios.get<AttendanceResponse>(apiUrl);
-
-        console.log('[getCurrentDateAttendanceFromLiveServer] Response received');
-        console.log('[getCurrentDateAttendanceFromLiveServer] Response status:', response.status);
-        console.log('[getCurrentDateAttendanceFromLiveServer] Response data result:', response.data.result);
-        console.log('[getCurrentDateAttendanceFromLiveServer] Records count:', response.data.data?.rows?.length || 0);
-        console.log('========================================');
-
-        if (response.data.result === 500) {
-            return {
-                error: response.data.msg || 'Failed to fetch current date attendance records',
-            };
-        }
-
-        return { data: response.data };
-    } catch (error) {
-        const axiosError = error as AxiosError<{ msg?: string; error?: string }>;
-        return {
-            error:
-                axiosError.response?.data?.msg ||
-                axiosError.response?.data?.error ||
-                axiosError.message ||
-                'Failed to fetch current date attendance records',
-        };
-    }
-}
-
-/**
- * Get attendance records from the API (original implementation - kept for future use)
- * TODO: Use this after implementing 5-minute sync to DB
- */
-export async function getAttendanceRecordsFromAPI(
-    params: GetAttendanceRecordsParams
-): Promise<ApiResponse<AttendanceResponse>> {
-    try {
-        const queryParams = new URLSearchParams({
-            apiToken: ATTENDANCE_API_CONFIG.API_TOKEN,
-            cusId: ATTENDANCE_API_CONFIG.CUSTOMER_ID.toString(),
-            startdate: params.startdate,
-            enddate: params.enddate,
-            ...(params.enrollId && { enrollId: params.enrollId.toString() }),
-            ...(params.staffNumber && { staffNumber: params.staffNumber }),
-            ...(params.staffName && { staffName: params.staffName }),
-            ...(params.series && { series: params.series }),
-            ...(params.pageNum && { pageNum: params.pageNum.toString() }),
-            ...(params.limit && { limit: params.limit.toString() }),
-            ...(params.queryPic !== undefined && { queryPic: params.queryPic.toString() }),
-            ...(params.departmentName && { departmentName: params.departmentName }),
-        });
-
-        const response = await axios.get<AttendanceResponse>(
-            `${ATTENDANCE_API_CONFIG.BASE_URL}${ATTENDANCE_API_CONFIG.ENDPOINTS.GET_CARD_RECORD}?${queryParams.toString()}`
-        );
-
-        if (response.data.result === 500) {
-            return {
-                error: response.data.msg || 'Failed to fetch attendance records',
-            };
-        }
-
-        return { data: response.data };
-    } catch (error) {
-        const axiosError = error as AxiosError<{ msg?: string; error?: string }>;
-        return {
-            error:
-                axiosError.response?.data?.msg ||
-                axiosError.response?.data?.error ||
                 axiosError.message ||
                 'Failed to fetch attendance records',
         };
     }
 }
+
+
 

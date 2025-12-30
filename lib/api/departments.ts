@@ -1,5 +1,6 @@
 import axios, { AxiosError } from 'axios';
-import { DEPARTMENT_API_CONFIG } from '../config';
+import axiosInstance from './interceptor';
+import { DEPARTMENT_API_CONFIG, API_CONFIG } from '../config';
 
 export interface Department {
     id: number;
@@ -90,25 +91,58 @@ function filterDepartments(
 }
 
 /**
- * Get departments from local JSON file (temporary solution)
- * TODO: Replace with API call after implementing 5-minute sync to DB
- * Future: Call global API every 5 min -> Save to DB -> Fetch from our API
+ * Sync departments from live server to database
+ */
+export async function syncDepartments(): Promise<ApiResponse<{ success: boolean; message: string }>> {
+    try {
+        const response = await axiosInstance.post(API_CONFIG.ENDPOINTS.DEPARTMENTS.SYNC);
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
+        return {
+            error: axiosError.response?.data?.error ||
+                axiosError.response?.data?.message ||
+                axiosError.message ||
+                'Failed to sync departments',
+        };
+    }
+}
+
+/**
+ * Get departments from API endpoint
  */
 export async function getDepartments(
     params: GetDepartmentsParams = {}
 ): Promise<ApiResponse<DepartmentResponse>> {
     try {
-        // Load data from local JSON file
-        const localData = await loadLocalDepartmentData();
+        // Call API endpoint /api/departments
+        const response = await axiosInstance.get<{
+            statusCode: number;
+            message: string;
+            data: any[];
+        }>(API_CONFIG.ENDPOINTS.DEPARTMENTS.BASE);
 
-        if (!localData) {
+        if (response.data.statusCode !== 200 || !response.data.data) {
             return {
-                error: 'Failed to load department data from local file',
+                error: response.data.message || 'Failed to fetch departments',
             };
         }
 
+        // Map API response to Department format
+        const departments: Department[] = response.data.data.map((dept: any) => ({
+            id: dept.id,
+            name: dept.name || '',
+            code: dept.code || '',
+            phone: dept.phone || '',
+            createDate: dept.createDate || '',
+            createDateStr: dept.createDateStr || '',
+            remark: dept.remark || '',
+            parentId: dept.parentId || '',
+            customerId: dept.customerId || 0,
+        }));
+
         // Filter the departments based on parameters
-        const filteredDepartments = filterDepartments(localData.data, params);
+        const filteredDepartments = filterDepartments(departments, params);
 
         return {
             data: {
@@ -119,8 +153,12 @@ export async function getDepartments(
             },
         };
     } catch (error) {
+        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
         return {
-            error: error instanceof Error ? error.message : 'Failed to fetch departments',
+            error: axiosError.response?.data?.error ||
+                axiosError.response?.data?.message ||
+                axiosError.message ||
+                'Failed to fetch departments',
         };
     }
 }

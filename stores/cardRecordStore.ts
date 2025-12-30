@@ -52,10 +52,6 @@ interface CardRecordState {
   setCurrentPage: (page: number) => void;
 }
 
-const API_TOKEN = 'b90fe4ac-3ad3-4141-96b3-3c064b6fd021';
-const CUS_ID = '9085';
-const API_BASE_URL = 'https://global.yunatt.com/api/v2/getCardRecord';
-
 export const useCardRecordStore = create<CardRecordState>((set, get) => ({
   records: [],
   total: 0,
@@ -74,30 +70,13 @@ export const useCardRecordStore = create<CardRecordState>((set, get) => ({
     set({ loading: true, error: null });
 
     try {
-      const url = `${API_BASE_URL}?apiToken=${API_TOKEN}&cusId=${CUS_ID}&startdate=${startDate}&enddate=${endDate}`;
-
-      const response = await fetch(url);
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      const data: CardRecordResponse = await response.json();
-
-      if (data.result === 200 && data.errCode === 0) {
-        set({
-          records: data.data.rows || [],
-          total: data.data.total || 0,
-          loading: false,
-          error: null,
-          currentPage: page,
-        });
-      } else if (data.result === 500 && data.errCode === 400005) {
-        // Handle rate limiting
-        throw new Error('Too many requests. Please try again later.');
-      } else {
-        throw new Error(data.msg || 'Failed to fetch records');
-      }
+      // Yunatt API calls removed - using local data only
+      set({
+        loading: false,
+        error: 'Yunatt API calls have been removed. Please use the attendance API instead.',
+        records: [],
+        total: 0,
+      });
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
       set({

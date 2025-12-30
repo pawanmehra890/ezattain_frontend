@@ -24,6 +24,7 @@ export const routes = {
     occupancyReport: '/reports/occupancy',
     attendance: '/attendance',
     attendanceReport: '/attendance/report',
+    leaveManagement: '/attendance/leave-management',
     departments: '/system-settings/departments',
 } as const;
 
@@ -65,6 +66,11 @@ export const navigationItems: NavItem[] = [
                 label: 'Attendance Report',
                 path: routes.attendanceReport,
                 icon: 'file-bar-chart',
+            },
+            {
+                label: 'Leave Management',
+                path: routes.leaveManagement,
+                icon: 'calendar',
             },
         ],
     },
