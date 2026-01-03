@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { getAttendanceRecords, syncAttendance, type AttendanceRecord, type GetAttendanceRecordsParams } from '@/lib/api/attendance';
 import Pagination from '@/components/Pagination';
 import Link from 'next/link';
+import toast from 'react-hot-toast';
 
 export default function AttendancePage() {
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
@@ -57,11 +58,13 @@ export default function AttendancePage() {
       const syncResponse = await syncAttendance();
 
       if (syncResponse.error) {
+        toast.error(syncResponse.error);
         setError(syncResponse.error);
         setIsSyncing(false);
         return;
       }
 
+      toast.success('Attendance synced successfully!');
       console.log('[Attendance Page] Sync successful, fetching records...');
 
       // Step 2: Fetch attendance records from API
@@ -72,14 +75,18 @@ export default function AttendancePage() {
           await fetchRecords();
         } else {
           console.warn('[Attendance Page] Invalid date range, skipping fetch');
-          setError('Please set a valid date range (end date must be after start date)');
+          const errorMsg = 'Please set a valid date range (end date must be after start date)';
+          toast.error(errorMsg);
+          setError(errorMsg);
         }
       } else {
         await fetchRecords();
       }
     } catch (err: any) {
       console.error('[Attendance Page] Sync error:', err);
-      setError(err?.response?.data?.error || err?.message || 'Failed to sync attendance data');
+      const errorMsg = err?.response?.data?.error || err?.message || 'Failed to sync attendance data';
+      toast.error(errorMsg);
+      setError(errorMsg);
     } finally {
       setIsSyncing(false);
     }
@@ -96,7 +103,9 @@ export default function AttendancePage() {
         const endDate = new Date(filters.enddate);
 
         if (endDate < startDate) {
-          setError('End date must be after start date');
+          const errorMsg = 'End date must be after start date';
+          toast.error(errorMsg);
+          setError(errorMsg);
           setIsLoading(false);
           return;
         }
@@ -128,7 +137,9 @@ export default function AttendancePage() {
             enddate: today.toISOString().split('T')[0],
           }));
 
-          setError('Date range was invalid. Reset to last 7 days.');
+          const errorMsg = 'Date range was invalid. Reset to last 7 days.';
+          toast.error(errorMsg);
+          setError(errorMsg);
           // Retry with corrected dates
           setTimeout(() => {
             fetchRecords();
@@ -136,6 +147,7 @@ export default function AttendancePage() {
           return;
         }
 
+        toast.error(response.error);
         setError(response.error);
         setRecords([]);
         setTotalRecords(0);
@@ -162,7 +174,9 @@ export default function AttendancePage() {
           enddate: today.toISOString().split('T')[0],
         }));
 
-        setError('Date range was invalid. Reset to last 7 days.');
+        const errorMsg = 'Date range was invalid. Reset to last 7 days.';
+        toast.error(errorMsg);
+        setError(errorMsg);
         // Retry with corrected dates
         setTimeout(() => {
           fetchRecords();
@@ -170,6 +184,7 @@ export default function AttendancePage() {
         return;
       }
 
+      toast.error(errorMessage);
       setError(errorMessage);
       setRecords([]);
       setTotalRecords(0);
@@ -254,6 +269,28 @@ export default function AttendancePage() {
     return inout === 0 ? 'Host' : 'Slave';
   };
 
+  const parseArriveTime = (arriveTimeStr: string | undefined, arriveTime: string | undefined) => {
+    const timeStr = arriveTimeStr || arriveTime || '';
+    if (!timeStr) {
+      return { date: '-', time: '-' };
+    }
+
+    // Check if it contains time (has space and time format)
+    if (timeStr.includes(' ') && timeStr.includes(':')) {
+      const parts = timeStr.split(' ');
+      return {
+        date: parts[0] || '-',
+        time: parts[1] || '-'
+      };
+    }
+
+    // Only date, no time
+    return {
+      date: timeStr,
+      time: '-'
+    };
+  };
+
   const totalPages = Math.ceil(totalRecords / pageSize);
 
   return (
@@ -261,7 +298,7 @@ export default function AttendancePage() {
       <div className="mb-6 flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Attendance Management</h1>
-          <p className="text-gray-600 dark:text-gray-400">View and filter employee attendance records</p>
+          <p className="text-gray-600 dark:text-gray-400">View and filter client attendance records</p>
         </div>
 
       </div>
@@ -314,35 +351,35 @@ export default function AttendancePage() {
                 type="number"
                 value={filters.enrollId || ''}
                 onChange={(e) => handleFilterChange('enrollId', e.target.value ? parseInt(e.target.value) : undefined)}
-                placeholder="Employee registration number"
+                placeholder="Client registration number"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               />
             </div>
 
-            {/* Staff Number */}
+            {/* Client Number */}
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Staff Number
+                Client Number
               </label>
               <input
                 type="text"
                 value={filters.staffNumber || ''}
                 onChange={(e) => handleFilterChange('staffNumber', e.target.value)}
-                placeholder="Employee ID"
+                placeholder="Client ID"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               />
             </div>
 
-            {/* Staff Name */}
+            {/* Client Name */}
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Staff Name
+                Client Name
               </label>
               <input
                 type="text"
                 value={filters.staffName || ''}
                 onChange={(e) => handleFilterChange('staffName', e.target.value)}
-                placeholder="Employee name"
+                placeholder="Client name"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               />
             </div>
@@ -484,70 +521,40 @@ export default function AttendancePage() {
               <table className="w-full min-w-full">
                 <thead className="bg-gray-50 dark:bg-gray-900">
                   <tr>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      ID
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      S.No.
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Staff ID
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      Client ID
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Staff Name
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      Client Name
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Staff Number
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      Client Number
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Enroll ID
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      Date
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Arrive Time
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      Time
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Type
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                       Mode
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Event
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Device Serial
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                       In/Out
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Department
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Dept ID
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Temperature
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Address
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Location
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Checkpoint
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Remark
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Customer ID
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      Device Serial
                     </th>
                   </tr>
                 </thead>
                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                  {records.map((record) => (
+                  {records.map((record, index) => (
                     <tr key={record.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {record.id}
+                        {(currentPage - 1) * pageSize + index + 1}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         {record.staffId}
@@ -559,26 +566,13 @@ export default function AttendancePage() {
                         {record.staffNumber}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {record.enrollId}
+                        {parseArriveTime(record.arriveTimeStr, record.arriveTime).date}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {record.arriveTimeStr || record.arriveTime || '-'}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
-                          {getTypeLabel(record.type)}
-                        </span>
+                        {parseArriveTime(record.arriveTimeStr, record.arriveTime).time}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         {getModeLabel(record.mode)}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
-                          {getEventLabel(record.event)}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {record.series || '-'}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200">
@@ -586,32 +580,7 @@ export default function AttendancePage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {record.deptName || '-'}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {record.deptId || '-'}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {record.temperature ? `${record.temperature}°C` : '-'}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-400 max-w-xs truncate" title={record.address || ''}>
-                        {record.address || '-'}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {record.latitude && record.longitude ? (
-                          <span className="text-xs">
-                            {parseFloat(record.latitude).toFixed(4)}, {parseFloat(record.longitude).toFixed(4)}
-                          </span>
-                        ) : '-'}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {record.checkpointId || '-'}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-400 max-w-xs truncate" title={record.remark || ''}>
-                        {record.remark || '-'}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {record.customerId || '-'}
+                        {record.series || '-'}
                       </td>
                     </tr>
                   ))}

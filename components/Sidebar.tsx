@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, ReactElement } from 'react';
+import { useState, ReactElement, useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { navigationItems } from '@/lib/routes';
+import { navigationItems, getFilteredNavigationItems } from '@/lib/routes';
 import { routes } from '@/lib/routes';
 
 // Icon components
@@ -205,6 +205,11 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
     const { user, logout } = useAuth();
     const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
 
+    // Filter navigation items based on user role
+    const filteredNavigationItems = useMemo(() => {
+        return getFilteredNavigationItems(user?.role);
+    }, [user?.role]);
+
     const toggleItem = (label: string) => {
         setExpandedItems(prev => ({ ...prev, [label]: !prev[label] }));
     };
@@ -239,7 +244,7 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
 
                 {/* Navigation */}
                 <nav className="flex-1 overflow-y-auto py-4">
-                    {navigationItems.map((item) => (
+                    {filteredNavigationItems.map((item) => (
                         <NavItemComponent
                             key={item.label}
                             item={item}

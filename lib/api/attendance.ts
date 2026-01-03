@@ -1,6 +1,7 @@
 import { AxiosError } from 'axios';
 import axiosInstance from './interceptor';
 import { API_CONFIG } from '../config';
+import { extractApiErrorMessage } from './errorHandler';
 
 export interface AttendanceRecord {
     id: number;
@@ -172,14 +173,18 @@ function filterAttendanceRecords(
 export async function syncAttendance(): Promise<ApiResponse<{ success: boolean; message: string }>> {
     try {
         const response = await axiosInstance.post(API_CONFIG.ENDPOINTS.ATTENDANCE.SYNC);
+        
+        // Check for rate limiting in response
+        if (response.data?.statusCode === 400 && response.data?.message === 'Too many requests') {
+            return {
+                error: response.data.error || 'The API server is rate limiting requests. Please try again later.',
+            };
+        }
+        
         return { data: response.data };
     } catch (error) {
-        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
         return {
-            error: axiosError.response?.data?.error ||
-                axiosError.response?.data?.message ||
-                axiosError.message ||
-                'Failed to sync attendance',
+            error: extractApiErrorMessage(error, 'Failed to sync attendance'),
         };
     }
 }

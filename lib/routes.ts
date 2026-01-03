@@ -34,6 +34,42 @@ export interface NavItem {
     path: string;
     icon: string;
     children?: NavItem[];
+    roles?: string[]; // Roles that can access this item
+}
+
+// Filter navigation items based on user role
+export function getFilteredNavigationItems(role: string | undefined): NavItem[] {
+    if (!role) return [];
+
+    return navigationItems
+        .filter((item) => {
+            // If item has roles specified, check if user role is included
+            if (item.roles && item.roles.length > 0) {
+                return item.roles.includes(role);
+            }
+            // If no roles specified, allow access (for backward compatibility)
+            return true;
+        })
+        .map((item) => {
+            // Filter children as well
+            if (item.children) {
+                const filteredChildren = item.children.filter((child) => {
+                    if (child.roles && child.roles.length > 0) {
+                        return child.roles.includes(role);
+                    }
+                    return true;
+                });
+                return { ...item, children: filteredChildren.length > 0 ? filteredChildren : undefined };
+            }
+            return item;
+        })
+        .filter((item) => {
+            // Remove items with no children if they were meant to have children
+            if (item.path === '#' && (!item.children || item.children.length === 0)) {
+                return false;
+            }
+            return true;
+        });
 }
 
 export const navigationItems: NavItem[] = [
@@ -46,11 +82,13 @@ export const navigationItems: NavItem[] = [
         label: 'Shelters',
         path: routes.shelters,
         icon: 'building',
+        roles: ['admin'], // Only admin can create/manage shelters
     },
     {
         label: 'Employees',
         path: routes.employees,
         icon: 'users',
+        roles: ['admin', 'shelter'], // Admin and shelter can manage employees
     },
     {
         label: 'Attendance',
@@ -78,6 +116,7 @@ export const navigationItems: NavItem[] = [
         label: 'Clients',
         path: routes.clients,
         icon: 'user-check',
+        roles: ['admin', 'shelter', 'staff'], // All roles can view clients, but only shelter can add
     },
     {
         label: 'Rooms & Beds',
@@ -90,21 +129,19 @@ export const navigationItems: NavItem[] = [
         icon: 'clipboard-check',
         children: [
             {
-                label: 'Clock-In',
+                label: 'Clock-In/Clock-Out',
                 path: routes.checkIn,
                 icon: 'log-in',
-            },
-            {
-                label: 'Clock-Out',
-                path: routes.checkOut,
-                icon: 'log-out',
+                roles: ['staff', 'shelter'], // Staff and shelter can check-in/out
             },
             {
                 label: 'Clock list',
                 path: routes.clientList,
                 icon: 'list',
+                roles: ['admin', 'shelter', 'staff'], // All roles can view clock list
             },
         ],
+        roles: ['admin', 'shelter', 'staff'], // All roles can see this menu
     },
     {
         label: 'Meals',
@@ -142,6 +179,7 @@ export const navigationItems: NavItem[] = [
         label: 'Machines',
         path: routes.machines,
         icon: 'cpu',
+        roles: ['admin', 'shelter', 'staff'], // All roles can view machines, but only shelter can manage
     },
     {
         label: 'Stock Management',
@@ -169,11 +207,13 @@ export const navigationItems: NavItem[] = [
         label: 'System Settings',
         path: '#',
         icon: 'settings',
+        roles: ['admin'], // Only admin can access system settings
         children: [
             {
                 label: 'Departments',
                 path: routes.departments,
                 icon: 'building',
+                roles: ['admin'],
             },
         ],
     },

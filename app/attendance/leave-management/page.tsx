@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { getLeaveRecords, syncLeaveRecords, type LeaveRecord, type GetLeaveRecordsParams } from '@/lib/api/leaveRecords';
 import Pagination from '@/components/Pagination';
+import toast from 'react-hot-toast';
 
 export default function LeaveManagementPage() {
   const [records, setRecords] = useState<LeaveRecord[]>([]);
@@ -54,18 +55,22 @@ export default function LeaveManagementPage() {
       const syncResponse = await syncLeaveRecords();
 
       if (syncResponse.error) {
+        toast.error(syncResponse.error);
         setError(syncResponse.error);
         setIsSyncing(false);
         return;
       }
 
+      toast.success('Leave records synced successfully!');
       console.log('[Leave Management Page] Sync successful, fetching records...');
 
       // Step 2: Fetch leave records from API
       await fetchRecords();
     } catch (err: any) {
       console.error('[Leave Management Page] Sync error:', err);
-      setError(err?.response?.data?.error || err?.message || 'Failed to sync leave records');
+      const errorMsg = err?.response?.data?.error || err?.message || 'Failed to sync leave records';
+      toast.error(errorMsg);
+      setError(errorMsg);
     } finally {
       setIsSyncing(false);
     }
@@ -166,7 +171,7 @@ export default function LeaveManagementPage() {
       <div className="mb-6 flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Leave Management</h1>
-          <p className="text-gray-600 dark:text-gray-400">View and manage employee leave records</p>
+          <p className="text-gray-600 dark:text-gray-400">View and manage client leave records</p>
         </div>
       </div>
 
@@ -181,44 +186,44 @@ export default function LeaveManagementPage() {
         <div className="p-4 border-b border-gray-200 dark:border-gray-700">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Filters</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {/* Staff ID */}
+            {/* Client ID */}
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Staff ID
+                Client ID
               </label>
               <input
                 type="number"
                 value={filters.staffId || ''}
                 onChange={(e) => handleFilterChange('staffId', e.target.value ? parseInt(e.target.value) : undefined)}
-                placeholder="Employee ID"
+                placeholder="Client ID"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               />
             </div>
 
-            {/* Staff Number */}
+            {/* Client Number */}
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Staff Number
+                Client Number
               </label>
               <input
                 type="text"
                 value={filters.staffNumber || ''}
                 onChange={(e) => handleFilterChange('staffNumber', e.target.value)}
-                placeholder="Employee number"
+                placeholder="Client number"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               />
             </div>
 
-            {/* Staff Name */}
+            {/* Client Name */}
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Staff Name
+                Client Name
               </label>
               <input
                 type="text"
                 value={filters.staffName || ''}
                 onChange={(e) => handleFilterChange('staffName', e.target.value)}
-                placeholder="Employee name"
+                placeholder="Client name"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               />
             </div>
@@ -381,53 +386,59 @@ export default function LeaveManagementPage() {
               <table className="w-full min-w-full">
                 <thead className="bg-gray-50 dark:bg-gray-900">
                   <tr>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      S.No.
+                    </th>
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                       ID
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Staff ID
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      Client ID
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Staff Name
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      Client Name
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Staff Number
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      Client Number
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                       Department
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                       Leave Type
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                       Start Date
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                       End Date
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                       Days
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                       Hours
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                       Status
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                       Reason
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                       Approved By
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                       Approved Date
                     </th>
                   </tr>
                 </thead>
                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                  {records.map((record) => (
+                  {records.map((record, index) => (
                     <tr key={record._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                        {index + 1}
+                      </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
                         {record.id}
                       </td>

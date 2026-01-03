@@ -1,0 +1,139 @@
+import { AxiosError } from 'axios';
+import { API_CONFIG, getApiUrl } from '../config';
+import axiosInstance from './interceptor';
+
+export interface Employee {
+    _id: string;
+    fullName: string;
+    email: string;
+    phone: string;
+    department: string;
+    shelterId: {
+        _id: string;
+        name: string;
+        code: string;
+    } | string;
+    status: string;
+    role?: string;
+    isActive?: boolean;
+    createdAt?: string;
+    updatedAt?: string;
+    __v?: number;
+}
+
+export interface CreateEmployeeRequest {
+    fullName: string;
+    email: string;
+    phone: string;
+    department: string;
+    shelterId?: string; // Optional - will be set by backend based on logged-in user
+    status: string;
+    password: string;
+}
+
+export interface EmployeeApiResponse {
+    statusCode: number;
+    message: string;
+    data: Employee | Employee[];
+}
+
+export interface ApiResponse<T> {
+    data?: T;
+    error?: string;
+}
+
+export interface BulkUploadRequest {
+    file: string; // base64 encoded file
+}
+
+/**
+ * Get all employees from API
+ */
+export async function getEmployees(): Promise<ApiResponse<EmployeeApiResponse>> {
+    try {
+        const response = await axiosInstance.get<EmployeeApiResponse>(
+            getApiUrl(API_CONFIG.ENDPOINTS.EMPLOYEES.BASE)
+        );
+
+        if (response.data.statusCode !== 200) {
+            return {
+                error: response.data.message || 'Failed to fetch employees',
+            };
+        }
+
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to fetch employees',
+        };
+    }
+}
+
+/**
+ * Create a new employee
+ */
+export async function createEmployee(employeeData: CreateEmployeeRequest): Promise<ApiResponse<EmployeeApiResponse>> {
+    try {
+        // Remove shelterId from request if it's empty - backend will set it based on logged-in user
+        const { shelterId, ...requestData } = employeeData;
+        const payload = shelterId ? employeeData : requestData;
+
+        const response = await axiosInstance.post<EmployeeApiResponse>(
+            getApiUrl(API_CONFIG.ENDPOINTS.EMPLOYEES.BASE),
+            payload
+        );
+
+        // Accept both 200 and 201 as success status codes
+        if (response.data.statusCode !== 200 && response.data.statusCode !== 201) {
+            return {
+                error: response.data.message || 'Failed to create employee',
+            };
+        }
+
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to create employee',
+        };
+    }
+}
+
+/**
+ * Bulk upload employees from Excel file
+ */
+export async function bulkUploadEmployees(file: string): Promise<ApiResponse<EmployeeApiResponse>> {
+    try {
+        const response = await axiosInstance.post<EmployeeApiResponse>(
+            getApiUrl(API_CONFIG.ENDPOINTS.EMPLOYEES.BULK_UPLOAD),
+            { file } as BulkUploadRequest
+        );
+
+        if (response.data.statusCode !== 200 && response.data.statusCode !== 201) {
+            return {
+                error: response.data.message || 'Failed to upload employees',
+            };
+        }
+
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to upload employees',
+        };
+    }
+}
+

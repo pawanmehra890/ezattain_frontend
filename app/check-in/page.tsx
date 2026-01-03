@@ -1,226 +1,410 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
-
-interface FormData {
-  firstName: string;
-  lastName: string;
-  phone: string;
-  email: string;
-  bedNumber: string;
-  checkInDate: string;
-  checkInTime: string;
-}
+import { useState, useEffect } from 'react';
+import toast from 'react-hot-toast';
+import { getRooms, type Room } from '@/lib/api/rooms';
+import { getRoomBeds, getBedUser, checkIn, checkOut, type BedUser } from '@/lib/api/checkInOut';
 
 export default function CheckInPage() {
-  const router = useRouter();
-  const [formData, setFormData] = useState<FormData>({
-    firstName: '',
-    lastName: '',
-    phone: '',
-    email: '',
-    bedNumber: '',
-    checkInDate: new Date().toISOString().split('T')[0],
-    checkInTime: new Date().toTimeString().slice(0, 5),
-  });
+  const [actionType, setActionType] = useState<'check-in' | 'check-out'>('check-in');
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [selectedRoom, setSelectedRoom] = useState<string>('');
+  const [selectedBed, setSelectedBed] = useState<string>('');
+  const [beds, setBeds] = useState<BedUser[]>([]);
+  const [bedUserDetails, setBedUserDetails] = useState<BedUser | null>(null);
+  const [isLoadingRooms, setIsLoadingRooms] = useState(false);
+  const [isLoadingBeds, setIsLoadingBeds] = useState(false);
+  const [isLoadingBedUser, setIsLoadingBedUser] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Mock available beds - in a real app, this would come from an API
-  const availableBeds = [
-    '101-A',
-    '101-B',
-    '101-C',
-    '102-A',
-    '102-B',
-    '102-C',
-    '103-A',
-    '103-B',
-    '103-C',
-    '103-D',
-  ];
+  // Fetch rooms on mount
+  useEffect(() => {
+    fetchRooms();
+  }, []);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    // TODO: Implement API call to check in client
-    console.log('Checking in client:', formData);
-    // Reset form after submission
-    setFormData({
-      firstName: '',
-      lastName: '',
-      phone: '',
-      email: '',
-      bedNumber: '',
-      checkInDate: new Date().toISOString().split('T')[0],
-      checkInTime: new Date().toTimeString().slice(0, 5),
-    });
-    // Show success message or redirect
-    alert('Client checked in successfully!');
+  // Fetch beds when room is selected
+  useEffect(() => {
+    if (selectedRoom) {
+      fetchBeds(selectedRoom);
+      setSelectedBed('');
+      setBedUserDetails(null);
+    } else {
+      setBeds([]);
+      setSelectedBed('');
+      setBedUserDetails(null);
+    }
+  }, [selectedRoom]);
+
+  // Fetch bed user details when bed is selected
+  useEffect(() => {
+    if (selectedRoom && selectedBed) {
+      fetchBedUser(selectedRoom, selectedBed);
+    } else {
+      setBedUserDetails(null);
+    }
+  }, [selectedRoom, selectedBed]);
+
+  const fetchRooms = async () => {
+    setIsLoadingRooms(true);
+    try {
+      const response = await getRooms();
+      if (response.error) {
+        toast.error(response.error);
+      } else if (response.data) {
+        setRooms(response.data);
+      }
+    } catch (error) {
+      toast.error('Failed to fetch rooms');
+    } finally {
+      setIsLoadingRooms(false);
+    }
   };
 
-  const handleCancel = () => {
-    router.back();
+
+  const fetchBeds = async (roomNumber: string) => {
+    setIsLoadingBeds(true);
+    try {
+      const response = await getRoomBeds(roomNumber);
+      if (response.error) {
+        toast.error(response.error);
+        setBeds([]);
+      } else if (response.data) {
+        // Ensure beds is always an array
+        const bedsData = Array.isArray(response.data) ? response.data : [response.data];
+        setBeds(bedsData);
+      } else {
+        setBeds([]);
+      }
+    } catch (error) {
+      toast.error('Failed to fetch beds');
+      setBeds([]);
+    } finally {
+      setIsLoadingBeds(false);
+    }
+  };
+
+  const fetchBedUser = async (roomNumber: string, bedNumber: string) => {
+    setIsLoadingBedUser(true);
+    try {
+      const response = await getBedUser(roomNumber, bedNumber);
+      if (response.error) {
+        // Bed might not have a user, that's okay
+        setBedUserDetails(null);
+      } else if (response.data) {
+        setBedUserDetails(response.data);
+      }
+    } catch (error) {
+      setBedUserDetails(null);
+    } finally {
+      setIsLoadingBedUser(false);
+    }
+  };
+
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!selectedRoom || !selectedBed) {
+      toast.error('Please select a room and bed');
+      return;
+    }
+
+    if (actionType === 'check-in') {
+      if (!bedUserDetails || !bedUserDetails.assignedUser) {
+        toast.error('Bed is not assigned to any user. Please assign a user to the bed first.');
+        return;
+      }
+
+      const enrollId = typeof bedUserDetails.assignedUser.enrollId === 'string'
+        ? parseInt(bedUserDetails.assignedUser.enrollId, 10)
+        : parseInt(bedUserDetails.assignedUser.enrollId || '0', 10);
+
+      if (isNaN(enrollId)) {
+        toast.error('Invalid user enroll ID');
+        return;
+      }
+
+      setIsSubmitting(true);
+      try {
+        const response = await checkIn({
+          roomNumber: selectedRoom,
+          bedNumber: selectedBed,
+          enrollId: enrollId,
+        });
+
+        if (response.error) {
+          toast.error(response.error);
+        } else {
+          toast.success('Check-in successful!');
+          // Reset form
+          setSelectedBed('');
+          setBedUserDetails(null);
+          // Refresh data
+          await fetchBeds(selectedRoom);
+        }
+      } catch (error) {
+        toast.error('Failed to check in');
+      } finally {
+        setIsSubmitting(false);
+      }
+    } else {
+      // Check-out
+      if (!bedUserDetails || !bedUserDetails.assignedUser) {
+        toast.error('Bed is not assigned to any user');
+        return;
+      }
+
+      const enrollId = typeof bedUserDetails.assignedUser.enrollId === 'string'
+        ? parseInt(bedUserDetails.assignedUser.enrollId, 10)
+        : parseInt(bedUserDetails.assignedUser.enrollId || '0', 10);
+
+      if (isNaN(enrollId)) {
+        toast.error('Invalid user enroll ID');
+        return;
+      }
+
+      setIsSubmitting(true);
+      try {
+        const response = await checkOut({
+          roomNumber: selectedRoom,
+          bedNumber: selectedBed,
+          enrollId: enrollId,
+        });
+
+        if (response.error) {
+          toast.error(response.error);
+        } else {
+          toast.success('Check-out successful!');
+          // Reset form
+          setSelectedBed('');
+          setBedUserDetails(null);
+          // Refresh data
+          await fetchBeds(selectedRoom);
+        }
+      } catch (error) {
+        toast.error('Failed to check out');
+      } finally {
+        setIsSubmitting(false);
+      }
+    }
   };
 
   return (
     <div>
       <div className="mb-6">
-        <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Check In</h1>
-        <p className="text-gray-600 dark:text-gray-400">Register a new client to the shelter</p>
+        <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Check In / Check Out</h1>
+        <p className="text-gray-600 dark:text-gray-400">Manage client check-ins and check-outs</p>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="w-10 h-10 bg-blue-100 dark:bg-blue-900 rounded-lg flex items-center justify-center">
-            <svg
-              className="w-6 h-6 text-blue-600 dark:text-blue-400"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"
-              />
-            </svg>
-          </div>
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white">Client Check-In Form</h2>
+      {/* Action Type Selection */}
+      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6 mb-6">
+        <div className="mb-4">
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            Action Type <span className="text-red-500">*</span>
+          </label>
+          <select
+            value={actionType}
+            onChange={(e) => {
+              setActionType(e.target.value as 'check-in' | 'check-out');
+              setSelectedBed('');
+              setBedUserDetails(null);
+            }}
+            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+          >
+            <option value="check-in">Check In</option>
+            <option value="check-out">Check Out</option>
+          </select>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                First Name
-              </label>
-              <input
-                type="text"
-                required
-                value={formData.firstName}
-                onChange={(e) => setFormData({ ...formData, firstName: e.target.value })}
-                placeholder="Enter first name"
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Last Name
-              </label>
-              <input
-                type="text"
-                required
-                value={formData.lastName}
-                onChange={(e) => setFormData({ ...formData, lastName: e.target.value })}
-                placeholder="Enter last name"
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Phone Number
-              </label>
-              <input
-                type="tel"
-                required
-                value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                placeholder="(555) 123-4567"
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Email
-              </label>
-              <input
-                type="email"
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                placeholder="email@example.com"
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              />
-            </div>
-          </div>
-
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Room Selection */}
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              Assign Bed
+              Room Number <span className="text-red-500">*</span>
             </label>
             <select
+              value={selectedRoom}
+              onChange={(e) => setSelectedRoom(e.target.value)}
               required
-              value={formData.bedNumber}
-              onChange={(e) => setFormData({ ...formData, bedNumber: e.target.value })}
-              className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none appearance-none"
+              disabled={isLoadingRooms}
+              className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50"
             >
-              <option value="">Select an available bed</option>
-              {availableBeds.map((bed) => (
-                <option key={bed} value={bed}>
-                  {bed}
+              <option value="">Select a room</option>
+              {rooms.map((room) => (
+                <option key={room._id} value={room.roomNumber}>
+                  Room {room.roomNumber} (Floor {room.floor})
                 </option>
               ))}
             </select>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Check-In Date
-              </label>
-              <input
-                type="date"
-                required
-                value={formData.checkInDate}
-                onChange={(e) => setFormData({ ...formData, checkInDate: e.target.value })}
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Check-In Time
-              </label>
-              <input
-                type="time"
-                required
-                value={formData.checkInTime}
-                onChange={(e) => setFormData({ ...formData, checkInTime: e.target.value })}
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              />
-            </div>
+          {/* Bed Selection */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Bed Number <span className="text-red-500">*</span>
+            </label>
+            <select
+              value={selectedBed}
+              onChange={(e) => setSelectedBed(e.target.value)}
+              required
+              disabled={!selectedRoom || isLoadingBeds}
+              className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50"
+            >
+              <option value="">Select a bed</option>
+              {beds.map((bed) => (
+                <option key={bed.bedNumber} value={bed.bedNumber}>
+                  {bed.bedNumber} {bed.status === 'occupied' ? '(Occupied)' : '(Available)'}
+                </option>
+              ))}
+            </select>
           </div>
 
-          <div className="flex justify-end gap-4 pt-4">
-            <button
-              type="button"
-              onClick={handleCancel}
-              className="px-6 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors font-medium"
-            >
-              Cancel
-            </button>
+          {/* Bed User Details Preview */}
+          {selectedBed && (
+            <div className="bg-gray-50 dark:bg-gray-900 rounded-lg p-4 border border-gray-200 dark:border-gray-700">
+              <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">Bed Details Preview</h3>
+              {isLoadingBedUser ? (
+                <div className="text-center py-4 text-gray-500 dark:text-gray-400">Loading bed details...</div>
+              ) : bedUserDetails && bedUserDetails.assignedUser ? (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Status:</span>
+                    <span className="px-2 py-1 text-xs rounded-full bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200">
+                      Occupied
+                    </span>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                      Bed Number
+                    </label>
+                    <input
+                      type="text"
+                      value={bedUserDetails.bedNumber}
+                      disabled
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                      Client Name
+                    </label>
+                    <input
+                      type="text"
+                      value={bedUserDetails.assignedUser.name}
+                      disabled
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                      Enroll ID
+                    </label>
+                    <input
+                      type="text"
+                      value={bedUserDetails.assignedUser.enrollId}
+                      disabled
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                      Staff Number
+                    </label>
+                    <input
+                      type="text"
+                      value={bedUserDetails.assignedUser.staffNumber}
+                      disabled
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+                    />
+                  </div>
+                  {bedUserDetails.assignedUser.email && (
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                        Email
+                      </label>
+                      <input
+                        type="email"
+                        value={bedUserDetails.assignedUser.email}
+                        disabled
+                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+                      />
+                    </div>
+                  )}
+                  {bedUserDetails.assignedUser.phone && (
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                        Phone
+                      </label>
+                      <input
+                        type="tel"
+                        value={bedUserDetails.assignedUser.phone}
+                        disabled
+                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+                      />
+                    </div>
+                  )}
+                  <div>
+                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                      Department ID
+                    </label>
+                    <input
+                      type="text"
+                      value={bedUserDetails.assignedUser.departmentId}
+                      disabled
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <span className="px-2 py-1 text-xs rounded-full bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200">
+                    Available - No user assigned
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
+
+          {/* Submit Button */}
+          <div className="flex justify-end gap-3 pt-4">
             <button
               type="submit"
-              className="inline-flex items-center gap-2 px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+              disabled={isSubmitting || !selectedRoom || !selectedBed}
+              className={`px-6 py-2 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${actionType === 'check-in'
+                ? 'bg-blue-600 hover:bg-blue-700'
+                : 'bg-red-600 hover:bg-red-700'
+                }`}
             >
-              <svg
-                className="w-5 h-5"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"
-                />
-              </svg>
-              Check In Client
+              {isSubmitting ? (
+                <span className="flex items-center gap-2">
+                  <svg
+                    className="animate-spin h-4 w-4 text-white"
+                    xmlns="http://www.w3.org/2000/svg"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                  >
+                    <circle
+                      className="opacity-25"
+                      cx="12"
+                      cy="12"
+                      r="10"
+                      stroke="currentColor"
+                      strokeWidth="4"
+                    ></circle>
+                    <path
+                      className="opacity-75"
+                      fill="currentColor"
+                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                    ></path>
+                  </svg>
+                  Processing...
+                </span>
+              ) : actionType === 'check-in' ? (
+                'Check In'
+              ) : (
+                'Check Out'
+              )}
             </button>
           </div>
         </form>

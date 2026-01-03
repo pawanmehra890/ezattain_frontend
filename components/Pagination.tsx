@@ -100,11 +100,11 @@ export default function Pagination({
       <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
         <div className="flex items-center gap-4">
           {showInfo && (
-            <p className="text-sm text-gray-700 dark:text-gray-300">
-              Showing <span className="font-medium">{startRecord}</span> to{' '}
-              <span className="font-medium">{endRecord}</span> of{' '}
-              <span className="font-medium">{total}</span> results
-            </p>
+          <p className="text-sm text-gray-700 dark:text-gray-300">
+            Showing <span className="font-medium">{startRecord}</span> to{' '}
+            <span className="font-medium">{endRecord}</span> of{' '}
+            <span className="font-medium">{total}</span> results
+          </p>
           )}
           {showPageSizeSelector && onPageSizeChange && (
             <div className="flex items-center gap-2">

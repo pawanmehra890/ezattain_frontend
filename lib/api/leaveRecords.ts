@@ -1,6 +1,7 @@
 import { AxiosError } from 'axios';
 import axiosInstance from './interceptor';
 import { API_CONFIG, getApiUrl } from '../config';
+import { extractApiErrorMessage } from './errorHandler';
 
 export interface LeaveRecord {
     _id: string;
@@ -87,14 +88,18 @@ export interface ApiResponse<T> {
 export async function syncLeaveRecords(): Promise<ApiResponse<{ success: boolean; message: string }>> {
     try {
         const response = await axiosInstance.post(getApiUrl(API_CONFIG.ENDPOINTS.LEAVE_RECORDS.SYNC));
+        
+        // Check for rate limiting in response
+        if (response.data?.statusCode === 400 && response.data?.message === 'Too many requests') {
+            return {
+                error: response.data.error || 'The API server is rate limiting requests. Please try again later.',
+            };
+        }
+        
         return { data: response.data };
     } catch (error) {
-        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
         return {
-            error: axiosError.response?.data?.error ||
-                axiosError.response?.data?.message ||
-                axiosError.message ||
-                'Failed to sync leave records',
+            error: extractApiErrorMessage(error, 'Failed to sync leave records'),
         };
     }
 }

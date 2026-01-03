@@ -1,8 +1,11 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import toast from 'react-hot-toast';
 import Modal from '@/components/Modal';
 import ConfirmationModal from '@/components/ConfirmationModal';
+import { useAuth } from '@/contexts/AuthContext';
+import { getPermissions } from '@/lib/permissions';
 import {
   getAllClients,
   addEmployee,
@@ -74,6 +77,8 @@ interface Client {
 }
 
 export default function ClientsPage() {
+  const { user } = useAuth();
+  const permissions = getPermissions(user);
   const [clients, setClients] = useState<Client[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -111,8 +116,9 @@ export default function ClientsPage() {
     enrollId: '',
     staffNumber: '',
     name: '',
-    departmentId: '',
+    departmentId: '28581', // Default department ID
     punchPwd: '',
+    sex: '' as '' | '0' | '1',
   });
 
   // Available machines for assignment
@@ -266,11 +272,12 @@ export default function ClientsPage() {
     try {
       const response = await syncUsers();
       if (response.error) {
+        toast.error(response.error);
         setError(response.error);
       } else {
         // Refresh clients after successful sync
         await fetchClients();
-        alert('Users synced successfully!');
+        toast.success('Users synced successfully!');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to sync users');
@@ -296,8 +303,9 @@ export default function ClientsPage() {
         enrollId: client.enrollId || '',
         staffNumber: client.staffNumber || client.caresId || '',
         name: fullName || client.name || '',
-        departmentId: client.departmentId?.toString() || '',
+        departmentId: '28581', // Default department ID
         punchPwd: client.punchPwd || '',
+        sex: client.sex?.toString() === '0' || client.sex?.toString() === '1' ? (client.sex.toString() as '0' | '1') : '',
       });
     } else {
       setEditingClient(null);
@@ -305,8 +313,9 @@ export default function ClientsPage() {
         enrollId: '',
         staffNumber: '',
         name: '',
-        departmentId: '',
+        departmentId: '28581', // Default department ID
         punchPwd: '',
+        sex: '',
       });
     }
     setIsModalOpen(true);
@@ -368,19 +377,29 @@ export default function ClientsPage() {
     }
   };
 
+
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    // Check file size (10MB limit)
+    const maxSize = 10 * 1024 * 1024; // 10MB
+    if (file.size > maxSize) {
+      setError('File size exceeds 10MB limit. Please upload a smaller file.');
+      toast.error('File size exceeds 10MB limit');
+      return;
+    }
 
     // Check if file is Excel
     const validTypes = [
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       'application/vnd.ms-excel',
     ];
-    if (!validTypes.includes(file.type)) {
-      setError('Please upload a valid Excel file (.xlsx or .xls)');
-      return;
-    }
+    // if (!validTypes.includes(file.type)) {
+    //   setError('Please upload a valid Excel file (.xlsx or .xls)');
+    //   toast.error('Invalid file type. Please upload .xlsx or .xls file');
+    //   return;
+    // }
 
     setIsUploading(true);
     setError(null);
@@ -396,15 +415,19 @@ export default function ClientsPage() {
         const response = await uploadClientExcel(base64Data);
         if (response.error) {
           setError(response.error);
+          toast.error(response.error);
         } else {
           setIsUploadModalOpen(false);
+          toast.success('Clients uploaded successfully!');
           // Refresh clients list
           await fetchClients();
         }
       };
       reader.readAsDataURL(file);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to upload file');
+      const errorMessage = err instanceof Error ? err.message : 'Failed to upload file';
+      setError(errorMessage);
+      toast.error(errorMessage);
     } finally {
       setIsUploading(false);
     }
@@ -417,8 +440,9 @@ export default function ClientsPage() {
       enrollId: '',
       staffNumber: '',
       name: '',
-      departmentId: '',
+      departmentId: '28581', // Default department ID
       punchPwd: '',
+      sex: '',
     });
   };
 
@@ -441,19 +465,23 @@ export default function ClientsPage() {
         name: formData.name,
         departmentId: parseInt(formData.departmentId),
         ...(formData.punchPwd && { punchPwd: formData.punchPwd }),
+        ...(formData.sex && { sex: parseInt(formData.sex) as 0 | 1 }),
       };
 
-      // Add new employee (only add is supported for now)
+      // Add new client (only add is supported for now)
       const response = await addEmployee(employeeData);
       if (response.error) {
+        toast.error(response.error);
         setError(response.error);
         return;
       }
 
+      // Show success message
+      toast.success('Client added successfully!');
       handleCloseModal();
       await fetchClients();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save employee');
+      setError(err instanceof Error ? err.message : 'Failed to save client');
     } finally {
       setIsSubmitting(false);
     }
@@ -499,6 +527,7 @@ export default function ClientsPage() {
 
       if (response.error) {
         console.error('Delete API error:', response.error);
+        toast.error(response.error);
         setError(response.error);
         setIsDeleting(false);
         return;
@@ -506,13 +535,15 @@ export default function ClientsPage() {
 
       // Success - close modal and refresh list
       console.log('Client deleted successfully');
-      alert('Client deleted successfully!');
+      toast.success('Client deleted successfully!');
       setIsDeleteModalOpen(false);
       setClientToDelete(null);
       await fetchClients();
     } catch (err) {
       console.error('Delete error:', err);
-      setError(err instanceof Error ? err.message : 'Failed to delete client');
+      const errorMsg = err instanceof Error ? err.message : 'Failed to delete client';
+      toast.error(errorMsg);
+      setError(errorMsg);
       setIsDeleting(false);
     }
   };
@@ -566,21 +597,21 @@ export default function ClientsPage() {
                   type="number"
                   value={filters.enrollId || ''}
                   onChange={(e) => handleFilterChange('enrollId', e.target.value ? parseInt(e.target.value) : undefined)}
-                  placeholder="Employee registration number"
+                  placeholder="Client registration number"
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                 />
               </div>
 
-              {/* Staff Number */}
+              {/* Client Number */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Staff Number
+                  Client Number
                 </label>
                 <input
                   type="text"
                   value={filters.staffNumber || ''}
                   onChange={(e) => handleFilterChange('staffNumber', e.target.value)}
-                  placeholder="Employee ID"
+                  placeholder="Client ID"
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                 />
               </div>
@@ -594,7 +625,7 @@ export default function ClientsPage() {
                   type="text"
                   value={filters.name || ''}
                   onChange={(e) => handleFilterChange('name', e.target.value)}
-                  placeholder="Employee name"
+                  placeholder="Client name"
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                 />
               </div>
@@ -739,29 +770,33 @@ export default function ClientsPage() {
                 </>
               )}
             </button>
-            <button
-              onClick={() => setIsUploadModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
-                />
-              </svg>
-              Upload Excel
-            </button>
-            <button
-              onClick={() => handleOpenModal()}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-              </svg>
-              Add Client
-            </button>
+            {permissions.canUploadClientExcel && (
+              <button
+                onClick={() => setIsUploadModalOpen(true)}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
+                  />
+                </svg>
+                Upload Excel
+              </button>
+            )}
+            {permissions.canAddClient && (
+              <button
+                onClick={() => handleOpenModal()}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                </svg>
+                Add Client
+              </button>
+            )}
           </div>
         </div>
 
@@ -774,83 +809,44 @@ export default function ClientsPage() {
             <table className="w-full min-w-full">
               <thead className="bg-gray-50 dark:bg-gray-900">
                 <tr>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    ID
+                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    S.No.
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                     Enroll ID
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    Staff Number
+                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    Number
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                     Name
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                     Mobile
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                     Email
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    Department ID
+                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    Department
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    Staff Type
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    Staff Date
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                     Status
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    Sex
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    Station
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    Address
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    Degree
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    App Login
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    Punch
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    Admin
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    Leave
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    Customer ID
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    Remark
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    Actions
                   </th>
                 </tr>
               </thead>
               <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                 {filteredClients.length === 0 ? (
                   <tr>
-                    <td colSpan={21} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                    <td colSpan={8} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                       No clients found
                     </td>
                   </tr>
                 ) : (
-                  filteredClients.map((client) => (
+                  filteredClients.map((client, index) => (
                     <tr key={client._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {client._id}
+                        {index + 1}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         {client.enrollId || '-'}
@@ -870,12 +866,6 @@ export default function ClientsPage() {
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         {client.departmentId || '-'}
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {client.staffType || '-'}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {client.leaveDateStr || client.checkInDate || '-'}
-                      </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span
                           className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(
@@ -884,82 +874,6 @@ export default function ClientsPage() {
                         >
                           {client.status}
                         </span>
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {client.sex === 0 ? 'Male' : client.sex === 1 ? 'Female' : '-'}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {client.station || '-'}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-400 max-w-xs truncate" title={client.address || ''}>
-                        {client.address || '-'}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {client.degree || '-'}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {client.appLogin ? 'Yes' : 'No'}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {client.punch ? 'Yes' : 'No'}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {client.admin || client.superAdmin ? 'Yes' : 'No'}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {client.leave ? 'Yes' : 'No'}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {client.customerId || '-'}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-400 max-w-xs truncate" title={client.remark || ''}>
-                        {client.remark || '-'}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
-                        <div className="flex items-center gap-3">
-                          <button
-                            onClick={() => handleOpenModal(client)}
-                            className="text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400"
-                            title="Edit"
-                          >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                              />
-                            </svg>
-                          </button>
-                          <button
-                            onClick={() => handleOpenPassModal(client)}
-                            className="text-green-600 dark:text-green-400 hover:text-green-800 dark:hover:text-green-600"
-                            title="Manage Passes"
-                          >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                              />
-                            </svg>
-                          </button>
-                          <button
-                            onClick={() => handleDeleteClick(client)}
-                            className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600"
-                            title="Delete"
-                          >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                              />
-                            </svg>
-                          </button>
-                        </div>
                       </td>
                     </tr>
                   ))
@@ -974,22 +888,69 @@ export default function ClientsPage() {
       <Modal
         isOpen={isUploadModalOpen}
         onClose={() => setIsUploadModalOpen(false)}
-        title="Upload Excel File"
+        title="Bulk Upload Clients"
         description="Upload an Excel file to import clients in bulk"
       >
-        <div>
-          <input
-            type="file"
-            accept=".xlsx,.xls"
-            onChange={handleFileUpload}
-            disabled={isUploading}
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50"
-          />
-          <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-            Supported formats: .xlsx, .xls
-          </p>
+        <div className="space-y-4">
+          {/* Download Template Button */}
+          <div className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700">
+            <div>
+              <p className="text-sm font-medium text-gray-900 dark:text-gray-200">
+                Need a template?
+              </p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                Download a sample CSV template to get started
+              </p>
+            </div>
+            <a
+              href="/user_bulk_upload_template.csv"
+              download="client_upload_template.csv"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-md transition-colors"
+            >
+              <svg
+                className="w-4 h-4"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                />
+              </svg>
+              Download Template
+            </a>
+          </div>
+
+          {/* File Upload */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Select Excel File <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="file"
+              accept=".xlsx,.xls"
+              onChange={handleFileUpload}
+              disabled={isUploading}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50"
+            />
+            <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+              Supported formats: .xlsx, .xls | Maximum file size: 10MB
+            </p>
+          </div>
+
+          {/* Error Display */}
+          {error && (
+            <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-3">
+              <p className="text-sm text-red-800 dark:text-red-200">{error}</p>
+            </div>
+          )}
+
+          {/* Uploading Status */}
           {isUploading && (
-            <div className="mt-4 flex items-center gap-2 text-sm text-blue-600 dark:text-blue-400">
+            <div className="flex items-center gap-2 text-sm text-blue-600 dark:text-blue-400">
               <svg
                 className="animate-spin h-4 w-4"
                 xmlns="http://www.w3.org/2000/svg"
@@ -1010,10 +971,12 @@ export default function ClientsPage() {
                   d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                 ></path>
               </svg>
-              Uploading...
+              Uploading and processing file...
             </div>
           )}
-          <div className="flex justify-end gap-3 pt-4 mt-6">
+
+          {/* Actions */}
+          <div className="flex justify-end gap-3 pt-4">
             <button
               type="button"
               onClick={() => setIsUploadModalOpen(false)}
@@ -1030,8 +993,8 @@ export default function ClientsPage() {
       <Modal
         isOpen={isModalOpen}
         onClose={handleCloseModal}
-        title={editingClient ? 'Edit Employee' : 'Add New Employee'}
-        description="Enter the employee's information below"
+        title={editingClient ? 'Edit Client' : 'Add New Client'}
+        description="Enter the client's information below"
       >
         <form onSubmit={handleSubmit} className="space-y-4 max-h-[80vh] overflow-y-auto pr-2">
           {/* Required Fields */}
@@ -1044,24 +1007,41 @@ export default function ClientsPage() {
                 type="number"
                 required
                 value={formData.enrollId}
-                onChange={(e) => setFormData({ ...formData, enrollId: e.target.value })}
-                placeholder="Employee registration number"
+                onChange={(e) => {
+                  const enrollIdValue = e.target.value;
+                  setFormData({
+                    ...formData,
+                    enrollId: enrollIdValue,
+                    staffNumber: enrollIdValue // Auto-fill Client Number with Enroll ID
+                  });
+                }}
+                placeholder="Client registration number"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               />
             </div>
 
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Staff Number <span className="text-red-500">*</span>
+                Client Number <span className="text-red-500">*</span>
               </label>
               <input
                 type="text"
                 required
                 value={formData.staffNumber}
                 onChange={(e) => setFormData({ ...formData, staffNumber: e.target.value })}
-                placeholder="Employee ID"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                placeholder="Client ID"
+                disabled={!!formData.enrollId}
+                readOnly={!!formData.enrollId}
+                className={`w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md ${formData.enrollId
+                  ? 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed'
+                  : 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white'
+                  } focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none`}
               />
+              {formData.enrollId && (
+                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                  Client Number is automatically set from Enroll ID
+                </p>
+              )}
             </div>
           </div>
 
@@ -1074,27 +1054,40 @@ export default function ClientsPage() {
               required
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              placeholder="Employee name"
+              placeholder="Client name"
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             />
           </div>
 
+          {/* Department ID - Read-only preview */}
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Department <span className="text-red-500">*</span>
+              Department ID
+            </label>
+            <input
+              type="text"
+              value="28581"
+              disabled
+              readOnly
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+            />
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              Department ID 28581 will be used for this client
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Gender
             </label>
             <select
-              required
-              value={formData.departmentId}
-              onChange={(e) => setFormData({ ...formData, departmentId: e.target.value })}
+              value={formData.sex}
+              onChange={(e) => setFormData({ ...formData, sex: e.target.value as '' | '0' | '1' })}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             >
-              <option value="">Select a department</option>
-              {departments.map((dept) => (
-                <option key={dept.id} value={dept.id.toString()}>
-                  {dept.name} (ID: {dept.id})
-                </option>
-              ))}
+              <option value="">Select gender</option>
+              <option value="0">Male</option>
+              <option value="1">Female</option>
             </select>
           </div>
 

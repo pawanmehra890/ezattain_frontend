@@ -9,12 +9,14 @@ export const API_CONFIG = {
       BASE: '/users',
       ADD: '/users/add',
       REMOVE: '/users/remove',
-      UPLOAD_EXCEL: '/clients/upload-excel',
+      UPLOAD_EXCEL: '/users/bulk-upload',
       BY_ID: (id: string) => `/clients/${id}`,
       SYNC: '/users/sync-now',
     },
     DEVICES: {
+      BASE: '/devices',
       ADD: '/devices/add',
+      STATUS: (series: string) => `/devices/status?series=${series}`,
     },
     ATTENDANCE: {
       BASE: '/attendance',
@@ -35,6 +37,37 @@ export const API_CONFIG = {
     MONTH_REPORTS: {
       BASE: '/month-reports',
       SYNC: '/month-reports/sync-now',
+    },
+    SHELTERS: {
+      BASE: '/shelters',
+      CREDENTIALS: (id: string) => `/shelters/${id}/credentials`,
+    },
+    EMPLOYEES: {
+      BASE: '/employees',
+      BULK_UPLOAD: '/employees/bulk-upload',
+    },
+    ROOMS: {
+      BASE: '/rooms',
+      CREATE_WITH_BEDS: '/rooms/with-bed',
+      BED_STATUS: (id: string) => `/rooms/${id}/beds/status`,
+      UPLOAD_EXCEL: '/rooms/upload-excel',
+      DELETE_ROOM: (id: string) => `/rooms/${id}/room`,
+      DELETE_BED: (id: string, bedNumber: string) => `/rooms/${id}/beds/${bedNumber}`,
+      ASSIGN_BED: (id: string, bedNumber: string) => `/rooms/${id}/beds/${bedNumber}/assign`,
+      UNASSIGN_BED: (id: string, bedNumber: string) => `/rooms/${id}/beds/${bedNumber}/assign`,
+      ROOMS_WITH_ASSIGNMENTS: '/rooms/rooms-with-assignments',
+      GET_ASSIGNMENTS: '/rooms/assignments',
+      COMPLETE_DATA: '/rooms/complete-data',
+    },
+    CHECK_IN_OUT: {
+      GET_ROOM_BEDS: (roomNumber: string) => `/check-in-check-out/rooms/${roomNumber}/beds`,
+      GET_BED_USER: (roomNumber: string, bedNumber: string) => `/check-in-check-out/rooms/${roomNumber}/beds/${bedNumber}/user`,
+      CHECK_IN: '/check-in-check-out/check-in',
+      CHECK_OUT: '/check-in-check-out/check-out',
+      HISTORY: '/check-in-check-out/history',
+    },
+    DASHBOARD: {
+      BASE: '/dashboard',
     },
   },
 } as const;

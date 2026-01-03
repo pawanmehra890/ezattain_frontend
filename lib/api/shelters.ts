@@ -1,0 +1,174 @@
+import { AxiosError } from 'axios';
+import { API_CONFIG, getApiUrl } from '../config';
+import axiosInstance from './interceptor';
+
+export interface Shelter {
+    _id: string;
+    name: string;
+    code: string;
+    address: string;
+    city: string;
+    phone: string;
+    email?: string;
+    role?: string;
+    isActive?: boolean;
+    token?: string;
+    customerId?: number;
+    createdAt?: string;
+    updatedAt?: string;
+    __v?: number;
+}
+
+export interface CreateShelterRequest {
+    name: string;
+    code: string;
+    address: string;
+    city: string;
+    phone: string;
+}
+
+export interface UpdateShelterCredentialsRequest {
+    email: string;
+    password: string;
+}
+
+export interface UpdateShelterTokenRequest {
+    token: string;
+    customerId: string | number;
+}
+
+export interface ShelterApiResponse {
+    statusCode: number;
+    message: string;
+    data: Shelter | Shelter[];
+}
+
+export interface ApiResponse<T> {
+    data?: T;
+    error?: string;
+}
+
+/**
+ * Get all shelters from API
+ */
+export async function getShelters(): Promise<ApiResponse<ShelterApiResponse>> {
+    try {
+        const response = await axiosInstance.get<ShelterApiResponse>(
+            getApiUrl(API_CONFIG.ENDPOINTS.SHELTERS.BASE)
+        );
+
+        if (response.data.statusCode !== 200) {
+            return {
+                error: response.data.message || 'Failed to fetch shelters',
+            };
+        }
+
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to fetch shelters',
+        };
+    }
+}
+
+/**
+ * Create a new shelter
+ */
+export async function createShelter(shelterData: CreateShelterRequest): Promise<ApiResponse<ShelterApiResponse>> {
+    try {
+        const response = await axiosInstance.post<ShelterApiResponse>(
+            getApiUrl(API_CONFIG.ENDPOINTS.SHELTERS.BASE),
+            shelterData
+        );
+
+        // Accept both 200 and 201 as success status codes
+        if (response.data.statusCode !== 200 && response.data.statusCode !== 201) {
+            return {
+                error: response.data.message || 'Failed to create shelter',
+            };
+        }
+
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to create shelter',
+        };
+    }
+}
+
+/**
+ * Update shelter credentials (email and password)
+ */
+export async function updateShelterCredentials(
+    shelterId: string,
+    credentials: UpdateShelterCredentialsRequest
+): Promise<ApiResponse<ShelterApiResponse>> {
+    try {
+        const response = await axiosInstance.put<ShelterApiResponse>(
+            getApiUrl(API_CONFIG.ENDPOINTS.SHELTERS.CREDENTIALS(shelterId)),
+            credentials
+        );
+
+        if (response.data.statusCode !== 200) {
+            return {
+                error: response.data.message || 'Failed to update credentials',
+            };
+        }
+
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to update credentials',
+        };
+    }
+}
+
+/**
+ * Update shelter token and customer ID
+ */
+export async function updateShelterToken(
+    shelterId: string,
+    tokenData: UpdateShelterTokenRequest
+): Promise<ApiResponse<ShelterApiResponse>> {
+    try {
+        // TODO: Update this endpoint when the API endpoint is available
+        // For now, using a PUT request to the same credentials endpoint pattern
+        const response = await axiosInstance.put<ShelterApiResponse>(
+            getApiUrl(`${API_CONFIG.ENDPOINTS.SHELTERS.BASE}/${shelterId}/token`),
+            tokenData
+        );
+
+        if (response.data.statusCode !== 200) {
+            return {
+                error: response.data.message || 'Failed to update token and customer ID',
+            };
+        }
+
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to update token and customer ID',
+        };
+    }
+}
+

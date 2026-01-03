@@ -1,6 +1,7 @@
 import { AxiosError } from 'axios';
 import axiosInstance from './interceptor';
 import { API_CONFIG, getApiUrl } from '../config';
+import { extractApiErrorMessage } from './errorHandler';
 
 // Daily Report Interfaces
 export interface DailyReportRecord {
@@ -148,14 +149,18 @@ export interface ApiResponse<T> {
 export async function syncDayReports(): Promise<ApiResponse<{ success: boolean; message: string }>> {
     try {
         const response = await axiosInstance.post(getApiUrl(API_CONFIG.ENDPOINTS.DAY_REPORTS.SYNC));
+        
+        // Check for rate limiting in response
+        if (response.data?.statusCode === 400 && response.data?.message === 'Too many requests') {
+            return {
+                error: response.data.error || 'The API server is rate limiting requests. Please try again later.',
+            };
+        }
+        
         return { data: response.data };
     } catch (error) {
-        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
         return {
-            error: axiosError.response?.data?.error ||
-                axiosError.response?.data?.message ||
-                axiosError.message ||
-                'Failed to sync day reports',
+            error: extractApiErrorMessage(error, 'Failed to sync day reports'),
         };
     }
 }
@@ -353,14 +358,18 @@ export async function getDailyReport(
 export async function syncMonthReports(): Promise<ApiResponse<{ success: boolean; message: string }>> {
     try {
         const response = await axiosInstance.post(getApiUrl(API_CONFIG.ENDPOINTS.MONTH_REPORTS.SYNC));
+        
+        // Check for rate limiting in response
+        if (response.data?.statusCode === 400 && response.data?.message === 'Too many requests') {
+            return {
+                error: response.data.error || 'The API server is rate limiting requests. Please try again later.',
+            };
+        }
+        
         return { data: response.data };
     } catch (error) {
-        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
         return {
-            error: axiosError.response?.data?.error ||
-                axiosError.response?.data?.message ||
-                axiosError.message ||
-                'Failed to sync month reports',
+            error: extractApiErrorMessage(error, 'Failed to sync month reports'),
         };
     }
 }

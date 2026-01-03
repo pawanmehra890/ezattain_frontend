@@ -1,6 +1,7 @@
 import axios, { AxiosError } from 'axios';
 import axiosInstance from './interceptor';
 import { DEPARTMENT_API_CONFIG, API_CONFIG } from '../config';
+import { extractApiErrorMessage } from './errorHandler';
 
 export interface Department {
     id: number;
@@ -96,14 +97,18 @@ function filterDepartments(
 export async function syncDepartments(): Promise<ApiResponse<{ success: boolean; message: string }>> {
     try {
         const response = await axiosInstance.post(API_CONFIG.ENDPOINTS.DEPARTMENTS.SYNC);
+
+        // Check for rate limiting in response
+        if (response.data?.statusCode === 400 && response.data?.message === 'Too many requests') {
+            return {
+                error: response.data.error || 'The API server is rate limiting requests. Please try again later.',
+            };
+        }
+
         return { data: response.data };
     } catch (error) {
-        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
         return {
-            error: axiosError.response?.data?.error ||
-                axiosError.response?.data?.message ||
-                axiosError.message ||
-                'Failed to sync departments',
+            error: extractApiErrorMessage(error, 'Failed to sync departments'),
         };
     }
 }

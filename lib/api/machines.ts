@@ -1,5 +1,5 @@
 import { AxiosError } from 'axios';
-import { API_CONFIG } from '../config';
+import { API_CONFIG, getApiUrl } from '../config';
 import axiosInstance from './interceptor';
 
 export interface AddDeviceRequest {
@@ -8,12 +8,70 @@ export interface AddDeviceRequest {
     name: string; // Required - device name
     departmentIds: number[]; // Required - Department IDs array
     modelname?: string; // Optional - model
+    location?: string; // Optional - location
+}
+
+export interface Device {
+    _id: string;
+    series: string;
+    type: number;
+    name: string;
+    departmentIds: number[];
+    staffIds: number[];
+    spstaffIds: number[];
+    modelname: string;
+    location?: string;
+    customerId: number;
+    createdAt: string;
+    updatedAt: string;
+    __v: number;
+}
+
+export interface DeviceStatusResponse {
+    series: string;
+    name: string;
+    status: number; // 1 = Online, 0 = Offline
+    statusText: string; // "Online" or "Offline"
+}
+
+export interface DeviceStatusApiResponse {
+    statusCode: number;
+    message: string;
+    data: {
+        message: string;
+        data: DeviceStatusResponse;
+        externalApiResponse: {
+            result: number;
+            errCode: number;
+            msg: string;
+            data: {
+                series: string;
+                name: string;
+                status: number;
+            };
+        };
+    };
+}
+
+export interface DevicesListResponse {
+    statusCode: number;
+    message: string;
+    data: Device[];
 }
 
 export interface DeviceApiResponse {
     statusCode: number;
     message: string;
-    data?: any;
+    data?: {
+        message?: string;
+        externalApiResponse?: {
+            result?: number;
+            errCode?: number;
+            msg?: string;
+            data?: string;
+        };
+        localDevice?: Device;
+    };
 }
 
 export interface ApiResponse<T> {
@@ -32,14 +90,16 @@ export async function addDevice(deviceData: AddDeviceRequest): Promise<ApiRespon
             name: deviceData.name,
             departmentIds: deviceData.departmentIds,
             ...(deviceData.modelname && { modelname: deviceData.modelname }),
+            ...(deviceData.location && { location: deviceData.location }),
         };
 
         const response = await axiosInstance.post<DeviceApiResponse>(
-            API_CONFIG.ENDPOINTS.DEVICES.ADD,
+            getApiUrl(API_CONFIG.ENDPOINTS.DEVICES.ADD),
             requestBody
         );
 
-        if (response.data.statusCode !== 200) {
+        // Accept both 200 and 201 as success status codes
+        if (response.data.statusCode !== 200 && response.data.statusCode !== 201) {
             return {
                 error: response.data.message || 'Failed to add device',
             };
@@ -54,6 +114,62 @@ export async function addDevice(deviceData: AddDeviceRequest): Promise<ApiRespon
                 axiosError.response?.data?.error ||
                 axiosError.message ||
                 'Failed to add device',
+        };
+    }
+}
+
+/**
+ * Get all devices from API
+ */
+export async function getDevices(): Promise<ApiResponse<DevicesListResponse>> {
+    try {
+        const response = await axiosInstance.get<DevicesListResponse>(
+            getApiUrl(API_CONFIG.ENDPOINTS.DEVICES.BASE)
+        );
+
+        if (response.data.statusCode !== 200) {
+            return {
+                error: response.data.message || 'Failed to fetch devices',
+            };
+        }
+
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to fetch devices',
+        };
+    }
+}
+
+/**
+ * Get device status by series
+ */
+export async function getDeviceStatus(series: string): Promise<ApiResponse<DeviceStatusApiResponse>> {
+    try {
+        const response = await axiosInstance.get<DeviceStatusApiResponse>(
+            getApiUrl(API_CONFIG.ENDPOINTS.DEVICES.STATUS(series))
+        );
+
+        if (response.data.statusCode !== 200) {
+            return {
+                error: response.data.message || 'Failed to fetch device status',
+            };
+        }
+
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to fetch device status',
         };
     }
 }

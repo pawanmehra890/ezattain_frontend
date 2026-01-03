@@ -2,6 +2,7 @@ import { API_CONFIG, EMPLOYEE_API_CONFIG } from '../config';
 import axiosInstance from './interceptor';
 import axios from 'axios';
 import { AxiosError } from 'axios';
+import { extractApiErrorMessage } from './errorHandler';
 
 export interface Client {
     _id?: string;
@@ -39,6 +40,7 @@ export interface AddEmployeeRequest {
     name: string;
     departmentId: number;
     punchPwd?: string;
+    sex?: number; // 0 for male, 1 for female
 }
 
 export interface UpdateEmployeeRequest {
@@ -322,14 +324,21 @@ export async function uploadClientExcel(file: string): Promise<ApiResponse<any>>
             file,
         });
 
-        return response.data;
-    } catch (error) {
-        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
+        // Handle success response
+        if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+            return {
+                data: response.data.data,
+                message: response.data.message || 'File uploaded successfully',
+            };
+        }
+
+        // Handle error response
         return {
-            error: axiosError.response?.data?.error ||
-                axiosError.response?.data?.message ||
-                axiosError.message ||
-                'Failed to upload Excel file',
+            error: response.data.error || response.data.message || 'Failed to upload Excel file',
+        };
+    } catch (error) {
+        return {
+            error: extractApiErrorMessage(error, 'Failed to upload Excel file'),
         };
     }
 }
@@ -347,33 +356,74 @@ export async function addEmployee(employeeData: AddEmployeeRequest): Promise<Api
             ...(employeeData.punchPwd && { punchPwd: employeeData.punchPwd }),
         };
 
-        const response = await axiosInstance.post<EmployeeApiResponse>(
+        const response = await axiosInstance.post<{
+            statusCode?: number;
+            message?: string;
+            error?: string;
+            data?: {
+                message?: string;
+                externalApiResponse?: {
+                    result?: number;
+                    errCode?: number;
+                    msg?: string;
+                    data?: string;
+                };
+                localUser?: any;
+            };
+            result?: 200 | 500;
+            errCode?: number;
+            msg?: string;
+        }>(
             API_CONFIG.ENDPOINTS.CLIENTS.ADD,
             requestBody
         );
 
-        if (response.data.statusCode && response.data.statusCode !== 200) {
+        // Handle success response (statusCode 201)
+        if (response.data.statusCode === 201) {
             return {
-                error: response.data.message || 'Failed to add employee',
+                data: {
+                    statusCode: 201,
+                    message: response.data.message || response.data.data?.message || 'Success',
+                    result: response.data.data?.externalApiResponse?.result || 200,
+                    errCode: response.data.data?.externalApiResponse?.errCode || 0,
+                    msg: response.data.data?.externalApiResponse?.msg || 'success',
+                    data: response.data.data?.externalApiResponse?.data || '',
+                } as EmployeeApiResponse
             };
         }
 
-        // Handle both new format (statusCode) and old format (result)
+        // Handle rate limiting error
+        if (response.data.statusCode === 400 && response.data.message === 'Too many requests') {
+            return {
+                error: response.data.error || 'The API server is rate limiting requests. Please try again later.',
+            };
+        }
+
+        // Handle API error (statusCode 400 with "API error" message)
+        if (response.data.statusCode === 400 && response.data.message === 'API error') {
+            return {
+                error: response.data.error || 'API error occurred',
+            };
+        }
+
+        // Handle other error status codes
+        if (response.data.statusCode && response.data.statusCode !== 200 && response.data.statusCode !== 201) {
+            return {
+                error: response.data.error || response.data.message || 'Failed to add employee',
+            };
+        }
+
+        // Handle old format (result)
         if (response.data.result === 500) {
             return {
                 error: response.data.msg || response.data.message || 'Failed to add employee',
             };
         }
 
-        return { data: response.data };
+        return { data: response.data as EmployeeApiResponse };
     } catch (error) {
-        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
         return {
-            error:
-                axiosError.response?.data?.message ||
-                axiosError.response?.data?.error ||
-                axiosError.message ||
-                'Failed to add employee',
+            error: extractApiErrorMessage(error, 'Failed to add employee'),
         };
     }
 }
@@ -443,34 +493,51 @@ export async function removeEmployee(enrollIds: number[]): Promise<ApiResponse<E
             enrollId: enrollIdArray,
         };
 
-        const response = await axiosInstance.post<EmployeeApiResponse>(
+        const response = await axiosInstance.post<{
+            statusCode?: number;
+            message?: string;
+            error?: string;
+            result?: 200 | 500;
+            errCode?: number;
+            msg?: string;
+            data?: string;
+        }>(
             API_CONFIG.ENDPOINTS.CLIENTS.REMOVE,
             requestBody
         );
 
-        // Handle both new format (statusCode) and old format (result)
-        if (response.data.statusCode && response.data.statusCode !== 200) {
+        // Handle rate limiting error
+        if (response.data.statusCode === 400 && response.data.message === 'Too many requests') {
             return {
-                error: response.data.message || 'Failed to remove employee',
+                error: response.data.error || 'The API server is rate limiting requests. Please try again later.',
             };
         }
 
+        // Handle API error (statusCode 400 with "API error" message)
+        if (response.data.statusCode === 400 && response.data.message === 'API error') {
+            return {
+                error: response.data.error || 'API error occurred',
+            };
+        }
+
+        // Handle other error status codes
+        if (response.data.statusCode && response.data.statusCode !== 200) {
+            return {
+                error: response.data.error || response.data.message || 'Failed to remove employee',
+            };
+        }
+
+        // Handle old format (result)
         if (response.data.result === 500) {
             return {
                 error: response.data.msg || response.data.message || 'Failed to remove employee',
             };
         }
 
-        return { data: response.data };
+        return { data: response.data as EmployeeApiResponse };
     } catch (error) {
-        const axiosError = error as AxiosError<{ message?: string; error?: string; msg?: string }>;
         return {
-            error:
-                axiosError.response?.data?.message ||
-                axiosError.response?.data?.msg ||
-                axiosError.response?.data?.error ||
-                axiosError.message ||
-                'Failed to remove employee',
+            error: extractApiErrorMessage(error, 'Failed to remove employee'),
         };
     }
 }
@@ -561,14 +628,18 @@ function filterEmployees(
 export async function syncUsers(): Promise<ApiResponse<{ success: boolean; message: string }>> {
     try {
         const response = await axiosInstance.post(API_CONFIG.ENDPOINTS.CLIENTS.SYNC);
+
+        // Check for rate limiting in response
+        if (response.data?.statusCode === 400 && response.data?.message === 'Too many requests') {
+            return {
+                error: response.data.error || 'The API server is rate limiting requests. Please try again later.',
+            };
+        }
+
         return { data: response.data };
     } catch (error) {
-        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
         return {
-            error: axiosError.response?.data?.error ||
-                axiosError.response?.data?.message ||
-                axiosError.message ||
-                'Failed to sync users',
+            error: extractApiErrorMessage(error, 'Failed to sync users'),
         };
     }
 }

@@ -71,8 +71,8 @@ export const useCardRecordStore = create<CardRecordState>((set, get) => ({
 
     try {
       // Yunatt API calls removed - using local data only
-      set({
-        loading: false,
+        set({
+          loading: false,
         error: 'Yunatt API calls have been removed. Please use the attendance API instead.',
         records: [],
         total: 0,

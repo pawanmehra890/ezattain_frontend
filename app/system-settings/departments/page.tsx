@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { getDepartments, syncDepartments, type Department, type GetDepartmentsParams } from '@/lib/api/departments';
+import toast from 'react-hot-toast';
 
 export default function DepartmentsPage() {
     const [departments, setDepartments] = useState<Department[]>([]);
@@ -69,11 +70,12 @@ export default function DepartmentsPage() {
         try {
             const response = await syncDepartments();
             if (response.error) {
+                toast.error(response.error);
                 setError(response.error);
             } else {
                 // Refresh departments after successful sync
                 await fetchDepartments();
-                alert('Departments synced successfully!');
+                toast.success('Departments synced successfully!');
             }
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Failed to sync departments');
@@ -106,13 +108,16 @@ export default function DepartmentsPage() {
         return departments.filter((dept) => dept.parentId === parentId);
     };
 
-    const renderDepartmentRow = (dept: Department, level: number = 0): React.ReactNode => {
+    const renderDepartmentRow = (dept: Department, level: number = 0, serialNumber: number = 0): React.ReactNode => {
         const children = getChildDepartments(dept.id);
         const hasChildren = children.length > 0;
 
         return (
             <>
                 <tr key={dept.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                        {serialNumber}
+                    </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         {dept.id}
                     </td>
@@ -139,7 +144,7 @@ export default function DepartmentsPage() {
                         {dept.remark || '-'}
                     </td>
                 </tr>
-                {hasChildren && children.map((child) => renderDepartmentRow(child, level + 1))}
+                {hasChildren && children.map((child, index) => renderDepartmentRow(child, level + 1, serialNumber + index + 1))}
             </>
         );
     };
@@ -281,36 +286,39 @@ export default function DepartmentsPage() {
                         <table className="w-full min-w-full">
                             <thead className="bg-gray-50 dark:bg-gray-900">
                                 <tr>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                        S.No.
+                                    </th>
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                         ID
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                         Name
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                         Code
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                         Phone
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                         Create Date
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                         Parent ID
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                         Customer ID
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                         Remark
                                     </th>
                                 </tr>
                             </thead>
                             <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                                {displayDepartments.map((dept) => {
+                                {displayDepartments.map((dept, index) => {
                                     const isRoot = !dept.parentId || dept.parentId === '';
-                                    return renderDepartmentRow(dept, isRoot ? 0 : 1);
+                                    return renderDepartmentRow(dept, isRoot ? 0 : 1, index + 1);
                                 })}
                             </tbody>
                         </table>

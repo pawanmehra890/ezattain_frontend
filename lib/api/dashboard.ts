@@ -1,0 +1,137 @@
+import axiosInstance from './interceptor';
+import { getApiUrl, API_CONFIG } from '../config';
+import { AxiosError } from 'axios';
+import { extractApiErrorMessage } from './errorHandler';
+
+// Dashboard Summary Interfaces
+export interface ShelterSummary {
+  total: number;
+  active: number;
+}
+
+export interface EmployeeSummary {
+  total: number;
+  active: number;
+}
+
+export interface ClientSummary {
+  total: number;
+  active: number;
+}
+
+export interface DeviceSummary {
+  total: number;
+}
+
+export interface RoomSummary {
+  total: number;
+  totalBeds: number;
+  occupied?: number;
+  available?: number;
+}
+
+export interface AttendanceSummary {
+  total: number;
+  today: number;
+  last7Days: number;
+}
+
+export interface CheckInSummary {
+  total: number;
+  today?: number;
+  last7Days?: number;
+}
+
+export interface MyClientsSummary {
+  total: number;
+  active: number;
+  addedLast7Days: number;
+}
+
+// Admin Dashboard Response
+export interface AdminDashboardSummary {
+  shelters: ShelterSummary;
+  employees: EmployeeSummary;
+  clients: ClientSummary;
+  devices: DeviceSummary;
+  rooms: RoomSummary;
+  attendance: AttendanceSummary;
+  checkIns: CheckInSummary;
+}
+
+export interface AdminDashboardResponse {
+  role: 'admin';
+  summary: AdminDashboardSummary;
+}
+
+// Shelter Dashboard Response
+export interface ShelterDashboardSummary {
+  employees: EmployeeSummary;
+  clients: ClientSummary;
+  devices: DeviceSummary;
+  rooms: RoomSummary;
+  attendance: AttendanceSummary;
+  checkIns: CheckInSummary;
+}
+
+export interface ShelterDashboardResponse {
+  role: 'shelter';
+  shelterId: string;
+  summary: ShelterDashboardSummary;
+}
+
+// Employee Dashboard Response
+export interface EmployeeDashboardSummary {
+  myClients: MyClientsSummary;
+  attendance: AttendanceSummary;
+  checkIns: CheckInSummary;
+}
+
+export interface EmployeeDashboardResponse {
+  role: 'employee';
+  employeeId: string;
+  shelterId: string;
+  summary: EmployeeDashboardSummary;
+}
+
+// Union type for all dashboard responses
+export type DashboardResponse = AdminDashboardResponse | ShelterDashboardResponse | EmployeeDashboardResponse;
+
+export interface ApiResponse<T> {
+  data?: T;
+  error?: string;
+}
+
+/**
+ * API Response wrapper interface
+ */
+interface DashboardApiResponse {
+  statusCode: number;
+  message: string;
+  data: DashboardResponse;
+}
+
+/**
+ * Get dashboard statistics based on user role
+ */
+export async function getDashboard(): Promise<ApiResponse<DashboardResponse>> {
+  try {
+    const response = await axiosInstance.get<DashboardApiResponse>(
+      getApiUrl(API_CONFIG.ENDPOINTS.DASHBOARD.BASE)
+    );
+
+    if (response.data.statusCode === 200 && response.data.data) {
+      return { data: response.data.data };
+    }
+
+    return {
+      error: response.data.message || 'No data received from dashboard API',
+    };
+  } catch (error) {
+    const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+    return {
+      error: extractApiErrorMessage(axiosError) || 'Failed to fetch dashboard data',
+    };
+  }
+}
+
