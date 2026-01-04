@@ -21,6 +21,7 @@ export const API_CONFIG = {
     ATTENDANCE: {
       BASE: '/attendance',
       SYNC: '/attendance/sync-now',
+      REPORT: '/attendance/report',
     },
     DEPARTMENTS: {
       BASE: '/departments',

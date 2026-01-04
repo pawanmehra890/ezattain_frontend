@@ -561,6 +561,7 @@ export default function ClientsPage() {
     }
   };
 
+
   return (
     <div>
       <div className="mb-6">

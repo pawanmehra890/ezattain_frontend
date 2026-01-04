@@ -1,12 +1,14 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import { getAttendanceRecords, syncAttendance, type AttendanceRecord, type GetAttendanceRecordsParams } from '@/lib/api/attendance';
 import Pagination from '@/components/Pagination';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
 
 export default function AttendancePage() {
+  const router = useRouter();
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -15,6 +17,8 @@ export default function AttendancePage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
   const isInitialMount = useRef(true);
+  const fetchTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const isAutoSyncingRef = useRef(false);
 
   // Filter states
   const [filters, setFilters] = useState<GetAttendanceRecordsParams>({
@@ -30,11 +34,62 @@ export default function AttendancePage() {
     departmentName: '',
   });
 
-  // Fetch records on mount (without syncing)
+  // Report filter states (for View Report button) - synced with main filters
+  const [reportFilters, setReportFilters] = useState({
+    enrollId: undefined as number | undefined,
+    machineType: '' as string,
+    series: '' as string,
+    startdate: new Date(new Date().setDate(new Date().getDate() - 7)).toISOString().split('T')[0],
+    enddate: new Date().toISOString().split('T')[0],
+  });
+
+  // Sync reportFilters dates with main filters
   useEffect(() => {
-    fetchRecords();
+    setReportFilters(prev => ({
+      ...prev,
+      startdate: filters.startdate || prev.startdate,
+      enddate: filters.enddate || prev.enddate,
+    }));
+  }, [filters.startdate, filters.enddate]);
+
+  // Auto-sync on mount/refresh
+  useEffect(() => {
+    autoSyncAndScheduleFetch();
     isInitialMount.current = false;
+
+    // Cleanup timer on unmount
+    return () => {
+      if (fetchTimerRef.current) {
+        clearTimeout(fetchTimerRef.current);
+        fetchTimerRef.current = null;
+      }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Handle page visibility change (refresh detection)
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && !isInitialMount.current) {
+        // Page became visible (user refreshed or switched back to tab)
+        autoSyncAndScheduleFetch();
+      }
+    };
+
+    const handleFocus = () => {
+      if (!isInitialMount.current) {
+        // Window regained focus (user refreshed or switched back)
+        autoSyncAndScheduleFetch();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleFocus);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleFocus);
+    };
   }, []);
 
   // Fetch records when page or page size changes (but not on initial mount)
@@ -44,53 +99,6 @@ export default function AttendancePage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentPage, pageSize]);
-
-  /**
-   * Sync attendance data from live server, then fetch records
-   */
-  const syncAndFetchRecords = async () => {
-    setIsSyncing(true);
-    setError(null);
-
-    try {
-      // Step 1: Sync attendance from live server
-      console.log('[Attendance Page] Starting sync...');
-      const syncResponse = await syncAttendance();
-
-      if (syncResponse.error) {
-        toast.error(syncResponse.error);
-        setError(syncResponse.error);
-        setIsSyncing(false);
-        return;
-      }
-
-      toast.success('Attendance synced successfully!');
-      console.log('[Attendance Page] Sync successful, fetching records...');
-
-      // Step 2: Fetch attendance records from API
-      if (filters.startdate && filters.enddate) {
-        const startDate = new Date(filters.startdate);
-        const endDate = new Date(filters.enddate);
-        if (endDate >= startDate) {
-          await fetchRecords();
-        } else {
-          console.warn('[Attendance Page] Invalid date range, skipping fetch');
-          const errorMsg = 'Please set a valid date range (end date must be after start date)';
-          toast.error(errorMsg);
-          setError(errorMsg);
-        }
-      } else {
-        await fetchRecords();
-      }
-    } catch (err: any) {
-      console.error('[Attendance Page] Sync error:', err);
-      const errorMsg = err?.response?.data?.error || err?.message || 'Failed to sync attendance data';
-      toast.error(errorMsg);
-      setError(errorMsg);
-    } finally {
-      setIsSyncing(false);
-    }
-  };
 
   const fetchRecords = async () => {
     setIsLoading(true);
@@ -152,12 +160,35 @@ export default function AttendancePage() {
         setRecords([]);
         setTotalRecords(0);
       } else if (response.data) {
-        setRecords(response.data.data.rows || []);
+        const recordsData = response.data.data.rows || [];
+        console.log('Records data:', recordsData);
+        // Debug: Log first record to check bed assignment data
+        if (recordsData.length > 0) {
+          console.log('First attendance record:', recordsData[0]);
+          console.log('Bed assignment data:', {
+            assignedRoomNumber: recordsData[0].assignedRoomNumber,
+            assignedBedNumber: recordsData[0].assignedBedNumber
+          });
+        }
+        setRecords(recordsData);
         setTotalRecords(response.data.data.total || 0);
         setError(null); // Clear any previous errors
       }
     } catch (err: any) {
       const errorMessage = err?.message || err?.response?.data?.error || err?.response?.data?.message || 'Failed to fetch attendance records';
+
+      // Check if it's a timeout error - don't show it
+      const isTimeoutError = errorMessage.toLowerCase().includes('timeout') ||
+        errorMessage.toLowerCase().includes('time out') ||
+        err?.code === 'ETIMEDOUT' ||
+        err?.code === 'ECONNABORTED' ||
+        err?.response?.status === 408;
+
+      if (isTimeoutError) {
+        console.log('[Attendance Page] Timeout error suppressed in fetchRecords');
+        setIsLoading(false);
+        return;
+      }
 
       // Check if it's a date validation error
       if (errorMessage.includes('End date must be after start date') ||
@@ -193,6 +224,183 @@ export default function AttendancePage() {
     }
   };
 
+  /**
+   * Auto-sync and schedule fetch after 2 minutes
+   */
+  const autoSyncAndScheduleFetch = async () => {
+    // Clear any existing timer
+    if (fetchTimerRef.current) {
+      clearTimeout(fetchTimerRef.current);
+      fetchTimerRef.current = null;
+    }
+
+    // Don't sync if already syncing
+    if (isAutoSyncingRef.current) {
+      return;
+    }
+
+    isAutoSyncingRef.current = true;
+    setIsSyncing(true);
+    setError(null);
+
+    try {
+      // Step 1: Sync attendance from live server
+      console.log('[Attendance Page] Auto-syncing on refresh...');
+      const syncResponse = await syncAttendance();
+
+      if (syncResponse.error) {
+        // Check if it's a timeout or rate limiting error - don't show it
+        const isTimeoutError = syncResponse.error.toLowerCase().includes('timeout') ||
+          syncResponse.error.toLowerCase().includes('time out') ||
+          syncResponse.error.toLowerCase().includes('etimedout') ||
+          syncResponse.error.toLowerCase().includes('network error');
+
+        const isRateLimitError = syncResponse.error.toLowerCase().includes('rate limit') ||
+          syncResponse.error.toLowerCase().includes('rate limiting') ||
+          syncResponse.error.toLowerCase().includes('too many requests');
+
+        if (!isTimeoutError && !isRateLimitError) {
+          // Only show non-timeout and non-rate-limit errors
+          toast.error(syncResponse.error);
+          setError(syncResponse.error);
+        } else {
+          console.log('[Attendance Page] Error suppressed (timeout or rate limit)');
+        }
+        setIsSyncing(false);
+        isAutoSyncingRef.current = false;
+        return;
+      }
+
+      console.log('[Attendance Page] Sync successful, scheduling fetch in 2 minutes...');
+
+      // Step 2: Schedule fetch after 2 minutes (120000 ms)
+      fetchTimerRef.current = setTimeout(() => {
+        console.log('[Attendance Page] 2 minutes elapsed, fetching records...');
+        fetchRecords();
+        fetchTimerRef.current = null;
+      }, 2 * 60 * 1000); // 2 minutes
+
+    } catch (err: any) {
+      console.error('[Attendance Page] Sync error:', err);
+
+      // Check if it's a timeout or rate limiting error - don't show it
+      const errorMessage = err?.response?.data?.error || err?.response?.data?.message || err?.message || '';
+      const isTimeoutError = errorMessage.toLowerCase().includes('timeout') ||
+        errorMessage.toLowerCase().includes('time out') ||
+        err?.code === 'ETIMEDOUT' ||
+        err?.code === 'ECONNABORTED' ||
+        err?.response?.status === 408;
+
+      const isRateLimitError = errorMessage.toLowerCase().includes('rate limit') ||
+        errorMessage.toLowerCase().includes('rate limiting') ||
+        errorMessage.toLowerCase().includes('too many requests') ||
+        err?.response?.status === 429;
+
+      if (!isTimeoutError && !isRateLimitError) {
+        const errorMsg = errorMessage || 'Failed to sync attendance data';
+        toast.error(errorMsg);
+        setError(errorMsg);
+      } else {
+        console.log('[Attendance Page] Error suppressed (timeout or rate limit)');
+      }
+    } finally {
+      setIsSyncing(false);
+      isAutoSyncingRef.current = false;
+    }
+  };
+
+  /**
+   * Manual sync and fetch records (for button click)
+   */
+  const syncAndFetchRecords = async () => {
+    // Clear any existing timer
+    if (fetchTimerRef.current) {
+      clearTimeout(fetchTimerRef.current);
+      fetchTimerRef.current = null;
+    }
+
+    setIsSyncing(true);
+    setError(null);
+
+    try {
+      // Step 1: Sync attendance from live server
+      console.log('[Attendance Page] Starting manual sync...');
+      const syncResponse = await syncAttendance();
+
+      if (syncResponse.error) {
+        // Check if it's a timeout or rate limiting error - don't show it
+        const isTimeoutError = syncResponse.error.toLowerCase().includes('timeout') ||
+          syncResponse.error.toLowerCase().includes('time out') ||
+          syncResponse.error.toLowerCase().includes('etimedout') ||
+          syncResponse.error.toLowerCase().includes('network error');
+
+        const isRateLimitError = syncResponse.error.toLowerCase().includes('rate limit') ||
+          syncResponse.error.toLowerCase().includes('rate limiting') ||
+          syncResponse.error.toLowerCase().includes('too many requests');
+
+        if (!isTimeoutError && !isRateLimitError) {
+          toast.error(syncResponse.error);
+          setError(syncResponse.error);
+        } else {
+          console.log('[Attendance Page] Error suppressed (timeout or rate limit)');
+        }
+        setIsSyncing(false);
+        return;
+      }
+
+      toast.success('Attendance synced successfully!');
+      console.log('[Attendance Page] Sync successful, fetching records...');
+
+      // Step 2: Schedule fetch after 2 minutes
+      fetchTimerRef.current = setTimeout(() => {
+        console.log('[Attendance Page] 2 minutes elapsed, fetching records...');
+        fetchRecords();
+        fetchTimerRef.current = null;
+      }, 2 * 60 * 1000); // 2 minutes
+
+      // Also fetch immediately for manual sync
+      if (filters.startdate && filters.enddate) {
+        const startDate = new Date(filters.startdate);
+        const endDate = new Date(filters.enddate);
+        if (endDate >= startDate) {
+          await fetchRecords();
+        } else {
+          console.warn('[Attendance Page] Invalid date range, skipping fetch');
+          const errorMsg = 'Please set a valid date range (end date must be after start date)';
+          toast.error(errorMsg);
+          setError(errorMsg);
+        }
+      } else {
+        await fetchRecords();
+      }
+    } catch (err: any) {
+      console.error('[Attendance Page] Sync error:', err);
+
+      // Check if it's a timeout or rate limiting error - don't show it
+      const errorMessage = err?.response?.data?.error || err?.response?.data?.message || err?.message || '';
+      const isTimeoutError = errorMessage.toLowerCase().includes('timeout') ||
+        errorMessage.toLowerCase().includes('time out') ||
+        err?.code === 'ETIMEDOUT' ||
+        err?.code === 'ECONNABORTED' ||
+        err?.response?.status === 408;
+
+      const isRateLimitError = errorMessage.toLowerCase().includes('rate limit') ||
+        errorMessage.toLowerCase().includes('rate limiting') ||
+        errorMessage.toLowerCase().includes('too many requests') ||
+        err?.response?.status === 429;
+
+      if (!isTimeoutError && !isRateLimitError) {
+        const errorMsg = errorMessage || 'Failed to sync attendance data';
+        toast.error(errorMsg);
+        setError(errorMsg);
+      } else {
+        console.log('[Attendance Page] Error suppressed (timeout or rate limit)');
+      }
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
   const handleFilterChange = (key: keyof GetAttendanceRecordsParams, value: any) => {
     setFilters((prev) => ({
       ...prev,
@@ -219,6 +427,13 @@ export default function AttendancePage() {
       departmentName: '',
     };
     setFilters(defaultFilters);
+    setReportFilters({
+      enrollId: undefined,
+      machineType: '',
+      series: '',
+      startdate: defaultFilters.startdate,
+      enddate: defaultFilters.enddate,
+    });
     setCurrentPage(1);
   };
 
@@ -313,17 +528,19 @@ export default function AttendancePage() {
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 mb-6">
         <div className="p-4 border-b border-gray-200 dark:border-gray-700">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Filters</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
             {/* Start Date */}
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Start Date *
+                Start Date
               </label>
               <input
                 type="date"
-                required
-                value={filters.startdate}
-                onChange={(e) => handleFilterChange('startdate', e.target.value)}
+                value={filters.startdate || reportFilters.startdate || ''}
+                onChange={(e) => {
+                  handleFilterChange('startdate', e.target.value);
+                  setReportFilters({ ...reportFilters, startdate: e.target.value });
+                }}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               />
             </div>
@@ -331,13 +548,15 @@ export default function AttendancePage() {
             {/* End Date */}
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                End Date *
+                End Date
               </label>
               <input
                 type="date"
-                required
-                value={filters.enddate}
-                onChange={(e) => handleFilterChange('enddate', e.target.value)}
+                value={filters.enddate || reportFilters.enddate || ''}
+                onChange={(e) => {
+                  handleFilterChange('enddate', e.target.value);
+                  setReportFilters({ ...reportFilters, enddate: e.target.value });
+                }}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               />
             </div>
@@ -349,37 +568,13 @@ export default function AttendancePage() {
               </label>
               <input
                 type="number"
-                value={filters.enrollId || ''}
-                onChange={(e) => handleFilterChange('enrollId', e.target.value ? parseInt(e.target.value) : undefined)}
+                value={filters.enrollId || reportFilters.enrollId || ''}
+                onChange={(e) => {
+                  const value = e.target.value ? parseInt(e.target.value) : undefined;
+                  handleFilterChange('enrollId', value);
+                  setReportFilters({ ...reportFilters, enrollId: value });
+                }}
                 placeholder="Client registration number"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              />
-            </div>
-
-            {/* Client Number */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Client Number
-              </label>
-              <input
-                type="text"
-                value={filters.staffNumber || ''}
-                onChange={(e) => handleFilterChange('staffNumber', e.target.value)}
-                placeholder="Client ID"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              />
-            </div>
-
-            {/* Client Name */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Client Name
-              </label>
-              <input
-                type="text"
-                value={filters.staffName || ''}
-                onChange={(e) => handleFilterChange('staffName', e.target.value)}
-                placeholder="Client name"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               />
             </div>
@@ -391,54 +586,35 @@ export default function AttendancePage() {
               </label>
               <input
                 type="text"
-                value={filters.series || ''}
-                onChange={(e) => handleFilterChange('series', e.target.value)}
+                value={filters.series || reportFilters.series || ''}
+                onChange={(e) => {
+                  handleFilterChange('series', e.target.value);
+                  setReportFilters({ ...reportFilters, series: e.target.value });
+                }}
                 placeholder="Device serial number"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               />
             </div>
 
-            {/* Department Name */}
+            {/* Machine Type (for Report) */}
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Department Name
-              </label>
-              <input
-                type="text"
-                value={filters.departmentName || ''}
-                onChange={(e) => handleFilterChange('departmentName', e.target.value)}
-                placeholder="Department name"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              />
-            </div>
-
-            {/* Query Picture */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Include Photos
+                Machine Type (Report)
               </label>
               <select
-                value={filters.queryPic || 0}
-                onChange={(e) => handleFilterChange('queryPic', parseInt(e.target.value) as 0 | 1)}
+                value={reportFilters.machineType}
+                onChange={(e) => setReportFilters({ ...reportFilters, machineType: e.target.value })}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               >
-                <option value={0}>No</option>
-                <option value={1}>Yes</option>
+                <option value="">All Types</option>
+                <option value="arrival">Arrival</option>
+                <option value="departure">Departure</option>
               </select>
             </div>
           </div>
 
           {/* Filter Actions */}
           <div className="flex gap-3 mt-4">
-            <button
-              onClick={handleApplyFilters}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-              Apply Filters
-            </button>
             <button
               onClick={handleResetFilters}
               className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
@@ -448,50 +624,53 @@ export default function AttendancePage() {
               </svg>
               Reset
             </button>
-            <Link
-              href="/attendance/report"
+            <button
+              onClick={() => {
+                // Validate required fields
+                if (!reportFilters.startdate || !reportFilters.enddate) {
+                  toast.error('Please select both start date and end date');
+                  return;
+                }
+                // Build query parameters for the report page
+                const params = new URLSearchParams();
+                if (reportFilters.startdate) {
+                  params.append('startdate', reportFilters.startdate);
+                }
+                if (reportFilters.enddate) {
+                  params.append('enddate', reportFilters.enddate);
+                }
+                if (reportFilters.enrollId !== undefined && reportFilters.enrollId !== null) {
+                  params.append('enrollId', reportFilters.enrollId.toString());
+                }
+                if (reportFilters.machineType) {
+                  params.append('machineType', reportFilters.machineType);
+                }
+                if (reportFilters.series) {
+                  params.append('series', reportFilters.series);
+                }
+                // Navigate to report page with query params
+                router.push(`/attendance/view-report?${params.toString()}`);
+              }}
               className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
               View Report
-            </Link>
+            </button>
           </div>
         </div>
       </div>
 
       {/* Records Table */}
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
-        <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="p-4 border-b border-gray-200 dark:border-gray-700">
           <div>
             <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Attendance Records</h2>
             <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
               Total: {totalRecords} records | Page {currentPage} of {totalPages}
             </p>
           </div>
-          <button
-            onClick={syncAndFetchRecords}
-            disabled={isSyncing || isLoading}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors"
-          >
-            {isSyncing ? (
-              <>
-                <svg className="animate-spin h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                </svg>
-                Syncing...
-              </>
-            ) : (
-              <>
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                </svg>
-                Refresh & Sync
-              </>
-            )}
-          </button>
         </div>
 
         <div className="overflow-x-auto">
@@ -525,13 +704,13 @@ export default function AttendancePage() {
                       S.No.
                     </th>
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Client ID
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                       Client Name
                     </th>
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                       Client Number
+                    </th>
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      Machine Type
                     </th>
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                       Date
@@ -543,7 +722,10 @@ export default function AttendancePage() {
                       Mode
                     </th>
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      In/Out
+                      Room Number
+                    </th>
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      Bed Number
                     </th>
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                       Device Serial
@@ -551,39 +733,57 @@ export default function AttendancePage() {
                   </tr>
                 </thead>
                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                  {records.map((record, index) => (
-                    <tr key={record.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {(currentPage - 1) * pageSize + index + 1}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {record.staffId}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
-                        {record.staffName}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {record.staffNumber}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {parseArriveTime(record.arriveTimeStr, record.arriveTime).date}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {parseArriveTime(record.arriveTimeStr, record.arriveTime).time}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {getModeLabel(record.mode)}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200">
-                          {getInOutLabel(record.inout)}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {record.series || '-'}
-                      </td>
-                    </tr>
-                  ))}
+                  {records.map((record, index) => {
+                    const machineType = record.machineType || '';
+                    const dateTime = parseArriveTime(record.arriveTimeStr, record.arriveTime);
+
+                    // Normalize machine type: "check in" -> "arrival", "check out" -> "departure"
+                    const normalizedMachineType = machineType === 'check in' ? 'arrival' :
+                      machineType === 'check out' ? 'departure' :
+                        machineType;
+
+                    // Show date/time based on machine type (support both old and new values)
+                    const displayDate = (normalizedMachineType === 'arrival' || normalizedMachineType === 'departure' ||
+                      machineType === 'check in' || machineType === 'check out') ? dateTime.date : '-';
+                    const displayTime = (normalizedMachineType === 'arrival' || normalizedMachineType === 'departure' ||
+                      machineType === 'check in' || machineType === 'check out') ? dateTime.time : '-';
+                    const displayMachineType = normalizedMachineType || '-';
+
+                    return (
+                      <tr key={record.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                          {(currentPage - 1) * pageSize + index + 1}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                          {record.staffName}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                          {record.staffNumber}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                          {displayMachineType}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                          {displayDate}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                          {displayTime}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                          {getModeLabel(record.mode)}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                          {record.assignedRoomNumber || '-'}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                          {record.assignedBedNumber || '-'}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                          {record.series || '-'}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
 

@@ -34,6 +34,8 @@ export default function MachinesPage() {
         departmentIds: [28581], // Default department ID
         modelname: '',
         location: '',
+        machineType: '',
+        machineFor: '',
     });
 
     // Fetch departments, shelters and devices on mount
@@ -104,6 +106,8 @@ export default function MachinesPage() {
             departmentIds: [28581], // Default department ID
             modelname: '',
             location: '',
+            machineType: '',
+            machineFor: '',
         });
         setError(null);
         setIsModalOpen(true);
@@ -119,6 +123,8 @@ export default function MachinesPage() {
             departmentIds: [28581], // Default department ID
             modelname: '',
             location: '',
+            machineType: '',
+            machineFor: '',
         });
     };
 
@@ -252,6 +258,12 @@ export default function MachinesPage() {
                                     Location
                                 </th>
                                 <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                    Machine Type
+                                </th>
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                    Machine For
+                                </th>
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                     Departments
                                 </th>
                                 <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
@@ -265,13 +277,13 @@ export default function MachinesPage() {
                         <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                             {isLoading ? (
                                 <tr>
-                                    <td colSpan={user?.role === 'admin' ? 10 : 9} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={user?.role === 'admin' ? 12 : 11} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         Loading devices...
                                     </td>
                                 </tr>
                             ) : devices.length === 0 ? (
                                 <tr>
-                                    <td colSpan={user?.role === 'admin' ? 10 : 9} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={user?.role === 'admin' ? 12 : 11} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         No devices found
                                     </td>
                                 </tr>
@@ -297,6 +309,12 @@ export default function MachinesPage() {
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {device.location || '-'}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {device.machineType || '-'}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {device.machineFor || '-'}
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {device.departmentIds.length > 0 ? device.departmentIds.join(', ') : '-'}
@@ -467,6 +485,36 @@ export default function MachinesPage() {
                             placeholder="e.g., Lobby - Front Desk"
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Machine Type
+                        </label>
+                        <select
+                            value={formData.machineType || ''}
+                            onChange={(e) => setFormData({ ...formData, machineType: e.target.value })}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        >
+                            <option value="">Select Machine Type</option>
+                            <option value="arrival">Arrival</option>
+                            <option value="departure">Departure</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Machine For
+                        </label>
+                        <select
+                            value={formData.machineFor || ''}
+                            onChange={(e) => setFormData({ ...formData, machineFor: e.target.value })}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        >
+                            <option value="">Select Machine For</option>
+                            <option value="meals">Meals</option>
+                            <option value="attendance">Attendance</option>
+                        </select>
                     </div>
 
                     <div className="flex justify-end gap-3 pt-4">

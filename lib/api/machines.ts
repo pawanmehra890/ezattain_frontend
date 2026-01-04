@@ -9,6 +9,8 @@ export interface AddDeviceRequest {
     departmentIds: number[]; // Required - Department IDs array
     modelname?: string; // Optional - model
     location?: string; // Optional - location
+    machineType?: string; // Optional - Type/category of machine (e.g., "check in", "check out")
+    machineFor?: string; // Optional - What the machine is used for (e.g., "client", "staff", "visitor")
 }
 
 export interface Device {
@@ -21,6 +23,8 @@ export interface Device {
     spstaffIds: number[];
     modelname: string;
     location?: string;
+    machineType?: string; // Type/category of machine (e.g., "check in", "check out")
+    machineFor?: string; // What the machine is used for (e.g., "client", "staff", "visitor")
     customerId: number;
     createdAt: string;
     updatedAt: string;
@@ -91,6 +95,8 @@ export async function addDevice(deviceData: AddDeviceRequest): Promise<ApiRespon
             departmentIds: deviceData.departmentIds,
             ...(deviceData.modelname && { modelname: deviceData.modelname }),
             ...(deviceData.location && { location: deviceData.location }),
+            ...(deviceData.machineType && { machineType: deviceData.machineType }),
+            ...(deviceData.machineFor && { machineFor: deviceData.machineFor }),
         };
 
         const response = await axiosInstance.post<DeviceApiResponse>(
