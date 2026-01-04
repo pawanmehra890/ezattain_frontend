@@ -173,14 +173,14 @@ function filterAttendanceRecords(
 export async function syncAttendance(): Promise<ApiResponse<{ success: boolean; message: string }>> {
     try {
         const response = await axiosInstance.post(API_CONFIG.ENDPOINTS.ATTENDANCE.SYNC);
-        
+
         // Check for rate limiting in response
         if (response.data?.statusCode === 400 && response.data?.message === 'Too many requests') {
             return {
                 error: response.data.error || 'The API server is rate limiting requests. Please try again later.',
             };
         }
-        
+
         return { data: response.data };
     } catch (error) {
         return {
@@ -204,12 +204,12 @@ export async function getAttendanceRecords(
         });
 
         // Add optional filters
-        if (params.startdate) {
-            queryParams.append('startdate', params.startdate);
-        }
-        if (params.enddate) {
-            queryParams.append('enddate', params.enddate);
-        }
+        // if (params.startdate) {
+        //     queryParams.append('startdate', params.startdate);
+        // }
+        // if (params.enddate) {
+        //     queryParams.append('enddate', params.enddate);
+        // }
         if (params.enrollId !== undefined && params.enrollId !== null) {
             queryParams.append('enrollId', params.enrollId.toString());
         }
