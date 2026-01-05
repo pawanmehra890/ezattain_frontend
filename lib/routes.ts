@@ -100,11 +100,11 @@ export const navigationItems: NavItem[] = [
                 path: routes.attendance,
                 icon: 'list',
             },
-            {
-                label: 'Attendance Report',
-                path: routes.attendanceReport,
-                icon: 'file-bar-chart',
-            },
+            // {
+            //     label: 'Attendance Report',
+            //     path: routes.attendanceReport,
+            //     icon: 'file-bar-chart',
+            // },
             {
                 label: 'Leave Management',
                 path: routes.leaveManagement,
