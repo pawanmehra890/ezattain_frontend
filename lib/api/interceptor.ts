@@ -8,7 +8,13 @@ export function getAccessToken(): string | null {
   if (typeof window === 'undefined') {
     return null;
   }
-  return localStorage.getItem('access_token');
+  try {
+    return localStorage.getItem('access_token');
+  } catch (error) {
+    // Handle cases where localStorage is unavailable (e.g., private browsing)
+    console.error('Error accessing localStorage:', error);
+    return null;
+  }
 }
 
 /**
@@ -61,9 +67,14 @@ axiosInstance.interceptors.response.use(
     if (error.response?.status === 401) {
       // Clear token and auth data
       if (typeof window !== 'undefined') {
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('isAuthenticated');
-        localStorage.removeItem('user');
+        try {
+          localStorage.removeItem('access_token');
+          localStorage.removeItem('isAuthenticated');
+          localStorage.removeItem('user');
+        } catch (error) {
+          // Handle cases where localStorage is unavailable
+          console.error('Error clearing localStorage:', error);
+        }
         // Optionally redirect to login page
         // window.location.href = '/login';
       }

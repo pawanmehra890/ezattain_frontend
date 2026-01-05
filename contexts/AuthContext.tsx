@@ -25,16 +25,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Check for existing session on mount
     useEffect(() => {
         if (typeof window !== 'undefined') {
-            const authStatus = localStorage.getItem('isAuthenticated');
-            const userData = localStorage.getItem('user');
-            const token = localStorage.getItem('access_token');
+            try {
+                const authStatus = localStorage.getItem('isAuthenticated');
+                const userData = localStorage.getItem('user');
+                const token = localStorage.getItem('access_token');
 
-            if (authStatus === 'true' && userData && token) {
-                setIsAuthenticated(true);
-                setUser(JSON.parse(userData));
-                setAccessToken(token);
+                if (authStatus === 'true' && userData && token) {
+                    try {
+                        const parsedUser = JSON.parse(userData);
+                        setIsAuthenticated(true);
+                        setUser(parsedUser);
+                        setAccessToken(token);
+                    } catch (parseError) {
+                        // If JSON parse fails, clear corrupted data
+                        console.error('Failed to parse user data from localStorage:', parseError);
+                        localStorage.removeItem('isAuthenticated');
+                        localStorage.removeItem('user');
+                        localStorage.removeItem('access_token');
+                    }
+                }
+            } catch (error) {
+                // Handle any localStorage errors (e.g., in private browsing mode)
+                console.error('Error accessing localStorage:', error);
+            } finally {
+                setIsLoading(false);
             }
-            setIsLoading(false);
         } else {
             setIsLoading(false);
         }

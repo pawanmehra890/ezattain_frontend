@@ -6,18 +6,19 @@ import { useAuth } from '@/contexts/AuthContext';
 import { routes } from '@/lib/routes';
 
 export default function LoginLayout({ children }: { children: React.ReactNode }) {
-    const { isAuthenticated } = useAuth();
+    const { isAuthenticated, isLoading } = useAuth();
     const router = useRouter();
     const hasRedirected = useRef(false);
 
     useEffect(() => {
-        if (hasRedirected.current) return;
+        // Wait for auth to finish loading before checking authentication
+        if (isLoading || hasRedirected.current) return;
         
         if (isAuthenticated) {
             hasRedirected.current = true;
             router.replace(routes.dashboard);
         }
-    }, [isAuthenticated, router]);
+    }, [isAuthenticated, isLoading, router]);
 
     return <>{children}</>;
 }

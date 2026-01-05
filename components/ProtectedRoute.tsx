@@ -8,9 +8,15 @@ import { routes } from '@/lib/routes';
 // Helper function to check localStorage for auth
 const checkLocalStorageAuth = (): boolean => {
     if (typeof window !== 'undefined') {
-        const authStatus = localStorage.getItem('isAuthenticated');
-        const token = localStorage.getItem('access_token');
-        return authStatus === 'true' && token !== null;
+        try {
+            const authStatus = localStorage.getItem('isAuthenticated');
+            const token = localStorage.getItem('access_token');
+            return authStatus === 'true' && token !== null;
+        } catch (error) {
+            // Handle cases where localStorage is unavailable (e.g., private browsing)
+            console.error('Error accessing localStorage:', error);
+            return false;
+        }
     }
     return false;
 };
