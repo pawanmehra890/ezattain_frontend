@@ -62,7 +62,12 @@ export interface LeaveRecord {
 export interface LeaveRecordsResponse {
     statusCode: number;
     message: string;
-    data: LeaveRecord[];
+    data: {
+        total: number;
+        page: number;
+        limit: number;
+        rows: LeaveRecord[];
+    };
 }
 
 export interface GetLeaveRecordsParams {

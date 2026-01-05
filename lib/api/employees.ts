@@ -46,6 +46,10 @@ export interface BulkUploadRequest {
     file: string; // base64 encoded file
 }
 
+export interface UpdateEmployeePasswordRequest {
+    password: string;
+}
+
 /**
  * Get all employees from API
  */
@@ -133,6 +137,38 @@ export async function bulkUploadEmployees(file: string): Promise<ApiResponse<Emp
                 axiosError.response?.data?.error ||
                 axiosError.message ||
                 'Failed to upload employees',
+        };
+    }
+}
+
+/**
+ * Update employee password
+ */
+export async function updateEmployeePassword(
+    employeeId: string,
+    passwordData: UpdateEmployeePasswordRequest
+): Promise<ApiResponse<EmployeeApiResponse>> {
+    try {
+        const response = await axiosInstance.put<EmployeeApiResponse>(
+            getApiUrl(API_CONFIG.ENDPOINTS.EMPLOYEES.UPDATE(employeeId)),
+            passwordData
+        );
+
+        if (response.data.statusCode !== 200 && response.data.statusCode !== 201) {
+            return {
+                error: response.data.message || 'Failed to update employee password',
+            };
+        }
+
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to update employee password',
         };
     }
 }

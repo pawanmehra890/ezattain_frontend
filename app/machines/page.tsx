@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
-import { addDevice, getDevices, getDeviceStatus, type AddDeviceRequest, type Device, getDeviceTypeLabel } from '@/lib/api/machines';
+import { addDevice, getDevices, getDeviceStatus, updateDevice, type AddDeviceRequest, type UpdateDeviceRequest, type Device, getDeviceTypeLabel } from '@/lib/api/machines';
 import { getDepartments } from '@/lib/api/departments';
 import { getShelters } from '@/lib/api/shelters';
 import Modal from '@/components/Modal';
@@ -23,8 +23,12 @@ export default function MachinesPage() {
     const [isLoading, setIsLoading] = useState(false);
     const [deviceStatuses, setDeviceStatuses] = useState<Record<string, DeviceStatus>>({});
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isUpdating, setIsUpdating] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [updateError, setUpdateError] = useState<string | null>(null);
+    const [selectedDevice, setSelectedDevice] = useState<Device | null>(null);
     const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([]);
     const [shelters, setShelters] = useState<Array<{ _id: string; name: string; customerId?: number }>>([]);
     const [formData, setFormData] = useState<AddDeviceRequest>({
@@ -36,6 +40,13 @@ export default function MachinesPage() {
         location: '',
         machineType: '',
         machineFor: '',
+    });
+    const [updateFormData, setUpdateFormData] = useState<UpdateDeviceRequest>({
+        name: '',
+        machineType: '',
+        machineFor: '',
+        location: '',
+        remark: '',
     });
 
     // Fetch departments, shelters and devices on mount
@@ -126,6 +137,61 @@ export default function MachinesPage() {
             machineType: '',
             machineFor: '',
         });
+    };
+
+    const handleOpenUpdateModal = (device: Device) => {
+        setSelectedDevice(device);
+        setUpdateFormData({
+            name: device.name || '',
+            machineType: device.machineType || '',
+            machineFor: device.machineFor || '',
+            location: device.location || '',
+            remark: '',
+        });
+        setUpdateError(null);
+        setIsUpdateModalOpen(true);
+    };
+
+    const handleCloseUpdateModal = () => {
+        setIsUpdateModalOpen(false);
+        setUpdateError(null);
+        setSelectedDevice(null);
+        setUpdateFormData({
+            name: '',
+            machineType: '',
+            machineFor: '',
+            location: '',
+            remark: '',
+        });
+    };
+
+    const handleUpdateSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!selectedDevice) return;
+
+        setIsUpdating(true);
+        setUpdateError(null);
+
+        try {
+            const response = await updateDevice(selectedDevice.series, updateFormData);
+            if (response.error) {
+                toast.error(response.error);
+                setUpdateError(response.error);
+                setIsUpdating(false);
+                return;
+            }
+
+            // Success - show message, close modal and refresh
+            toast.success('Device updated successfully!');
+            handleCloseUpdateModal();
+            await fetchDevices();
+        } catch (err) {
+            const errorMsg = err instanceof Error ? err.message : 'Failed to update device';
+            toast.error(errorMsg);
+            setUpdateError(errorMsg);
+        } finally {
+            setIsUpdating(false);
+        }
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -350,32 +416,46 @@ export default function MachinesPage() {
                                                     <span className="text-sm text-gray-500 dark:text-gray-400">-</span>
                                                 )}
                                             </td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                                                {permissions.canManageMachines && (
-                                                    <button
-                                                        onClick={() => handleCheckStatus(device.series)}
-                                                        disabled={deviceStatus?.isLoading}
-                                                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/30 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                                        title="Check Status"
-                                                    >
-                                                        {deviceStatus?.isLoading ? (
-                                                            <>
-                                                                <svg className="animate-spin h-3 w-3" fill="none" viewBox="0 0 24 24">
-                                                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                                                </svg>
-                                                                Checking...
-                                                            </>
-                                                        ) : (
-                                                            <>
-                                                                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                                                </svg>
-                                                                Check Status
-                                                            </>
-                                                        )}
-                                                    </button>
-                                                )}
+                                            <td className="px-6 py-4 text-sm font-medium text-left align-top">
+                                                <div className="flex flex-col items-start gap-2">
+                                                    {permissions.canManageMachines && (
+                                                        <button
+                                                            onClick={() => handleCheckStatus(device.series)}
+                                                            disabled={deviceStatus?.isLoading}
+                                                            className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/30 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                                            title="Check Status"
+                                                        >
+                                                            {deviceStatus?.isLoading ? (
+                                                                <>
+                                                                    <svg className="animate-spin h-3 w-3" fill="none" viewBox="0 0 24 24">
+                                                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                                                    </svg>
+                                                                    Checking...
+                                                                </>
+                                                            ) : (
+                                                                <>
+                                                                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                                    </svg>
+                                                                    Check Status
+                                                                </>
+                                                            )}
+                                                        </button>
+                                                    )}
+                                                    {permissions.canUpdateMachine && (
+                                                        <button
+                                                            onClick={() => handleOpenUpdateModal(device)}
+                                                            className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20 hover:bg-green-100 dark:hover:bg-green-900/30 rounded-md transition-colors"
+                                                            title="Update Machine"
+                                                        >
+                                                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                                            </svg>
+                                                            Update
+                                                        </button>
+                                                    )}
+                                                </div>
                                             </td>
                                         </tr>
                                     );
@@ -557,6 +637,135 @@ export default function MachinesPage() {
                                 </span>
                             ) : (
                                 'Add Machine'
+                            )}
+                        </button>
+                    </div>
+                </form>
+            </Modal>
+
+            {/* Update Machine Modal */}
+            <Modal
+                isOpen={isUpdateModalOpen}
+                onClose={handleCloseUpdateModal}
+                title="Update Machine"
+                description={`Update machine details for ${selectedDevice?.series || ''}`}
+            >
+                {updateError && (
+                    <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md">
+                        <p className="text-sm text-red-800 dark:text-red-200">{updateError}</p>
+                    </div>
+                )}
+
+                <form onSubmit={handleUpdateSubmit} className="space-y-4 max-h-[80vh] overflow-y-auto pr-2">
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Device Name
+                        </label>
+                        <input
+                            type="text"
+                            value={updateFormData.name}
+                            onChange={(e) => setUpdateFormData({ ...updateFormData, name: e.target.value })}
+                            placeholder="Device name"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Machine Type
+                        </label>
+                        <select
+                            value={updateFormData.machineType || ''}
+                            onChange={(e) => setUpdateFormData({ ...updateFormData, machineType: e.target.value })}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        >
+                            <option value="">Select Machine Type</option>
+                            <option value="arrival">Arrival</option>
+                            <option value="departure">Departure</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Machine For
+                        </label>
+                        <select
+                            value={updateFormData.machineFor || ''}
+                            onChange={(e) => setUpdateFormData({ ...updateFormData, machineFor: e.target.value })}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        >
+                            <option value="">Select Machine For</option>
+                            <option value="meals">Meals</option>
+                            <option value="attendance">Attendance</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Location
+                        </label>
+                        <input
+                            type="text"
+                            value={updateFormData.location || ''}
+                            onChange={(e) => setUpdateFormData({ ...updateFormData, location: e.target.value })}
+                            placeholder="e.g., Building B - Floor 2"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Remark
+                        </label>
+                        <textarea
+                            value={updateFormData.remark || ''}
+                            onChange={(e) => setUpdateFormData({ ...updateFormData, remark: e.target.value })}
+                            placeholder="Additional notes or remarks"
+                            rows={3}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                    </div>
+
+                    <div className="flex justify-end gap-3 pt-4">
+                        <button
+                            type="button"
+                            onClick={handleCloseUpdateModal}
+                            disabled={isUpdating}
+                            className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={isUpdating}
+                            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {isUpdating ? (
+                                <span className="flex items-center gap-2">
+                                    <svg
+                                        className="animate-spin h-4 w-4 text-white"
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        fill="none"
+                                        viewBox="0 0 24 24"
+                                    >
+                                        <circle
+                                            className="opacity-25"
+                                            cx="12"
+                                            cy="12"
+                                            r="10"
+                                            stroke="currentColor"
+                                            strokeWidth="4"
+                                        ></circle>
+                                        <path
+                                            className="opacity-75"
+                                            fill="currentColor"
+                                            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                                        ></path>
+                                    </svg>
+                                    Updating...
+                                </span>
+                            ) : (
+                                'Update Machine'
                             )}
                         </button>
                     </div>

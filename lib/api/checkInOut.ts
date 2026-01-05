@@ -28,12 +28,14 @@ export interface CheckInRequest {
   roomNumber: string;
   bedNumber: string;
   enrollId: number;
+  attendanceTime?: string; // ISO 8601 format: "2026-01-05T15:30:00Z"
 }
 
 export interface CheckOutRequest {
   roomNumber: string;
   bedNumber: string;
   enrollId: number;
+  attendanceTime?: string; // ISO 8601 format: "2026-01-05T15:30:00Z"
 }
 
 export interface CheckInOutHistory {

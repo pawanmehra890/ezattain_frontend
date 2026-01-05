@@ -16,10 +16,18 @@ export default function CheckInPage() {
   const [isLoadingBeds, setIsLoadingBeds] = useState(false);
   const [isLoadingBedUser, setIsLoadingBedUser] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [attendanceDate, setAttendanceDate] = useState<string>('');
+  const [attendanceTime, setAttendanceTime] = useState<string>('');
 
   // Fetch rooms on mount
   useEffect(() => {
     fetchRooms();
+    // Set default date and time to current
+    const now = new Date();
+    setAttendanceDate(now.toISOString().split('T')[0]);
+    const hours = String(now.getHours()).padStart(2, '0');
+    const minutes = String(now.getMinutes()).padStart(2, '0');
+    setAttendanceTime(`${hours}:${minutes}`);
   }, []);
 
   // Fetch beds when room is selected
@@ -126,10 +134,16 @@ export default function CheckInPage() {
 
       setIsSubmitting(true);
       try {
+        // Generate attendance time in ISO 8601 format from selected date and time
+        const attendanceDateTime = attendanceDate && attendanceTime
+          ? new Date(`${attendanceDate}T${attendanceTime}:00`).toISOString()
+          : new Date().toISOString();
+
         const response = await checkIn({
           roomNumber: selectedRoom,
           bedNumber: selectedBed,
           enrollId: enrollId,
+          attendanceTime: attendanceDateTime,
         });
 
         if (response.error) {
@@ -165,10 +179,16 @@ export default function CheckInPage() {
 
       setIsSubmitting(true);
       try {
+        // Generate attendance time in ISO 8601 format from selected date and time
+        const attendanceDateTime = attendanceDate && attendanceTime
+          ? new Date(`${attendanceDate}T${attendanceTime}:00`).toISOString()
+          : new Date().toISOString();
+
         const response = await checkOut({
           roomNumber: selectedRoom,
           bedNumber: selectedBed,
           enrollId: enrollId,
+          attendanceTime: attendanceDateTime,
         });
 
         if (response.error) {
@@ -257,6 +277,34 @@ export default function CheckInPage() {
                 </option>
               ))}
             </select>
+          </div>
+
+          {/* Attendance Date and Time */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Attendance Date <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="date"
+                value={attendanceDate}
+                onChange={(e) => setAttendanceDate(e.target.value)}
+                required
+                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Attendance Time <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="time"
+                value={attendanceTime}
+                onChange={(e) => setAttendanceTime(e.target.value)}
+                required
+                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              />
+            </div>
           </div>
 
           {/* Bed User Details Preview */}

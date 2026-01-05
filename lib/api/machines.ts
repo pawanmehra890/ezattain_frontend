@@ -13,6 +13,14 @@ export interface AddDeviceRequest {
     machineFor?: string; // Optional - What the machine is used for (e.g., "client", "staff", "visitor")
 }
 
+export interface UpdateDeviceRequest {
+    name?: string;
+    machineType?: string;
+    machineFor?: string;
+    location?: string;
+    remark?: string;
+}
+
 export interface Device {
     _id: string;
     series: string;
@@ -176,6 +184,44 @@ export async function getDeviceStatus(series: string): Promise<ApiResponse<Devic
                 axiosError.response?.data?.error ||
                 axiosError.message ||
                 'Failed to fetch device status',
+        };
+    }
+}
+
+/**
+ * Update device using local API
+ */
+export async function updateDevice(series: string, deviceData: UpdateDeviceRequest): Promise<ApiResponse<DeviceApiResponse>> {
+    try {
+        const requestBody: Record<string, any> = {};
+        
+        if (deviceData.name !== undefined) requestBody.name = deviceData.name;
+        if (deviceData.machineType !== undefined) requestBody.machineType = deviceData.machineType;
+        if (deviceData.machineFor !== undefined) requestBody.machineFor = deviceData.machineFor;
+        if (deviceData.location !== undefined) requestBody.location = deviceData.location;
+        if (deviceData.remark !== undefined) requestBody.remark = deviceData.remark;
+
+        const response = await axiosInstance.put<DeviceApiResponse>(
+            getApiUrl(API_CONFIG.ENDPOINTS.DEVICES.UPDATE(series)),
+            requestBody
+        );
+
+        // Accept both 200 and 201 as success status codes
+        if (response.data.statusCode !== 200 && response.data.statusCode !== 201) {
+            return {
+                error: response.data.message || 'Failed to update device',
+            };
+        }
+
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to update device',
         };
     }
 }

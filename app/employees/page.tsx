@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
-import { getEmployees, createEmployee, type Employee, type CreateEmployeeRequest } from '@/lib/api/employees';
+import { getEmployees, createEmployee, updateEmployeePassword, type Employee, type CreateEmployeeRequest, type UpdateEmployeePasswordRequest } from '@/lib/api/employees';
 import Modal from '@/components/Modal';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
@@ -14,7 +14,13 @@ export default function EmployeesPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+  const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
+  const [passwordData, setPasswordData] = useState<UpdateEmployeePasswordRequest>({
+    password: '',
+  });
   const [formData, setFormData] = useState<CreateEmployeeRequest>({
     fullName: '',
     email: '',
@@ -106,6 +112,40 @@ export default function EmployeesPage() {
       return shelterId.name || '-';
     }
     return '-';
+  };
+
+  const handleOpenPasswordModal = (employee: Employee) => {
+    setSelectedEmployee(employee);
+    setPasswordData({ password: '' });
+    setIsPasswordModalOpen(true);
+  };
+
+  const handleClosePasswordModal = () => {
+    setIsPasswordModalOpen(false);
+    setSelectedEmployee(null);
+    setPasswordData({ password: '' });
+  };
+
+  const handleUpdatePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedEmployee) return;
+
+    setIsUpdatingPassword(true);
+
+    try {
+      const response = await updateEmployeePassword(selectedEmployee._id, passwordData);
+      if (response.error) {
+        toast.error(response.error);
+        return;
+      }
+
+      toast.success('Employee password updated successfully!');
+      handleClosePasswordModal();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to update employee password');
+    } finally {
+      setIsUpdatingPassword(false);
+    }
   };
 
   return (
@@ -223,25 +263,20 @@ export default function EmployeesPage() {
                       </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                      <button
-                        className="text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400"
-                        title="View Details"
-                      >
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                          />
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
-                          />
-                        </svg>
-                      </button>
+                      <div className="flex items-center gap-2">
+                        {permissions.canUpdateEmployeePassword && (
+                          <button
+                            onClick={() => handleOpenPasswordModal(employee)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20 hover:bg-green-100 dark:hover:bg-green-900/30 rounded-md transition-colors"
+                            title="Update Password"
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                            </svg>
+                            Update Password
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -358,6 +393,74 @@ export default function EmployeesPage() {
               className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isSubmitting ? 'Creating...' : 'Add Employee'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Update Password Modal */}
+      <Modal
+        isOpen={isPasswordModalOpen}
+        onClose={handleClosePasswordModal}
+        title="Update Employee Password"
+        description={`Update password for ${selectedEmployee?.fullName || ''}`}
+      >
+        <form onSubmit={handleUpdatePassword} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              New Password <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="password"
+              required
+              value={passwordData.password}
+              onChange={(e) => setPasswordData({ password: e.target.value })}
+              placeholder="Enter new password"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+            />
+          </div>
+
+          <div className="flex justify-end gap-3 pt-4">
+            <button
+              type="button"
+              onClick={handleClosePasswordModal}
+              disabled={isUpdatingPassword}
+              className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isUpdatingPassword}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isUpdatingPassword ? (
+                <span className="flex items-center gap-2">
+                  <svg
+                    className="animate-spin h-4 w-4 text-white"
+                    xmlns="http://www.w3.org/2000/svg"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                  >
+                    <circle
+                      className="opacity-25"
+                      cx="12"
+                      cy="12"
+                      r="10"
+                      stroke="currentColor"
+                      strokeWidth="4"
+                    ></circle>
+                    <path
+                      className="opacity-75"
+                      fill="currentColor"
+                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                    ></path>
+                  </svg>
+                  Updating...
+                </span>
+              ) : (
+                'Update Password'
+              )}
             </button>
           </div>
         </form>

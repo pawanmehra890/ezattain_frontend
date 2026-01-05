@@ -99,17 +99,31 @@ export default function LeaveManagementPage() {
       if (response.data) {
         // Handle different response structures
         let recordsData: LeaveRecord[] = [];
+        let totalCount = 0;
 
-        if (response.data.data && Array.isArray(response.data.data)) {
-          // Standard structure: { statusCode, message, data: LeaveRecord[] }
+        // Check for nested structure: { statusCode, message, data: { total, page, limit, rows: LeaveRecord[] } }
+        if (response.data.data && response.data.data.rows && Array.isArray(response.data.data.rows)) {
+          recordsData = response.data.data.rows;
+          totalCount = response.data.data.total || recordsData.length;
+        }
+        // Check for direct paginated structure: { total, page, limit, rows: LeaveRecord[] }
+        else if ((response.data as any).rows && Array.isArray((response.data as any).rows)) {
+          recordsData = (response.data as any).rows;
+          totalCount = (response.data as any).total || recordsData.length;
+        }
+        // Check for direct array in data: { statusCode, message, data: LeaveRecord[] }
+        else if (response.data.data && Array.isArray(response.data.data)) {
           recordsData = response.data.data;
-        } else if (Array.isArray(response.data)) {
-          // Direct array response
+          totalCount = recordsData.length;
+        }
+        // Check for direct array response
+        else if (Array.isArray(response.data)) {
           recordsData = response.data;
+          totalCount = recordsData.length;
         }
 
-        setRecords(recordsData);
-        setTotalRecords(recordsData.length);
+        setRecords(recordsData || []);
+        setTotalRecords(totalCount);
       } else {
         setRecords([]);
         setTotalRecords(0);
@@ -272,99 +286,39 @@ export default function LeaveManagementPage() {
                 <thead className="bg-gray-50 dark:bg-gray-900">
                   <tr>
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      S.No.
+                      Staff Name
                     </th>
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      ID
+                      Staff ID
                     </th>
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Client ID
+                      Remark
                     </th>
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Client Name
+                      Start Time
                     </th>
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Client Number
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Department
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Leave Type
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Start Date
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      End Date
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Days
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Hours
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Status
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Reason
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Approved By
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Approved Date
+                      End Time
                     </th>
                   </tr>
                 </thead>
                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                  {records.map((record, index) => (
+                  {records.map((record) => (
                     <tr key={record._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {index + 1}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                        {record.id}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                        {record.staffId}
-                      </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
                         {record.staffName || 'N/A'}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                        {record.staffNumber || 'N/A'}
+                        {record.staffId || 'N/A'}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-gray-900 dark:text-white">
+                        {record.remark || 'N/A'}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                        {record.departmentName || 'N/A'}
+                        {record.startTimeStr || 'N/A'}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                        {record.leaveType || record.typeName || 'N/A'}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                        {formatDate(record.startDateStr || record.startDate)}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                        {formatDate(record.endDateStr || record.endDate)}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                        {record.leaveDays || record.day || 0}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                        {record.leaveHours || record.hour || 0}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm">
-                        {getStatusBadge(record.status)}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-gray-900 dark:text-white max-w-xs truncate" title={record.leaveReason || record.reason || ''}>
-                        {record.leaveReason || record.reason || 'N/A'}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                        {record.approveName || record.approveBy || 'N/A'}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                        {formatDate(record.approveDateStr || record.approveDate)}
+                        {record.endTimeStr || 'N/A'}
                       </td>
                     </tr>
                   ))}

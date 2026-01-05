@@ -169,10 +169,14 @@ export default function CheckInCheckOutPage() {
 
       setIsSubmitting(true);
       try {
+        // Generate attendance time in ISO 8601 format
+        const attendanceTime = new Date().toISOString();
+        
         const response = await checkIn({
           roomNumber: selectedRoom,
           bedNumber: selectedBed,
           enrollId: enrollId,
+          attendanceTime: attendanceTime,
         });
 
         if (response.error) {
@@ -210,10 +214,14 @@ export default function CheckInCheckOutPage() {
 
       setIsSubmitting(true);
       try {
+        // Generate attendance time in ISO 8601 format
+        const attendanceTime = new Date().toISOString();
+        
         const response = await checkOut({
           roomNumber: selectedRoom,
           bedNumber: selectedBed,
           enrollId: enrollId,
+          attendanceTime: attendanceTime,
         });
 
         if (response.error) {

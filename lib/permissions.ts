@@ -11,6 +11,7 @@ export interface Permissions {
   // Employee permissions
   canAddEmployee: boolean;
   canViewEmployees: boolean;
+  canUpdateEmployeePassword: boolean; // Update employee password (admin only)
   
   // Client permissions
   canAddClient: boolean;
@@ -24,6 +25,7 @@ export interface Permissions {
     canAddMachine: boolean;
     canViewMachines: boolean;
     canManageMachines: boolean; // Edit, delete, check status, etc.
+    canUpdateMachine: boolean; // Update machine details (admin only)
   
   // Department permissions
   canManageDepartments: boolean;
@@ -48,6 +50,7 @@ export function getPermissions(user: AuthUser | null): Permissions {
     // Employee permissions
     canAddEmployee: role === 'shelter', // Only shelter can add employees
     canViewEmployees: role === 'admin' || role === 'shelter' || role === 'staff',
+    canUpdateEmployeePassword: role === 'admin', // Only admin can update employee passwords
     
     // Client permissions
     canAddClient: role === 'staff', // Only staff can add clients
@@ -61,6 +64,7 @@ export function getPermissions(user: AuthUser | null): Permissions {
     canAddMachine: role === 'shelter', // Only shelter can add machines
     canViewMachines: role === 'admin' || role === 'shelter' || role === 'staff', // All can view machines
     canManageMachines: role === 'shelter', // Only shelter can manage machines (check status, edit, delete, etc.)
+    canUpdateMachine: role === 'admin', // Only admin can update machine details
     
     // Department permissions
     canManageDepartments: role === 'admin', // Only admin can manage departments

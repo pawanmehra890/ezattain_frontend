@@ -1,6 +1,6 @@
 // API Configuration
 export const API_CONFIG = {
-  BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL || 'https://shelterly.net',
+  BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3003',
   ENDPOINTS: {
     AUTH: {
       LOGIN: '/auth/login',
@@ -16,6 +16,7 @@ export const API_CONFIG = {
     DEVICES: {
       BASE: '/devices',
       ADD: '/devices/add',
+      UPDATE: (series: string) => `/devices/update/${series}`,
       STATUS: (series: string) => `/devices/status?series=${series}`,
     },
     ATTENDANCE: {
@@ -46,6 +47,7 @@ export const API_CONFIG = {
     EMPLOYEES: {
       BASE: '/employees',
       BULK_UPLOAD: '/employees/bulk-upload',
+      UPDATE: (employeeId: string) => `/employees/${employeeId}`,
     },
     ROOMS: {
       BASE: '/rooms',
