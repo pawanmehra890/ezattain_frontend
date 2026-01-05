@@ -52,8 +52,13 @@ function ViewAttendanceReportContent() {
                 setRecords([]);
                 toast.error(response.error);
             } else if (response.data) {
-                setRecords(response.data.rows || []);
-                toast.success(`Found ${response.data.total || 0} records`);
+                // Ensure rows is always an array
+                const rows = Array.isArray(response.data.rows) ? response.data.rows : [];
+                setRecords(rows);
+                toast.success(`Found ${response.data.total || rows.length} records`);
+            } else {
+                setRecords([]);
+                setError('No data received from server');
             }
         } catch (err) {
             const errorMsg = err instanceof Error ? err.message : 'Failed to fetch attendance report';
@@ -173,7 +178,7 @@ function ViewAttendanceReportContent() {
                                 </tr>
                             </thead>
                             <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                                {records.map((record, index) => {
+                                {Array.isArray(records) && records.length > 0 ? records.map((record, index) => {
                                     const recordMachineType = record.machineType || '';
                                     const dateTime = parseArriveTime(record.arriveTimeStr, record.arriveTime);
 
@@ -220,7 +225,13 @@ function ViewAttendanceReportContent() {
                                             </td>
                                         </tr>
                                     );
-                                })}
+                                }) : (
+                                    <tr>
+                                        <td colSpan={10} className="px-4 py-3 text-center text-sm text-gray-500 dark:text-gray-400">
+                                            No records to display
+                                        </td>
+                                    </tr>
+                                )}
                             </tbody>
                         </table>
                     )}
