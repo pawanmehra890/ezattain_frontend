@@ -795,8 +795,9 @@ export default function AttendancePage() {
           departureTime,
           normalizedMachineType || '-',
           record.machineFor || 'attendance',
-          record.mode === 1 ? 'Manual' : 'Automatic',
-          record.entryType || '-',
+          // Show "Fingerprint" when mode is 1, "Face" when mode is 8, otherwise show nothing
+          record.mode === 1 ? 'Fingerprint' : record.mode === 8 ? 'Face' : '',
+          // record.entryType || '-',
         ];
       });
 
@@ -1163,9 +1164,9 @@ export default function AttendancePage() {
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                       Mode
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                    {/* <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                       Entry Type
-                    </th>
+                    </th> */}
                   </tr>
                 </thead>
                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
@@ -1235,9 +1236,9 @@ export default function AttendancePage() {
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {getModeDisplayLabel(record.mode)}
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                        {/* <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {record.entryType || '-'}
-                        </td>
+                        </td> */}
                       </tr>
                     );
                   })}
