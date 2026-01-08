@@ -10,6 +10,8 @@ import toast from 'react-hot-toast';
 import moment from 'moment';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 export default function AttendancePage() {
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
@@ -63,6 +65,11 @@ export default function AttendancePage() {
   // State for beds dropdown
   const [beds, setBeds] = useState<string[]>([]);
   const [isLoadingBeds, setIsLoadingBeds] = useState(false);
+
+  // Control when export is allowed (after a successful search with results)
+  const [canExport, setCanExport] = useState(false);
+  // Track if user has clicked Search at least once
+  const [hasSearched, setHasSearched] = useState(false);
 
   // State for shelter, room, and bed filters
   const [shelters, setShelters] = useState<Shelter[]>([]);
@@ -290,6 +297,9 @@ export default function AttendancePage() {
         setRecords(recordsData);
         setTotalRecords(response.data.data.total || 0);
         setError(null); // Clear any previous errors
+
+        // Enable export only if we have records
+        setCanExport(recordsData.length > 0);
       }
     } catch (err: any) {
       const errorMessage = err?.message || err?.response?.data?.error || err?.response?.data?.message || 'Failed to fetch attendance records';
@@ -541,7 +551,10 @@ export default function AttendancePage() {
 
   const handleApplyFilters = () => {
     setCurrentPage(1);
+    setHasSearched(true);
+    setCanExport(false);
     fetchRecords();
+    // export will be enabled inside fetchRecords when data is loaded
   };
 
   const handleResetFilters = () => {
@@ -569,6 +582,8 @@ export default function AttendancePage() {
     setSelectedShelterId('');
     setSelectedRoomId('');
     setBeds([]);
+    setCanExport(false);
+    setHasSearched(false);
   };
 
   const getTypeLabel = (type: number) => {
@@ -671,6 +686,160 @@ export default function AttendancePage() {
 
   const totalPages = Math.ceil(totalRecords / pageSize);
 
+  const handleExportPDF = async () => {
+    try {
+      setIsLoading(true);
+      toast.loading('Generating PDF...', { id: 'pdf-export' });
+
+      // Validate dates before making API call
+      if (filters.startdate && filters.enddate) {
+        const startDate = moment(filters.startdate, 'MM-DD-YYYY');
+        const endDate = moment(filters.enddate, 'MM-DD-YYYY');
+
+        if (!startDate.isValid() || !endDate.isValid()) {
+          toast.error('Please enter valid dates in MM-DD-YYYY format', { id: 'pdf-export' });
+          setIsLoading(false);
+          return;
+        }
+
+        if (endDate.isBefore(startDate)) {
+          toast.error('End date must be after start date', { id: 'pdf-export' });
+          setIsLoading(false);
+          return;
+        }
+      }
+
+      // Fetch all records without pagination for PDF
+      const params: any = {
+        ...filters,
+        startdate: filters.startdate ? convertDateForAPI(filters.startdate) : undefined,
+        enddate: filters.enddate ? convertDateForAPI(filters.enddate) : undefined,
+        pageNum: 1,
+        limit: 10000, // Large limit to get all records
+        shelterId: selectedShelterId || undefined,
+        roomId: selectedRoomId || undefined,
+      };
+
+      const response = await getAttendanceRecords(params);
+
+      if (response.error) {
+        toast.error(response.error, { id: 'pdf-export' });
+        setIsLoading(false);
+        return;
+      }
+
+      const allRecords = response.data?.data?.rows || [];
+
+      if (allRecords.length === 0) {
+        toast.error('No records to export', { id: 'pdf-export' });
+        setIsLoading(false);
+        return;
+      }
+
+      // Create PDF
+      const doc = new jsPDF('landscape', 'mm', 'a4');
+
+      // Add title
+      doc.setFontSize(18);
+      doc.text('Attendance Records Report', 14, 15);
+
+      // Add filter information
+      doc.setFontSize(10);
+      let yPos = 25;
+      doc.text(`Date Range: ${filters.startdate || 'N/A'} to ${filters.enddate || 'N/A'}`, 14, yPos);
+      yPos += 5;
+      if (selectedShelterId) {
+        const selectedShelter = shelters.find(s => s._id === selectedShelterId);
+        doc.text(`Shelter: ${selectedShelter?.name || 'N/A'}`, 14, yPos);
+        yPos += 5;
+      }
+      doc.text(`Total Records: ${allRecords.length}`, 14, yPos);
+      doc.text(`Generated: ${moment().format('MM-DD-YYYY HH:mm:ss')}`, 200, yPos);
+      yPos += 10;
+
+      // Prepare table data
+      const tableData = allRecords.map((record, index) => {
+        const machineType = record.machineType || '';
+        const dateTime = parseArriveTime(record.arriveTimeStr, record.arriveTime);
+
+        const normalizedMachineType = machineType === 'check in' ? 'arrival' :
+          machineType === 'check out' ? 'departure' : machineType;
+
+        const isArrival = normalizedMachineType === 'arrival' || machineType === 'check in';
+        const isDeparture = normalizedMachineType === 'departure' || machineType === 'check out';
+
+        const formattedDate = dateTime.date && dateTime.date !== '-'
+          ? moment(dateTime.date).format('MM-DD-YYYY')
+          : '-';
+        const formattedTime = dateTime.time && dateTime.time !== '-'
+          ? dateTime.time
+          : '-';
+
+        const arriveDate = isArrival ? formattedDate : '-';
+        const arriveTime = isArrival ? formattedTime : '-';
+        const departureDate = isDeparture ? formattedDate : '-';
+        const departureTime = isDeparture ? formattedTime : '-';
+
+        const clientName = record.staffName && record.staffNumber
+          ? `${record.staffName} (${record.staffNumber})`
+          : record.staffName || record.staffNumber || '-';
+
+        return [
+          index + 1,
+          clientName,
+          record.shelterName || '-',
+          record.assignedBedNumber || '-',
+          arriveDate,
+          arriveTime,
+          departureDate,
+          departureTime,
+          normalizedMachineType || '-',
+          record.machineFor || 'attendance',
+          record.mode === 1 ? 'Manual' : 'Automatic',
+          record.entryType || '-',
+        ];
+      });
+
+      // Add table
+      autoTable(doc, {
+        startY: yPos,
+        head: [['S.No.', 'Client', 'Shelter Name', 'Bed Number', 'Arrive Date', 'Arrive Time', 'Departure Date', 'Departure Time', 'Machine Type', 'Machine For', 'Mode', 'Entry Type']],
+        body: tableData,
+        theme: 'striped',
+        headStyles: { fillColor: [59, 130, 246], textColor: 255, fontStyle: 'bold' },
+        styles: { fontSize: 7, cellPadding: 2 },
+        margin: { left: 14, right: 14 },
+        columnStyles: {
+          0: { cellWidth: 15 },
+          1: { cellWidth: 40 },
+          2: { cellWidth: 30 },
+          3: { cellWidth: 25 },
+          4: { cellWidth: 25 },
+          5: { cellWidth: 25 },
+          6: { cellWidth: 25 },
+          7: { cellWidth: 25 },
+          8: { cellWidth: 25 },
+          9: { cellWidth: 25 },
+          10: { cellWidth: 25 },
+          11: { cellWidth: 30 },
+        },
+      });
+
+      // Generate filename with date range
+      const filename = `attendance-report-${filters.startdate || 'all'}-to-${filters.enddate || 'all'}-${moment().format('YYYYMMDD-HHmmss')}.pdf`;
+
+      // Save PDF
+      doc.save(filename);
+
+      toast.success(`PDF exported successfully! (${allRecords.length} records)`, { id: 'pdf-export' });
+    } catch (err: any) {
+      console.error('PDF export error:', err);
+      toast.error('Failed to export PDF: ' + (err?.message || 'Unknown error'), { id: 'pdf-export' });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   return (
     <div>
       <div className="mb-6 flex items-center justify-between">
@@ -692,6 +861,27 @@ export default function AttendancePage() {
         <div className="p-4 border-b border-gray-200 dark:border-gray-700">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Filters</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Shelter
+              </label>
+              <select
+                value={selectedShelterId}
+                onChange={(e) => {
+                  setSelectedShelterId(e.target.value);
+                  setSelectedRoomId('');
+                  setBeds([]);
+                }}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              >
+                <option value="">All Shelters</option>
+                {shelters.map((shelter) => (
+                  <option key={shelter._id} value={shelter._id}>
+                    {shelter.name}
+                  </option>
+                ))}
+              </select>
+            </div>
             {/* Start Date */}
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -786,27 +976,7 @@ export default function AttendancePage() {
             </div>
 
             {/* Shelter */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Shelter
-              </label>
-              <select
-                value={selectedShelterId}
-                onChange={(e) => {
-                  setSelectedShelterId(e.target.value);
-                  setSelectedRoomId('');
-                  setBeds([]);
-                }}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              >
-                <option value="">All Shelters</option>
-                {shelters.map((shelter) => (
-                  <option key={shelter._id} value={shelter._id}>
-                    {shelter.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+
 
             {/* Room */}
             <div>
@@ -852,7 +1022,7 @@ export default function AttendancePage() {
           </div>
 
           {/* Filter Actions */}
-          <div className="flex gap-3 mt-4">
+          <div className="flex gap-3 mt-4 flex-wrap">
             <button
               onClick={handleResetFilters}
               className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
@@ -871,6 +1041,28 @@ export default function AttendancePage() {
               </svg>
               Search
             </button>
+            {hasSearched && (
+              <button
+                onClick={handleExportPDF}
+                disabled={isLoading || !canExport}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <svg
+                  className="w-5 h-5"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                  />
+                </svg>
+                {isLoading ? 'Exporting...' : 'Export PDF'}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -945,15 +1137,23 @@ export default function AttendancePage() {
                       Client
                     </th>
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                      Shelter Name
+                    </th>
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                       Bed Number
                     </th>
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                      Date
+                      Arrive Date
                     </th>
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                      Time
+                      Arrive Time
                     </th>
-
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                      Departure Date
+                    </th>
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                      Departure Time
+                    </th>
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                       Machine Type
                     </th>
@@ -978,11 +1178,24 @@ export default function AttendancePage() {
                       machineType === 'check out' ? 'departure' :
                         machineType;
 
-                    // Show date/time based on machine type (support both old and new values)
-                    const displayDate = (normalizedMachineType === 'arrival' || normalizedMachineType === 'departure' ||
-                      machineType === 'check in' || machineType === 'check out') ? dateTime.date : '-';
-                    const displayTime = (normalizedMachineType === 'arrival' || normalizedMachineType === 'departure' ||
-                      machineType === 'check in' || machineType === 'check out') ? dateTime.time : '-';
+                    // Determine if this is an arrival or departure
+                    const isArrival = normalizedMachineType === 'arrival' || machineType === 'check in';
+                    const isDeparture = normalizedMachineType === 'departure' || machineType === 'check out';
+
+                    // Format date and time separately for display
+                    const formattedDate = dateTime.date && dateTime.date !== '-'
+                      ? moment(dateTime.date).format('MM-DD-YYYY')
+                      : '-';
+                    const formattedTime = dateTime.time && dateTime.time !== '-'
+                      ? dateTime.time
+                      : '-';
+
+                    // Show date/time in appropriate columns
+                    const arriveDate = isArrival ? formattedDate : '-';
+                    const arriveTime = isArrival ? formattedTime : '-';
+                    const departureDate = isDeparture ? formattedDate : '-';
+                    const departureTime = isDeparture ? formattedTime : '-';
+
                     const displayMachineType = normalizedMachineType || '-';
 
                     return (
@@ -996,15 +1209,23 @@ export default function AttendancePage() {
                             : record.staffName || record.staffNumber || '-'}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                          {record.shelterName || '-'}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {record.assignedBedNumber || '-'}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                          {displayDate && displayDate !== '-' ? moment(displayDate).format('MM-DD-YYYY') : '-'}
+                          {arriveDate}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                          {displayTime}
+                          {arriveTime}
                         </td>
-
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                          {departureDate}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                          {departureTime}
+                        </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {displayMachineType}
                         </td>

@@ -33,6 +33,7 @@ export interface AttendanceRecord {
     assignedRoomNumber?: string; // Assigned room number
     assignedBedNumber?: string; // Assigned bed number
     entryType?: string; // e.g., "Manually Added"
+    shelterName?: string; // Shelter name
 }
 
 export interface AttendanceResponse {
@@ -364,6 +365,7 @@ export async function getAttendanceRecords(
             assignedRoomNumber: row.assignedRoomNumber || undefined,
             assignedBedNumber: row.assignedBedNumber || undefined,
             entryType: row.entryType || undefined,
+            shelterName: row.shelterName || row.shelterId?.name || undefined,
         }));
 
         return {

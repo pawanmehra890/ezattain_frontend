@@ -11,6 +11,8 @@
   "dependencies": {
     "@types/react-datepicker": "^6.2.0",
     "axios": "^1.13.2",
+    "jspdf": "^4.0.0",
+    "jspdf-autotable": "^5.0.7",
     "moment": "^2.30.1",
     "next": "16.0.10",
     "react": "19.2.1",

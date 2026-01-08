@@ -443,7 +443,7 @@ export default function SheltersPage() {
                                                         />
                                                     </svg>
                                                 </button>
-                                                {permissions.canManageShelters && (
+                                                {/* {permissions.canManageShelters && (
                                                     <button
                                                         onClick={() => handleDeleteShelter(shelter)}
                                                         className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600"
@@ -458,7 +458,7 @@ export default function SheltersPage() {
                                                             />
                                                         </svg>
                                                     </button>
-                                                )}
+                                                )} */}
                                             </div>
                                         </td>
                                     </tr>
