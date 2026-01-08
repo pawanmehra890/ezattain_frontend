@@ -14,6 +14,7 @@ export interface AddDeviceRequest {
 }
 
 export interface UpdateDeviceRequest {
+    series?: string;
     name?: string;
     machineType?: string;
     machineFor?: string;
@@ -195,6 +196,7 @@ export async function updateDevice(series: string, deviceData: UpdateDeviceReque
     try {
         const requestBody: Record<string, any> = {};
         
+        if (deviceData.series !== undefined) requestBody.series = deviceData.series;
         if (deviceData.name !== undefined) requestBody.name = deviceData.name;
         if (deviceData.machineType !== undefined) requestBody.machineType = deviceData.machineType;
         if (deviceData.machineFor !== undefined) requestBody.machineFor = deviceData.machineFor;

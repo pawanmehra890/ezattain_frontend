@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import type { AxiosError } from 'axios';
 import { API_CONFIG } from '@/lib/config';
 import axiosInstance from '@/lib/api/interceptor';
 import type { LoginRequest, LoginResponse, AuthUser } from '@/types/auth';
@@ -105,7 +106,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             }
         } catch (error) {
             console.error('Login error:', error);
-            return false;
+
+            const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+            const message =
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Login failed';
+
+            // Surface a clean error message to the caller (login page)
+            throw new Error(message);
         }
     };
 

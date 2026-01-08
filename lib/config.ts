@@ -23,6 +23,7 @@ export const API_CONFIG = {
       BASE: '/attendance',
       SYNC: '/attendance/sync-now',
       REPORT: '/attendance/report',
+      MANUAL: '/attendance/manual',
     },
     DEPARTMENTS: {
       BASE: '/departments',
@@ -61,6 +62,7 @@ export const API_CONFIG = {
       ROOMS_WITH_ASSIGNMENTS: '/rooms/rooms-with-assignments',
       GET_ASSIGNMENTS: '/rooms/assignments',
       COMPLETE_DATA: '/rooms/complete-data',
+      GET_BEDS: '/rooms/beds',
     },
     CHECK_IN_OUT: {
       GET_ROOM_BEDS: (roomNumber: string) => `/check-in-check-out/rooms/${roomNumber}/beds`,

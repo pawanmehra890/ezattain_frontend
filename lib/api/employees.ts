@@ -16,9 +16,11 @@ export interface Employee {
     status: string;
     role?: string;
     isActive?: boolean;
+    sex?: number; // 0 or 1
     createdAt?: string;
     updatedAt?: string;
     __v?: number;
+    departmentName: string
 }
 
 export interface CreateEmployeeRequest {
@@ -42,6 +44,11 @@ export interface ApiResponse<T> {
     error?: string;
 }
 
+export interface GetEmployeesParams {
+    shelterId?: string;
+    departmentId?: string | number;
+}
+
 export interface BulkUploadRequest {
     file: string; // base64 encoded file
 }
@@ -50,13 +57,30 @@ export interface UpdateEmployeePasswordRequest {
     password: string;
 }
 
+export interface UpdateEmployeeRequest {
+    fullName: string;
+    email: string;
+    phone: string;
+    department: string;
+    sex?: number; // 0 or 1
+    status: string;
+    isActive?: boolean;
+    password?: string; // Optional - only update if provided
+}
+
 /**
  * Get all employees from API
  */
-export async function getEmployees(): Promise<ApiResponse<EmployeeApiResponse>> {
+export async function getEmployees(params?: GetEmployeesParams): Promise<ApiResponse<EmployeeApiResponse>> {
     try {
         const response = await axiosInstance.get<EmployeeApiResponse>(
-            getApiUrl(API_CONFIG.ENDPOINTS.EMPLOYEES.BASE)
+            getApiUrl(API_CONFIG.ENDPOINTS.EMPLOYEES.BASE),
+            {
+                params: {
+                    shelterId: params?.shelterId,
+                    departmentId: params?.departmentId,
+                },
+            }
         );
 
         if (response.data.statusCode !== 200) {
@@ -169,6 +193,66 @@ export async function updateEmployeePassword(
                 axiosError.response?.data?.error ||
                 axiosError.message ||
                 'Failed to update employee password',
+        };
+    }
+}
+
+/**
+ * Update employee full details
+ */
+export async function updateEmployee(
+    employeeId: string,
+    employeeData: UpdateEmployeeRequest
+): Promise<ApiResponse<EmployeeApiResponse>> {
+    try {
+        const response = await axiosInstance.put<EmployeeApiResponse>(
+            getApiUrl(API_CONFIG.ENDPOINTS.EMPLOYEES.UPDATE(employeeId)),
+            employeeData
+        );
+
+        if (response.data.statusCode !== 200 && response.data.statusCode !== 201) {
+            return {
+                error: response.data.message || 'Failed to update employee',
+            };
+        }
+
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to update employee',
+        };
+    }
+}
+
+/**
+ * Delete employee
+ */
+export async function deleteEmployee(employeeId: string): Promise<ApiResponse<EmployeeApiResponse>> {
+    try {
+        const response = await axiosInstance.delete<EmployeeApiResponse>(
+            getApiUrl(API_CONFIG.ENDPOINTS.EMPLOYEES.UPDATE(employeeId))
+        );
+
+        if (response.data.statusCode !== 200 && response.data.statusCode !== 201) {
+            return {
+                error: response.data.message || 'Failed to delete employee',
+            };
+        }
+
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to delete employee',
         };
     }
 }

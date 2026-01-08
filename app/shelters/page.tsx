@@ -2,10 +2,15 @@
 
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
-import { getShelters, createShelter, updateShelterCredentials, updateShelterToken, type Shelter, type CreateShelterRequest } from '@/lib/api/shelters';
+import { getShelters, createShelter, updateShelterCredentials, updateShelterToken, deleteShelter, type Shelter, type CreateShelterRequest } from '@/lib/api/shelters';
+import { formatDateMDY } from '@/lib/utils/date';
 import Modal from '@/components/Modal';
+import { useAuth } from '@/contexts/AuthContext';
+import { getPermissions } from '@/lib/permissions';
 
 export default function SheltersPage() {
+    const { user } = useAuth();
+    const permissions = getPermissions(user);
     const [shelters, setShelters] = useState<Shelter[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
@@ -13,6 +18,7 @@ export default function SheltersPage() {
     const [isCredentialsModalOpen, setIsCredentialsModalOpen] = useState(false);
     const [isTokenModalOpen, setIsTokenModalOpen] = useState(false);
     const [selectedShelter, setSelectedShelter] = useState<Shelter | null>(null);
+    const [editingShelterId, setEditingShelterId] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isUpdatingCredentials, setIsUpdatingCredentials] = useState(false);
     const [isUpdatingToken, setIsUpdatingToken] = useState(false);
@@ -22,6 +28,7 @@ export default function SheltersPage() {
         address: '',
         city: '',
         phone: '',
+        isActive: true,
     });
     const [credentialsData, setCredentialsData] = useState({
         email: '',
@@ -65,25 +72,44 @@ export default function SheltersPage() {
     );
 
     const handleOpenModal = () => {
+        // Open in "create" mode
+        setEditingShelterId(null);
         setFormData({
             name: '',
             code: '',
             address: '',
             city: '',
             phone: '',
+            isActive: true,
         });
         setIsModalOpen(true);
     };
 
     const handleCloseModal = () => {
         setIsModalOpen(false);
+        setEditingShelterId(null);
         setFormData({
             name: '',
             code: '',
             address: '',
             city: '',
             phone: '',
+            isActive: true,
         });
+    };
+
+    const handleOpenEditModal = (shelter: Shelter) => {
+        // Open same modal in "edit" mode with existing shelter data
+        setEditingShelterId(shelter._id);
+        setFormData({
+            name: shelter.name,
+            code: shelter.code,
+            address: shelter.address || '',
+            city: shelter.city,
+            phone: shelter.phone,
+            isActive: shelter.isActive ?? true,
+        });
+        setIsModalOpen(true);
     };
 
     const handleOpenCredentialsModal = (shelter: Shelter) => {
@@ -122,22 +148,65 @@ export default function SheltersPage() {
         });
     };
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setIsSubmitting(true);
+    const handleDeleteShelter = async (shelter: Shelter) => {
+        if (!window.confirm(`Are you sure you want to delete shelter "${shelter.name}"?`)) {
+            return;
+        }
 
         try {
-            const response = await createShelter(formData);
+            const response = await deleteShelter(shelter._id);
             if (response.error) {
                 toast.error(response.error);
                 return;
             }
 
-            toast.success('Shelter created successfully!');
+            toast.success('Shelter deleted successfully!');
+            await fetchShelters();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to delete shelter');
+        }
+    };
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setIsSubmitting(true);
+
+        try {
+            // Validate phone: only digits and less than or equal to 10 digits
+            const phoneRegex = /^\d{1,10}$/;
+            if (!phoneRegex.test(formData.phone)) {
+                toast.error('Phone number must contain only digits and be at most 10 digits long.');
+                setIsSubmitting(false);
+                return;
+            }
+
+            // Use same POST API for both create and update.
+            // Backend will treat it as update when `id` is present.
+            const payload: any = {
+                name: formData.name,
+                code: formData.code,
+                address: formData.address,
+                city: formData.city,
+                phone: formData.phone,
+                isActive: formData.isActive ?? true,
+            };
+
+            if (editingShelterId) {
+                payload.id = editingShelterId;
+            }
+
+            const response = await createShelter(payload);
+            if (response.error) {
+                toast.error(response.error);
+                return;
+            }
+
+            toast.success(editingShelterId ? 'Shelter updated successfully!' : 'Shelter created successfully!');
+
             handleCloseModal();
             await fetchShelters();
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Failed to create shelter');
+            toast.error(err instanceof Error ? err.message : 'Failed to save shelter');
         } finally {
             setIsSubmitting(false);
         }
@@ -250,25 +319,34 @@ export default function SheltersPage() {
                     <table className="w-full">
                         <thead className="bg-gray-50 dark:bg-gray-900">
                             <tr>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                     S.No.
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                     Shelter Name
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                     Shelter Code
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                     City
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                     Phone
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                                    Email
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                    Email Login
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                    Created At
+                                </th>
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                    Updated At
+                                </th>
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                    Status
+                                </th>
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                     Actions
                                 </th>
                             </tr>
@@ -276,13 +354,13 @@ export default function SheltersPage() {
                         <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                             {isLoading ? (
                                 <tr>
-                                    <td colSpan={7} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={10} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         Loading shelters...
                                     </td>
                                 </tr>
                             ) : filteredShelters.length === 0 ? (
                                 <tr>
-                                    <td colSpan={7} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={10} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         No shelters found
                                     </td>
                                 </tr>
@@ -307,8 +385,36 @@ export default function SheltersPage() {
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {shelter.email || '-'}
                                         </td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            {formatDateMDY(shelter.createdAt)}
+                                        </td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            {formatDateMDY(shelter.updatedAt)}
+                                        </td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${shelter.isActive ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                                                }`}>
+                                                {shelter.isActive ? 'Active' : 'Inactive'}
+                                            </span>
+                                        </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                                             <div className="flex items-center gap-3">
+                                                {permissions.canManageShelters && (
+                                                    <button
+                                                        onClick={() => handleOpenEditModal(shelter)}
+                                                        className="text-yellow-600 dark:text-yellow-400 hover:text-yellow-800 dark:hover:text-yellow-600"
+                                                        title="Update Shelter"
+                                                    >
+                                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path
+                                                                strokeLinecap="round"
+                                                                strokeLinejoin="round"
+                                                                strokeWidth={2}
+                                                                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                                                            />
+                                                        </svg>
+                                                    </button>
+                                                )}
                                                 <button
                                                     onClick={() => handleOpenCredentialsModal(shelter)}
                                                     className="text-green-600 dark:text-green-400 hover:text-green-800 dark:hover:text-green-600"
@@ -337,6 +443,22 @@ export default function SheltersPage() {
                                                         />
                                                     </svg>
                                                 </button>
+                                                {permissions.canManageShelters && (
+                                                    <button
+                                                        onClick={() => handleDeleteShelter(shelter)}
+                                                        className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600"
+                                                        title="Delete Shelter"
+                                                    >
+                                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path
+                                                                strokeLinecap="round"
+                                                                strokeLinejoin="round"
+                                                                strokeWidth={2}
+                                                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5-3h4m-6 0a1 1 0 011-1h4a1 1 0 011 1m-6 0H5m6 4v8m4-8v8"
+                                                            />
+                                                        </svg>
+                                                    </button>
+                                                )}
                                             </div>
                                         </td>
                                     </tr>
@@ -347,12 +469,12 @@ export default function SheltersPage() {
                 </div>
             </div>
 
-            {/* Add Shelter Modal */}
+            {/* Add / Update Shelter Modal */}
             <Modal
                 isOpen={isModalOpen}
                 onClose={handleCloseModal}
-                title="Add New Shelter"
-                description="Enter the shelter information below"
+                title={editingShelterId ? 'Update Shelter' : 'Add New Shelter'}
+                description={editingShelterId ? 'Update the shelter information below' : 'Enter the shelter information below'}
             >
                 <form onSubmit={handleSubmit} className="space-y-4">
                     <div>
@@ -419,10 +541,29 @@ export default function SheltersPage() {
                             type="tel"
                             required
                             value={formData.phone}
-                            onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                            placeholder="e.g., 123-456-7890"
+                            onChange={(e) => {
+                                // Allow only digits and limit to max 10 characters
+                                const numericValue = e.target.value.replace(/\D/g, '').slice(0, 10);
+                                setFormData({ ...formData, phone: numericValue });
+                            }}
+                            placeholder="e.g., 9876543210"
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Status <span className="text-red-500">*</span>
+                        </label>
+                        <select
+                            required
+                            value={formData.isActive ? 'active' : 'inactive'}
+                            onChange={(e) => setFormData({ ...formData, isActive: e.target.value === 'active' })}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        >
+                            <option value="active">Active</option>
+                            <option value="inactive">Inactive</option>
+                        </select>
                     </div>
 
                     <div className="flex justify-end gap-3 pt-4">
@@ -439,7 +580,13 @@ export default function SheltersPage() {
                             disabled={isSubmitting}
                             className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                            {isSubmitting ? 'Creating...' : 'Create Shelter'}
+                            {isSubmitting
+                                ? editingShelterId
+                                    ? 'Updating...'
+                                    : 'Creating...'
+                                : editingShelterId
+                                    ? 'Update Shelter'
+                                    : 'Create Shelter'}
                         </button>
                     </div>
                 </form>

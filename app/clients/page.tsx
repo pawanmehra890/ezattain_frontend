@@ -669,7 +669,7 @@ export default function ClientsPage() {
                     S.No.
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    Enroll ID
+                    Client ID
                   </th>
 
                   <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
@@ -683,7 +683,7 @@ export default function ClientsPage() {
                   </th>
 
                   <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    Status
+                    Sign-in/Sign-out
                   </th>
                 </tr>
               </thead>
@@ -720,6 +720,7 @@ export default function ClientsPage() {
                           )}`}
                         >
                           {client.status}
+
                         </span>
                       </td>
                     </tr>

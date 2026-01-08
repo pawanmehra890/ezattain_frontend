@@ -1,4 +1,4 @@
-import { API_CONFIG } from '../config';
+import { API_CONFIG, getApiUrl } from '../config';
 import axiosInstance from './interceptor';
 import { AxiosError } from 'axios';
 import { extractApiErrorMessage } from './errorHandler';
@@ -69,6 +69,25 @@ export interface CompleteRoomsData {
   rooms: CompleteRoom[];
 }
 
+export interface Bedroom {
+  bedId: string;
+  roomId: string;
+  roomNumber: string;
+  floor: number;
+  bedNumber: string;
+  isActive: boolean;
+  assignedUserId?: number | null;
+  status: string;
+}
+
+export interface BedsResponse {
+  total: number;
+  occupied: number;
+  available: number;
+  inactive: number;
+  bedrooms: Bedroom[];
+}
+
 export interface RoomsWithAssignmentsResponse {
   totalRooms: number;
   rooms: RoomWithAssignments[];
@@ -109,10 +128,13 @@ export interface RoomsApiResponse {
 /**
  * Get all rooms
  */
-export async function getRooms(): Promise<ApiResponse<Room[]>> {
+export async function getRooms(shelterId?: string): Promise<ApiResponse<Room[]>> {
   try {
     const response = await axiosInstance.get<RoomsApiResponse>(
-      API_CONFIG.ENDPOINTS.ROOMS.BASE
+      getApiUrl(API_CONFIG.ENDPOINTS.ROOMS.BASE),
+      shelterId ? {
+        params: { shelterId },
+      } : {}
     );
 
     if (response.data.statusCode !== 200 || !response.data.data) {
@@ -449,6 +471,37 @@ export async function getCompleteRoomsData(): Promise<ApiResponse<CompleteRoomsD
   } catch (error) {
     return {
       error: extractApiErrorMessage(error, 'Failed to fetch complete rooms data'),
+    };
+  }
+}
+
+/**
+ * Get all beds
+ */
+export async function getAllBeds(): Promise<ApiResponse<BedsResponse>> {
+  try {
+    const response = await axiosInstance.get<{
+      statusCode: number;
+      message: string;
+      data?: BedsResponse;
+      error?: string;
+    }>(API_CONFIG.ENDPOINTS.ROOMS.GET_BEDS);
+
+    // Handle success response
+    if (response.data.statusCode === 200 && response.data.data) {
+      return {
+        data: response.data.data,
+        message: response.data.message || 'Beds fetched successfully',
+      };
+    }
+
+    // Handle error response
+    return {
+      error: response.data.error || response.data.message || 'Failed to fetch beds',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to fetch beds'),
     };
   }
 }

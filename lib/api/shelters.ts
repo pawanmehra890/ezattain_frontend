@@ -25,6 +25,8 @@ export interface CreateShelterRequest {
     address: string;
     city: string;
     phone: string;
+    email?: string;
+    isActive?: boolean;
 }
 
 export interface UpdateShelterCredentialsRequest {
@@ -168,6 +170,34 @@ export async function updateShelterToken(
                 axiosError.response?.data?.error ||
                 axiosError.message ||
                 'Failed to update token and customer ID',
+        };
+    }
+}
+
+/**
+ * Delete a shelter
+ */
+export async function deleteShelter(shelterId: string): Promise<ApiResponse<ShelterApiResponse>> {
+    try {
+        const response = await axiosInstance.delete<ShelterApiResponse>(
+            getApiUrl(`${API_CONFIG.ENDPOINTS.SHELTERS.BASE}/${shelterId}`)
+        );
+
+        if (response.data.statusCode !== 200) {
+            return {
+                error: response.data.message || 'Failed to delete shelter',
+            };
+        }
+
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to delete shelter',
         };
     }
 }

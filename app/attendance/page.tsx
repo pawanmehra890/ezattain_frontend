@@ -1,14 +1,17 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
 import { getAttendanceRecords, syncAttendance, type AttendanceRecord, type GetAttendanceRecordsParams } from '@/lib/api/attendance';
+import { getAllBeds, getRooms, type Room } from '@/lib/api/rooms';
+import { getShelters, type Shelter } from '@/lib/api/shelters';
 import Pagination from '@/components/Pagination';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
+import moment from 'moment';
+import DatePicker from 'react-datepicker';
+import 'react-datepicker/dist/react-datepicker.css';
 
 export default function AttendancePage() {
-  const router = useRouter();
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -20,10 +23,29 @@ export default function AttendancePage() {
   const fetchTimerRef = useRef<NodeJS.Timeout | null>(null);
   const isAutoSyncingRef = useRef(false);
 
+  // Helper function to convert MM-DD-YYYY to YYYY-MM-DD for API
+  const convertDateForAPI = (dateStr: string): string => {
+    if (!dateStr) return '';
+    // If already in YYYY-MM-DD format, return as is
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      return dateStr;
+    }
+    // Convert MM-DD-YYYY to YYYY-MM-DD
+    const parsed = moment(dateStr, 'MM-DD-YYYY');
+    if (parsed.isValid()) {
+      return parsed.format('YYYY-MM-DD');
+    }
+    return dateStr;
+  };
+
   // Filter states
   const [filters, setFilters] = useState<GetAttendanceRecordsParams>({
-    startdate: new Date(new Date().setDate(new Date().getDate() - 7)).toISOString().split('T')[0], // Default: 7 days ago
-    enddate: new Date().toISOString().split('T')[0], // Default: today
+    startdate: (() => {
+      const date = new Date();
+      date.setDate(date.getDate() - 7);
+      return moment(date).format('MM-DD-YYYY');
+    })(), // Default: 7 days ago
+    enddate: moment(new Date()).format('MM-DD-YYYY'), // Default: today
     enrollId: undefined,
     staffNumber: '',
     staffName: '',
@@ -32,25 +54,107 @@ export default function AttendancePage() {
     limit: 15,
     queryPic: 0,
     departmentName: '',
+    machineFor: '',
+    machineType: '',
+    checkIn: undefined,
+    bedNumber: '',
   });
 
-  // Report filter states (for View Report button) - synced with main filters
-  const [reportFilters, setReportFilters] = useState({
-    enrollId: undefined as number | undefined,
-    machineType: '' as string,
-    series: '' as string,
-    startdate: new Date(new Date().setDate(new Date().getDate() - 7)).toISOString().split('T')[0],
-    enddate: new Date().toISOString().split('T')[0],
-  });
+  // State for beds dropdown
+  const [beds, setBeds] = useState<string[]>([]);
+  const [isLoadingBeds, setIsLoadingBeds] = useState(false);
 
-  // Sync reportFilters dates with main filters
+  // State for shelter, room, and bed filters
+  const [shelters, setShelters] = useState<Shelter[]>([]);
+  const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [selectedRoomId, setSelectedRoomId] = useState<string>('');
+  const [isLoadingRooms, setIsLoadingRooms] = useState(false);
+
+  // Fetch shelters on mount
   useEffect(() => {
-    setReportFilters(prev => ({
-      ...prev,
-      startdate: filters.startdate || prev.startdate,
-      enddate: filters.enddate || prev.enddate,
-    }));
-  }, [filters.startdate, filters.enddate]);
+    const fetchShelters = async () => {
+      try {
+        const response = await getShelters();
+        if (response.error) {
+          console.error('Failed to fetch shelters:', response.error);
+        } else if (response.data?.data) {
+          const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+          setShelters(sheltersData);
+        }
+      } catch (error) {
+        console.error('Error fetching shelters:', error);
+      }
+    };
+
+    fetchShelters();
+  }, []);
+
+  // Fetch rooms when shelter is selected
+  useEffect(() => {
+    const fetchRooms = async () => {
+      if (!selectedShelterId) {
+        setRooms([]);
+        setSelectedRoomId('');
+        setBeds([]);
+        return;
+      }
+
+      setIsLoadingRooms(true);
+      try {
+        const response = await getRooms(selectedShelterId);
+        if (response.error) {
+          console.error('Failed to fetch rooms:', response.error);
+          toast.error(response.error);
+        } else if (response.data) {
+          const roomsData = Array.isArray(response.data) ? response.data : [response.data];
+          setRooms(roomsData);
+        }
+      } catch (error) {
+        console.error('Error fetching rooms:', error);
+        toast.error('Failed to fetch rooms');
+      } finally {
+        setIsLoadingRooms(false);
+      }
+    };
+
+    fetchRooms();
+  }, [selectedShelterId]);
+
+  // Fetch beds when room is selected
+  useEffect(() => {
+    const fetchBeds = async () => {
+      if (!selectedRoomId || !selectedShelterId) {
+        setBeds([]);
+        return;
+      }
+
+      setIsLoadingBeds(true);
+      try {
+        const response = await getAllBeds();
+        if (response.error) {
+          console.error('Failed to fetch beds:', response.error);
+        } else if (response.data) {
+          // Filter beds by selected room
+          const roomBeds: string[] = [];
+          response.data.bedrooms.forEach((bedroom) => {
+            if (bedroom.roomId === selectedRoomId && bedroom.bedNumber && !roomBeds.includes(bedroom.bedNumber)) {
+              roomBeds.push(bedroom.bedNumber);
+            }
+          });
+          // Sort bed numbers
+          roomBeds.sort();
+          setBeds(roomBeds);
+        }
+      } catch (error) {
+        console.error('Error fetching beds:', error);
+      } finally {
+        setIsLoadingBeds(false);
+      }
+    };
+
+    fetchBeds();
+  }, [selectedRoomId, selectedShelterId]);
 
   // Auto-sync on mount/refresh
   useEffect(() => {
@@ -107,10 +211,18 @@ export default function AttendancePage() {
     try {
       // Validate dates before making API call
       if (filters.startdate && filters.enddate) {
-        const startDate = new Date(filters.startdate);
-        const endDate = new Date(filters.enddate);
+        const startDate = moment(filters.startdate, 'MM-DD-YYYY');
+        const endDate = moment(filters.enddate, 'MM-DD-YYYY');
 
-        if (endDate < startDate) {
+        if (!startDate.isValid() || !endDate.isValid()) {
+          const errorMsg = 'Please enter valid dates in MM-DD-YYYY format';
+          toast.error(errorMsg);
+          setError(errorMsg);
+          setIsLoading(false);
+          return;
+        }
+
+        if (endDate.isBefore(startDate)) {
           const errorMsg = 'End date must be after start date';
           toast.error(errorMsg);
           setError(errorMsg);
@@ -119,10 +231,15 @@ export default function AttendancePage() {
         }
       }
 
-      const params: GetAttendanceRecordsParams = {
+      // Convert dates from MM-DD-YYYY to YYYY-MM-DD for API
+      const params: any = {
         ...filters,
+        startdate: filters.startdate ? convertDateForAPI(filters.startdate) : undefined,
+        enddate: filters.enddate ? convertDateForAPI(filters.enddate) : undefined,
         pageNum: currentPage,
         limit: pageSize,
+        shelterId: selectedShelterId || undefined,
+        roomId: selectedRoomId || undefined,
       };
 
       console.log('[Attendance Page] Fetching records with params:', params);
@@ -141,8 +258,8 @@ export default function AttendancePage() {
 
           setFilters(prev => ({
             ...prev,
-            startdate: sevenDaysAgo.toISOString().split('T')[0],
-            enddate: today.toISOString().split('T')[0],
+            startdate: moment(sevenDaysAgo).format('MM-DD-YYYY'),
+            enddate: moment(today).format('MM-DD-YYYY'),
           }));
 
           const errorMsg = 'Date range was invalid. Reset to last 7 days.';
@@ -201,8 +318,8 @@ export default function AttendancePage() {
 
         setFilters(prev => ({
           ...prev,
-          startdate: sevenDaysAgo.toISOString().split('T')[0],
-          enddate: today.toISOString().split('T')[0],
+          startdate: moment(sevenDaysAgo).format('MM-DD-YYYY'),
+          enddate: moment(today).format('MM-DD-YYYY'),
         }));
 
         const errorMsg = 'Date range was invalid. Reset to last 7 days.';
@@ -360,9 +477,9 @@ export default function AttendancePage() {
 
       // Also fetch immediately for manual sync
       if (filters.startdate && filters.enddate) {
-        const startDate = new Date(filters.startdate);
-        const endDate = new Date(filters.enddate);
-        if (endDate >= startDate) {
+        const startDate = moment(filters.startdate, 'MM-DD-YYYY');
+        const endDate = moment(filters.enddate, 'MM-DD-YYYY');
+        if (startDate.isValid() && endDate.isValid() && endDate.isSameOrAfter(startDate)) {
           await fetchRecords();
         } else {
           console.warn('[Attendance Page] Invalid date range, skipping fetch');
@@ -402,10 +519,24 @@ export default function AttendancePage() {
   };
 
   const handleFilterChange = (key: keyof GetAttendanceRecordsParams, value: any) => {
-    setFilters((prev) => ({
-      ...prev,
-      [key]: value === '' ? undefined : value,
-    }));
+    setFilters((prev) => {
+      // Format dates to MM-DD-YYYY format for display
+      if (key === 'startdate' || key === 'enddate') {
+        if (value === '' || !value) {
+          return { ...prev, [key]: undefined };
+        }
+        // Convert to MM-DD-YYYY format
+        const date = moment(value);
+        if (date.isValid()) {
+          return { ...prev, [key]: date.format('MM-DD-YYYY') };
+        }
+        return { ...prev, [key]: value };
+      }
+      return {
+        ...prev,
+        [key]: value === '' ? undefined : value,
+      };
+    });
   };
 
   const handleApplyFilters = () => {
@@ -414,9 +545,13 @@ export default function AttendancePage() {
   };
 
   const handleResetFilters = () => {
+    const today = new Date();
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setDate(today.getDate() - 7);
+
     const defaultFilters: GetAttendanceRecordsParams = {
-      startdate: new Date(new Date().setDate(new Date().getDate() - 7)).toISOString().split('T')[0],
-      enddate: new Date().toISOString().split('T')[0],
+      startdate: moment(sevenDaysAgo).format('MM-DD-YYYY'),
+      enddate: moment(today).format('MM-DD-YYYY'),
       enrollId: undefined,
       staffNumber: '',
       staffName: '',
@@ -425,16 +560,15 @@ export default function AttendancePage() {
       limit: 15,
       queryPic: 0,
       departmentName: '',
+      machineFor: '',
+      machineType: '',
+      checkIn: undefined,
     };
     setFilters(defaultFilters);
-    setReportFilters({
-      enrollId: undefined,
-      machineType: '',
-      series: '',
-      startdate: defaultFilters.startdate,
-      enddate: defaultFilters.enddate,
-    });
     setCurrentPage(1);
+    setSelectedShelterId('');
+    setSelectedRoomId('');
+    setBeds([]);
   };
 
   const getTypeLabel = (type: number) => {
@@ -465,6 +599,17 @@ export default function AttendancePage() {
     }
   };
 
+  const getModeDisplayLabel = (mode: number) => {
+    switch (mode) {
+      case 1:
+        return 'Fingerprint';
+      case 8:
+        return 'Face';
+      default:
+        return '-';
+    }
+  };
+
   const getEventLabel = (event: number) => {
     switch (event) {
       case 1:
@@ -482,6 +627,24 @@ export default function AttendancePage() {
 
   const getInOutLabel = (inout: number) => {
     return inout === 0 ? 'Host' : 'Slave';
+  };
+
+  // Helper function to format date as MM-DD-YYYY for display
+  const formatDate = (date: Date | string): string => {
+    if (typeof date === 'string') {
+      // If already in MM-DD-YYYY format, return as is
+      if (/^\d{2}-\d{2}-\d{4}$/.test(date)) {
+        return date;
+      }
+      // Try to parse and format to MM-DD-YYYY
+      const parsed = moment(date);
+      if (parsed.isValid()) {
+        return parsed.format('MM-DD-YYYY');
+      }
+      return '';
+    }
+    // If Date object, format it to MM-DD-YYYY
+    return moment(date).format('MM-DD-YYYY');
   };
 
   const parseArriveTime = (arriveTimeStr: string | undefined, arriveTime: string | undefined) => {
@@ -528,20 +691,26 @@ export default function AttendancePage() {
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 mb-6">
         <div className="p-4 border-b border-gray-200 dark:border-gray-700">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Filters</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
             {/* Start Date */}
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Start Date
               </label>
-              <input
-                type="date"
-                value={filters.startdate || reportFilters.startdate || ''}
-                onChange={(e) => {
-                  handleFilterChange('startdate', e.target.value);
-                  setReportFilters({ ...reportFilters, startdate: e.target.value });
+              <DatePicker
+                selected={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : null}
+                onChange={(date: Date | null) => {
+                  if (date) {
+                    const formattedDate = moment(date).format('MM-DD-YYYY');
+                    handleFilterChange('startdate', formattedDate);
+                  } else {
+                    handleFilterChange('startdate', '');
+                  }
                 }}
+                dateFormat="MM-dd-yyyy"
+                placeholderText="MM-DD-YYYY"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                wrapperClassName="w-full"
               />
             </div>
 
@@ -550,65 +719,134 @@ export default function AttendancePage() {
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 End Date
               </label>
-              <input
-                type="date"
-                value={filters.enddate || reportFilters.enddate || ''}
-                onChange={(e) => {
-                  handleFilterChange('enddate', e.target.value);
-                  setReportFilters({ ...reportFilters, enddate: e.target.value });
+              <DatePicker
+                selected={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : null}
+                onChange={(date: Date | null) => {
+                  if (date) {
+                    const formattedDate = moment(date).format('MM-DD-YYYY');
+                    handleFilterChange('enddate', formattedDate);
+                  } else {
+                    handleFilterChange('enddate', '');
+                  }
                 }}
+                dateFormat="MM-dd-yyyy"
+                placeholderText="MM-DD-YYYY"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                wrapperClassName="w-full"
               />
             </div>
 
             {/* Enroll ID */}
-            <div>
+            {/* <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Client Number
               </label>
               <input
                 type="number"
-                value={filters.enrollId || reportFilters.enrollId || ''}
+                value={filters.enrollId || ''}
                 onChange={(e) => {
                   const value = e.target.value ? parseInt(e.target.value) : undefined;
                   handleFilterChange('enrollId', value);
-                  setReportFilters({ ...reportFilters, enrollId: value });
                 }}
                 placeholder="Client registration number"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               />
-            </div>
+            </div> */}
 
-            {/* Series (Device Serial Number) */}
+            {/* Machine Type */}
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Device Serial Number
-              </label>
-              <input
-                type="text"
-                value={filters.series || reportFilters.series || ''}
-                onChange={(e) => {
-                  handleFilterChange('series', e.target.value);
-                  setReportFilters({ ...reportFilters, series: e.target.value });
-                }}
-                placeholder="Device serial number"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              />
-            </div>
-
-            {/* Machine Type (for Report) */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Machine Type (Report)
+                Machine Type
               </label>
               <select
-                value={reportFilters.machineType}
-                onChange={(e) => setReportFilters({ ...reportFilters, machineType: e.target.value })}
+                value={filters.machineType || ''}
+                onChange={(e) => handleFilterChange('machineType', e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               >
                 <option value="">All Types</option>
                 <option value="arrival">Arrival</option>
                 <option value="departure">Departure</option>
+              </select>
+            </div>
+
+            {/* Machine For */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Machine For
+              </label>
+              <select
+                value={filters.machineFor || ''}
+                onChange={(e) => handleFilterChange('machineFor', e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              >
+                <option value="">All</option>
+                <option value="meals">Meals</option>
+                <option value="attendance">Attendance</option>
+              </select>
+            </div>
+
+            {/* Shelter */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Shelter
+              </label>
+              <select
+                value={selectedShelterId}
+                onChange={(e) => {
+                  setSelectedShelterId(e.target.value);
+                  setSelectedRoomId('');
+                  setBeds([]);
+                }}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              >
+                <option value="">All Shelters</option>
+                {shelters.map((shelter) => (
+                  <option key={shelter._id} value={shelter._id}>
+                    {shelter.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Room */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Room
+              </label>
+              <select
+                value={selectedRoomId}
+                onChange={(e) => {
+                  setSelectedRoomId(e.target.value);
+                }}
+                disabled={!selectedShelterId || isLoadingRooms}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <option value="">All Rooms</option>
+                {rooms.map((room) => (
+                  <option key={room._id || room.roomNumber} value={room._id || room.roomNumber}>
+                    {room.roomNumber}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Bed Number */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Bed Number
+              </label>
+              <select
+                value={filters.bedNumber || ''}
+                onChange={(e) => handleFilterChange('bedNumber', e.target.value)}
+                disabled={isLoadingBeds || !selectedRoomId}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <option value="">All Beds</option>
+                {beds.map((bedNumber) => (
+                  <option key={bedNumber} value={bedNumber}>
+                    {bedNumber}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -625,38 +863,13 @@ export default function AttendancePage() {
               Reset
             </button>
             <button
-              onClick={() => {
-                // Validate required fields
-                if (!reportFilters.startdate || !reportFilters.enddate) {
-                  toast.error('Please select both start date and end date');
-                  return;
-                }
-                // Build query parameters for the report page
-                const params = new URLSearchParams();
-                if (reportFilters.startdate) {
-                  params.append('startdate', reportFilters.startdate);
-                }
-                if (reportFilters.enddate) {
-                  params.append('enddate', reportFilters.enddate);
-                }
-                if (reportFilters.enrollId !== undefined && reportFilters.enrollId !== null) {
-                  params.append('enrollId', reportFilters.enrollId.toString());
-                }
-                if (reportFilters.machineType) {
-                  params.append('machineType', reportFilters.machineType);
-                }
-                if (reportFilters.series) {
-                  params.append('series', reportFilters.series);
-                }
-                // Navigate to report page with query params
-                router.push(`/attendance/view-report?${params.toString()}`);
-              }}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors"
+              onClick={handleApplyFilters}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
-              View Report
+              Search
             </button>
           </div>
         </div>
@@ -665,11 +878,36 @@ export default function AttendancePage() {
       {/* Records Table */}
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
         <div className="p-4 border-b border-gray-200 dark:border-gray-700">
-          <div>
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Attendance Records</h2>
-            <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-              Total: {totalRecords} records | Page {currentPage} of {totalPages}
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Attendance Records</h2>
+              <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                Total: {totalRecords} records | Page {currentPage} of {totalPages}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">
+                Show:
+              </label>
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setCurrentPage(1);
+                }}
+                className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              >
+                <option value={15}>15</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+                <option value={100}>100</option>
+                <option value={200}>200</option>
+                <option value={250}>250</option>
+              </select>
+              <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                per page
+              </span>
+            </div>
           </div>
         </div>
 
@@ -700,35 +938,33 @@ export default function AttendancePage() {
               <table className="w-full min-w-full">
                 <thead className="bg-gray-50 dark:bg-gray-900">
                   <tr>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                       S.No.
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Client Name
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                      Client
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Client Number
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Machine Type
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Date
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Time
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Mode
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Room Number
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                       Bed Number
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Device Serial
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                      Date
+                    </th>
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                      Time
+                    </th>
+
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                      Machine Type
+                    </th>
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                      Machine For
+                    </th>
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                      Mode
+                    </th>
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                      Entry Type
                     </th>
                   </tr>
                 </thead>
@@ -755,31 +991,31 @@ export default function AttendancePage() {
                           {(currentPage - 1) * pageSize + index + 1}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
-                          {record.staffName}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                          {record.staffNumber}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                          {displayMachineType}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                          {displayDate}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                          {displayTime}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                          {getModeLabel(record.mode)}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                          {record.assignedRoomNumber || '-'}
+                          {record.staffName && record.staffNumber
+                            ? `${record.staffName} (${record.staffNumber})`
+                            : record.staffName || record.staffNumber || '-'}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {record.assignedBedNumber || '-'}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                          {record.series || '-'}
+                          {displayDate && displayDate !== '-' ? moment(displayDate).format('MM-DD-YYYY') : '-'}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                          {displayTime}
+                        </td>
+
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                          {displayMachineType}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                          {record.machineFor || 'attendance'}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                          {getModeDisplayLabel(record.mode)}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                          {record.entryType || '-'}
                         </td>
                       </tr>
                     );

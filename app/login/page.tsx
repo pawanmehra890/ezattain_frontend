@@ -30,11 +30,10 @@ export default function LoginPage() {
             if (success) {
                 // Use replace to prevent back navigation to login page
                 router.replace(routes.dashboard);
-            } else {
-                setError('Invalid email or password');
             }
         } catch (err) {
-            setError('An error occurred. Please try again.');
+            const message = err instanceof Error ? err.message : 'An error occurred. Please try again.';
+            setError(message);
         } finally {
             setLoading(false);
         }

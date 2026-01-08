@@ -12,6 +12,8 @@ export interface Permissions {
   canAddEmployee: boolean;
   canViewEmployees: boolean;
   canUpdateEmployeePassword: boolean; // Update employee password (admin only)
+  canUpdateEmployee: boolean; // Update employee full details (shelter and admin)
+  canDeleteEmployee: boolean; // Delete employee (shelter and admin)
   
   // Client permissions
   canAddClient: boolean;
@@ -51,6 +53,8 @@ export function getPermissions(user: AuthUser | null): Permissions {
     canAddEmployee: role === 'shelter', // Only shelter can add employees
     canViewEmployees: role === 'admin' || role === 'shelter' || role === 'staff',
     canUpdateEmployeePassword: role === 'admin', // Only admin can update employee passwords
+    canUpdateEmployee: role === 'admin' || role === 'shelter', // Admin and shelter can update employees
+    canDeleteEmployee: role === 'admin' || role === 'shelter', // Admin and shelter can delete employees
     
     // Client permissions
     canAddClient: role === 'staff', // Only staff can add clients

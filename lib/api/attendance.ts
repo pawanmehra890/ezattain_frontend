@@ -29,8 +29,10 @@ export interface AttendanceRecord {
     deptId: number;
     deptName: string;
     machineType?: string; // Type/category of machine (e.g., "check in", "check out")
+    machineFor?: string; // e.g., "attendance"
     assignedRoomNumber?: string; // Assigned room number
     assignedBedNumber?: string; // Assigned bed number
+    entryType?: string; // e.g., "Manually Added"
 }
 
 export interface AttendanceResponse {
@@ -54,6 +56,12 @@ export interface GetAttendanceRecordsParams {
     limit?: number;
     queryPic?: 0 | 1; // 1: yes, 0: no
     departmentName?: string;
+    machineFor?: string; // "meals" or "attendance"
+    machineType?: string; // "arrival" or "departure"
+    checkIn?: boolean;
+    bedNumber?: string; // Bed number filter
+    shelterId?: string; // Shelter ID filter
+    roomId?: string; // Room ID filter
 }
 
 export interface ApiResponse<T> {
@@ -270,12 +278,12 @@ export async function getAttendanceRecords(
         });
 
         // Add optional filters
-        // if (params.startdate) {
-        //     queryParams.append('startdate', params.startdate);
-        // }
-        // if (params.enddate) {
-        //     queryParams.append('enddate', params.enddate);
-        // }
+        if (params.startdate) {
+            queryParams.append('startdate', params.startdate);
+        }
+        if (params.enddate) {
+            queryParams.append('enddate', params.enddate);
+        }
         if (params.enrollId !== undefined && params.enrollId !== null) {
             queryParams.append('enrollId', params.enrollId.toString());
         }
@@ -283,13 +291,31 @@ export async function getAttendanceRecords(
             queryParams.append('staffNumber', params.staffNumber);
         }
         if (params.staffName) {
-            queryParams.append('staffName', params.staffName);
+            queryParams.append('clientName', params.staffName);
         }
         if (params.series) {
             queryParams.append('series', params.series);
         }
         if (params.departmentName) {
             queryParams.append('departmentName', params.departmentName);
+        }
+        if (params.machineFor) {
+            queryParams.append('machinefor', params.machineFor);
+        }
+        if (params.machineType) {
+            queryParams.append('machinetype', params.machineType);
+        }
+        if (params.checkIn !== undefined) {
+            queryParams.append('checkIn', params.checkIn.toString());
+        }
+        if (params.bedNumber) {
+            queryParams.append('bedNumber', params.bedNumber);
+        }
+        if (params.shelterId) {
+            queryParams.append('shelterId', params.shelterId);
+        }
+        if (params.roomId) {
+            queryParams.append('roomId', params.roomId);
         }
 
         // Call API endpoint /api/attendance
@@ -334,8 +360,10 @@ export async function getAttendanceRecords(
             deptId: row.deptId || 0,
             deptName: row.deptName || '',
             machineType: row.machineType || undefined,
+            machineFor: row.machineFor || undefined,
             assignedRoomNumber: row.assignedRoomNumber || undefined,
             assignedBedNumber: row.assignedBedNumber || undefined,
+            entryType: row.entryType || undefined,
         }));
 
         return {
@@ -406,12 +434,12 @@ export async function getAttendanceReport(
         // Handle different response formats
         // Check if response has data property
         const responseData = response.data;
-        
+
         // Handle case where statusCode is 200 or message is "Success"
         if ((responseData.statusCode === 200 || responseData.message === 'Success') && responseData.data) {
             // Ensure rows is an array
             const rows = Array.isArray(responseData.data.rows) ? responseData.data.rows : [];
-            
+
             const records: AttendanceReportRecord[] = rows.map((row: any) => ({
                 id: row.id,
                 staffId: row.staffId,
@@ -448,6 +476,129 @@ export async function getAttendanceReport(
                 axiosError.response?.data?.message ||
                 axiosError.message ||
                 'Failed to fetch attendance report',
+        };
+    }
+}
+
+/**
+ * Get manual attendance records from API endpoint
+ * Fetches data from /api/attendance/manual
+ */
+export async function getManualAttendanceRecords(
+    params: GetAttendanceRecordsParams
+): Promise<ApiResponse<AttendanceResponse>> {
+    try {
+        // Build query parameters
+        const queryParams = new URLSearchParams({
+            page: (params.pageNum || 1).toString(),
+            limit: (params.limit || 15).toString(),
+        });
+
+        // Add optional filters
+        if (params.startdate) {
+            queryParams.append('startdate', params.startdate);
+        }
+        if (params.enddate) {
+            queryParams.append('enddate', params.enddate);
+        }
+        if (params.enrollId !== undefined && params.enrollId !== null) {
+            queryParams.append('enrollId', params.enrollId.toString());
+        }
+        if (params.staffNumber) {
+            queryParams.append('staffNumber', params.staffNumber);
+        }
+        if (params.staffName) {
+            queryParams.append('clientName', params.staffName);
+        }
+        if (params.series) {
+            queryParams.append('series', params.series);
+        }
+        if (params.departmentName) {
+            queryParams.append('departmentName', params.departmentName);
+        }
+        if (params.machineFor) {
+            queryParams.append('machinefor', params.machineFor);
+        }
+        if (params.machineType) {
+            queryParams.append('machinetype', params.machineType);
+        }
+        if (params.checkIn !== undefined) {
+            queryParams.append('checkIn', params.checkIn.toString());
+        }
+        if (params.bedNumber) {
+            queryParams.append('bedNumber', params.bedNumber);
+        }
+
+        // Call API endpoint /api/attendance/manual
+        const response = await axiosInstance.get<{
+            statusCode: number;
+            message: string;
+            data?: {
+                total: number;
+                rows: any[];
+            };
+            error?: string;
+        }>(`${API_CONFIG.ENDPOINTS.ATTENDANCE.MANUAL}?${queryParams.toString()}`);
+
+        // Handle success response
+        if (response.data.statusCode === 200 && response.data.data) {
+            // Map API response to AttendanceRecord format
+            const records: AttendanceRecord[] = response.data.data.rows.map((row: any) => ({
+                id: row.id || row._id || 0,
+                staffId: row.staffId || 0,
+                staffNumber: row.staffNumber || '',
+                enrollId: row.enrollId || 0,
+                staffName: row.staffName || '',
+                type: (row.type !== undefined ? row.type : 0) as 0 | 1 | 2 | 3,
+                supplementId: row.supplementId || '',
+                arriveTime: row.arriveTime || '',
+                arriveTimeStr: row.arriveTimeStr || '',
+                series: row.series || '',
+                mode: row.mode || 0,
+                inout: (row.inout !== undefined ? row.inout : 0) as 0 | 1,
+                event: row.event || 0,
+                checkpointId: row.checkpointId || '',
+                longitude: row.longitude || '',
+                latitude: row.latitude || '',
+                address: row.address || '',
+                remark: row.remark || '',
+                customerId: row.customerId || 0,
+                logimage: row.logimage || '',
+                temperature: row.temperature || 0,
+                temperatureFah: row.temperatureFah || '',
+                deptId: row.deptId || 0,
+                deptName: row.deptName || '',
+                machineType: row.machineType || undefined,
+                machineFor: row.machineFor || undefined,
+                assignedRoomNumber: row.assignedRoomNumber || row.roomNumber || undefined,
+                assignedBedNumber: row.assignedBedNumber || row.bedNumber || undefined,
+                entryType: row.entryType || undefined,
+            }));
+
+            return {
+                data: {
+                    result: 200,
+                    errCode: 0,
+                    msg: '',
+                    data: {
+                        total: response.data.data.total || records.length,
+                        rows: records,
+                    },
+                },
+            };
+        }
+
+        // Handle error response
+        return {
+            error: response.data.error || response.data.message || 'Failed to fetch manual attendance records',
+        };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ error?: string; message?: string }>;
+        return {
+            error: axiosError.response?.data?.error ||
+                axiosError.response?.data?.message ||
+                axiosError.message ||
+                'Failed to fetch manual attendance records',
         };
     }
 }

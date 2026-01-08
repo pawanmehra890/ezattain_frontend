@@ -6,7 +6,7 @@ import { getRooms, type Room } from '@/lib/api/rooms';
 import { getRoomBeds, getBedUser, checkIn, checkOut, type BedUser } from '@/lib/api/checkInOut';
 
 export default function CheckInPage() {
-  const [actionType, setActionType] = useState<'check-in' | 'check-out'>('check-in');
+  const [actionType, setActionType] = useState<'check-in' | 'check-out'>('check-in'); // Keep internal as check-in/check-out for API
   const [rooms, setRooms] = useState<Room[]>([]);
   const [selectedRoom, setSelectedRoom] = useState<string>('');
   const [selectedBed, setSelectedBed] = useState<string>('');
@@ -19,12 +19,36 @@ export default function CheckInPage() {
   const [attendanceDate, setAttendanceDate] = useState<string>('');
   const [attendanceTime, setAttendanceTime] = useState<string>('');
 
+  // Helper function to format date as YYYY-MM-DD
+  const formatDate = (date: Date | string): string => {
+    if (typeof date === 'string') {
+      // If already a string, validate and return if valid format
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        return date;
+      }
+      // Try to parse and format
+      const parsed = new Date(date);
+      if (!isNaN(parsed.getTime())) {
+        const year = parsed.getFullYear();
+        const month = String(parsed.getMonth() + 1).padStart(2, '0');
+        const day = String(parsed.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+      }
+      return '';
+    }
+    // If Date object, format it
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
   // Fetch rooms on mount
   useEffect(() => {
     fetchRooms();
     // Set default date and time to current
     const now = new Date();
-    setAttendanceDate(now.toISOString().split('T')[0]);
+    setAttendanceDate(formatDate(now));
     const hours = String(now.getHours()).padStart(2, '0');
     const minutes = String(now.getMinutes()).padStart(2, '0');
     setAttendanceTime(`${hours}:${minutes}`);
@@ -79,7 +103,9 @@ export default function CheckInPage() {
       } else if (response.data) {
         // Ensure beds is always an array
         const bedsData = Array.isArray(response.data) ? response.data : [response.data];
-        setBeds(bedsData);
+        // Filter to show only occupied beds
+        const occupiedBeds = bedsData.filter((bed) => bed.status === 'occupied');
+        setBeds(occupiedBeds);
       } else {
         setBeds([]);
       }
@@ -149,7 +175,7 @@ export default function CheckInPage() {
         if (response.error) {
           toast.error(response.error);
         } else {
-          toast.success('Check-in successful!');
+          toast.success('Arrive successful!');
           // Reset form
           setSelectedBed('');
           setBedUserDetails(null);
@@ -194,7 +220,7 @@ export default function CheckInPage() {
         if (response.error) {
           toast.error(response.error);
         } else {
-          toast.success('Check-out successful!');
+          toast.success('Departure successful!');
           // Reset form
           setSelectedBed('');
           setBedUserDetails(null);
@@ -212,8 +238,8 @@ export default function CheckInPage() {
   return (
     <div>
       <div className="mb-6">
-        <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Check In / Check Out</h1>
-        <p className="text-gray-600 dark:text-gray-400">Manage client check-ins and check-outs</p>
+        <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Arrive / Departure</h1>
+        <p className="text-gray-600 dark:text-gray-400">Manage client arrivals and departures</p>
       </div>
 
       {/* Action Type Selection */}
@@ -231,8 +257,8 @@ export default function CheckInPage() {
             }}
             className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
           >
-            <option value="check-in">Check In</option>
-            <option value="check-out">Check Out</option>
+            <option value="check-in">Arrive</option>
+            <option value="check-out">Departure</option>
           </select>
         </div>
 
@@ -273,7 +299,7 @@ export default function CheckInPage() {
               <option value="">Select a bed</option>
               {beds.map((bed) => (
                 <option key={bed.bedNumber} value={bed.bedNumber}>
-                  {bed.bedNumber} {bed.status === 'occupied' ? '(Occupied)' : '(Available)'}
+                  {bed.bedNumber}
                 </option>
               ))}
             </select>
@@ -288,7 +314,10 @@ export default function CheckInPage() {
               <input
                 type="date"
                 value={attendanceDate}
-                onChange={(e) => setAttendanceDate(e.target.value)}
+                onChange={(e) => {
+                  const formattedDate = formatDate(e.target.value);
+                  setAttendanceDate(formattedDate || e.target.value);
+                }}
                 required
                 className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               />
@@ -315,23 +344,8 @@ export default function CheckInPage() {
                 <div className="text-center py-4 text-gray-500 dark:text-gray-400">Loading bed details...</div>
               ) : bedUserDetails && bedUserDetails.assignedUser ? (
                 <div className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Status:</span>
-                    <span className="px-2 py-1 text-xs rounded-full bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200">
-                      Occupied
-                    </span>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-                      Bed Number
-                    </label>
-                    <input
-                      type="text"
-                      value={bedUserDetails.bedNumber}
-                      disabled
-                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
-                    />
-                  </div>
+
+
                   <div>
                     <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
                       Client Name
@@ -343,65 +357,10 @@ export default function CheckInPage() {
                       className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-                      Enroll ID
-                    </label>
-                    <input
-                      type="text"
-                      value={bedUserDetails.assignedUser.enrollId}
-                      disabled
-                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-                      Staff Number
-                    </label>
-                    <input
-                      type="text"
-                      value={bedUserDetails.assignedUser.staffNumber}
-                      disabled
-                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
-                    />
-                  </div>
-                  {bedUserDetails.assignedUser.email && (
-                    <div>
-                      <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-                        Email
-                      </label>
-                      <input
-                        type="email"
-                        value={bedUserDetails.assignedUser.email}
-                        disabled
-                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
-                      />
-                    </div>
-                  )}
-                  {bedUserDetails.assignedUser.phone && (
-                    <div>
-                      <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-                        Phone
-                      </label>
-                      <input
-                        type="tel"
-                        value={bedUserDetails.assignedUser.phone}
-                        disabled
-                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
-                      />
-                    </div>
-                  )}
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-                      Department ID
-                    </label>
-                    <input
-                      type="text"
-                      value={bedUserDetails.assignedUser.departmentId}
-                      disabled
-                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
-                    />
-                  </div>
+
+
+
+
                 </div>
               ) : (
                 <div>
@@ -449,9 +408,9 @@ export default function CheckInPage() {
                   Processing...
                 </span>
               ) : actionType === 'check-in' ? (
-                'Check In'
+                'Arrive'
               ) : (
-                'Check Out'
+                'Departure'
               )}
             </button>
           </div>

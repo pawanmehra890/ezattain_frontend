@@ -2,7 +2,20 @@
 
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
-import { getEmployees, createEmployee, updateEmployeePassword, type Employee, type CreateEmployeeRequest, type UpdateEmployeePasswordRequest } from '@/lib/api/employees';
+import {
+  getEmployees,
+  createEmployee,
+  updateEmployeePassword,
+  updateEmployee,
+  deleteEmployee,
+  type Employee,
+  type CreateEmployeeRequest,
+  type UpdateEmployeePasswordRequest,
+  type UpdateEmployeeRequest,
+} from '@/lib/api/employees';
+import { getShelters, type Shelter } from '@/lib/api/shelters';
+import { getDepartments as getDepartmentsApi, type Department as DepartmentApi } from '@/lib/api/departments';
+import { formatDateMDY } from '@/lib/utils/date';
 import Modal from '@/components/Modal';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
@@ -12,33 +25,54 @@ export default function EmployeesPage() {
   const permissions = getPermissions(user);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [shelters, setShelters] = useState<Shelter[]>([]);
+  const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+  const [selectedDepartmentId, setSelectedDepartmentId] = useState<string>('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+  const [isUpdatingEmployee, setIsUpdatingEmployee] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
   const [passwordData, setPasswordData] = useState<UpdateEmployeePasswordRequest>({
     password: '',
   });
+  const [updateFormData, setUpdateFormData] = useState<UpdateEmployeeRequest>({
+    fullName: '',
+    email: '',
+    phone: '',
+    department: '',
+    sex: 0,
+    status: 'active',
+    isActive: true,
+    password: '',
+  });
+  const [departments, setDepartments] = useState<DepartmentApi[]>([]);
+
   const [formData, setFormData] = useState<CreateEmployeeRequest>({
     fullName: '',
     email: '',
     phone: '',
-    department: '28578', // Static department ID
-    status: 'active',
+    department: '',
+    status: 'active', // Keep for API but not shown in form
     password: '',
   });
 
-  // Fetch employees on mount
+  // Fetch employees and shelters on mount
   useEffect(() => {
     fetchEmployees();
+    fetchShelters();
+    fetchDepartments();
   }, []);
 
-  const fetchEmployees = async () => {
+  const fetchEmployees = async (filters?: { shelterId?: string; departmentId?: string | number }) => {
     setIsLoading(true);
     try {
-      const response = await getEmployees();
+      const response = await getEmployees({
+        shelterId: filters?.shelterId,
+        departmentId: filters?.departmentId,
+      });
       if (response.error) {
         toast.error(response.error);
         return;
@@ -54,21 +88,45 @@ export default function EmployeesPage() {
     }
   };
 
+  const fetchShelters = async () => {
+    try {
+      const response = await getShelters();
+      if (response.error) {
+        toast.error(response.error);
+        return;
+      }
+      const sheltersData = response.data?.data;
+      if (sheltersData) {
+        setShelters(Array.isArray(sheltersData) ? sheltersData : [sheltersData]);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to fetch shelters');
+    }
+  };
 
-  const filteredEmployees = employees.filter(
-    (employee) =>
-      employee.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      employee.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      employee.department.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const fetchDepartments = async () => {
+    try {
+      const response = await getDepartmentsApi();
+      if (response.error) {
+        toast.error(response.error);
+        return;
+      }
+      const departmentsData = response.data?.data;
+      if (departmentsData) {
+        setDepartments(departmentsData);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to fetch departments');
+    }
+  };
 
   const handleOpenModal = () => {
     setFormData({
       fullName: '',
       email: '',
       phone: '',
-      department: '28578', // Static department ID
-      status: 'active',
+      department: '',
+      status: 'active', // Keep for API but not shown in form
       password: '',
     });
     setIsModalOpen(true);
@@ -80,8 +138,8 @@ export default function EmployeesPage() {
       fullName: '',
       email: '',
       phone: '',
-      department: '28578',
-      status: 'active',
+      department: '',
+      status: 'active', // Keep for API but not shown in form
       password: '',
     });
   };
@@ -91,6 +149,13 @@ export default function EmployeesPage() {
     setIsSubmitting(true);
 
     try {
+      // Validate phone number: must be exactly 10 digits
+      if (formData.phone.length !== 10) {
+        toast.error('Phone number must be exactly 10 digits');
+        setIsSubmitting(false);
+        return;
+      }
+
       const response = await createEmployee(formData);
       if (response.error) {
         toast.error(response.error);
@@ -141,10 +206,106 @@ export default function EmployeesPage() {
 
       toast.success('Employee password updated successfully!');
       handleClosePasswordModal();
+      await fetchEmployees();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to update employee password');
     } finally {
       setIsUpdatingPassword(false);
+    }
+  };
+
+  const handleOpenUpdateModal = (employee: Employee) => {
+    setSelectedEmployee(employee);
+    setUpdateFormData({
+      fullName: employee.fullName,
+      email: employee.email,
+      phone: employee.phone,
+      department: employee.department,
+      sex: employee.sex ?? 0,
+      status: employee.status,
+      isActive: employee.isActive ?? true,
+      password: '', // Don't pre-fill password
+    });
+    setIsUpdateModalOpen(true);
+  };
+
+  const handleCloseUpdateModal = () => {
+    setIsUpdateModalOpen(false);
+    setSelectedEmployee(null);
+    setUpdateFormData({
+      fullName: '',
+      email: '',
+      phone: '',
+      department: '',
+      sex: 0,
+      status: 'active',
+      isActive: true,
+      password: '',
+    });
+  };
+
+  const handleUpdateEmployee = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedEmployee) return;
+
+    setIsUpdatingEmployee(true);
+
+    try {
+      // Validate phone number: must be exactly 10 digits
+      if (updateFormData.phone.length !== 10) {
+        toast.error('Phone number must be exactly 10 digits');
+        setIsUpdatingEmployee(false);
+        return;
+      }
+
+      // If password is empty, don't include it in the request
+      const payload: UpdateEmployeeRequest = {
+        fullName: updateFormData.fullName,
+        email: updateFormData.email,
+        phone: updateFormData.phone,
+        department: updateFormData.department,
+        sex: updateFormData.sex,
+        status: updateFormData.status,
+        isActive: updateFormData.isActive,
+      };
+
+      // Only include password if it's provided
+      if (updateFormData.password && updateFormData.password.trim() !== '') {
+        payload.password = updateFormData.password;
+      }
+
+      const response = await updateEmployee(selectedEmployee._id, payload);
+      if (response.error) {
+        toast.error(response.error);
+        return;
+      }
+
+      toast.success('Employee updated successfully!');
+      handleCloseUpdateModal();
+      await fetchEmployees();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to update employee');
+    } finally {
+      setIsUpdatingEmployee(false);
+    }
+  };
+
+  const handleDeleteEmployee = async (employee: Employee) => {
+    if (!window.confirm(`Are you sure you want to delete employee "${employee.fullName}"?`)) {
+      return;
+    }
+
+    try {
+      const response = await deleteEmployee(employee._id);
+      if (response.error) {
+        toast.error(response.error);
+        return;
+      }
+
+      toast.success('Employee deleted successfully!');
+      await fetchEmployees();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete employee');
     }
   };
 
@@ -156,30 +317,57 @@ export default function EmployeesPage() {
       </div>
 
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
-        <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="relative flex-1 max-w-md">
-            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-              <svg
-                className="w-5 h-5 text-gray-400"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
+        <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="flex flex-col sm:flex-row gap-4 w-full lg:w-auto">
+            <div className="w-full sm:w-60">
+              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Department
+              </label>
+              <select
+                value={selectedDepartmentId}
+                onChange={async (e) => {
+                  const value = e.target.value;
+                  setSelectedDepartmentId(value);
+                  await fetchEmployees({
+                    departmentId: value ? Number(value) : undefined,
+                    shelterId: selectedShelterId || undefined,
+                  });
+                }}
+                className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                />
-              </svg>
+                <option value="">All Departments</option>
+                {departments.map((dept) => (
+                  <option key={dept.id} value={dept.id}>
+                    {dept.name}
+                  </option>
+                ))}
+              </select>
             </div>
-            <input
-              type="text"
-              placeholder="Search employees..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="block w-full pl-10 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-            />
+
+            <div className="w-full sm:w-60">
+              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Shelter
+              </label>
+              <select
+                value={selectedShelterId}
+                onChange={async (e) => {
+                  const value = e.target.value;
+                  setSelectedShelterId(value);
+                  await fetchEmployees({
+                    departmentId: selectedDepartmentId || undefined,
+                    shelterId: value || undefined,
+                  });
+                }}
+                className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              >
+                <option value="">All Shelters</option>
+                {shelters.map((shelter) => (
+                  <option key={shelter._id} value={shelter._id}>
+                    {shelter.name}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
           {permissions.canAddEmployee && (
             <button
@@ -198,25 +386,34 @@ export default function EmployeesPage() {
           <table className="w-full">
             <thead className="bg-gray-50 dark:bg-gray-900">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                   S.No.
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                   Name
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                   Email
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                   Phone
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                   Department
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                  Shelter
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                  Created At
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                  Updated At
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                   Status
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                   Actions
                 </th>
               </tr>
@@ -224,18 +421,18 @@ export default function EmployeesPage() {
             <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
               {isLoading ? (
                 <tr>
-                  <td colSpan={7} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                  <td colSpan={10} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                     Loading employees...
                   </td>
                 </tr>
-              ) : filteredEmployees.length === 0 ? (
+              ) : employees.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                  <td colSpan={10} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                     No employees found
                   </td>
                 </tr>
               ) : (
-                filteredEmployees.map((employee, index) => (
+                employees.map((employee, index) => (
                   <tr key={employee._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                       {index + 1}
@@ -250,30 +447,60 @@ export default function EmployeesPage() {
                       {employee.phone}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                      {employee.department}
+                      {employee.departmentName}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                      {getShelterName(employee.shelterId)}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                      {formatDateMDY(employee.createdAt)}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                      {formatDateMDY(employee.updatedAt)}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span
-                        className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${employee.status === 'active'
-                          ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200'
-                          : 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300'
+                        className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${employee.isActive === true
+                          ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
+                          : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
                           }`}
                       >
-                        {employee.status}
+                        {employee.isActive === true ? 'Active' : 'Inactive'}
                       </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                       <div className="flex items-center gap-2">
-                        {permissions.canUpdateEmployeePassword && (
+                        {permissions.canUpdateEmployee && (
                           <button
-                            onClick={() => handleOpenPasswordModal(employee)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20 hover:bg-green-100 dark:hover:bg-green-900/30 rounded-md transition-colors"
-                            title="Update Password"
+                            onClick={() => handleOpenUpdateModal(employee)}
+                            className="text-yellow-600 dark:text-yellow-400 hover:text-yellow-800 dark:hover:text-yellow-600"
+                            title="Update Employee"
                           >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth={2}
+                                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                              />
                             </svg>
-                            Update Password
+                          </button>
+                        )}
+
+                        {permissions.canDeleteEmployee && (
+                          <button
+                            onClick={() => handleDeleteEmployee(employee)}
+                            className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600"
+                            title="Delete Employee"
+                          >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth={2}
+                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5-3h4m-6 0a1 1 0 011-1h4a1 1 0 011 1m-6 0H5m6 4v8m4-8v8"
+                              />
+                            </svg>
                           </button>
                         )}
                       </div>
@@ -330,37 +557,39 @@ export default function EmployeesPage() {
               type="tel"
               required
               value={formData.phone}
-              onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-              placeholder="(555) 123-4567"
+              onChange={(e) => {
+                // Allow only digits and limit to max 10 characters
+                const numericValue = e.target.value.replace(/\D/g, '').slice(0, 10);
+                setFormData({ ...formData, phone: numericValue });
+              }}
+              placeholder="1234567890"
+              minLength={10}
+              maxLength={10}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             />
+            {formData.phone && formData.phone.length < 10 && (
+              <p className="mt-1 text-xs text-red-500">Phone number must be exactly 10 digits</p>
+            )}
           </div>
 
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Department
-            </label>
-            <input
-              type="text"
-              value="Staff"
-              readOnly
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400 cursor-not-allowed"
-            />
-          </div>
-
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Status <span className="text-red-500">*</span>
+              Department <span className="text-red-500">*</span>
             </label>
             <select
               required
-              value={formData.status}
-              onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+              value={formData.department}
+              onChange={(e) => setFormData({ ...formData, department: e.target.value })}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             >
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
+              <option value="" disabled>
+                Select department
+              </option>
+              {departments.map((dept) => (
+                <option key={dept.id} value={dept.id.toString()}>
+                  {dept.name}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -392,7 +621,7 @@ export default function EmployeesPage() {
               disabled={isSubmitting}
               className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isSubmitting ? 'Creating...' : 'Add Employee'}
+              {isSubmitting ? 'Submitting...' : 'Submit'}
             </button>
           </div>
         </form>
@@ -461,6 +690,148 @@ export default function EmployeesPage() {
               ) : (
                 'Update Password'
               )}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Update Employee Modal */}
+      <Modal
+        isOpen={isUpdateModalOpen}
+        onClose={handleCloseUpdateModal}
+        title="Update Employee"
+        description={`Update details for ${selectedEmployee?.fullName || ''}`}
+      >
+        <form onSubmit={handleUpdateEmployee} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Full Name <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="text"
+              required
+              value={updateFormData.fullName}
+              onChange={(e) => setUpdateFormData({ ...updateFormData, fullName: e.target.value })}
+              placeholder="e.g., John Doe"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Email <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="email"
+              required
+              value={updateFormData.email}
+              onChange={(e) => setUpdateFormData({ ...updateFormData, email: e.target.value })}
+              placeholder="john.doe@example.com"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Phone <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="tel"
+              required
+              value={updateFormData.phone}
+              onChange={(e) => {
+                // Allow only digits and limit to max 10 characters
+                const numericValue = e.target.value.replace(/\D/g, '').slice(0, 10);
+                setUpdateFormData({ ...updateFormData, phone: numericValue });
+              }}
+              placeholder="1234567890"
+              minLength={10}
+              maxLength={10}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+            />
+            {updateFormData.phone && updateFormData.phone.length < 10 && (
+              <p className="mt-1 text-xs text-red-500">Phone number must be exactly 10 digits</p>
+            )}
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Department <span className="text-red-500">*</span>
+            </label>
+            <select
+              required
+              value={updateFormData.department}
+              onChange={(e) => setUpdateFormData({ ...updateFormData, department: e.target.value })}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+            >
+              <option value="" disabled>
+                Select department
+              </option>
+              {departments.map((dept) => (
+                <option key={dept.id} value={dept.id.toString()}>
+                  {dept.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Sex <span className="text-red-500">*</span>
+            </label>
+            <select
+              required
+              value={updateFormData.sex}
+              onChange={(e) => setUpdateFormData({ ...updateFormData, sex: Number(e.target.value) })}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+            >
+              <option value={0}>Male</option>
+              <option value={1}>Female</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Is Active <span className="text-red-500">*</span>
+            </label>
+            <select
+              required
+              value={updateFormData.isActive ? 'true' : 'false'}
+              onChange={(e) => setUpdateFormData({ ...updateFormData, isActive: e.target.value === 'true' })}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+            >
+              <option value="true">Active</option>
+              <option value="false">Inactive</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Password (leave blank to keep current password)
+            </label>
+            <input
+              type="password"
+              value={updateFormData.password}
+              onChange={(e) => setUpdateFormData({ ...updateFormData, password: e.target.value })}
+              placeholder="Enter new password (optional)"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+            />
+          </div>
+
+          <div className="flex justify-end gap-3 pt-4">
+            <button
+              type="button"
+              onClick={handleCloseUpdateModal}
+              disabled={isUpdatingEmployee}
+              className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isUpdatingEmployee}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isUpdatingEmployee ? 'Updating...' : 'Update Employee'}
             </button>
           </div>
         </form>

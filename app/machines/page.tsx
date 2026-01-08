@@ -42,6 +42,7 @@ export default function MachinesPage() {
         machineFor: '',
     });
     const [updateFormData, setUpdateFormData] = useState<UpdateDeviceRequest>({
+        series: '',
         name: '',
         machineType: '',
         machineFor: '',
@@ -142,6 +143,7 @@ export default function MachinesPage() {
     const handleOpenUpdateModal = (device: Device) => {
         setSelectedDevice(device);
         setUpdateFormData({
+            series: device.series || '',
             name: device.name || '',
             machineType: device.machineType || '',
             machineFor: device.machineFor || '',
@@ -157,6 +159,7 @@ export default function MachinesPage() {
         setUpdateError(null);
         setSelectedDevice(null);
         setUpdateFormData({
+            series: '',
             name: '',
             machineType: '',
             machineFor: '',
@@ -168,6 +171,13 @@ export default function MachinesPage() {
     const handleUpdateSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!selectedDevice) return;
+
+        // Validate required fields
+        if (!updateFormData.series || !updateFormData.name || !updateFormData.machineType || !updateFormData.machineFor || !updateFormData.location || !updateFormData.remark) {
+            setUpdateError('Please fill in all required fields: Serial Number, Device Name, Machine Type, Machine For, Location, and Remark');
+            setIsUpdating(false);
+            return;
+        }
 
         setIsUpdating(true);
         setUpdateError(null);
@@ -659,10 +669,25 @@ export default function MachinesPage() {
                 <form onSubmit={handleUpdateSubmit} className="space-y-4 max-h-[80vh] overflow-y-auto pr-2">
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Device Name
+                            Serial Number <span className="text-red-500">*</span>
                         </label>
                         <input
                             type="text"
+                            required
+                            value={updateFormData.series || ''}
+                            onChange={(e) => setUpdateFormData({ ...updateFormData, series: e.target.value })}
+                            placeholder="Device serial number"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Device Name <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                            type="text"
+                            required
                             value={updateFormData.name}
                             onChange={(e) => setUpdateFormData({ ...updateFormData, name: e.target.value })}
                             placeholder="Device name"
@@ -672,9 +697,10 @@ export default function MachinesPage() {
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Machine Type
+                            Machine Type <span className="text-red-500">*</span>
                         </label>
                         <select
+                            required
                             value={updateFormData.machineType || ''}
                             onChange={(e) => setUpdateFormData({ ...updateFormData, machineType: e.target.value })}
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
@@ -687,9 +713,10 @@ export default function MachinesPage() {
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Machine For
+                            Machine For <span className="text-red-500">*</span>
                         </label>
                         <select
+                            required
                             value={updateFormData.machineFor || ''}
                             onChange={(e) => setUpdateFormData({ ...updateFormData, machineFor: e.target.value })}
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
@@ -702,10 +729,11 @@ export default function MachinesPage() {
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Location
+                            Location <span className="text-red-500">*</span>
                         </label>
                         <input
                             type="text"
+                            required
                             value={updateFormData.location || ''}
                             onChange={(e) => setUpdateFormData({ ...updateFormData, location: e.target.value })}
                             placeholder="e.g., Building B - Floor 2"
@@ -715,9 +743,10 @@ export default function MachinesPage() {
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Remark
+                            Remark <span className="text-red-500">*</span>
                         </label>
                         <textarea
+                            required
                             value={updateFormData.remark || ''}
                             onChange={(e) => setUpdateFormData({ ...updateFormData, remark: e.target.value })}
                             placeholder="Additional notes or remarks"
