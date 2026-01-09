@@ -8,6 +8,7 @@ export interface Shelter {
     code: string;
     address: string;
     city: string;
+    state?: string;
     phone: string;
     email?: string;
     role?: string;
@@ -24,9 +25,13 @@ export interface CreateShelterRequest {
     code: string;
     address: string;
     city: string;
+    state?: string;
     phone: string;
     email?: string;
     isActive?: boolean;
+    token?: string;
+    customerId?: string | number;
+    id?: string; // For update operations
 }
 
 export interface UpdateShelterCredentialsRequest {

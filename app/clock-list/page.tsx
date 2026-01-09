@@ -405,25 +405,25 @@ export default function ClockListPage() {
                 <div className="overflow-x-auto">
                     {isLoading ? (
                         <div className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
-                            <svg
+                                            <svg
                                 className="animate-spin h-8 w-8 mx-auto mb-2"
-                                xmlns="http://www.w3.org/2000/svg"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                            >
+                                                xmlns="http://www.w3.org/2000/svg"
+                                                fill="none"
+                                                viewBox="0 0 24 24"
+                                            >
                                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                <path
-                                    className="opacity-75"
-                                    fill="currentColor"
-                                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                                ></path>
-                            </svg>
+                                                <path
+                                                    className="opacity-75"
+                                                    fill="currentColor"
+                                                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                                                ></path>
+                                            </svg>
                             Loading attendance records...
                         </div>
                     ) : records.length === 0 ? (
                         <div className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                             No attendance records found. Try adjusting your filters.
-                        </div>
+                                        </div>
                     ) : (
                         <>
                             <table className="w-full min-w-full">
@@ -456,7 +456,7 @@ export default function ClockListPage() {
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                             Entry Type
                                         </th>
-                                    </tr>
+                                </tr>
                                 </thead>
                                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                                     {records.map((record, index) => {
@@ -476,7 +476,7 @@ export default function ClockListPage() {
                                         const displayMachineType = normalizedMachineType || '-';
 
                                         return (
-                                            <tr key={record.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                                    <tr key={record.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {(currentPage - 1) * pageSize + index + 1}
                                                 </td>
@@ -487,30 +487,30 @@ export default function ClockListPage() {
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {displayDate}
-                                                </td>
+                                        </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {displayTime}
-                                                </td>
+                                        </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {record.assignedBedNumber || '-'}
-                                                </td>
+                                        </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {displayMachineType}
-                                                </td>
+                                        </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {record.machineFor || 'attendance'}
-                                                </td>
+                                        </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {getModeDisplayLabel(record.mode)}
-                                                </td>
+                                        </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {record.entryType || '-'}
-                                                </td>
-                                            </tr>
+                                        </td>
+                                    </tr>
                                         );
                                     })}
-                                </tbody>
-                            </table>
+                        </tbody>
+                    </table>
 
                             {/* Pagination */}
                             {totalPages > 0 && (

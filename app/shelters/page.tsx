@@ -2,11 +2,14 @@
 
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
-import { getShelters, createShelter, updateShelterCredentials, updateShelterToken, deleteShelter, type Shelter, type CreateShelterRequest } from '@/lib/api/shelters';
+import { getShelters, createShelter, updateShelterCredentials, deleteShelter, type Shelter, type CreateShelterRequest } from '@/lib/api/shelters';
 import { formatDateMDY } from '@/lib/utils/date';
+import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
+import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
 import Modal from '@/components/Modal';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
+import { navigationItems } from '@/lib/routes';
 
 export default function SheltersPage() {
     const { user } = useAuth();
@@ -27,6 +30,7 @@ export default function SheltersPage() {
         code: '',
         address: '',
         city: '',
+        state: '',
         phone: '',
         isActive: true,
     });
@@ -34,9 +38,30 @@ export default function SheltersPage() {
         email: '',
         password: '',
     });
+    const [passwordValidation, setPasswordValidation] = useState<{
+        isValid: boolean;
+        message: string;
+        errors: string[];
+    } | null>(null);
     const [tokenData, setTokenData] = useState({
         token: '',
         customerId: '',
+    });
+
+    // Design-only: per-shelter route visibility (UI only for now)
+    const [isPermissionsModalOpen, setIsPermissionsModalOpen] = useState(false);
+    const [permissionsShelter, setPermissionsShelter] = useState<Shelter | null>(null);
+    const [selectedRoutes, setSelectedRoutes] = useState<string[]>([]);
+
+    // Flattened list of routes from navigation config for checkbox UI
+    const routeOptions = navigationItems.flatMap((item) => {
+        const base = [{ label: item.label, path: item.path }].filter((r) => r.path !== '#');
+        const children =
+            item.children?.map((child) => ({
+                label: `${item.label} › ${child.label}`,
+                path: child.path,
+            })) ?? [];
+        return [...base, ...children];
     });
 
     // Fetch shelters on mount
@@ -67,6 +92,7 @@ export default function SheltersPage() {
         (shelter) =>
             shelter.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
             shelter.city.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            (shelter.state && shelter.state.toLowerCase().includes(searchQuery.toLowerCase())) ||
             shelter.phone.includes(searchQuery) ||
             shelter.code.toLowerCase().includes(searchQuery.toLowerCase())
     );
@@ -79,6 +105,7 @@ export default function SheltersPage() {
             code: '',
             address: '',
             city: '',
+            state: '',
             phone: '',
             isActive: true,
         });
@@ -93,6 +120,7 @@ export default function SheltersPage() {
             code: '',
             address: '',
             city: '',
+            state: '',
             phone: '',
             isActive: true,
         });
@@ -106,7 +134,8 @@ export default function SheltersPage() {
             code: shelter.code,
             address: shelter.address || '',
             city: shelter.city,
-            phone: shelter.phone,
+            state: shelter.state || '',
+            phone: formatPhoneNumber(shelter.phone), // Format phone with dashes
             isActive: shelter.isActive ?? true,
         });
         setIsModalOpen(true);
@@ -128,6 +157,7 @@ export default function SheltersPage() {
             email: '',
             password: '',
         });
+        setPasswordValidation(null);
     };
 
     const handleOpenTokenModal = (shelter: Shelter) => {
@@ -146,6 +176,25 @@ export default function SheltersPage() {
             token: '',
             customerId: '',
         });
+    };
+
+    const handleOpenPermissionsModal = (shelter: Shelter) => {
+        // For now we only focus on UI design: start with all routes unchecked
+        setPermissionsShelter(shelter);
+        setSelectedRoutes([]);
+        setIsPermissionsModalOpen(true);
+    };
+
+    const handleClosePermissionsModal = () => {
+        setIsPermissionsModalOpen(false);
+        setPermissionsShelter(null);
+        setSelectedRoutes([]);
+    };
+
+    const handleToggleRoute = (path: string) => {
+        setSelectedRoutes((prev) =>
+            prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path]
+        );
     };
 
     const handleDeleteShelter = async (shelter: Shelter) => {
@@ -172,10 +221,11 @@ export default function SheltersPage() {
         setIsSubmitting(true);
 
         try {
-            // Validate phone: only digits and less than or equal to 10 digits
-            const phoneRegex = /^\d{1,10}$/;
-            if (!phoneRegex.test(formData.phone)) {
-                toast.error('Phone number must contain only digits and be at most 10 digits long.');
+            // Remove dashes and validate: must be exactly 10 digits
+            const phoneDigits = removePhoneFormatting(formData.phone);
+            const phoneRegex = /^\d{10}$/;
+            if (!phoneRegex.test(phoneDigits)) {
+                toast.error('Phone number must contain exactly 10 digits.');
                 setIsSubmitting(false);
                 return;
             }
@@ -187,7 +237,8 @@ export default function SheltersPage() {
                 code: formData.code,
                 address: formData.address,
                 city: formData.city,
-                phone: formData.phone,
+                state: formData.state,
+                phone: phoneDigits, // Send without dashes
                 isActive: formData.isActive ?? true,
             };
 
@@ -218,6 +269,15 @@ export default function SheltersPage() {
 
         if (!credentialsData.email || !credentialsData.password) {
             toast.error('Please fill in both email and password');
+            return;
+        }
+
+        // Validate password strength
+        const validation = validatePasswordStrength(credentialsData.password);
+        setPasswordValidation(validation);
+
+        if (!validation.isValid) {
+            toast.error(validation.message);
             return;
         }
 
@@ -252,10 +312,14 @@ export default function SheltersPage() {
         setIsUpdatingToken(true);
 
         try {
-            const response = await updateShelterToken(selectedShelter._id, {
+            // Use same POST API with only id, token, and customerId
+            const payload: any = {
+                id: selectedShelter._id,
                 token: tokenData.token,
                 customerId: tokenData.customerId,
-            });
+            };
+
+            const response = await createShelter(payload);
             if (response.error) {
                 toast.error(response.error);
                 return;
@@ -332,6 +396,9 @@ export default function SheltersPage() {
                                     City
                                 </th>
                                 <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                    State
+                                </th>
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                     Phone
                                 </th>
                                 <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
@@ -354,13 +421,13 @@ export default function SheltersPage() {
                         <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                             {isLoading ? (
                                 <tr>
-                                    <td colSpan={10} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={11} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         Loading shelters...
                                     </td>
                                 </tr>
                             ) : filteredShelters.length === 0 ? (
                                 <tr>
-                                    <td colSpan={10} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={11} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         No shelters found
                                     </td>
                                 </tr>
@@ -378,6 +445,9 @@ export default function SheltersPage() {
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {shelter.city}
+                                        </td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            {shelter.state || '-'}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {shelter.phone}
@@ -440,6 +510,25 @@ export default function SheltersPage() {
                                                             strokeLinejoin="round"
                                                             strokeWidth={2}
                                                             d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
+                                                        />
+                                                    </svg>
+                                                </button>
+                                                <button
+                                                    onClick={() => handleOpenPermissionsModal(shelter)}
+                                                    className="text-purple-600 dark:text-purple-400 hover:text-purple-800 dark:hover:text-purple-600"
+                                                    title="Manage Route Permissions"
+                                                >
+                                                    <svg
+                                                        className="w-5 h-5"
+                                                        fill="none"
+                                                        stroke="currentColor"
+                                                        viewBox="0 0 24 24"
+                                                    >
+                                                        <path
+                                                            strokeLinecap="round"
+                                                            strokeLinejoin="round"
+                                                            strokeWidth={2}
+                                                            d="M12 11c1.657 0 3-1.343 3-3S13.657 5 12 5 9 6.343 9 8s1.343 3 3 3zm0 2c-2.21 0-4 1.343-4 3v1h8v-1c0-1.657-1.79-3-4-3z"
                                                         />
                                                     </svg>
                                                 </button>
@@ -507,14 +596,14 @@ export default function SheltersPage() {
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Address <span className="text-red-500">*</span>
+                            State <span className="text-red-500">*</span>
                         </label>
                         <input
                             type="text"
                             required
-                            value={formData.address}
-                            onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                            placeholder="e.g., 123 Main Street"
+                            value={formData.state}
+                            onChange={(e) => setFormData({ ...formData, state: e.target.value })}
+                            placeholder="e.g., New York"
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                     </div>
@@ -535,6 +624,20 @@ export default function SheltersPage() {
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Address <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                            type="text"
+                            required
+                            value={formData.address}
+                            onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                            placeholder="e.g., 123 Main Street"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                             Phone <span className="text-red-500">*</span>
                         </label>
                         <input
@@ -542,11 +645,12 @@ export default function SheltersPage() {
                             required
                             value={formData.phone}
                             onChange={(e) => {
-                                // Allow only digits and limit to max 10 characters
-                                const numericValue = e.target.value.replace(/\D/g, '').slice(0, 10);
-                                setFormData({ ...formData, phone: numericValue });
+                                // Format phone number as XXX-XXX-XXXX
+                                const formatted = formatPhoneNumber(e.target.value);
+                                setFormData({ ...formData, phone: formatted });
                             }}
-                            placeholder="e.g., 9876543210"
+                            placeholder="e.g., 333-333-3333"
+                            maxLength={12}
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                     </div>
@@ -615,16 +719,51 @@ export default function SheltersPage() {
                     </div>
 
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Password <span className="text-red-500">*</span>
-                        </label>
+                        <div className="flex items-center justify-between mb-1">
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                Password <span className="text-red-500">*</span>
+                            </label>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const newPassword = generateSecurePassword(16);
+                                    setCredentialsData({ ...credentialsData, password: newPassword });
+                                    const validation = validatePasswordStrength(newPassword);
+                                    setPasswordValidation(validation);
+                                    toast.success('Secure password generated!');
+                                }}
+                                className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 font-medium flex items-center gap-1"
+                            >
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        strokeWidth={2}
+                                        d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                                    />
+                                </svg>
+                                Generate Password
+                            </button>
+                        </div>
                         <input
-                            type="password"
+                            type={user?.role === 'admin' ? 'text' : 'password'}
                             required
                             value={credentialsData.password}
-                            onChange={(e) => setCredentialsData({ ...credentialsData, password: e.target.value })}
-                            placeholder="Enter secure password"
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            onChange={(e) => {
+                                setCredentialsData({ ...credentialsData, password: e.target.value });
+                                // Real-time validation
+                                if (e.target.value) {
+                                    const validation = validatePasswordStrength(e.target.value);
+                                    setPasswordValidation(validation);
+                                } else {
+                                    setPasswordValidation(null);
+                                }
+                            }}
+                            placeholder="Enter secure password or click 'Generate Password'"
+                            className={`w-full px-3 py-2 border rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:border-transparent outline-none ${passwordValidation && !passwordValidation.isValid
+                                ? 'border-red-500 dark:border-red-500 focus:ring-red-500'
+                                : 'border-gray-300 dark:border-gray-600 focus:ring-blue-500'
+                                }`}
                         />
                     </div>
 
@@ -702,6 +841,64 @@ export default function SheltersPage() {
                         </button>
                     </div>
                 </form>
+            </Modal>
+
+            {/* Design-only: Route Permissions Modal */}
+            <Modal
+                isOpen={isPermissionsModalOpen}
+                onClose={handleClosePermissionsModal}
+                title={
+                    permissionsShelter
+                        ? `Manage Permissions - ${permissionsShelter.name}`
+                        : 'Manage Permissions'
+                }
+                description="Choose which pages this shelter user can see. (Design only, not yet connected to backend.)"
+            >
+                <div className="space-y-4">
+                    <div className="max-h-80 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-md p-3 bg-gray-50 dark:bg-gray-900">
+                        {routeOptions.map((route) => (
+                            <label
+                                key={route.path}
+                                className="flex items-center justify-between gap-3 py-2 px-2 rounded hover:bg-white dark:hover:bg-gray-800"
+                            >
+                                <div className="flex flex-col">
+                                    <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                                        {route.label}
+                                    </span>
+                                    <span className="text-xs text-gray-500 dark:text-gray-400">
+                                        {route.path}
+                                    </span>
+                                </div>
+                                <input
+                                    type="checkbox"
+                                    className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                    checked={selectedRoutes.includes(route.path)}
+                                    onChange={() => handleToggleRoute(route.path)}
+                                />
+                            </label>
+                        ))}
+                    </div>
+
+                    <div className="flex justify-end gap-3 pt-2">
+                        <button
+                            type="button"
+                            onClick={handleClosePermissionsModal}
+                            className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                        >
+                            Close
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                toast.success('Permissions updated (design only)');
+                                handleClosePermissionsModal();
+                            }}
+                            className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-md transition-colors"
+                        >
+                            Save
+                        </button>
+                    </div>
+                </div>
             </Modal>
         </div>
     );

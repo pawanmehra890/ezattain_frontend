@@ -16,9 +16,12 @@ import {
 import { getShelters, type Shelter } from '@/lib/api/shelters';
 import { getDepartments as getDepartmentsApi, type Department as DepartmentApi } from '@/lib/api/departments';
 import { formatDateMDY } from '@/lib/utils/date';
+import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
+import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
 import Modal from '@/components/Modal';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
+import { navigationItems } from '@/lib/routes';
 
 export default function EmployeesPage() {
   const { user } = useAuth();
@@ -38,6 +41,21 @@ export default function EmployeesPage() {
   const [passwordData, setPasswordData] = useState<UpdateEmployeePasswordRequest>({
     password: '',
   });
+  const [addPasswordValidation, setAddPasswordValidation] = useState<{
+    isValid: boolean;
+    message: string;
+    errors: string[];
+  } | null>(null);
+  const [updatePasswordValidation, setUpdatePasswordValidation] = useState<{
+    isValid: boolean;
+    message: string;
+    errors: string[];
+  } | null>(null);
+  const [updateEmployeePasswordValidation, setUpdateEmployeePasswordValidation] = useState<{
+    isValid: boolean;
+    message: string;
+    errors: string[];
+  } | null>(null);
   const [updateFormData, setUpdateFormData] = useState<UpdateEmployeeRequest>({
     fullName: '',
     email: '',
@@ -50,21 +68,41 @@ export default function EmployeesPage() {
   });
   const [departments, setDepartments] = useState<DepartmentApi[]>([]);
 
+  // Design-only: per-employee route visibility (UI only for now)
+  const [isPermissionsModalOpen, setIsPermissionsModalOpen] = useState(false);
+  const [permissionsEmployee, setPermissionsEmployee] = useState<Employee | null>(null);
+  const [selectedRoutes, setSelectedRoutes] = useState<string[]>([]);
+
+  // Flattened list of routes from navigation config for checkbox UI
+  const routeOptions = navigationItems.flatMap((item) => {
+    const base = [{ label: item.label, path: item.path }].filter((r) => r.path !== '#');
+    const children =
+      item.children?.map((child) => ({
+        label: `${item.label} › ${child.label}`,
+        path: child.path,
+      })) ?? [];
+    return [...base, ...children];
+  });
+
   const [formData, setFormData] = useState<CreateEmployeeRequest>({
     fullName: '',
     email: '',
     phone: '',
     department: '',
     status: 'active', // Keep for API but not shown in form
+    sex: 0,
     password: '',
   });
 
   // Fetch employees and shelters on mount
   useEffect(() => {
     fetchEmployees();
-    fetchShelters();
+    // Only fetch shelters if user is admin
+    if (user?.role === 'admin') {
+      fetchShelters();
+    }
     fetchDepartments();
-  }, []);
+  }, [user?.role]);
 
   const fetchEmployees = async (filters?: { shelterId?: string; departmentId?: string | number }) => {
     setIsLoading(true);
@@ -127,6 +165,7 @@ export default function EmployeesPage() {
       phone: '',
       department: '',
       status: 'active', // Keep for API but not shown in form
+      sex: 0,
       password: '',
     });
     setIsModalOpen(true);
@@ -140,8 +179,10 @@ export default function EmployeesPage() {
       phone: '',
       department: '',
       status: 'active', // Keep for API but not shown in form
+      sex: 0,
       password: '',
     });
+    setAddPasswordValidation(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -149,14 +190,28 @@ export default function EmployeesPage() {
     setIsSubmitting(true);
 
     try {
-      // Validate phone number: must be exactly 10 digits
-      if (formData.phone.length !== 10) {
+      // Remove dashes and validate: must be exactly 10 digits
+      const phoneDigits = removePhoneFormatting(formData.phone);
+      if (phoneDigits.length !== 10) {
         toast.error('Phone number must be exactly 10 digits');
         setIsSubmitting(false);
         return;
       }
 
-      const response = await createEmployee(formData);
+      // Validate password strength
+      const passwordValidation = validatePasswordStrength(formData.password);
+      setAddPasswordValidation(passwordValidation);
+
+      if (!passwordValidation.isValid) {
+        toast.error(passwordValidation.message);
+        setIsSubmitting(false);
+        return;
+      }
+
+      const response = await createEmployee({
+        ...formData,
+        phone: phoneDigits, // Send without dashes
+      });
       if (response.error) {
         toast.error(response.error);
         return;
@@ -189,11 +244,21 @@ export default function EmployeesPage() {
     setIsPasswordModalOpen(false);
     setSelectedEmployee(null);
     setPasswordData({ password: '' });
+    setUpdatePasswordValidation(null);
   };
 
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedEmployee) return;
+
+    // Validate password strength
+    const passwordValidation = validatePasswordStrength(passwordData.password);
+    setUpdatePasswordValidation(passwordValidation);
+
+    if (!passwordValidation.isValid) {
+      toast.error(passwordValidation.message);
+      return;
+    }
 
     setIsUpdatingPassword(true);
 
@@ -219,7 +284,7 @@ export default function EmployeesPage() {
     setUpdateFormData({
       fullName: employee.fullName,
       email: employee.email,
-      phone: employee.phone,
+      phone: formatPhoneNumber(employee.phone), // Format phone with dashes
       department: employee.department,
       sex: employee.sex ?? 0,
       status: employee.status,
@@ -242,6 +307,7 @@ export default function EmployeesPage() {
       isActive: true,
       password: '',
     });
+    setUpdateEmployeePasswordValidation(null);
   };
 
   const handleUpdateEmployee = async (e: React.FormEvent) => {
@@ -251,8 +317,9 @@ export default function EmployeesPage() {
     setIsUpdatingEmployee(true);
 
     try {
-      // Validate phone number: must be exactly 10 digits
-      if (updateFormData.phone.length !== 10) {
+      // Remove dashes and validate: must be exactly 10 digits
+      const phoneDigits = removePhoneFormatting(updateFormData.phone);
+      if (phoneDigits.length !== 10) {
         toast.error('Phone number must be exactly 10 digits');
         setIsUpdatingEmployee(false);
         return;
@@ -262,7 +329,7 @@ export default function EmployeesPage() {
       const payload: UpdateEmployeeRequest = {
         fullName: updateFormData.fullName,
         email: updateFormData.email,
-        phone: updateFormData.phone,
+        phone: phoneDigits, // Send without dashes
         department: updateFormData.department,
         sex: updateFormData.sex,
         status: updateFormData.status,
@@ -271,6 +338,16 @@ export default function EmployeesPage() {
 
       // Only include password if it's provided
       if (updateFormData.password && updateFormData.password.trim() !== '') {
+        // Validate password strength if provided
+        const passwordValidation = validatePasswordStrength(updateFormData.password);
+        setUpdateEmployeePasswordValidation(passwordValidation);
+
+        if (!passwordValidation.isValid) {
+          toast.error(passwordValidation.message);
+          setIsUpdatingEmployee(false);
+          return;
+        }
+
         payload.password = updateFormData.password;
       }
 
@@ -288,6 +365,25 @@ export default function EmployeesPage() {
     } finally {
       setIsUpdatingEmployee(false);
     }
+  };
+
+  const handleOpenPermissionsModal = (employee: Employee) => {
+    // For now we only focus on UI design: start with all routes unchecked
+    setPermissionsEmployee(employee);
+    setSelectedRoutes([]);
+    setIsPermissionsModalOpen(true);
+  };
+
+  const handleClosePermissionsModal = () => {
+    setIsPermissionsModalOpen(false);
+    setPermissionsEmployee(null);
+    setSelectedRoutes([]);
+  };
+
+  const handleToggleRoute = (path: string) => {
+    setSelectedRoutes((prev) =>
+      prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path]
+    );
   };
 
   const handleDeleteEmployee = async (employee: Employee) => {
@@ -344,30 +440,32 @@ export default function EmployeesPage() {
               </select>
             </div>
 
-            <div className="w-full sm:w-60">
-              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Shelter
-              </label>
-              <select
-                value={selectedShelterId}
-                onChange={async (e) => {
-                  const value = e.target.value;
-                  setSelectedShelterId(value);
-                  await fetchEmployees({
-                    departmentId: selectedDepartmentId || undefined,
-                    shelterId: value || undefined,
-                  });
-                }}
-                className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              >
-                <option value="">All Shelters</option>
-                {shelters.map((shelter) => (
-                  <option key={shelter._id} value={shelter._id}>
-                    {shelter.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {user?.role === 'admin' && (
+              <div className="w-full sm:w-60">
+                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  Shelter
+                </label>
+                <select
+                  value={selectedShelterId}
+                  onChange={async (e) => {
+                    const value = e.target.value;
+                    setSelectedShelterId(value);
+                    await fetchEmployees({
+                      departmentId: selectedDepartmentId || undefined,
+                      shelterId: value || undefined,
+                    });
+                  }}
+                  className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                >
+                  <option value="">All Shelters</option>
+                  {shelters.map((shelter) => (
+                    <option key={shelter._id} value={shelter._id}>
+                      {shelter.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
           {permissions.canAddEmployee && (
             <button
@@ -460,12 +558,18 @@ export default function EmployeesPage() {
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span
-                        className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${employee.isActive === true
-                          ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                          : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                        className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${employee.status === 'deleted' || employee.isDeleted === true
+                          ? 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200'
+                          : employee.isActive === true
+                            ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
+                            : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
                           }`}
                       >
-                        {employee.isActive === true ? 'Active' : 'Inactive'}
+                        {employee.status === 'deleted' || employee.isDeleted === true
+                          ? 'Deleted'
+                          : employee.isActive === true
+                            ? 'Active'
+                            : 'Inactive'}
                       </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
@@ -499,6 +603,28 @@ export default function EmployeesPage() {
                                 strokeLinejoin="round"
                                 strokeWidth={2}
                                 d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5-3h4m-6 0a1 1 0 011-1h4a1 1 0 011 1m-6 0H5m6 4v8m4-8v8"
+                              />
+                            </svg>
+                          </button>
+                        )}
+
+                        {permissions.canUpdateEmployee && (
+                          <button
+                            onClick={() => handleOpenPermissionsModal(employee)}
+                            className="text-purple-600 dark:text-purple-400 hover:text-purple-800 dark:hover:text-purple-600"
+                            title="Manage Permissions"
+                          >
+                            <svg
+                              className="w-5 h-5"
+                              fill="none"
+                              stroke="currentColor"
+                              viewBox="0 0 24 24"
+                            >
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth={2}
+                                d="M12 11c1.657 0 3-1.343 3-3S13.657 5 12 5 9 6.343 9 8s1.343 3 3 3zm0 2c-2.21 0-4 1.343-4 3v1h8v-1c0-1.657-1.79-3-4-3z"
                               />
                             </svg>
                           </button>
@@ -558,16 +684,15 @@ export default function EmployeesPage() {
               required
               value={formData.phone}
               onChange={(e) => {
-                // Allow only digits and limit to max 10 characters
-                const numericValue = e.target.value.replace(/\D/g, '').slice(0, 10);
-                setFormData({ ...formData, phone: numericValue });
+                // Format phone number as XXX-XXX-XXXX
+                const formatted = formatPhoneNumber(e.target.value);
+                setFormData({ ...formData, phone: formatted });
               }}
-              placeholder="1234567890"
-              minLength={10}
-              maxLength={10}
+              placeholder="333-333-3333"
+              maxLength={12}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             />
-            {formData.phone && formData.phone.length < 10 && (
+            {formData.phone && removePhoneFormatting(formData.phone).length < 10 && (
               <p className="mt-1 text-xs text-red-500">Phone number must be exactly 10 digits</p>
             )}
           </div>
@@ -595,15 +720,65 @@ export default function EmployeesPage() {
 
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Password <span className="text-red-500">*</span>
+              Gender <span className="text-red-500">*</span>
             </label>
+            <select
+              required
+              value={formData.sex ?? 0}
+              onChange={(e) => setFormData({ ...formData, sex: Number(e.target.value) })}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+            >
+              <option value={0}>Male</option>
+              <option value={1}>Female</option>
+            </select>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                Password <span className="text-red-500">*</span>
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  const newPassword = generateSecurePassword(16);
+                  setFormData({ ...formData, password: newPassword });
+                  const validation = validatePasswordStrength(newPassword);
+                  setAddPasswordValidation(validation);
+                  toast.success('Secure password generated!');
+                }}
+                className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 font-medium flex items-center gap-1"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                  />
+                </svg>
+                Generate Password
+              </button>
+            </div>
             <input
-              type="password"
+              type={user?.role === 'admin' || user?.role === 'shelter' ? 'text' : 'password'}
               required
               value={formData.password}
-              onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-              placeholder="Enter secure password"
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              onChange={(e) => {
+                setFormData({ ...formData, password: e.target.value });
+                // Real-time validation
+                if (e.target.value) {
+                  const validation = validatePasswordStrength(e.target.value);
+                  setAddPasswordValidation(validation);
+                } else {
+                  setAddPasswordValidation(null);
+                }
+              }}
+              placeholder="Enter secure password or click 'Generate Password'"
+              className={`w-full px-3 py-2 border rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:border-transparent outline-none ${addPasswordValidation && !addPasswordValidation.isValid
+                ? 'border-red-500 dark:border-red-500 focus:ring-red-500'
+                : 'border-gray-300 dark:border-gray-600 focus:ring-blue-500'
+                }`}
             />
           </div>
 
@@ -636,16 +811,51 @@ export default function EmployeesPage() {
       >
         <form onSubmit={handleUpdatePassword} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              New Password <span className="text-red-500">*</span>
-            </label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                New Password <span className="text-red-500">*</span>
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  const newPassword = generateSecurePassword(16);
+                  setPasswordData({ password: newPassword });
+                  const validation = validatePasswordStrength(newPassword);
+                  setUpdatePasswordValidation(validation);
+                  toast.success('Secure password generated!');
+                }}
+                className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 font-medium flex items-center gap-1"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                  />
+                </svg>
+                Generate Password
+              </button>
+            </div>
             <input
-              type="password"
+              type={user?.role === 'admin' ? 'text' : 'password'}
               required
               value={passwordData.password}
-              onChange={(e) => setPasswordData({ password: e.target.value })}
-              placeholder="Enter new password"
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              onChange={(e) => {
+                setPasswordData({ password: e.target.value });
+                // Real-time validation
+                if (e.target.value) {
+                  const validation = validatePasswordStrength(e.target.value);
+                  setUpdatePasswordValidation(validation);
+                } else {
+                  setUpdatePasswordValidation(null);
+                }
+              }}
+              placeholder="Enter new password or click 'Generate Password'"
+              className={`w-full px-3 py-2 border rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:border-transparent outline-none ${updatePasswordValidation && !updatePasswordValidation.isValid
+                ? 'border-red-500 dark:border-red-500 focus:ring-red-500'
+                : 'border-gray-300 dark:border-gray-600 focus:ring-blue-500'
+                }`}
             />
           </div>
 
@@ -740,16 +950,15 @@ export default function EmployeesPage() {
               required
               value={updateFormData.phone}
               onChange={(e) => {
-                // Allow only digits and limit to max 10 characters
-                const numericValue = e.target.value.replace(/\D/g, '').slice(0, 10);
-                setUpdateFormData({ ...updateFormData, phone: numericValue });
+                // Format phone number as XXX-XXX-XXXX
+                const formatted = formatPhoneNumber(e.target.value);
+                setUpdateFormData({ ...updateFormData, phone: formatted });
               }}
-              placeholder="1234567890"
-              minLength={10}
-              maxLength={10}
+              placeholder="333-333-3333"
+              maxLength={12}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             />
-            {updateFormData.phone && updateFormData.phone.length < 10 && (
+            {updateFormData.phone && removePhoneFormatting(updateFormData.phone).length < 10 && (
               <p className="mt-1 text-xs text-red-500">Phone number must be exactly 10 digits</p>
             )}
           </div>
@@ -805,15 +1014,50 @@ export default function EmployeesPage() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Password (leave blank to keep current password)
-            </label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                Password (leave blank to keep current password)
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  const newPassword = generateSecurePassword(16);
+                  setUpdateFormData({ ...updateFormData, password: newPassword });
+                  const validation = validatePasswordStrength(newPassword);
+                  setUpdateEmployeePasswordValidation(validation);
+                  toast.success('Secure password generated!');
+                }}
+                className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 font-medium flex items-center gap-1"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                  />
+                </svg>
+                Generate Password
+              </button>
+            </div>
             <input
-              type="password"
+              type={user?.role === 'admin' || user?.role === 'shelter' ? 'text' : 'password'}
               value={updateFormData.password}
-              onChange={(e) => setUpdateFormData({ ...updateFormData, password: e.target.value })}
-              placeholder="Enter new password (optional)"
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              onChange={(e) => {
+                setUpdateFormData({ ...updateFormData, password: e.target.value });
+                // Real-time validation (only if password is provided)
+                if (e.target.value) {
+                  const validation = validatePasswordStrength(e.target.value);
+                  setUpdateEmployeePasswordValidation(validation);
+                } else {
+                  setUpdateEmployeePasswordValidation(null);
+                }
+              }}
+              placeholder="Enter new password (optional) or click 'Generate Password'"
+              className={`w-full px-3 py-2 border rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:border-transparent outline-none ${updateEmployeePasswordValidation && !updateEmployeePasswordValidation.isValid
+                ? 'border-red-500 dark:border-red-500 focus:ring-red-500'
+                : 'border-gray-300 dark:border-gray-600 focus:ring-blue-500'
+                }`}
             />
           </div>
 
@@ -835,6 +1079,64 @@ export default function EmployeesPage() {
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Design-only: Route Permissions Modal */}
+      <Modal
+        isOpen={isPermissionsModalOpen}
+        onClose={handleClosePermissionsModal}
+        title={
+          permissionsEmployee
+            ? `Manage Permissions - ${permissionsEmployee.fullName}`
+            : 'Manage Permissions'
+        }
+        description="Choose which pages this employee can see. (Design only, not yet connected to backend.)"
+      >
+        <div className="space-y-4">
+          <div className="max-h-80 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-md p-3 bg-gray-50 dark:bg-gray-900">
+            {routeOptions.map((route) => (
+              <label
+                key={route.path}
+                className="flex items-center justify-between gap-3 py-2 px-2 rounded hover:bg-white dark:hover:bg-gray-800"
+              >
+                <div className="flex flex-col">
+                  <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                    {route.label}
+                  </span>
+                  <span className="text-xs text-gray-500 dark:text-gray-400">
+                    {route.path}
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                  checked={selectedRoutes.includes(route.path)}
+                  onChange={() => handleToggleRoute(route.path)}
+                />
+              </label>
+            ))}
+          </div>
+
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={handleClosePermissionsModal}
+              className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+            >
+              Close
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                toast.success('Permissions updated (design only)');
+                handleClosePermissionsModal();
+              }}
+              className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-md transition-colors"
+            >
+              Save
+            </button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

@@ -787,7 +787,7 @@ export default function AttendancePage() {
         return [
           index + 1,
           clientName,
-          record.shelterName || '-',
+          // record.shelterName || '-',
           record.assignedBedNumber || '-',
           arriveDate,
           arriveTime,
@@ -804,7 +804,7 @@ export default function AttendancePage() {
       // Add table
       autoTable(doc, {
         startY: yPos,
-        head: [['S.No.', 'Client', 'Shelter Name', 'Bed Number', 'Arrive Date', 'Arrive Time', 'Departure Date', 'Departure Time', 'Machine Type', 'Machine For', 'Mode', 'Entry Type']],
+        head: [['S.No.', 'Client', 'Bed Number', 'Arrive Date', 'Arrive Time', 'Departure Date', 'Departure Time', 'Machine Type', 'Machine For', 'Mode']],
         body: tableData,
         theme: 'striped',
         headStyles: { fillColor: [59, 130, 246], textColor: 255, fontStyle: 'bold' },

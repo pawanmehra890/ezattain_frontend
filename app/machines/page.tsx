@@ -8,6 +8,7 @@ import { getShelters } from '@/lib/api/shelters';
 import Modal from '@/components/Modal';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
+import { formatDateMDY } from '@/lib/utils/date';
 
 interface DeviceStatus {
     series: string;
@@ -342,8 +343,19 @@ export default function MachinesPage() {
                                 <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                     Departments
                                 </th>
+                                {user?.role === 'admin' && (
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                        Shelter
+                                    </th>
+                                )}
                                 <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                     Status
+                                </th>
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                    Created At
+                                </th>
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                    Updated At
                                 </th>
                                 <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                     Actions
@@ -353,13 +365,13 @@ export default function MachinesPage() {
                         <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                             {isLoading ? (
                                 <tr>
-                                    <td colSpan={user?.role === 'admin' ? 12 : 11} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={user?.role === 'admin' ? 14 : 13} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         Loading devices...
                                     </td>
                                 </tr>
                             ) : devices.length === 0 ? (
                                 <tr>
-                                    <td colSpan={user?.role === 'admin' ? 12 : 11} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={user?.role === 'admin' ? 14 : 13} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         No devices found
                                     </td>
                                 </tr>
@@ -426,9 +438,15 @@ export default function MachinesPage() {
                                                     <span className="text-sm text-gray-500 dark:text-gray-400">-</span>
                                                 )}
                                             </td>
-                                            <td className="px-6 py-4 text-sm font-medium text-left align-top">
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {device.createdAt ? formatDateMDY(device.createdAt) : '-'}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {device.updatedAt ? formatDateMDY(device.updatedAt) : '-'}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                                                 <div className="flex flex-col items-start gap-2">
-                                                    {permissions.canManageMachines && (
+                                                    {(permissions.canManageMachines || user?.role === 'admin') && (
                                                         <button
                                                             onClick={() => handleCheckStatus(device.series)}
                                                             disabled={deviceStatus?.isLoading}

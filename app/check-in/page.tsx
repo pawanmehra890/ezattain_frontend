@@ -18,6 +18,10 @@ export default function CheckInPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [attendanceDate, setAttendanceDate] = useState<string>('');
   const [attendanceTime, setAttendanceTime] = useState<string>('');
+  const [roomSearch, setRoomSearch] = useState<string>('');
+  const [bedSearch, setBedSearch] = useState<string>('');
+  const [showRoomDropdown, setShowRoomDropdown] = useState(false);
+  const [showBedDropdown, setShowBedDropdown] = useState(false);
 
   // Helper function to format date as YYYY-MM-DD
   const formatDate = (date: Date | string): string => {
@@ -60,10 +64,12 @@ export default function CheckInPage() {
       fetchBeds(selectedRoom);
       setSelectedBed('');
       setBedUserDetails(null);
+      setBedSearch('');
     } else {
       setBeds([]);
       setSelectedBed('');
       setBedUserDetails(null);
+      setBedSearch('');
     }
   }, [selectedRoom]);
 
@@ -242,67 +248,155 @@ export default function CheckInPage() {
         <p className="text-gray-600 dark:text-gray-400">Manage client arrivals and departures</p>
       </div>
 
-      {/* Action Type Selection */}
+      {/* Action Type Selection - 2 Columns */}
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6 mb-6">
         <div className="mb-4">
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
             Action Type <span className="text-red-500">*</span>
           </label>
-          <select
-            value={actionType}
-            onChange={(e) => {
-              setActionType(e.target.value as 'check-in' | 'check-out');
-              setSelectedBed('');
-              setBedUserDetails(null);
-            }}
-            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-          >
-            <option value="check-in">Arrive</option>
-            <option value="check-out">Departure</option>
-          </select>
+          <div className="grid grid-cols-2 gap-4">
+            <button
+              type="button"
+              onClick={() => {
+                setActionType('check-in');
+                setSelectedBed('');
+                setBedUserDetails(null);
+              }}
+              className={`px-4 py-3 rounded-md font-medium transition-colors ${actionType === 'check-in'
+                ? 'bg-blue-600 text-white hover:bg-blue-700'
+                : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                }`}
+            >
+              Arrive
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActionType('check-out');
+                setSelectedBed('');
+                setBedUserDetails(null);
+              }}
+              className={`px-4 py-3 rounded-md font-medium transition-colors ${actionType === 'check-out'
+                ? 'bg-red-600 text-white hover:bg-red-700'
+                : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                }`}
+            >
+              Departure
+            </button>
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Room Selection */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              Room Number <span className="text-red-500">*</span>
-            </label>
-            <select
-              value={selectedRoom}
-              onChange={(e) => setSelectedRoom(e.target.value)}
-              required
-              disabled={isLoadingRooms}
-              className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50"
-            >
-              <option value="">Select a room</option>
-              {rooms.map((room) => (
-                <option key={room._id} value={room.roomNumber}>
-                  Room {room.roomNumber} (Floor {room.floor})
-                </option>
-              ))}
-            </select>
-          </div>
+          {/* Room and Bed Selection - 2 Columns in One Row */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Room Selection - Searchable */}
+            <div className="relative">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Room Number <span className="text-red-500">*</span>
+              </label>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={selectedRoom ? rooms.find(r => r.roomNumber === selectedRoom)?.roomNumber || roomSearch : roomSearch}
+                  onChange={(e) => {
+                    setRoomSearch(e.target.value);
+                    setShowRoomDropdown(true);
+                    if (!e.target.value) {
+                      setSelectedRoom('');
+                    }
+                  }}
+                  onFocus={() => setShowRoomDropdown(true)}
+                  onBlur={() => setTimeout(() => setShowRoomDropdown(false), 200)}
+                  placeholder="Search or select a room"
+                  disabled={isLoadingRooms}
+                  className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50"
+                />
+                {showRoomDropdown && (
+                  <div className="absolute z-10 w-full mt-1 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md shadow-lg max-h-60 overflow-auto">
+                    {rooms
+                      .filter((room) =>
+                        room.roomNumber.toLowerCase().includes(roomSearch.toLowerCase()) ||
+                        room.floor.toString().includes(roomSearch)
+                      )
+                      .map((room) => (
+                        <div
+                          key={room._id}
+                          onClick={() => {
+                            setSelectedRoom(room.roomNumber);
+                            setRoomSearch('');
+                            setShowRoomDropdown(false);
+                          }}
+                          className="px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer text-gray-900 dark:text-white"
+                        >
+                          {room.roomNumber} (Floor {room.floor})
+                        </div>
+                      ))}
+                    {rooms.filter((room) =>
+                      room.roomNumber.toLowerCase().includes(roomSearch.toLowerCase()) ||
+                      room.floor.toString().includes(roomSearch)
+                    ).length === 0 && (
+                        <div className="px-4 py-2 text-gray-500 dark:text-gray-400 text-sm">
+                          No rooms found
+                        </div>
+                      )}
+                  </div>
+                )}
+              </div>
+            </div>
 
-          {/* Bed Selection */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              Bed Number <span className="text-red-500">*</span>
-            </label>
-            <select
-              value={selectedBed}
-              onChange={(e) => setSelectedBed(e.target.value)}
-              required
-              disabled={!selectedRoom || isLoadingBeds}
-              className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50"
-            >
-              <option value="">Select a bed</option>
-              {beds.map((bed) => (
-                <option key={bed.bedNumber} value={bed.bedNumber}>
-                  {bed.bedNumber}
-                </option>
-              ))}
-            </select>
+            {/* Bed Selection - Searchable */}
+            <div className="relative">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Bed Number <span className="text-red-500">*</span>
+              </label>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={selectedBed ? beds.find(b => b.bedNumber === selectedBed)?.bedNumber || bedSearch : bedSearch}
+                  onChange={(e) => {
+                    setBedSearch(e.target.value);
+                    setShowBedDropdown(true);
+                    if (!e.target.value) {
+                      setSelectedBed('');
+                      setBedUserDetails(null);
+                    }
+                  }}
+                  onFocus={() => selectedRoom && setShowBedDropdown(true)}
+                  onBlur={() => setTimeout(() => setShowBedDropdown(false), 200)}
+                  placeholder={selectedRoom ? "Search or select a bed" : "Select a room first"}
+                  disabled={!selectedRoom || isLoadingBeds}
+                  className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50"
+                />
+                {showBedDropdown && selectedRoom && (
+                  <div className="absolute z-10 w-full mt-1 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md shadow-lg max-h-60 overflow-auto">
+                    {beds
+                      .filter((bed) =>
+                        bed.bedNumber.toLowerCase().includes(bedSearch.toLowerCase())
+                      )
+                      .map((bed) => (
+                        <div
+                          key={bed.bedNumber}
+                          onClick={() => {
+                            setSelectedBed(bed.bedNumber);
+                            setBedSearch('');
+                            setShowBedDropdown(false);
+                          }}
+                          className="px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer text-gray-900 dark:text-white"
+                        >
+                          {bed.bedNumber}
+                        </div>
+                      ))}
+                    {beds.filter((bed) =>
+                      bed.bedNumber.toLowerCase().includes(bedSearch.toLowerCase())
+                    ).length === 0 && (
+                        <div className="px-4 py-2 text-gray-500 dark:text-gray-400 text-sm">
+                          No beds found
+                        </div>
+                      )}
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
 
           {/* Attendance Date and Time */}

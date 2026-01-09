@@ -124,18 +124,18 @@ export const navigationItems: NavItem[] = [
         icon: 'bed',
     },
     {
-        label: 'Clock-In/Out',
+        label: 'Manual-punch In/Out',
         path: '#',
         icon: 'clipboard-check',
         children: [
             {
-                label: 'Clock-In/Clock-Out',
+                label: 'Add Manual Punch',
                 path: routes.checkIn,
                 icon: 'log-in',
                 roles: ['staff', 'shelter'], // Staff and shelter can check-in/out
             },
             {
-                label: 'Clock list',
+                label: 'Manual-punch List',
                 path: routes.clientList,
                 icon: 'list',
                 roles: ['admin', 'shelter', 'staff'], // All roles can view clock list

@@ -16,6 +16,7 @@ export interface Employee {
     status: string;
     role?: string;
     isActive?: boolean;
+    isDeleted?: boolean;
     sex?: number; // 0 or 1
     createdAt?: string;
     updatedAt?: string;
@@ -30,6 +31,7 @@ export interface CreateEmployeeRequest {
     department: string;
     shelterId?: string; // Optional - will be set by backend based on logged-in user
     status: string;
+    sex?: number; // 0 or 1
     password: string;
 }
 

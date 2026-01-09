@@ -436,12 +436,12 @@ export async function getAttendanceReport(
         // Handle different response formats
         // Check if response has data property
         const responseData = response.data;
-
+        
         // Handle case where statusCode is 200 or message is "Success"
         if ((responseData.statusCode === 200 || responseData.message === 'Success') && responseData.data) {
             // Ensure rows is an array
             const rows = Array.isArray(responseData.data.rows) ? responseData.data.rows : [];
-
+            
             const records: AttendanceReportRecord[] = rows.map((row: any) => ({
                 id: row.id,
                 staffId: row.staffId,
