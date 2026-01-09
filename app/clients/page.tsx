@@ -19,6 +19,7 @@ import {
   type UpdateEmployeeRequest,
 } from '@/lib/api/clients';
 import { getDepartments } from '@/lib/api/departments';
+import { getShelters } from '@/lib/api/shelters';
 
 interface Pass {
   _id: string;
@@ -112,6 +113,7 @@ export default function ClientsPage() {
     status: 'active' as 'active' | 'expired' | 'revoked',
   });
   const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([]);
+  const [shelters, setShelters] = useState<Array<{ _id: string; name: string; customerId?: number }>>([]);
   const [formData, setFormData] = useState({
     enrollId: '',
     staffNumber: '',
@@ -119,6 +121,7 @@ export default function ClientsPage() {
     departmentId: '28581', // Default department ID
     punchPwd: '',
     sex: '' as '' | '0' | '1',
+    shelterId: '',
   });
 
   // Available machines for assignment
@@ -128,10 +131,11 @@ export default function ClientsPage() {
     { id: 'MACH-003', name: 'MACH-003 (192.168.1.102)' },
   ];
 
-  // Fetch clients and departments on mount
+  // Fetch clients, departments, and shelters on mount
   useEffect(() => {
     fetchClients();
     fetchDepartments();
+    fetchShelters();
   }, []);
 
   const fetchDepartments = async () => {
@@ -153,6 +157,18 @@ export default function ClientsPage() {
       }
     } catch (err) {
       console.error('Failed to fetch departments:', err);
+    }
+  };
+
+  const fetchShelters = async () => {
+    try {
+      const response = await getShelters();
+      if (response.data && response.data.data) {
+        const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+        setShelters(sheltersData.map(s => ({ _id: s._id, name: s.name, customerId: s.customerId })));
+      }
+    } catch (err) {
+      console.error('Failed to fetch shelters:', err);
     }
   };
 
@@ -299,6 +315,17 @@ export default function ClientsPage() {
       setEditingClient(client);
       // Combine firstName and lastName into name
       const fullName = `${client.firstName} ${client.lastName}`.trim();
+      // Find shelter ID from customerId if available
+      let shelterId = '';
+      if (client.customerId) {
+        const matchingShelter = shelters.find(s => s.customerId === client.customerId);
+        shelterId = matchingShelter?._id || '';
+      }
+      // For shelter users, auto-select their shelter
+      if (user?.role === 'shelter' && !shelterId) {
+        const userShelter = shelters.find(s => s.name === user.name);
+        shelterId = userShelter?._id || '';
+      }
       setFormData({
         enrollId: client.enrollId || '',
         staffNumber: client.staffNumber || client.caresId || '',
@@ -306,9 +333,16 @@ export default function ClientsPage() {
         departmentId: '28581', // Default department ID
         punchPwd: client.punchPwd || '',
         sex: client.sex?.toString() === '0' || client.sex?.toString() === '1' ? (client.sex.toString() as '0' | '1') : '',
+        shelterId: shelterId,
       });
     } else {
       setEditingClient(null);
+      // For shelter users, auto-select their shelter
+      let shelterId = '';
+      if (user?.role === 'shelter') {
+        const userShelter = shelters.find(s => s.name === user.name);
+        shelterId = userShelter?._id || '';
+      }
       setFormData({
         enrollId: '',
         staffNumber: '',
@@ -316,6 +350,7 @@ export default function ClientsPage() {
         departmentId: '28581', // Default department ID
         punchPwd: '',
         sex: '',
+        shelterId: shelterId,
       });
     }
     setIsModalOpen(true);
@@ -436,6 +471,12 @@ export default function ClientsPage() {
   const handleCloseModal = () => {
     setIsModalOpen(false);
     setEditingClient(null);
+    // For shelter users, auto-select their shelter
+    let shelterId = '';
+    if (user?.role === 'shelter') {
+      const userShelter = shelters.find(s => s.name === user.name);
+      shelterId = userShelter?._id || '';
+    }
     setFormData({
       enrollId: '',
       staffNumber: '',
@@ -443,6 +484,7 @@ export default function ClientsPage() {
       departmentId: '28581', // Default department ID
       punchPwd: '',
       sex: '',
+      shelterId: shelterId,
     });
   };
 
@@ -466,6 +508,7 @@ export default function ClientsPage() {
         departmentId: parseInt(formData.departmentId),
         ...(formData.punchPwd && { punchPwd: formData.punchPwd }),
         ...(formData.sex && { sex: parseInt(formData.sex) as 0 | 1 }),
+        ...(formData.shelterId && { shelterId: formData.shelterId }),
       };
 
       // Add new client (only add is supported for now)
@@ -952,6 +995,41 @@ export default function ClientsPage() {
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             />
           </div>
+
+          {user?.role === 'admin' && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Shelter
+              </label>
+              <select
+                value={formData.shelterId}
+                onChange={(e) => setFormData({ ...formData, shelterId: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              >
+                <option value="">Select Shelter</option>
+                {shelters.map((shelter) => (
+                  <option key={shelter._id} value={shelter._id}>
+                    {shelter.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {user?.role === 'shelter' && formData.shelterId && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Shelter
+              </label>
+              <input
+                type="text"
+                value={shelters.find(s => s._id === formData.shelterId)?.name || ''}
+                disabled
+                readOnly
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+              />
+            </div>
+          )}
 
           <div className="flex justify-end gap-3 pt-4">
             <button

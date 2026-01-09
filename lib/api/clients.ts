@@ -41,6 +41,7 @@ export interface AddEmployeeRequest {
     departmentId: number;
     punchPwd?: string;
     sex?: number; // 0 for male, 1 for female
+    shelterId?: string; // Shelter ID for the client
 }
 
 export interface UpdateEmployeeRequest {
@@ -354,6 +355,7 @@ export async function addEmployee(employeeData: AddEmployeeRequest): Promise<Api
             name: employeeData.name,
             departmentId: employeeData.departmentId,
             ...(employeeData.punchPwd && { punchPwd: employeeData.punchPwd }),
+            ...(employeeData.shelterId && { shelterId: employeeData.shelterId }),
         };
 
         const response = await axiosInstance.post<{

@@ -20,6 +20,7 @@ export interface UpdateDeviceRequest {
     machineFor?: string;
     location?: string;
     remark?: string;
+    shelterId?: string;
 }
 
 export interface Device {
@@ -35,6 +36,8 @@ export interface Device {
     machineType?: string; // Type/category of machine (e.g., "check in", "check out")
     machineFor?: string; // What the machine is used for (e.g., "client", "staff", "visitor")
     customerId: number;
+    shelterId?: string; // Shelter ID from API
+    shelterName?: string; // Shelter name from API
     createdAt: string;
     updatedAt: string;
     __v: number;
@@ -195,13 +198,14 @@ export async function getDeviceStatus(series: string): Promise<ApiResponse<Devic
 export async function updateDevice(series: string, deviceData: UpdateDeviceRequest): Promise<ApiResponse<DeviceApiResponse>> {
     try {
         const requestBody: Record<string, any> = {};
-        
+
         if (deviceData.series !== undefined) requestBody.series = deviceData.series;
         if (deviceData.name !== undefined) requestBody.name = deviceData.name;
         if (deviceData.machineType !== undefined) requestBody.machineType = deviceData.machineType;
         if (deviceData.machineFor !== undefined) requestBody.machineFor = deviceData.machineFor;
         if (deviceData.location !== undefined) requestBody.location = deviceData.location;
         if (deviceData.remark !== undefined) requestBody.remark = deviceData.remark;
+        if (deviceData.shelterId !== undefined) requestBody.shelterId = deviceData.shelterId;
 
         const response = await axiosInstance.put<DeviceApiResponse>(
             getApiUrl(API_CONFIG.ENDPOINTS.DEVICES.UPDATE(series)),

@@ -192,6 +192,7 @@ export default function EmployeesPage() {
     try {
       // Remove dashes and validate: must be exactly 10 digits
       const phoneDigits = removePhoneFormatting(formData.phone);
+      console.log(phoneDigits, 'phoneDigits')
       if (phoneDigits.length !== 10) {
         toast.error('Phone number must be exactly 10 digits');
         setIsSubmitting(false);
@@ -210,7 +211,7 @@ export default function EmployeesPage() {
 
       const response = await createEmployee({
         ...formData,
-        phone: phoneDigits, // Send without dashes
+        phone: formData.phone, // Send without dashes
       });
       if (response.error) {
         toast.error(response.error);
@@ -329,7 +330,7 @@ export default function EmployeesPage() {
       const payload: UpdateEmployeeRequest = {
         fullName: updateFormData.fullName,
         email: updateFormData.email,
-        phone: phoneDigits, // Send without dashes
+        phone: updateFormData.phone, // Send without dashes
         department: updateFormData.department,
         sex: updateFormData.sex,
         status: updateFormData.status,

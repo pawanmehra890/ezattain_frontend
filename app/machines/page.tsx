@@ -48,7 +48,7 @@ export default function MachinesPage() {
         machineType: '',
         machineFor: '',
         location: '',
-        remark: '',
+        shelterId: '',
     });
 
     // Fetch departments, shelters and devices on mount
@@ -143,13 +143,19 @@ export default function MachinesPage() {
 
     const handleOpenUpdateModal = (device: Device) => {
         setSelectedDevice(device);
+        // Find shelter ID from device.shelterId or by matching customerId
+        let shelterId = device.shelterId || '';
+        if (!shelterId) {
+            const matchingShelter = shelters.find(s => s.customerId === device.customerId || s._id === device.customerId?.toString());
+            shelterId = matchingShelter?._id || '';
+        }
         setUpdateFormData({
             series: device.series || '',
             name: device.name || '',
             machineType: device.machineType || '',
             machineFor: device.machineFor || '',
             location: device.location || '',
-            remark: '',
+            shelterId: shelterId,
         });
         setUpdateError(null);
         setIsUpdateModalOpen(true);
@@ -165,7 +171,7 @@ export default function MachinesPage() {
             machineType: '',
             machineFor: '',
             location: '',
-            remark: '',
+            shelterId: '',
         });
     };
 
@@ -174,8 +180,8 @@ export default function MachinesPage() {
         if (!selectedDevice) return;
 
         // Validate required fields
-        if (!updateFormData.series || !updateFormData.name || !updateFormData.machineType || !updateFormData.machineFor || !updateFormData.location || !updateFormData.remark) {
-            setUpdateError('Please fill in all required fields: Serial Number, Device Name, Machine Type, Machine For, Location, and Remark');
+        if (!updateFormData.series || !updateFormData.name || !updateFormData.machineType || !updateFormData.machineFor || !updateFormData.location) {
+            setUpdateError('Please fill in all required fields: Serial Number, Device Name, Machine Type, Machine For, and Location');
             setIsUpdating(false);
             return;
         }
@@ -343,11 +349,9 @@ export default function MachinesPage() {
                                 <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                     Departments
                                 </th>
-                                {user?.role === 'admin' && (
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                                        Shelter
-                                    </th>
-                                )}
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                    Shelter
+                                </th>
                                 <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                     Status
                                 </th>
@@ -365,13 +369,13 @@ export default function MachinesPage() {
                         <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                             {isLoading ? (
                                 <tr>
-                                    <td colSpan={user?.role === 'admin' ? 14 : 13} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={14} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         Loading devices...
                                     </td>
                                 </tr>
                             ) : devices.length === 0 ? (
                                 <tr>
-                                    <td colSpan={user?.role === 'admin' ? 14 : 13} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={14} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         No devices found
                                     </td>
                                 </tr>
@@ -407,14 +411,12 @@ export default function MachinesPage() {
                                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {device.departmentIds.length > 0 ? device.departmentIds.join(', ') : '-'}
                                             </td>
-                                            {user?.role === 'admin' && (
-                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                    {(() => {
-                                                        const shelter = shelters.find(s => s.customerId === device.customerId || s._id === device.customerId?.toString());
-                                                        return shelter ? shelter.name : `Customer ID: ${device.customerId}`;
-                                                    })()}
-                                                </td>
-                                            )}
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {device.shelterName || (() => {
+                                                    const shelter = shelters.find(s => s.customerId === device.customerId || s._id === device.customerId?.toString());
+                                                    return shelter ? shelter.name : `Customer ID: ${device.customerId}`;
+                                                })()}
+                                            </td>
                                             <td className="px-6 py-4 whitespace-nowrap">
                                                 {deviceStatus ? (
                                                     <span
@@ -759,19 +761,25 @@ export default function MachinesPage() {
                         />
                     </div>
 
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Remark <span className="text-red-500">*</span>
-                        </label>
-                        <textarea
-                            required
-                            value={updateFormData.remark || ''}
-                            onChange={(e) => setUpdateFormData({ ...updateFormData, remark: e.target.value })}
-                            placeholder="Additional notes or remarks"
-                            rows={3}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                    </div>
+                    {user?.role === 'admin' && (
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Shelter
+                            </label>
+                            <select
+                                value={updateFormData.shelterId || ''}
+                                onChange={(e) => setUpdateFormData({ ...updateFormData, shelterId: e.target.value })}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            >
+                                <option value="">Select Shelter</option>
+                                {shelters.map((shelter) => (
+                                    <option key={shelter._id} value={shelter._id}>
+                                        {shelter.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
 
                     <div className="flex justify-end gap-3 pt-4">
                         <button

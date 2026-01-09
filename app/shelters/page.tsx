@@ -238,9 +238,14 @@ export default function SheltersPage() {
                 address: formData.address,
                 city: formData.city,
                 state: formData.state,
-                phone: phoneDigits, // Send without dashes
+                phone: formData.phone, // Send without dashes (10 digits only)
                 isActive: formData.isActive ?? true,
             };
+
+            // Debug: Log the phone number being sent
+            console.log('Phone number in formData:', formData.phone);
+            console.log('Phone digits after formatting removal:', phoneDigits);
+            console.log('Full payload:', payload);
 
             if (editingShelterId) {
                 payload.id = editingShelterId;
@@ -596,14 +601,14 @@ export default function SheltersPage() {
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            State <span className="text-red-500">*</span>
+                            Address <span className="text-red-500">*</span>
                         </label>
                         <input
                             type="text"
                             required
-                            value={formData.state}
-                            onChange={(e) => setFormData({ ...formData, state: e.target.value })}
-                            placeholder="e.g., New York"
+                            value={formData.address}
+                            onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                            placeholder="e.g., 123 Main Street"
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                     </div>
@@ -621,20 +626,21 @@ export default function SheltersPage() {
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                     </div>
-
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Address <span className="text-red-500">*</span>
+                            State <span className="text-red-500">*</span>
                         </label>
                         <input
                             type="text"
                             required
-                            value={formData.address}
-                            onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                            placeholder="e.g., 123 Main Street"
+                            value={formData.state}
+                            onChange={(e) => setFormData({ ...formData, state: e.target.value })}
+                            placeholder="e.g., New York"
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                     </div>
+
+
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -649,10 +655,21 @@ export default function SheltersPage() {
                                 const formatted = formatPhoneNumber(e.target.value);
                                 setFormData({ ...formData, phone: formatted });
                             }}
+                            onBlur={(e) => {
+                                // Ensure phone is properly formatted on blur
+                                const digits = removePhoneFormatting(e.target.value);
+                                if (digits.length === 10) {
+                                    const formatted = formatPhoneNumber(digits);
+                                    setFormData({ ...formData, phone: formatted });
+                                }
+                            }}
                             placeholder="e.g., 333-333-3333"
                             maxLength={12}
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
+                        {formData.phone && removePhoneFormatting(formData.phone).length !== 10 && (
+                            <p className="mt-1 text-xs text-red-500">Phone number must be exactly 10 digits</p>
+                        )}
                     </div>
 
                     <div>

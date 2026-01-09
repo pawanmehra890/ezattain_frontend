@@ -12,8 +12,10 @@ import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { useAuth } from '@/contexts/AuthContext';
 
 export default function AttendancePage() {
+  const { user } = useAuth();
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -87,7 +89,27 @@ export default function AttendancePage() {
           console.error('Failed to fetch shelters:', response.error);
         } else if (response.data?.data) {
           const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
-          setShelters(sheltersData);
+
+          // If user is a shelter, filter to only show their shelter
+          if (user?.role === 'shelter' && user?.name) {
+            // Match shelter by name (case-insensitive)
+            const userShelter = sheltersData.find(
+              (shelter) => shelter.name.toLowerCase() === user.name.toLowerCase()
+            );
+
+            if (userShelter) {
+              // Only show the user's shelter
+              setShelters([userShelter]);
+              // Don't auto-select - let user select manually
+            } else {
+              // If no match found, show all but log a warning
+              console.warn('Could not find matching shelter for user:', user.name);
+              setShelters(sheltersData);
+            }
+          } else {
+            // Admin or other roles see all shelters
+            setShelters(sheltersData);
+          }
         }
       } catch (error) {
         console.error('Error fetching shelters:', error);
@@ -95,7 +117,7 @@ export default function AttendancePage() {
     };
 
     fetchShelters();
-  }, []);
+  }, [user?.role, user?.name]);
 
   // Fetch rooms when shelter is selected
   useEffect(() => {
@@ -166,7 +188,19 @@ export default function AttendancePage() {
   // Auto-sync on mount/refresh
   useEffect(() => {
     autoSyncAndScheduleFetch();
-    isInitialMount.current = false;
+    // For shelter users, wait for shelter to be selected before fetching
+    if (user?.role === 'shelter') {
+      // Wait a bit for shelter selection to complete
+      const timer = setTimeout(() => {
+        fetchRecords();
+        isInitialMount.current = false;
+      }, 200);
+      return () => clearTimeout(timer);
+    } else {
+      // For admin/other users, fetch immediately
+      fetchRecords();
+      isInitialMount.current = false;
+    }
 
     // Cleanup timer on unmount
     return () => {
@@ -203,13 +237,13 @@ export default function AttendancePage() {
     };
   }, []);
 
-  // Fetch records when page or page size changes (but not on initial mount)
+  // Fetch records when page, page size, or selected shelter changes (but not on initial mount)
   useEffect(() => {
     if (!isInitialMount.current) {
       fetchRecords();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPage, pageSize]);
+  }, [currentPage, pageSize, selectedShelterId]);
 
   const fetchRecords = async () => {
     setIsLoading(true);
@@ -794,7 +828,7 @@ export default function AttendancePage() {
           departureDate,
           departureTime,
           normalizedMachineType || '-',
-          record.machineFor || 'attendance',
+          // record.machineFor || 'attendance',
           // Show "Fingerprint" when mode is 1, "Face" when mode is 8, otherwise show nothing
           record.mode === 1 ? 'Fingerprint' : record.mode === 8 ? 'Face' : '',
           // record.entryType || '-',
@@ -804,7 +838,7 @@ export default function AttendancePage() {
       // Add table
       autoTable(doc, {
         startY: yPos,
-        head: [['S.No.', 'Client', 'Bed Number', 'Arrive Date', 'Arrive Time', 'Departure Date', 'Departure Time', 'Machine Type', 'Machine For', 'Mode']],
+        head: [['S.No.', 'Client', 'Bed Number', 'Arrive Date', 'Arrive Time', 'Departure Date', 'Departure Time', 'Machine Type', 'Mode']],
         body: tableData,
         theme: 'striped',
         headStyles: { fillColor: [59, 130, 246], textColor: 255, fontStyle: 'bold' },
@@ -875,12 +909,28 @@ export default function AttendancePage() {
                 }}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               >
-                <option value="">All Shelters</option>
-                {shelters.map((shelter) => (
-                  <option key={shelter._id} value={shelter._id}>
-                    {shelter.name}
-                  </option>
-                ))}
+                {user?.role === 'shelter' ? (
+                  // For shelter users, only show their shelter (no "All Shelters" option)
+                  shelters.length > 0 ? (
+                    shelters.map((shelter) => (
+                      <option key={shelter._id} value={shelter._id}>
+                        {shelter.name}
+                      </option>
+                    ))
+                  ) : (
+                    <option value="">No shelter found</option>
+                  )
+                ) : (
+                  // For admin/other users, show all shelters with "All Shelters" option
+                  <>
+                    <option value="">All Shelters</option>
+                    {shelters.map((shelter) => (
+                      <option key={shelter._id} value={shelter._id}>
+                        {shelter.name}
+                      </option>
+                    ))}
+                  </>
+                )}
               </select>
             </div>
             {/* Start Date */}
