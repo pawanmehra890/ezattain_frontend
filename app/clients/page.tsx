@@ -20,6 +20,7 @@ import {
 } from '@/lib/api/clients';
 import { getDepartments } from '@/lib/api/departments';
 import { getShelters } from '@/lib/api/shelters';
+import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 
 interface Pass {
   _id: string;
@@ -122,6 +123,8 @@ export default function ClientsPage() {
     punchPwd: '',
     sex: '' as '' | '0' | '1',
     shelterId: '',
+    email: '',
+    phone: '',
   });
 
   // Available machines for assignment
@@ -326,6 +329,9 @@ export default function ClientsPage() {
         const userShelter = shelters.find(s => s.name === user.name);
         shelterId = userShelter?._id || '';
       }
+      // Format phone number for display
+      const phoneValue = client.phone || client.mobile || '';
+      const formattedPhone = phoneValue ? formatPhoneNumber(phoneValue) : '';
       setFormData({
         enrollId: client.enrollId || '',
         staffNumber: client.staffNumber || client.caresId || '',
@@ -334,6 +340,8 @@ export default function ClientsPage() {
         punchPwd: client.punchPwd || '',
         sex: client.sex?.toString() === '0' || client.sex?.toString() === '1' ? (client.sex.toString() as '0' | '1') : '',
         shelterId: shelterId,
+        email: client.email || '',
+        phone: formattedPhone,
       });
     } else {
       setEditingClient(null);
@@ -351,6 +359,8 @@ export default function ClientsPage() {
         punchPwd: '',
         sex: '',
         shelterId: shelterId,
+        email: '',
+        phone: '',
       });
     }
     setIsModalOpen(true);
@@ -485,6 +495,8 @@ export default function ClientsPage() {
       punchPwd: '',
       sex: '',
       shelterId: shelterId,
+      email: '',
+      phone: '',
     });
   };
 
@@ -495,8 +507,24 @@ export default function ClientsPage() {
 
     try {
       // Validate required fields
-      if (!formData.enrollId || !formData.staffNumber || !formData.name || !formData.departmentId) {
-        setError('Please fill in all required fields: Enroll ID, Staff Number, Name, and Department');
+      if (!formData.enrollId || !formData.staffNumber || !formData.name || !formData.departmentId || !formData.email || !formData.phone) {
+        setError('Please fill in all required fields: Enroll ID, Staff Number, Name, Department, Email, and Phone');
+        setIsSubmitting(false);
+        return;
+      }
+
+      // Validate phone number (must have 10 digits)
+      const phoneDigits = removePhoneFormatting(formData.phone);
+      if (phoneDigits.length !== 10) {
+        setError('Phone number must be 10 digits');
+        setIsSubmitting(false);
+        return;
+      }
+
+      // Validate email format
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(formData.email)) {
+        setError('Please enter a valid email address');
         setIsSubmitting(false);
         return;
       }
@@ -509,6 +537,8 @@ export default function ClientsPage() {
         ...(formData.punchPwd && { punchPwd: formData.punchPwd }),
         ...(formData.sex && { sex: parseInt(formData.sex) as 0 | 1 }),
         ...(formData.shelterId && { shelterId: formData.shelterId }),
+        email: formData.email,
+        phone: removePhoneFormatting(formData.phone),
       };
 
       // Add new client (only add is supported for now)
@@ -733,7 +763,7 @@ export default function ClientsPage() {
               <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                 {filteredClients.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                    <td colSpan={6} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                       No clients found
                     </td>
                   </tr>
@@ -751,7 +781,7 @@ export default function ClientsPage() {
                         {client.firstName} {client.lastName}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {client.phone || client.mobile || '-'}
+                        {client.phone || client.mobile ? formatPhoneNumber(client.phone || client.mobile || '') : '-'}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         {client.email || '-'}
@@ -948,6 +978,40 @@ export default function ClientsPage() {
               placeholder="Client name"
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Email <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="email"
+                required
+                value={formData.email}
+                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                placeholder="client@example.com"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Phone <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={formData.phone}
+                onChange={(e) => {
+                  const formatted = formatPhoneNumber(e.target.value);
+                  setFormData({ ...formData, phone: formatted });
+                }}
+                placeholder="XXX-XXX-XXXX"
+                maxLength={12}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              />
+            </div>
           </div>
 
           {/* Department ID - Read-only preview */}
