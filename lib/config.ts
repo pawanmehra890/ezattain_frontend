@@ -63,6 +63,7 @@ export const API_CONFIG = {
       GET_ASSIGNMENTS: '/rooms/assignments',
       COMPLETE_DATA: '/rooms/complete-data',
       GET_BEDS: '/rooms/beds',
+      GET_BEDS_BY_SHELTER: (shelterId: string) => `/rooms/shelter/${shelterId}/beds`,
     },
     CHECK_IN_OUT: {
       GET_ROOM_BEDS: (roomNumber: string) => `/check-in-check-out/rooms/${roomNumber}/beds`,
@@ -73,6 +74,11 @@ export const API_CONFIG = {
     },
     DASHBOARD: {
       BASE: '/dashboard',
+    },
+    LOGOS: {
+      ADMIN: '/logo/admin',
+      SHELTER: '/logo/shelter',
+      ALL: '/logo/all',
     },
   },
 } as const;

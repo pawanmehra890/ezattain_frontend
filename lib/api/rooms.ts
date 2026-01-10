@@ -478,14 +478,19 @@ export async function getCompleteRoomsData(): Promise<ApiResponse<CompleteRoomsD
 /**
  * Get all beds
  */
-export async function getAllBeds(): Promise<ApiResponse<BedsResponse>> {
+export async function getAllBeds(shelterId?: string): Promise<ApiResponse<BedsResponse>> {
   try {
+    // Use shelter-specific endpoint if shelterId is provided
+    const endpoint = shelterId 
+      ? getApiUrl(API_CONFIG.ENDPOINTS.ROOMS.GET_BEDS_BY_SHELTER(shelterId))
+      : getApiUrl(API_CONFIG.ENDPOINTS.ROOMS.GET_BEDS);
+
     const response = await axiosInstance.get<{
       statusCode: number;
       message: string;
       data?: BedsResponse;
       error?: string;
-    }>(API_CONFIG.ENDPOINTS.ROOMS.GET_BEDS);
+    }>(endpoint);
 
     // Handle success response
     if (response.data.statusCode === 200 && response.data.data) {

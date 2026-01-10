@@ -1,0 +1,184 @@
+import axiosInstance from './interceptor';
+import { API_CONFIG, getApiUrl } from '../config';
+import { extractApiErrorMessage } from './errorHandler';
+
+export interface LogoResponse {
+  file?: string; // base64 encoded image (data:image/png;base64,...)
+  logo?: string; // URL to logo image (e.g., Cloudinary URL)
+}
+
+export interface ApiResponse<T> {
+  data?: T;
+  message?: string;
+  error?: string;
+}
+
+/**
+ * Get admin logo
+ */
+export async function getAdminLogo(): Promise<ApiResponse<LogoResponse>> {
+  try {
+    const response = await axiosInstance.get<{
+      statusCode?: number;
+      message?: string;
+      error?: string;
+      data?: {
+        logo?: string;
+        file?: string;
+      };
+      file?: string;
+    }>(getApiUrl(API_CONFIG.ENDPOINTS.LOGOS.ADMIN));
+
+    if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+      const logoData = response.data.data;
+      return {
+        data: {
+          logo: logoData?.logo,
+          file: logoData?.file || response.data.file || '',
+        },
+        message: response.data.message || 'Logo retrieved successfully',
+      };
+    }
+
+    return {
+      error: response.data.error || response.data.message || 'Failed to get admin logo',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to get admin logo'),
+    };
+  }
+}
+
+/**
+ * Upload admin logo
+ */
+export async function uploadAdminLogo(file: string): Promise<ApiResponse<LogoResponse>> {
+  try {
+    const response = await axiosInstance.post<{
+      statusCode?: number;
+      message?: string;
+      error?: string;
+      data?: LogoResponse;
+    }>(getApiUrl(API_CONFIG.ENDPOINTS.LOGOS.ADMIN), {
+      file,
+    });
+
+    if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+      return {
+        data: response.data.data,
+        message: response.data.message || 'Logo uploaded successfully',
+      };
+    }
+
+    return {
+      error: response.data.error || response.data.message || 'Failed to upload admin logo',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to upload admin logo'),
+    };
+  }
+}
+
+/**
+ * Get shelter logo
+ */
+export async function getShelterLogo(): Promise<ApiResponse<LogoResponse>> {
+  try {
+    const response = await axiosInstance.get<{
+      statusCode?: number;
+      message?: string;
+      error?: string;
+      data?: {
+        logo?: string;
+        file?: string;
+      };
+      file?: string;
+    }>(getApiUrl(API_CONFIG.ENDPOINTS.LOGOS.SHELTER));
+
+    if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+      const logoData = response.data.data;
+      return {
+        data: {
+          logo: logoData?.logo,
+          file: logoData?.file || response.data.file || '',
+        },
+        message: response.data.message || 'Logo retrieved successfully',
+      };
+    }
+
+    return {
+      error: response.data.error || response.data.message || 'Failed to get shelter logo',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to get shelter logo'),
+    };
+  }
+}
+
+/**
+ * Upload shelter logo
+ */
+export async function uploadShelterLogo(file: string): Promise<ApiResponse<LogoResponse>> {
+  try {
+    const response = await axiosInstance.post<{
+      statusCode?: number;
+      message?: string;
+      error?: string;
+      data?: LogoResponse;
+    }>(getApiUrl(API_CONFIG.ENDPOINTS.LOGOS.SHELTER), {
+      file,
+    });
+
+    if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+      return {
+        data: response.data.data,
+        message: response.data.message || 'Logo uploaded successfully',
+      };
+    }
+
+    return {
+      error: response.data.error || response.data.message || 'Failed to upload shelter logo',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to upload shelter logo'),
+    };
+  }
+}
+
+/**
+ * Get all logos (admin only)
+ */
+export interface AllLogosResponse {
+  admin?: LogoResponse;
+  shelter?: LogoResponse;
+}
+
+export async function getAllLogos(): Promise<ApiResponse<AllLogosResponse>> {
+  try {
+    const response = await axiosInstance.get<{
+      statusCode?: number;
+      message?: string;
+      error?: string;
+      data?: AllLogosResponse;
+    }>(getApiUrl(API_CONFIG.ENDPOINTS.LOGOS.ALL));
+
+    if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+      return {
+        data: response.data.data,
+        message: response.data.message || 'Logos retrieved successfully',
+      };
+    }
+
+    return {
+      error: response.data.error || response.data.message || 'Failed to get logos',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to get logos'),
+    };
+  }
+}

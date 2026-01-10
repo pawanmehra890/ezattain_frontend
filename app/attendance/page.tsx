@@ -2,8 +2,9 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { getAttendanceRecords, syncAttendance, type AttendanceRecord, type GetAttendanceRecordsParams } from '@/lib/api/attendance';
-import { getAllBeds, getRooms, type Room } from '@/lib/api/rooms';
+import { getAllBeds } from '@/lib/api/rooms';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
+import { getAdminLogo, getShelterLogo } from '@/lib/api/logos';
 import Pagination from '@/components/Pagination';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
@@ -44,11 +45,7 @@ export default function AttendancePage() {
 
   // Filter states
   const [filters, setFilters] = useState<GetAttendanceRecordsParams>({
-    startdate: (() => {
-      const date = new Date();
-      date.setDate(date.getDate() - 7);
-      return moment(date).format('MM-DD-YYYY');
-    })(), // Default: 7 days ago
+    startdate: moment(new Date()).format('MM-DD-YYYY'), // Default: today
     enddate: moment(new Date()).format('MM-DD-YYYY'), // Default: today
     enrollId: undefined,
     staffNumber: '',
@@ -73,12 +70,9 @@ export default function AttendancePage() {
   // Track if user has clicked Search at least once
   const [hasSearched, setHasSearched] = useState(false);
 
-  // State for shelter, room, and bed filters
+  // State for shelter and bed filters
   const [shelters, setShelters] = useState<Shelter[]>([]);
   const [selectedShelterId, setSelectedShelterId] = useState<string>('');
-  const [rooms, setRooms] = useState<Room[]>([]);
-  const [selectedRoomId, setSelectedRoomId] = useState<string>('');
-  const [isLoadingRooms, setIsLoadingRooms] = useState(false);
 
   // Fetch shelters on mount
   useEffect(() => {
@@ -119,61 +113,30 @@ export default function AttendancePage() {
     fetchShelters();
   }, [user?.role, user?.name]);
 
-  // Fetch rooms when shelter is selected
-  useEffect(() => {
-    const fetchRooms = async () => {
-      if (!selectedShelterId) {
-        setRooms([]);
-        setSelectedRoomId('');
-        setBeds([]);
-        return;
-      }
-
-      setIsLoadingRooms(true);
-      try {
-        const response = await getRooms(selectedShelterId);
-        if (response.error) {
-          console.error('Failed to fetch rooms:', response.error);
-          toast.error(response.error);
-        } else if (response.data) {
-          const roomsData = Array.isArray(response.data) ? response.data : [response.data];
-          setRooms(roomsData);
-        }
-      } catch (error) {
-        console.error('Error fetching rooms:', error);
-        toast.error('Failed to fetch rooms');
-      } finally {
-        setIsLoadingRooms(false);
-      }
-    };
-
-    fetchRooms();
-  }, [selectedShelterId]);
-
-  // Fetch beds when room is selected
+  // Fetch beds when shelter is selected
   useEffect(() => {
     const fetchBeds = async () => {
-      if (!selectedRoomId || !selectedShelterId) {
+      if (!selectedShelterId) {
         setBeds([]);
         return;
       }
 
       setIsLoadingBeds(true);
       try {
-        const response = await getAllBeds();
+        const response = await getAllBeds(selectedShelterId);
         if (response.error) {
           console.error('Failed to fetch beds:', response.error);
         } else if (response.data) {
-          // Filter beds by selected room
-          const roomBeds: string[] = [];
+          // Extract unique bed numbers
+          const bedNumbers: string[] = [];
           response.data.bedrooms.forEach((bedroom) => {
-            if (bedroom.roomId === selectedRoomId && bedroom.bedNumber && !roomBeds.includes(bedroom.bedNumber)) {
-              roomBeds.push(bedroom.bedNumber);
+            if (bedroom.bedNumber && !bedNumbers.includes(bedroom.bedNumber)) {
+              bedNumbers.push(bedroom.bedNumber);
             }
           });
           // Sort bed numbers
-          roomBeds.sort();
-          setBeds(roomBeds);
+          bedNumbers.sort();
+          setBeds(bedNumbers);
         }
       } catch (error) {
         console.error('Error fetching beds:', error);
@@ -183,7 +146,7 @@ export default function AttendancePage() {
     };
 
     fetchBeds();
-  }, [selectedRoomId, selectedShelterId]);
+  }, [selectedShelterId]);
 
   // Auto-sync on mount/refresh
   useEffect(() => {
@@ -280,7 +243,6 @@ export default function AttendancePage() {
         pageNum: currentPage,
         limit: pageSize,
         shelterId: selectedShelterId || undefined,
-        roomId: selectedRoomId || undefined,
       };
 
       console.log('[Attendance Page] Fetching records with params:', params);
@@ -294,16 +256,14 @@ export default function AttendancePage() {
           response.error.includes('start date')) {
           // Reset to default valid date range
           const today = new Date();
-          const sevenDaysAgo = new Date();
-          sevenDaysAgo.setDate(today.getDate() - 7);
 
           setFilters(prev => ({
             ...prev,
-            startdate: moment(sevenDaysAgo).format('MM-DD-YYYY'),
+            startdate: moment(today).format('MM-DD-YYYY'),
             enddate: moment(today).format('MM-DD-YYYY'),
           }));
 
-          const errorMsg = 'Date range was invalid. Reset to last 7 days.';
+          const errorMsg = 'Date range was invalid. Reset to current date.';
           toast.error(errorMsg);
           setError(errorMsg);
           // Retry with corrected dates
@@ -357,16 +317,14 @@ export default function AttendancePage() {
         errorMessage.includes('start date')) {
         // Reset to default valid date range
         const today = new Date();
-        const sevenDaysAgo = new Date();
-        sevenDaysAgo.setDate(today.getDate() - 7);
 
         setFilters(prev => ({
           ...prev,
-          startdate: moment(sevenDaysAgo).format('MM-DD-YYYY'),
+          startdate: moment(today).format('MM-DD-YYYY'),
           enddate: moment(today).format('MM-DD-YYYY'),
         }));
 
-        const errorMsg = 'Date range was invalid. Reset to last 7 days.';
+        const errorMsg = 'Date range was invalid. Reset to current date.';
         toast.error(errorMsg);
         setError(errorMsg);
         // Retry with corrected dates
@@ -593,11 +551,9 @@ export default function AttendancePage() {
 
   const handleResetFilters = () => {
     const today = new Date();
-    const sevenDaysAgo = new Date();
-    sevenDaysAgo.setDate(today.getDate() - 7);
 
     const defaultFilters: GetAttendanceRecordsParams = {
-      startdate: moment(sevenDaysAgo).format('MM-DD-YYYY'),
+      startdate: moment(today).format('MM-DD-YYYY'),
       enddate: moment(today).format('MM-DD-YYYY'),
       enrollId: undefined,
       staffNumber: '',
@@ -614,7 +570,6 @@ export default function AttendancePage() {
     setFilters(defaultFilters);
     setCurrentPage(1);
     setSelectedShelterId('');
-    setSelectedRoomId('');
     setBeds([]);
     setCanExport(false);
     setHasSearched(false);
@@ -648,7 +603,12 @@ export default function AttendancePage() {
     }
   };
 
-  const getModeDisplayLabel = (mode: number) => {
+  const getModeDisplayLabel = (mode: number | null | undefined) => {
+    // Check for null or undefined first
+    if (mode === null || mode === undefined || !mode) {
+      return 'Manual';
+    }
+
     switch (mode) {
       case 1:
         return 'Fingerprint';
@@ -751,7 +711,6 @@ export default function AttendancePage() {
         pageNum: 1,
         limit: 10000, // Large limit to get all records
         shelterId: selectedShelterId || undefined,
-        roomId: selectedRoomId || undefined,
       };
 
       const response = await getAttendanceRecords(params);
@@ -770,28 +729,174 @@ export default function AttendancePage() {
         return;
       }
 
-      // Create PDF
-      const doc = new jsPDF('landscape', 'mm', 'a4');
+      // Get shelter name - show actual shelter name if selected
+      // If admin generated without selecting shelter, show "Admin" instead of "All Shelters"
+      const selectedShelter = selectedShelterId
+        ? shelters.find(s => s._id === selectedShelterId)
+        : null;
+      const shelterName = selectedShelter?.name || (user?.role === 'admin' ? 'Admin' : 'All Shelters');
 
-      // Add title
-      doc.setFontSize(18);
-      doc.text('Attendance Records Report', 14, 15);
+      // Helper function to convert image URL to base64
+      const convertImageUrlToBase64 = async (imageUrl: string): Promise<string | null> => {
+        try {
+          const response = await fetch(imageUrl);
+          const blob = await response.blob();
+          return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              const base64String = reader.result as string;
+              resolve(base64String);
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+        } catch (error) {
+          console.error('Failed to convert image URL to base64:', error);
+          return null;
+        }
+      };
 
-      // Add filter information
-      doc.setFontSize(10);
-      let yPos = 25;
-      doc.text(`Date Range: ${filters.startdate || 'N/A'} to ${filters.enddate || 'N/A'}`, 14, yPos);
-      yPos += 5;
-      if (selectedShelterId) {
-        const selectedShelter = shelters.find(s => s._id === selectedShelterId);
-        doc.text(`Shelter: ${selectedShelter?.name || 'N/A'}`, 14, yPos);
-        yPos += 5;
+      // Fetch both logos: admin logo for left, shelter logo for right
+      let adminLogoBase64: string | null = null;
+      let shelterLogoBase64: string | null = null;
+
+      try {
+        // Always fetch admin logo for left side
+        const adminLogoResponse = await getAdminLogo();
+        if (adminLogoResponse.data) {
+          // Check if it's a URL or base64
+          if (adminLogoResponse.data.logo) {
+            // It's a URL, convert to base64
+            adminLogoBase64 = await convertImageUrlToBase64(adminLogoResponse.data.logo);
+          } else if (adminLogoResponse.data.file) {
+            // It's already base64
+            adminLogoBase64 = adminLogoResponse.data.file;
+          }
+        }
+      } catch (error) {
+        console.error('Failed to fetch admin logo:', error);
+        // Continue without logo if fetch fails
       }
-      doc.text(`Total Records: ${allRecords.length}`, 14, yPos);
-      doc.text(`Generated: ${moment().format('MM-DD-YYYY HH:mm:ss')}`, 200, yPos);
+
+      try {
+        // Always fetch shelter logo for right side
+        // For shelter users, this will get their own shelter logo
+        // For admin users, this will get the shelter logo (if a shelter is selected or their default)
+        const shelterLogoResponse = await getShelterLogo();
+        if (shelterLogoResponse.data) {
+          // Check if it's a URL or base64
+          if (shelterLogoResponse.data.logo) {
+            // It's a URL, convert to base64
+            shelterLogoBase64 = await convertImageUrlToBase64(shelterLogoResponse.data.logo);
+          } else if (shelterLogoResponse.data.file) {
+            // It's already base64
+            shelterLogoBase64 = shelterLogoResponse.data.file;
+          }
+        }
+      } catch (error) {
+        console.error('Failed to fetch shelter logo:', error);
+        // Continue without logo if fetch fails
+      }
+
+      // Create PDF in portrait mode
+      const doc = new jsPDF('portrait', 'mm', 'a4');
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+
+      // Get user name from context
+      const generatedByName = user?.name || 'Admin';
+
+      // Format dates for display (MM/DD/YYYY)
+      const formatDateForDisplay = (dateStr: string | undefined): string => {
+        if (!dateStr) return 'N/A';
+        const date = moment(dateStr, 'MM-DD-YYYY');
+        if (date.isValid()) {
+          return date.format('MM/DD/YYYY');
+        }
+        return dateStr;
+      };
+
+      const startDateFormatted = formatDateForDisplay(filters.startdate);
+      const endDateFormatted = formatDateForDisplay(filters.enddate);
+
+      // Header section with logo and shelter name
+      const headerY = 15;
+      const leftLogoX = 20;
+      const rightLogoX = pageWidth - 20;
+      const logoSize = 16; // Logo size in mm
+
+      // Add admin logo on the left side if available
+      if (adminLogoBase64) {
+        try {
+          doc.addImage(adminLogoBase64, 'PNG', leftLogoX, headerY - logoSize / 2, logoSize, logoSize);
+        } catch (error) {
+          console.error('Failed to add admin logo to PDF:', error);
+          // Draw placeholder circle if logo fails to load
+          doc.setDrawColor(200, 200, 200);
+          doc.setLineWidth(0.5);
+          doc.circle(leftLogoX + logoSize / 2, headerY, logoSize / 2, 'S');
+        }
+      } else {
+        // Draw circle placeholder if no admin logo
+        doc.setDrawColor(200, 200, 200);
+        doc.setLineWidth(0.5);
+        doc.circle(leftLogoX + logoSize / 2, headerY, logoSize / 2, 'S');
+      }
+
+      // Add shelter logo on the right side if available
+      if (shelterLogoBase64) {
+        try {
+          doc.addImage(shelterLogoBase64, 'PNG', rightLogoX - logoSize, headerY - logoSize / 2, logoSize, logoSize);
+        } catch (error) {
+          console.error('Failed to add shelter logo to PDF:', error);
+          // Draw placeholder circle if logo fails to load
+          doc.setDrawColor(200, 200, 200);
+          doc.setLineWidth(0.5);
+          doc.circle(rightLogoX - logoSize / 2, headerY, logoSize / 2, 'S');
+        }
+      } else {
+        // Draw circle placeholder if no shelter logo
+        doc.setDrawColor(200, 200, 200);
+        doc.setLineWidth(0.5);
+        doc.circle(rightLogoX - logoSize / 2, headerY, logoSize / 2, 'S');
+      }
+
+      // Shelter Name centered and underlined
+      doc.setFontSize(16);
+      doc.setFont('helvetica', 'bold');
+      const shelterNameWidth = doc.getTextWidth(shelterName);
+      const shelterNameX = (pageWidth - shelterNameWidth) / 2;
+      doc.text(shelterName, shelterNameX, headerY);
+
+      // Underline the shelter name
+      doc.setLineWidth(0.5);
+      doc.setDrawColor(0, 0, 0);
+      doc.line(shelterNameX, headerY + 2, shelterNameX + shelterNameWidth, headerY + 2);
+
+      // Report details section
+      let yPos = headerY + 15;
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'normal');
+
+      doc.text(`Report type: Attendance Report`, 20, yPos);
+      yPos += 6;
+
+      doc.text(`Date Range: ${startDateFormatted} - ${endDateFormatted}`, 20, yPos);
+      yPos += 6;
+
+      doc.text(`Total Records: ${allRecords.length}`, 20, yPos);
+
+      // Generated timestamp on the same line, aligned right
+      const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
+      const generatedTextWidth = doc.getTextWidth(generatedText);
+      doc.text(generatedText, pageWidth - 20 - generatedTextWidth, yPos);
+      yPos += 6;
+
+      // Generated by user name
+      doc.text(`Generated by: ${generatedByName}`, 20, yPos);
       yPos += 10;
 
-      // Prepare table data
+      // Prepare table data - matching the mock-up format
       const tableData = allRecords.map((record, index) => {
         const machineType = record.machineType || '';
         const dateTime = parseArriveTime(record.arriveTimeStr, record.arriveTime);
@@ -802,8 +907,9 @@ export default function AttendancePage() {
         const isArrival = normalizedMachineType === 'arrival' || machineType === 'check in';
         const isDeparture = normalizedMachineType === 'departure' || machineType === 'check out';
 
+        // Format dates as MM/DD/YYYY for display
         const formattedDate = dateTime.date && dateTime.date !== '-'
-          ? moment(dateTime.date).format('MM-DD-YYYY')
+          ? moment(dateTime.date).format('MM/DD/YYYY')
           : '-';
         const formattedTime = dateTime.time && dateTime.time !== '-'
           ? dateTime.time
@@ -814,49 +920,63 @@ export default function AttendancePage() {
         const departureDate = isDeparture ? formattedDate : '-';
         const departureTime = isDeparture ? formattedTime : '-';
 
-        const clientName = record.staffName && record.staffNumber
-          ? `${record.staffName} (${record.staffNumber})`
-          : record.staffName || record.staffNumber || '-';
+        // Client Name (just the name, not with number)
+        const clientName = record.staffName || record.staffNumber || '-';
+
+        // Mode display
+        const modeDisplay = getModeDisplayLabel(record.mode);
 
         return [
-          index + 1,
-          clientName,
-          // record.shelterName || '-',
-          record.assignedBedNumber || '-',
-          arriveDate,
-          arriveTime,
-          departureDate,
-          departureTime,
-          normalizedMachineType || '-',
-          // record.machineFor || 'attendance',
-          // Show "Fingerprint" when mode is 1, "Face" when mode is 8, otherwise show nothing
-          record.mode === 1 ? 'Fingerprint' : record.mode === 8 ? 'Face' : '',
-          // record.entryType || '-',
+          index + 1, // Srno
+          record.assignedBedNumber || '-', // Bed number
+          clientName, // Client Name
+          arriveDate, // Arr Date
+          arriveTime, // Arr time
+          departureDate, // Dep Date
+          departureTime, // Dep time
+          modeDisplay, // mode
         ];
       });
 
-      // Add table
+      // Calculate total table width
+      const totalTableWidth = 19 + 22 + 35 + 22 + 18 + 22 + 18 + 25; // Sum of all column widths = 181mm
+      // A4 page width is 210mm, so we need equal margins to center the table
+      const equalMargin = (pageWidth - totalTableWidth) / 2; // (210 - 181) / 2 = 14.5mm
+
+      // Add table with exact column headers from mock-up
       autoTable(doc, {
         startY: yPos,
-        head: [['S.No.', 'Client', 'Bed Number', 'Arrive Date', 'Arrive Time', 'Departure Date', 'Departure Time', 'Machine Type', 'Mode']],
+        head: [['Sr no.', 'Bed number', 'Client Name', 'Arr Date', 'Arr time', 'Dep Date', 'Dep time', 'mode']],
         body: tableData,
-        theme: 'striped',
-        headStyles: { fillColor: [59, 130, 246], textColor: 255, fontStyle: 'bold' },
-        styles: { fontSize: 7, cellPadding: 2 },
-        margin: { left: 14, right: 14 },
+        theme: 'grid',
+        headStyles: {
+          fillColor: [255, 255, 255],
+          textColor: 0,
+          fontStyle: 'bold',
+          lineColor: [0, 0, 0],
+          lineWidth: 0.5
+        },
+        bodyStyles: {
+          textColor: 0,
+          lineColor: [0, 0, 0],
+          lineWidth: 0.5
+        },
+        styles: {
+          fontSize: 9,
+          cellPadding: 3,
+          lineColor: [0, 0, 0],
+          lineWidth: 0.5
+        },
+        margin: { left: equalMargin, right: equalMargin },
         columnStyles: {
-          0: { cellWidth: 15 },
-          1: { cellWidth: 40 },
-          2: { cellWidth: 30 },
-          3: { cellWidth: 25 },
-          4: { cellWidth: 25 },
-          5: { cellWidth: 25 },
-          6: { cellWidth: 25 },
-          7: { cellWidth: 25 },
-          8: { cellWidth: 25 },
-          9: { cellWidth: 25 },
-          10: { cellWidth: 25 },
-          11: { cellWidth: 30 },
+          0: { cellWidth: 19, halign: 'center' }, // Srno
+          1: { cellWidth: 22, halign: 'center' }, // Bed number
+          2: { cellWidth: 35, halign: 'left' }, // Client Name
+          3: { cellWidth: 22, halign: 'center' }, // Arr Date
+          4: { cellWidth: 18, halign: 'center' }, // Arr time
+          5: { cellWidth: 22, halign: 'center' }, // Dep Date
+          6: { cellWidth: 18, halign: 'center' }, // Dep time
+          7: { cellWidth: 25, halign: 'center' }, // mode - increased width to show full text
         },
       });
 
@@ -904,7 +1024,6 @@ export default function AttendancePage() {
                 value={selectedShelterId}
                 onChange={(e) => {
                   setSelectedShelterId(e.target.value);
-                  setSelectedRoomId('');
                   setBeds([]);
                 }}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
@@ -913,9 +1032,14 @@ export default function AttendancePage() {
                   // For shelter users, only show their shelter (no "All Shelters" option)
                   shelters.length > 0 ? (
                     shelters.map((shelter) => (
-                      <option key={shelter._id} value={shelter._id}>
-                        {shelter.name}
-                      </option>
+                      <>
+                        <option value="">Select</option>
+                        <option key={shelter._id} value={shelter._id}>
+                          {shelter.name}
+                        </option>
+
+                      </>
+
                     ))
                   ) : (
                     <option value="">No shelter found</option>
@@ -997,6 +1121,24 @@ export default function AttendancePage() {
             {/* Machine Type */}
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Bed Number
+              </label>
+              <select
+                value={filters.bedNumber || ''}
+                onChange={(e) => handleFilterChange('bedNumber', e.target.value)}
+                disabled={isLoadingBeds || !selectedShelterId}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <option value="">All Beds</option>
+                {beds.map((bedNumber) => (
+                  <option key={bedNumber} value={bedNumber}>
+                    {bedNumber}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Machine Type
               </label>
               <select
@@ -1011,7 +1153,7 @@ export default function AttendancePage() {
             </div>
 
             {/* Machine For */}
-            <div>
+            {/* <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Machine For
               </label>
@@ -1024,52 +1166,13 @@ export default function AttendancePage() {
                 <option value="meals">Meals</option>
                 <option value="attendance">Attendance</option>
               </select>
-            </div>
+            </div> */}
 
             {/* Shelter */}
 
 
-            {/* Room */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Room
-              </label>
-              <select
-                value={selectedRoomId}
-                onChange={(e) => {
-                  setSelectedRoomId(e.target.value);
-                }}
-                disabled={!selectedShelterId || isLoadingRooms}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <option value="">All Rooms</option>
-                {rooms.map((room) => (
-                  <option key={room._id || room.roomNumber} value={room._id || room.roomNumber}>
-                    {room.roomNumber}
-                  </option>
-                ))}
-              </select>
-            </div>
-
             {/* Bed Number */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Bed Number
-              </label>
-              <select
-                value={filters.bedNumber || ''}
-                onChange={(e) => handleFilterChange('bedNumber', e.target.value)}
-                disabled={isLoadingBeds || !selectedRoomId}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <option value="">All Beds</option>
-                {beds.map((bedNumber) => (
-                  <option key={bedNumber} value={bedNumber}>
-                    {bedNumber}
-                  </option>
-                ))}
-              </select>
-            </div>
+
           </div>
 
           {/* Filter Actions */}
@@ -1096,10 +1199,11 @@ export default function AttendancePage() {
               <button
                 onClick={handleExportPDF}
                 disabled={isLoading || !canExport}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                title="Export Attendance Report as PDF"
               >
                 <svg
-                  className="w-5 h-5"
+                  className="w-4 h-4"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -1111,7 +1215,7 @@ export default function AttendancePage() {
                     d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
                   />
                 </svg>
-                {isLoading ? 'Exporting...' : 'Export PDF'}
+                {isLoading ? 'Exporting...' : 'Exporting PDF'}
               </button>
             )}
           </div>
