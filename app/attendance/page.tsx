@@ -942,29 +942,38 @@ export default function AttendancePage() {
       // A4 page width is 210mm, so we need equal margins to center the table
       const equalMargin = (pageWidth - totalTableWidth) / 2; // (210 - 181) / 2 = 14.5mm
 
-      // Add table with exact column headers from mock-up
+      // Add table with styling matching the attendance table
       autoTable(doc, {
         startY: yPos,
         head: [['Sr no.', 'Bed number', 'Client Name', 'Arr Date', 'Arr time', 'Dep Date', 'Dep time', 'mode']],
         body: tableData,
         theme: 'grid',
         headStyles: {
-          fillColor: [255, 255, 255],
-          textColor: 0,
+          fillColor: [249, 250, 251], // bg-gray-50 - light gray background like table header
+          textColor: [107, 114, 128], // text-gray-500 - medium gray text
           fontStyle: 'bold',
-          lineColor: [0, 0, 0],
-          lineWidth: 0.5
+          fontSize: 9,
+          lineColor: [229, 231, 235], // border-gray-200 - light gray borders
+          lineWidth: 0.5,
+          cellPadding: 3
         },
         bodyStyles: {
-          textColor: 0,
-          lineColor: [0, 0, 0],
-          lineWidth: 0.5
+          fillColor: [255, 255, 255], // bg-white - white background
+          textColor: [75, 85, 99], // text-gray-600 - darker gray text
+          fontSize: 9,
+          lineColor: [229, 231, 235], // border-gray-200 - light gray borders
+          lineWidth: 0.5,
+          cellPadding: 3
+        },
+        alternateRowStyles: {
+          fillColor: [255, 255, 255], // Keep white for all rows
         },
         styles: {
           fontSize: 9,
           cellPadding: 3,
-          lineColor: [0, 0, 0],
-          lineWidth: 0.5
+          lineColor: [229, 231, 235], // border-gray-200
+          lineWidth: 0.5,
+          overflow: 'linebreak'
         },
         margin: { left: equalMargin, right: equalMargin },
         columnStyles: {

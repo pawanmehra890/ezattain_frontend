@@ -6,10 +6,14 @@ import { getShelters, createShelter, updateShelterCredentials, deleteShelter, ty
 import { formatDateMDY } from '@/lib/utils/date';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
+import { getAdminLogo } from '@/lib/api/logos';
 import Modal from '@/components/Modal';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
 import { navigationItems } from '@/lib/routes';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import moment from 'moment';
 
 export default function SheltersPage() {
     const { user } = useAuth();
@@ -32,6 +36,9 @@ export default function SheltersPage() {
         city: '',
         state: '',
         phone: '',
+        dhsid: '',
+        zipCode: '',
+        billingEmail: '',
         isActive: true,
     });
     const [credentialsData, setCredentialsData] = useState({
@@ -94,7 +101,11 @@ export default function SheltersPage() {
             shelter.city.toLowerCase().includes(searchQuery.toLowerCase()) ||
             (shelter.state && shelter.state.toLowerCase().includes(searchQuery.toLowerCase())) ||
             shelter.phone.includes(searchQuery) ||
-            shelter.code.toLowerCase().includes(searchQuery.toLowerCase())
+            shelter.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            (shelter.dhsid && shelter.dhsid.toLowerCase().includes(searchQuery.toLowerCase())) ||
+            (shelter.zipCode && shelter.zipCode.toLowerCase().includes(searchQuery.toLowerCase())) ||
+            (shelter.billingEmail && shelter.billingEmail.toLowerCase().includes(searchQuery.toLowerCase())) ||
+            (shelter.email && shelter.email.toLowerCase().includes(searchQuery.toLowerCase()))
     );
 
     const handleOpenModal = () => {
@@ -107,6 +118,9 @@ export default function SheltersPage() {
             city: '',
             state: '',
             phone: '',
+            dhsid: '',
+            zipCode: '',
+            billingEmail: '',
             isActive: true,
         });
         setIsModalOpen(true);
@@ -122,6 +136,9 @@ export default function SheltersPage() {
             city: '',
             state: '',
             phone: '',
+            dhsid: '',
+            zipCode: '',
+            billingEmail: '',
             isActive: true,
         });
     };
@@ -136,6 +153,9 @@ export default function SheltersPage() {
             city: shelter.city,
             state: shelter.state || '',
             phone: formatPhoneNumber(shelter.phone), // Format phone with dashes
+            dhsid: shelter.dhsid || '',
+            zipCode: shelter.zipCode || '',
+            billingEmail: shelter.billingEmail || '',
             isActive: shelter.isActive ?? true,
         });
         setIsModalOpen(true);
@@ -221,6 +241,14 @@ export default function SheltersPage() {
         setIsSubmitting(true);
 
         try {
+            // Validate Shelter ID: must be exactly 3 digits
+            const codeRegex = /^\d{3}$/;
+            if (!codeRegex.test(formData.code)) {
+                toast.error('Shelter ID must be exactly 3 digits');
+                setIsSubmitting(false);
+                return;
+            }
+
             // Remove dashes and validate: must be exactly 10 digits
             const phoneDigits = removePhoneFormatting(formData.phone);
             const phoneRegex = /^\d{10}$/;
@@ -228,6 +256,42 @@ export default function SheltersPage() {
                 toast.error('Phone number must contain exactly 10 digits.');
                 setIsSubmitting(false);
                 return;
+            }
+
+            // Validate dhsid is required and must be between 5-7 digits
+            if (!formData.dhsid || !formData.dhsid.trim()) {
+                toast.error('DHSID is required');
+                setIsSubmitting(false);
+                return;
+            }
+            const dhsidRegex = /^\d{5,7}$/;
+            if (!dhsidRegex.test(formData.dhsid.trim())) {
+                toast.error('DHSID must be between 5 and 7 digits');
+                setIsSubmitting(false);
+                return;
+            }
+
+            // Validate zipCode is required and must be exactly 5 digits
+            if (!formData.zipCode || !formData.zipCode.trim()) {
+                toast.error('Zip Code is required');
+                setIsSubmitting(false);
+                return;
+            }
+            const zipCodeRegex = /^\d{5}$/;
+            if (!zipCodeRegex.test(formData.zipCode.trim())) {
+                toast.error('Zip Code must be exactly 5 digits');
+                setIsSubmitting(false);
+                return;
+            }
+
+            // Validate billing email if provided
+            if (formData.billingEmail && formData.billingEmail.trim()) {
+                const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+                if (!emailRegex.test(formData.billingEmail.trim())) {
+                    toast.error('Please enter a valid billing email address');
+                    setIsSubmitting(false);
+                    return;
+                }
             }
 
             // Use same POST API for both create and update.
@@ -238,7 +302,10 @@ export default function SheltersPage() {
                 address: formData.address,
                 city: formData.city,
                 state: formData.state,
-                phone: formData.phone, // Send without dashes (10 digits only)
+                phone: phoneDigits, // Send without dashes (10 digits only)
+                dhsid: formData.dhsid.trim(), // Required field
+                zipCode: formData.zipCode.trim(), // Required field
+                ...(formData.billingEmail && formData.billingEmail.trim() && { billingEmail: formData.billingEmail.trim() }),
                 isActive: formData.isActive ?? true,
             };
 
@@ -302,6 +369,196 @@ export default function SheltersPage() {
             toast.error(err instanceof Error ? err.message : 'Failed to update credentials');
         } finally {
             setIsUpdatingCredentials(false);
+        }
+    };
+
+    const handleExportPDF = async () => {
+        try {
+            setIsLoading(true);
+            toast.loading('Generating PDF...', { id: 'pdf-export' });
+
+            if (filteredShelters.length === 0) {
+                toast.error('No shelters to export', { id: 'pdf-export' });
+                setIsLoading(false);
+                return;
+            }
+
+            // Helper function to convert image URL to base64
+            const convertImageUrlToBase64 = async (imageUrl: string): Promise<string | null> => {
+                try {
+                    const response = await fetch(imageUrl);
+                    const blob = await response.blob();
+                    return new Promise((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onloadend = () => {
+                            const base64String = reader.result as string;
+                            resolve(base64String);
+                        };
+                        reader.onerror = reject;
+                        reader.readAsDataURL(blob);
+                    });
+                } catch (error) {
+                    console.error('Failed to convert image URL to base64:', error);
+                    return null;
+                }
+            };
+
+            // Fetch admin logo
+            let adminLogoBase64: string | null = null;
+            try {
+                const adminLogoResponse = await getAdminLogo();
+                if (adminLogoResponse.data) {
+                    if (adminLogoResponse.data.logo) {
+                        adminLogoBase64 = await convertImageUrlToBase64(adminLogoResponse.data.logo);
+                    } else if (adminLogoResponse.data.file) {
+                        adminLogoBase64 = adminLogoResponse.data.file;
+                    }
+                }
+            } catch (error) {
+                console.error('Failed to fetch admin logo:', error);
+            }
+
+            // Create PDF in portrait mode
+            const doc = new jsPDF('portrait', 'mm', 'a4');
+            const pageWidth = doc.internal.pageSize.getWidth();
+            const pageHeight = doc.internal.pageSize.getHeight();
+
+            // Get user name from context
+            const generatedByName = user?.name || 'Admin';
+
+            // Header section with logo
+            const headerY = 15;
+            const leftLogoX = 20;
+            const logoSize = 16;
+
+            // Add admin logo on the left side if available
+            if (adminLogoBase64) {
+                try {
+                    doc.addImage(adminLogoBase64, 'PNG', leftLogoX, headerY - logoSize / 2, logoSize, logoSize);
+                } catch (error) {
+                    console.error('Failed to add admin logo to PDF:', error);
+                    doc.setDrawColor(200, 200, 200);
+                    doc.setLineWidth(0.5);
+                    doc.circle(leftLogoX + logoSize / 2, headerY, logoSize / 2, 'S');
+                }
+            } else {
+                doc.setDrawColor(200, 200, 200);
+                doc.setLineWidth(0.5);
+                doc.circle(leftLogoX + logoSize / 2, headerY, logoSize / 2, 'S');
+            }
+
+            // Title centered
+            doc.setFontSize(16);
+            doc.setFont('helvetica', 'bold');
+            const title = 'Shelters Report';
+            const titleWidth = doc.getTextWidth(title);
+            const titleX = (pageWidth - titleWidth) / 2;
+            doc.text(title, titleX, headerY);
+
+            // Underline the title
+            doc.setLineWidth(0.5);
+            doc.setDrawColor(0, 0, 0);
+            doc.line(titleX, headerY + 2, titleX + titleWidth, headerY + 2);
+
+            // Report details section
+            let yPos = headerY + 15;
+            doc.setFontSize(10);
+            doc.setFont('helvetica', 'normal');
+
+            doc.text(`Report type: Shelters Report`, 20, yPos);
+            yPos += 6;
+
+            doc.text(`Total Records: ${filteredShelters.length}`, 20, yPos);
+
+            // Generated timestamp on the same line, aligned right
+            const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
+            const generatedTextWidth = doc.getTextWidth(generatedText);
+            doc.text(generatedText, pageWidth - 20 - generatedTextWidth, yPos);
+            yPos += 6;
+
+            // Generated by user name
+            doc.text(`Generated by: ${generatedByName}`, 20, yPos);
+            yPos += 10;
+
+            // Prepare table data
+            const tableData = filteredShelters.map((shelter, index) => {
+                const emailLogin = shelter.email || shelter.billingEmail || '-';
+                const status = shelter.isActive ? 'Active' : 'Inactive';
+
+                return [
+                    index + 1, // S.no
+                    shelter.name || '-', // Shelter Name
+                    shelter.code || '-', // SID
+                    shelter.dhsid || '-', // DHSID
+                    shelter.phone || '-', // Phone
+                    shelter.city || '-', // City
+                    shelter.state || '-', // State
+                    emailLogin, // Email Login
+                    status, // Status
+                ];
+            });
+
+            // Calculate total table width (approximate column widths)
+            const totalTableWidth = 15 + 35 + 15 + 20 + 25 + 20 + 20 + 35 + 20; // Sum of column widths
+            const equalMargin = (pageWidth - totalTableWidth) / 2;
+
+            // Add table with styling matching the UI table
+            autoTable(doc, {
+                startY: yPos,
+                head: [['S.no', 'Shelter Name', 'SID', 'DHSID', 'Phone', 'City', 'State', 'Email Login', 'Status']],
+                body: tableData,
+                theme: 'grid',
+                headStyles: {
+                    fillColor: [249, 250, 251], // bg-gray-50 - light gray background like table header
+                    textColor: [107, 114, 128], // text-gray-500 - medium gray text
+                    fontStyle: 'bold',
+                    fontSize: 9,
+                    lineColor: [229, 231, 235], // border-gray-200 - light gray borders
+                    lineWidth: 0.5,
+                    cellPadding: 3
+                },
+                bodyStyles: {
+                    fillColor: [255, 255, 255], // bg-white - white background
+                    textColor: [75, 85, 99], // text-gray-600 - darker gray text
+                    fontSize: 9,
+                    lineColor: [229, 231, 235], // border-gray-200 - light gray borders
+                    lineWidth: 0.5,
+                    cellPadding: 3
+                },
+                alternateRowStyles: {
+                    fillColor: [255, 255, 255], // Keep white for all rows
+                },
+                styles: {
+                    fontSize: 9,
+                    cellPadding: 3,
+                    lineColor: [229, 231, 235], // border-gray-200
+                    lineWidth: 0.5,
+                    overflow: 'linebreak'
+                },
+                margin: { left: equalMargin, right: equalMargin },
+                columnStyles: {
+                    0: { cellWidth: 15 }, // S.no
+                    1: { cellWidth: 35 }, // Shelter Name
+                    2: { cellWidth: 15 }, // SID
+                    3: { cellWidth: 20 }, // DHSID
+                    4: { cellWidth: 25 }, // Phone
+                    5: { cellWidth: 20 }, // City
+                    6: { cellWidth: 20 }, // State
+                    7: { cellWidth: 35 }, // Email Login
+                    8: { cellWidth: 20 }, // Status
+                },
+            });
+
+            // Save PDF
+            const fileName = `shelters-report-${moment().format('YYYY-MM-DD-HHmmss')}.pdf`;
+            doc.save(fileName);
+
+            toast.success('PDF exported successfully!', { id: 'pdf-export' });
+        } catch (error) {
+            console.error('Error exporting PDF:', error);
+            toast.error('Failed to export PDF', { id: 'pdf-export' });
+        } finally {
+            setIsLoading(false);
         }
     };
 
@@ -373,66 +630,75 @@ export default function SheltersPage() {
                             className="block w-full pl-10 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                     </div>
-                    <button
-                        onClick={() => handleOpenModal()}
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
-                    >
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                        </svg>
-                        Add Shelter
-                    </button>
+                    <div className="flex items-center gap-3">
+                        <button
+                            onClick={handleExportPDF}
+                            disabled={isLoading || filteredShelters.length === 0}
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                            </svg>
+                            Export PDF
+                        </button>
+                        <button
+                            onClick={() => handleOpenModal()}
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+                        >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                            </svg>
+                            Add Shelter
+                        </button>
+                    </div>
                 </div>
 
                 <div className="overflow-x-auto">
                     <table className="w-full">
                         <thead className="bg-gray-50 dark:bg-gray-900">
                             <tr>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                    S.No.
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
+                                    S.no
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
                                     Shelter Name
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                    Shelter Code
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
+                                    SID
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                    City
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
+                                    DHSID
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                    State
-                                </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
                                     Phone
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
+                                    City
+                                </th>
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
+                                    State
+                                </th>
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
                                     Email Login
                                 </th>
-                                {/* <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                    Created At
-                                </th> */}
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                    Updated At
-                                </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
                                     Status
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                    Actions
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
+                                    Action
                                 </th>
                             </tr>
                         </thead>
                         <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                             {isLoading ? (
                                 <tr>
-                                    <td colSpan={11} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={10} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         Loading shelters...
                                     </td>
                                 </tr>
                             ) : filteredShelters.length === 0 ? (
                                 <tr>
-                                    <td colSpan={11} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={10} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         No shelters found
                                     </td>
                                 </tr>
@@ -449,22 +715,27 @@ export default function SheltersPage() {
                                             {shelter.code}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            {shelter.dhsid || '-'}
+                                        </td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            {shelter.phone}
+                                        </td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {shelter.city}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {shelter.state || '-'}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                            {shelter.phone}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                            {shelter.email || '-'}
-                                        </td>
-                                        {/* <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                            {formatDateMDY(shelter.createdAt)}
-                                        </td> */}
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                            {formatDateMDY(shelter.updatedAt)}
+                                            <div className="flex flex-col gap-1">
+                                                {shelter.billingEmail && (
+                                                    <span className="text-xs text-gray-500 dark:text-gray-400">Email: {shelter.billingEmail}</span>
+                                                )}
+                                                {shelter.email && (
+                                                    <span className="text-xs text-gray-500 dark:text-gray-400">{shelter.email}</span>
+                                                )}
+                                                {!shelter.billingEmail && !shelter.email && <span>-</span>}
+                                            </div>
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${shelter.isActive ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
@@ -537,22 +808,6 @@ export default function SheltersPage() {
                                                         />
                                                     </svg>
                                                 </button>
-                                                {/* {permissions.canManageShelters && (
-                                                    <button
-                                                        onClick={() => handleDeleteShelter(shelter)}
-                                                        className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600"
-                                                        title="Delete Shelter"
-                                                    >
-                                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path
-                                                                strokeLinecap="round"
-                                                                strokeLinejoin="round"
-                                                                strokeWidth={2}
-                                                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5-3h4m-6 0a1 1 0 011-1h4a1 1 0 011 1m-6 0H5m6 4v8m4-8v8"
-                                                            />
-                                                        </svg>
-                                                    </button>
-                                                )} */}
                                             </div>
                                         </td>
                                     </tr>
@@ -587,16 +842,24 @@ export default function SheltersPage() {
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Shelter Code <span className="text-red-500">*</span>
+                            Shelter ID <span className="text-red-500">*</span>
                         </label>
                         <input
                             type="text"
                             required
                             value={formData.code}
-                            onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                            placeholder="e.g., DS-001"
+                            onChange={(e) => {
+                                // Only allow numbers and limit to 3 digits
+                                const value = e.target.value.replace(/\D/g, '').slice(0, 3);
+                                setFormData({ ...formData, code: value });
+                            }}
+                            placeholder="e.g., 001"
+                            maxLength={3}
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
+                        {formData.code && formData.code.length !== 3 && (
+                            <p className="mt-1 text-xs text-red-500">Shelter ID must be exactly 3 digits</p>
+                        )}
                     </div>
 
                     <div>
@@ -621,7 +884,11 @@ export default function SheltersPage() {
                             type="text"
                             required
                             value={formData.city}
-                            onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                            onChange={(e) => {
+                                // Only allow letters, spaces, hyphens, and apostrophes
+                                const value = e.target.value.replace(/[^a-zA-Z\s'-]/g, '');
+                                setFormData({ ...formData, city: value });
+                            }}
                             placeholder="e.g., New York"
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
@@ -634,13 +901,37 @@ export default function SheltersPage() {
                             type="text"
                             required
                             value={formData.state}
-                            onChange={(e) => setFormData({ ...formData, state: e.target.value })}
+                            onChange={(e) => {
+                                // Only allow letters, spaces, hyphens, and apostrophes
+                                const value = e.target.value.replace(/[^a-zA-Z\s'-]/g, '');
+                                setFormData({ ...formData, state: value });
+                            }}
                             placeholder="e.g., New York"
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                     </div>
 
-
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Zip Code <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                            type="text"
+                            required
+                            value={formData.zipCode || ''}
+                            onChange={(e) => {
+                                // Only allow numbers and limit to 5 digits
+                                const value = e.target.value.replace(/\D/g, '').slice(0, 5);
+                                setFormData({ ...formData, zipCode: value });
+                            }}
+                            placeholder="e.g., 10001"
+                            maxLength={5}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                        {formData.zipCode && formData.zipCode.length !== 5 && (
+                            <p className="mt-1 text-xs text-red-500">Zip Code must be exactly 5 digits</p>
+                        )}
+                    </div>
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -669,6 +960,45 @@ export default function SheltersPage() {
                         />
                         {formData.phone && removePhoneFormatting(formData.phone).length !== 10 && (
                             <p className="mt-1 text-xs text-red-500">Phone number must be exactly 10 digits</p>
+                        )}
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            DHSID <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                            type="text"
+                            required
+                            value={formData.dhsid || ''}
+                            onChange={(e) => {
+                                // Only allow numbers and limit to 7 digits
+                                const value = e.target.value.replace(/\D/g, '').slice(0, 7);
+                                setFormData({ ...formData, dhsid: value });
+                            }}
+                            placeholder="e.g., 12345"
+                            maxLength={7}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                        {formData.dhsid && (formData.dhsid.length < 5 || formData.dhsid.length > 7) && (
+                            <p className="mt-1 text-xs text-red-500">DHSID must be between 5 and 7 digits</p>
+                        )}
+                        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Unique field (sparse index allows multiple null values)</p>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Billing Email
+                        </label>
+                        <input
+                            type="email"
+                            value={formData.billingEmail || ''}
+                            onChange={(e) => setFormData({ ...formData, billingEmail: e.target.value })}
+                            placeholder="e.g., billing@shelter.com"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                        {formData.billingEmail && formData.billingEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.billingEmail.trim()) && (
+                            <p className="mt-1 text-xs text-red-500">Please enter a valid email address</p>
                         )}
                     </div>
 

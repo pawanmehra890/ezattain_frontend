@@ -11,6 +11,9 @@ export interface Shelter {
     state?: string;
     phone: string;
     email?: string;
+    dhsid?: string; // Unique field (sparse index allows multiple null values)
+    zipCode?: string;
+    billingEmail?: string; // Regular field with email validation
     role?: string;
     isActive?: boolean;
     token?: string;
@@ -28,6 +31,9 @@ export interface CreateShelterRequest {
     state?: string;
     phone: string;
     email?: string;
+    dhsid?: string; // Unique field (sparse index allows multiple null values)
+    zipCode?: string;
+    billingEmail?: string; // Regular field with email validation
     isActive?: boolean;
     token?: string;
     customerId?: string | number;
