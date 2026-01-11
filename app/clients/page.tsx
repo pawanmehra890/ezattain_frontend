@@ -9,14 +9,14 @@ import { getPermissions } from '@/lib/permissions';
 import {
   getAllClients,
   addEmployee,
-  updateEmployee,
+  updateUser,
   removeEmployee,
   uploadClientExcel,
   syncUsers,
   type ExtendedClient as ApiClient,
   type GetEmployeesParams,
   type AddEmployeeRequest,
-  type UpdateEmployeeRequest,
+  type UpdateUserRequest,
 } from '@/lib/api/clients';
 import { getDepartments } from '@/lib/api/departments';
 import { getShelters } from '@/lib/api/shelters';
@@ -76,6 +76,8 @@ interface Client {
   photo?: string;
   customerId?: number;
   remark?: string;
+  shelterId?: string;
+  shelterName?: string;
 }
 
 export default function ClientsPage() {
@@ -239,6 +241,8 @@ export default function ClientsPage() {
           photo: client.photo,
           customerId: client.customerId,
           remark: client.remark,
+          shelterId: client.shelterId,
+          shelterName: client.shelterName,
         }));
         setClients(transformedClients);
       }
@@ -318,9 +322,9 @@ export default function ClientsPage() {
       setEditingClient(client);
       // Combine firstName and lastName into name
       const fullName = `${client.firstName} ${client.lastName}`.trim();
-      // Find shelter ID from customerId if available
-      let shelterId = '';
-      if (client.customerId) {
+      // Use shelterId directly from client data, or find from customerId if not available
+      let shelterId = client.shelterId || '';
+      if (!shelterId && client.customerId) {
         const matchingShelter = shelters.find(s => s.customerId === client.customerId);
         shelterId = matchingShelter?._id || '';
       }
@@ -336,7 +340,7 @@ export default function ClientsPage() {
         enrollId: client.enrollId || '',
         staffNumber: client.staffNumber || client.caresId || '',
         name: fullName || client.name || '',
-        departmentId: '28581', // Default department ID
+        departmentId: client.departmentId?.toString() || '28581', // Use client's departmentId or default
         punchPwd: client.punchPwd || '',
         sex: client.sex?.toString() === '0' || client.sex?.toString() === '1' ? (client.sex.toString() as '0' | '1') : '',
         shelterId: shelterId,
@@ -514,9 +518,9 @@ export default function ClientsPage() {
       }
 
       // Validate phone number (must have 10 digits)
-      const phoneDigits = removePhoneFormatting(formData.phone);
+      const phoneDigits = removePhoneFormatting(formData.phone.trim());
       if (phoneDigits.length !== 10) {
-        setError('Phone number must be 10 digits');
+        setError(`Phone number must be exactly 10 digits. Found: ${phoneDigits.length} digits`);
         setIsSubmitting(false);
         return;
       }
@@ -529,6 +533,49 @@ export default function ClientsPage() {
         return;
       }
 
+      // Validate punch password (if provided, must be numbers only and max 6 digits)
+      if (formData.punchPwd) {
+        const punchPwdDigits = formData.punchPwd.replace(/\D/g, '');
+        if (punchPwdDigits.length !== formData.punchPwd.length) {
+          setError('Punch Password must contain only numbers');
+          setIsSubmitting(false);
+          return;
+        }
+        if (punchPwdDigits.length > 6) {
+          setError('Punch Password cannot be more than 6 digits');
+          setIsSubmitting(false);
+          return;
+        }
+      }
+
+      // If editing, use update API
+      if (editingClient) {
+        const updateData: UpdateUserRequest = {
+          enrollId: parseInt(formData.enrollId),
+          name: formData.name,
+          staffNumber: formData.staffNumber,
+          departmentId: parseInt(formData.departmentId),
+          ...(formData.punchPwd && { punchPwd: formData.punchPwd }),
+          ...(formData.sex && { gender: parseInt(formData.sex) as 0 | 1 }),
+          ...(formData.shelterId && { shelterId: formData.shelterId }),
+          email: formData.email,
+          phone: removePhoneFormatting(formData.phone.trim()),
+        };
+
+        const response = await updateUser(updateData);
+        if (response.error) {
+          toast.error(response.error);
+          setError(response.error);
+          return;
+        }
+
+        toast.success('Client updated successfully!');
+        handleCloseModal();
+        await fetchClients();
+        return;
+      }
+
+      // Add new client
       const employeeData: AddEmployeeRequest = {
         enrollId: parseInt(formData.enrollId),
         staffNumber: formData.staffNumber,
@@ -538,10 +585,9 @@ export default function ClientsPage() {
         ...(formData.sex && { sex: parseInt(formData.sex) as 0 | 1 }),
         ...(formData.shelterId && { shelterId: formData.shelterId }),
         email: formData.email,
-        phone: removePhoneFormatting(formData.phone),
+        phone: removePhoneFormatting(formData.phone.trim()),
       };
 
-      // Add new client (only add is supported for now)
       const response = await addEmployee(employeeData);
       if (response.error) {
         toast.error(response.error);
@@ -609,6 +655,7 @@ export default function ClientsPage() {
       // Success - close modal and refresh list
       console.log('Client deleted successfully');
       toast.success('Client deleted successfully!');
+      setIsDeleting(false);
       setIsDeleteModalOpen(false);
       setClientToDelete(null);
       await fetchClients();
@@ -754,16 +801,21 @@ export default function ClientsPage() {
                   <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                     Email
                   </th>
-
+                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    Shelter
+                  </th>
                   <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                     Sign-in/Sign-out
+                  </th>
+                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    Actions
                   </th>
                 </tr>
               </thead>
               <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                 {filteredClients.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                    <td colSpan={8} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                       No clients found
                     </td>
                   </tr>
@@ -786,6 +838,9 @@ export default function ClientsPage() {
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         {client.email || '-'}
                       </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                        {client.shelterName || '-'}
+                      </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span
                           className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(
@@ -795,6 +850,42 @@ export default function ClientsPage() {
                           {client.status}
 
                         </span>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm">
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => handleOpenModal(client)}
+                            disabled={!client.enrollId}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            title={client.enrollId ? 'Update client' : 'Cannot update: No Enroll ID'}
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth={2}
+                                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                              />
+                            </svg>
+                            Update
+                          </button>
+                          <button
+                            onClick={() => handleDeleteClick(client)}
+                            disabled={!client.enrollId}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            title={client.enrollId ? 'Delete client' : 'Cannot delete: No Enroll ID'}
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth={2}
+                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                              />
+                            </svg>
+                            Delete
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -933,12 +1024,22 @@ export default function ClientsPage() {
                   setFormData({
                     ...formData,
                     enrollId: enrollIdValue,
-                    staffNumber: enrollIdValue // Auto-fill Client Number with Enroll ID
+                    staffNumber: editingClient ? formData.staffNumber : enrollIdValue // Auto-fill Client Number with Enroll ID only when adding
                   });
                 }}
+                disabled={!!editingClient}
+                readOnly={!!editingClient}
                 placeholder="Client registration number"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                className={`w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md ${editingClient
+                  ? 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed'
+                  : 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white'
+                  } focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none`}
               />
+              {editingClient && (
+                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                  Enroll ID cannot be changed
+                </p>
+              )}
             </div>
 
             <div>
@@ -1053,9 +1154,13 @@ export default function ClientsPage() {
             <input
               type="text"
               value={formData.punchPwd}
-              onChange={(e) => setFormData({ ...formData, punchPwd: e.target.value })}
-              placeholder="Card-punch password (max 8 digits)"
-              maxLength={8}
+              onChange={(e) => {
+                // Only allow numbers and limit to 6 digits
+                const value = e.target.value.replace(/\D/g, '').slice(0, 6);
+                setFormData({ ...formData, punchPwd: value });
+              }}
+              placeholder="Card-punch password (max 6 digits, numbers only)"
+              maxLength={6}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             />
           </div>

@@ -68,6 +68,18 @@ export interface UpdateEmployeeRequest {
     photoBase64?: string;
 }
 
+export interface UpdateUserRequest {
+    enrollId: number;
+    name: string;
+    staffNumber: string;
+    departmentId: number;
+    punchPwd?: string;
+    email: string;
+    phone: string;
+    gender?: 0 | 1;
+    shelterId?: string;
+}
+
 export interface RemoveEmployeeRequest {
     enrollId: number[];
 }
@@ -251,6 +263,8 @@ export interface ExtendedClient extends Client {
     photo?: string;
     customerId?: number;
     remark?: string;
+    shelterId?: string;
+    shelterName?: string;
 }
 
 /**
@@ -435,6 +449,72 @@ export async function addEmployee(employeeData: AddEmployeeRequest): Promise<Api
 }
 
 /**
+ * Update user using local API (/api/users/update)
+ */
+export async function updateUser(userData: UpdateUserRequest): Promise<ApiResponse<EmployeeApiResponse>> {
+    try {
+        const requestBody = {
+            enrollId: userData.enrollId,
+            name: userData.name,
+            staffNumber: userData.staffNumber,
+            departmentId: userData.departmentId,
+            ...(userData.punchPwd && { punchPwd: userData.punchPwd }),
+            ...(userData.gender !== undefined && { gender: userData.gender }),
+            ...(userData.shelterId && { shelterId: userData.shelterId }),
+            email: userData.email,
+            phone: userData.phone,
+        };
+
+        const response = await axiosInstance.post<{
+            statusCode?: number;
+            message?: string;
+            error?: string;
+            result?: 200 | 500;
+            errCode?: number;
+            msg?: string;
+            data?: any;
+        }>(
+            API_CONFIG.ENDPOINTS.CLIENTS.UPDATE,
+            requestBody
+        );
+
+        // Handle success response
+        if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+            return {
+                data: {
+                    statusCode: response.data.statusCode,
+                    message: response.data.message || 'Success',
+                    result: 200,
+                    errCode: 0,
+                    msg: response.data.message || 'success',
+                    data: response.data.data || '',
+                } as EmployeeApiResponse
+            };
+        }
+
+        // Handle error response
+        if (response.data.statusCode && response.data.statusCode !== 200 && response.data.statusCode !== 201) {
+            return {
+                error: response.data.error || response.data.message || 'Failed to update user',
+            };
+        }
+
+        // Handle old format (result)
+        if (response.data.result === 500) {
+            return {
+                error: response.data.msg || response.data.message || 'Failed to update user',
+            };
+        }
+
+        return { data: response.data as EmployeeApiResponse };
+    } catch (error) {
+        return {
+            error: extractApiErrorMessage(error, 'Failed to update user'),
+        };
+    }
+}
+
+/**
  * Update employee using Yunatt API
  */
 export async function updateEmployee(employeeData: UpdateEmployeeRequest): Promise<ApiResponse<EmployeeApiResponse>> {
@@ -489,15 +569,27 @@ export async function updateEmployee(employeeData: UpdateEmployeeRequest): Promi
 
 /**
  * Remove employee(s) using local API
+ * Supports both enrollId array and optional clientIds array
  */
-export async function removeEmployee(enrollIds: number[]): Promise<ApiResponse<EmployeeApiResponse>> {
+export async function removeEmployee(
+    enrollIds: number[],
+    clientIds?: string[]
+): Promise<ApiResponse<EmployeeApiResponse>> {
     try {
         // Ensure enrollIds is always an array
         const enrollIdArray = Array.isArray(enrollIds) ? enrollIds : [enrollIds];
 
-        const requestBody = {
+        const requestBody: {
+            enrollId: number[];
+            clientIds?: string[];
+        } = {
             enrollId: enrollIdArray,
         };
+
+        // Add clientIds if provided
+        if (clientIds && clientIds.length > 0) {
+            requestBody.clientIds = clientIds;
+        }
 
         const response = await axiosInstance.post<{
             statusCode?: number;
@@ -725,6 +817,8 @@ export async function getAllClients(params: GetEmployeesParams = {}): Promise<Ap
                 photo: user.photo,
                 customerId: user.customerId,
                 remark: user.remark,
+                shelterId: user.shelterId,
+                shelterName: user.shelterName,
             };
         });
 

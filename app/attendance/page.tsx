@@ -780,9 +780,8 @@ export default function AttendancePage() {
 
       try {
         // Always fetch shelter logo for right side
-        // For shelter users, this will get their own shelter logo
-        // For admin users, this will get the shelter logo (if a shelter is selected or their default)
-        const shelterLogoResponse = await getShelterLogo();
+        // Pass selectedShelterId to get the correct shelter logo
+        const shelterLogoResponse = await getShelterLogo(selectedShelterId || undefined);
         if (shelterLogoResponse.data) {
           // Check if it's a URL or base64
           if (shelterLogoResponse.data.logo) {

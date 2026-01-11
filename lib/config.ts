@@ -8,7 +8,8 @@ export const API_CONFIG = {
     CLIENTS: {
       BASE: '/users',
       ADD: '/users/add',
-      REMOVE: '/users/remove',
+      UPDATE: '/users/update',
+      REMOVE: '/clients/remove',
       UPLOAD_EXCEL: '/users/bulk-upload',
       BY_ID: (id: string) => `/clients/${id}`,
       SYNC: '/users/sync-now',
@@ -77,7 +78,7 @@ export const API_CONFIG = {
     },
     LOGOS: {
       ADMIN: '/logo/admin',
-      SHELTER: '/logo/shelter',
+      SHELTER: (shelterId?: string) => shelterId ? `/logo/shelter/${shelterId}` : '/logo/shelter',
       ALL: '/logo/all',
     },
   },

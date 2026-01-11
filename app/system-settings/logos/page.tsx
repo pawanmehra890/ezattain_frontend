@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { getAdminLogo, uploadAdminLogo, getShelterLogo, uploadShelterLogo, getAllLogos, type LogoResponse } from '@/lib/api/logos';
+import { getShelters, type Shelter } from '@/lib/api/shelters';
 import { useAuth } from '@/contexts/AuthContext';
 import toast from 'react-hot-toast';
 
@@ -13,18 +14,55 @@ export default function LogosPage() {
   const [isLoadingShelter, setIsLoadingShelter] = useState(false);
   const [isUploadingAdmin, setIsUploadingAdmin] = useState(false);
   const [isUploadingShelter, setIsUploadingShelter] = useState(false);
+  const [shelters, setShelters] = useState<Shelter[]>([]);
+  const [selectedShelterId, setSelectedShelterId] = useState<string>('');
 
   const isAdmin = user?.role === 'admin';
   const isShelter = user?.role === 'shelter';
+
+  // Fetch shelters on mount (for admin dropdown and shelter user's shelter)
+  useEffect(() => {
+    const fetchShelters = async () => {
+      try {
+        const response = await getShelters();
+        if (response.error) {
+          console.error('Failed to fetch shelters:', response.error);
+        } else if (response.data?.data) {
+          const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+          setShelters(sheltersData);
+
+          // For shelter users, find and set their shelter by matching name
+          if (isShelter && user?.name && sheltersData.length > 0) {
+            // Match shelter by name (case-insensitive)
+            const userShelter = sheltersData.find(
+              (shelter) => shelter.name.toLowerCase() === user.name.toLowerCase()
+            );
+
+            if (userShelter?._id) {
+              setSelectedShelterId(userShelter._id);
+            } else {
+              console.warn('Could not find matching shelter for user:', user.name);
+            }
+          }
+        }
+      } catch (error) {
+        console.error('Error fetching shelters:', error);
+      }
+    };
+
+    if (isAdmin || isShelter) {
+      fetchShelters();
+    }
+  }, [isAdmin, isShelter, user?.name]);
 
   // Fetch logos on mount
   useEffect(() => {
     if (isAdmin) {
       fetchAllLogos();
-    } else if (isShelter) {
-      fetchShelterLogo();
+    } else if (isShelter && selectedShelterId) {
+      fetchShelterLogo(selectedShelterId);
     }
-  }, [isAdmin, isShelter]);
+  }, [isAdmin, isShelter, selectedShelterId]);
 
   const fetchAllLogos = async () => {
     setIsLoadingAdmin(true);
@@ -53,10 +91,11 @@ export default function LogosPage() {
     }
   };
 
-  const fetchShelterLogo = async () => {
+  const fetchShelterLogo = async (shelterId?: string) => {
     setIsLoadingShelter(true);
     try {
-      const response = await getShelterLogo();
+      const shelterIdToUse = shelterId || selectedShelterId;
+      const response = await getShelterLogo(shelterIdToUse);
       if (response.error) {
         // If no logo exists, that's okay
         if (response.error.includes('404') || response.error.includes('not found')) {
@@ -126,9 +165,13 @@ export default function LogosPage() {
         setIsUploadingAdmin(false);
       }
     } else {
+      // For shelter logo, require shelterId
+      const shelterIdToUse = selectedShelterId;
+
+
       setIsUploadingShelter(true);
       try {
-        const response = await uploadShelterLogo(base64String);
+        const response = await uploadShelterLogo(base64String, shelterIdToUse);
         if (response.error) {
           toast.error(response.error);
         } else {
@@ -159,7 +202,7 @@ export default function LogosPage() {
             <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
               Admin Logo
             </h2>
-            
+
             {isLoadingAdmin ? (
               <div className="flex items-center justify-center h-48">
                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
@@ -226,13 +269,41 @@ export default function LogosPage() {
             <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
               Shelter Logo
             </h2>
-            
+
             {isLoadingShelter ? (
               <div className="flex items-center justify-center h-48">
                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
               </div>
             ) : (
               <>
+                {/* Shelter dropdown for admin */}
+                {isAdmin && (
+                  <div className="mb-4">
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                      Select Shelter
+                    </label>
+                    <select
+                      value={selectedShelterId}
+                      onChange={(e) => {
+                        setSelectedShelterId(e.target.value);
+                        if (e.target.value) {
+                          fetchShelterLogo(e.target.value);
+                        } else {
+                          setShelterLogo(null);
+                        }
+                      }}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                    >
+                      <option value="">Select a shelter</option>
+                      {shelters.map((shelter) => (
+                        <option key={shelter._id} value={shelter._id}>
+                          {shelter.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 <div className="mb-4 flex items-center justify-center h-48 bg-gray-100 dark:bg-gray-700 rounded-lg">
                   {shelterLogo ? (
                     <img
@@ -266,7 +337,7 @@ export default function LogosPage() {
                     type="file"
                     accept="image/*"
                     onChange={(e) => handleFileSelect(e, 'shelter')}
-                    disabled={isUploadingShelter}
+                    disabled={isUploadingShelter || (isAdmin && !selectedShelterId)}
                     className="block w-full text-sm text-gray-500 dark:text-gray-400
                       file:mr-4 file:py-2 file:px-4
                       file:rounded-md file:border-0
@@ -277,6 +348,11 @@ export default function LogosPage() {
                       cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   />
                 </label>
+                {isAdmin && !selectedShelterId && (
+                  <p className="mt-2 text-sm text-yellow-600 dark:text-yellow-400">
+                    Please select a shelter before uploading
+                  </p>
+                )}
                 {isUploadingShelter && (
                   <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
                     Uploading...

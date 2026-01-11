@@ -84,8 +84,9 @@ export async function uploadAdminLogo(file: string): Promise<ApiResponse<LogoRes
 /**
  * Get shelter logo
  */
-export async function getShelterLogo(): Promise<ApiResponse<LogoResponse>> {
+export async function getShelterLogo(shelterId?: string): Promise<ApiResponse<LogoResponse>> {
   try {
+    const endpoint = API_CONFIG.ENDPOINTS.LOGOS.SHELTER(shelterId);
     const response = await axiosInstance.get<{
       statusCode?: number;
       message?: string;
@@ -95,7 +96,7 @@ export async function getShelterLogo(): Promise<ApiResponse<LogoResponse>> {
         file?: string;
       };
       file?: string;
-    }>(getApiUrl(API_CONFIG.ENDPOINTS.LOGOS.SHELTER));
+    }>(getApiUrl(endpoint));
 
     if (response.data.statusCode === 200 || response.data.statusCode === 201) {
       const logoData = response.data.data;
@@ -121,14 +122,15 @@ export async function getShelterLogo(): Promise<ApiResponse<LogoResponse>> {
 /**
  * Upload shelter logo
  */
-export async function uploadShelterLogo(file: string): Promise<ApiResponse<LogoResponse>> {
+export async function uploadShelterLogo(file: string, shelterId?: string): Promise<ApiResponse<LogoResponse>> {
   try {
+    const endpoint = API_CONFIG.ENDPOINTS.LOGOS.SHELTER(shelterId);
     const response = await axiosInstance.post<{
       statusCode?: number;
       message?: string;
       error?: string;
       data?: LogoResponse;
-    }>(getApiUrl(API_CONFIG.ENDPOINTS.LOGOS.SHELTER), {
+    }>(getApiUrl(endpoint), {
       file,
     });
 
