@@ -449,7 +449,7 @@ export default function ClientsPage() {
     if (!selectedClientForPass) return;
 
     const newPass: Pass = {
-      _id: Date.now().toString(),
+      id: Date.now().toString(),
       passNumber: passFormData.passNumber,
       issueDate: passFormData.issueDate,
       expiryDate: passFormData.expiryDate,
@@ -471,7 +471,7 @@ export default function ClientsPage() {
       setClients(
         clients.map((c) =>
           c._id === clientId
-            ? { ...c, passes: c.passes?.filter((p) => p._id !== passId) || [] }
+            ? { ...c, passes: c.passes?.filter((p) => p.id !== passId) || [] }
             : c
         )
       );
@@ -1767,7 +1767,7 @@ export default function ClientsPage() {
                 <div className="space-y-2">
                   {selectedClientForPass.passes.map((pass) => (
                     <div
-                      key={pass._id}
+                      key={pass.id}
                       className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 rounded-md"
                     >
                       <div>
@@ -1787,7 +1787,7 @@ export default function ClientsPage() {
                         </span>
                       </div>
                       <button
-                        onClick={() => handleDeletePass(selectedClientForPass._id, pass._id)}
+                        onClick={() => handleDeletePass(selectedClientForPass._id, pass.id)}
                         className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600"
                         title="Delete Pass"
                       >
