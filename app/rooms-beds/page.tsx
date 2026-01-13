@@ -149,6 +149,16 @@ export default function RoomsBedsPage() {
     }))
   );
 
+  // Sort beds by floor, room number, and bed number
+  allBeds.sort((a, b) => {
+    if (a.room.floor !== b.room.floor) {
+      return a.room.floor - b.room.floor;
+    }
+    if (a.room.roomNumber !== b.room.roomNumber) {
+      return a.room.roomNumber.localeCompare(b.room.roomNumber, undefined, { numeric: true, sensitivity: 'base' });
+    }
+    return a.bed.bedNumber.localeCompare(b.bed.bedNumber, undefined, { numeric: true, sensitivity: 'base' });
+  });
 
   const getBedColor = (bed: Bed) => {
     if (bed.status === 'occupied') {
@@ -1031,7 +1041,7 @@ export default function RoomsBedsPage() {
                 <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
                   <thead>
                     <tr>
-                      <th className="px-4 py-2 text-left text-xs font-medium tracking-wider whitespace-nowrap">
+                      <th className="px-4 py-2 text-left text-xs  tracking-wider whitespace-nowrap font-bold">
                         S. No
                       </th>
                       <th className="px-4 py-2 text-left text-xs font-bold tracking-wider whitespace-nowrap">
@@ -1212,10 +1222,15 @@ export default function RoomsBedsPage() {
                 </label>
                 <input
                   type="text"
+                  maxLength={6}
                   required
                   value={formData.roomNumber}
-                  onChange={(e) => handleRoomNumberChange(e.target.value)}
-                  placeholder="e.g., 101"
+                  onChange={(e) => {
+                    // Only allow numbers
+                    const value = e.target.value.replace(/\D/g, '');
+                    handleRoomNumberChange(value);
+                  }}
+                  placeholder="Enter room number"
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                 />
               </div>
@@ -1466,8 +1481,8 @@ export default function RoomsBedsPage() {
               </p>
             </div>
             <a
-              href="/room_bed_upload_template.csv"
-              download="room_bed_upload_template.csv"
+              href="/roomtemplate.csv"
+              download="roomtemplate"
               className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-md transition-colors"
             >
               <svg

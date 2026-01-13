@@ -340,13 +340,66 @@ export default function ClientsPage() {
     }
   };
 
-  const filteredClients = clients.filter(
-    (client) =>
-      `${client.firstName} ${client.lastName}`.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      client.phone.includes(searchQuery) ||
-      client.bedNumber?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      client.caresId?.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredClients = clients
+    .filter(
+      (client) =>
+        `${client.firstName} ${client.lastName}`.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        client.phone.includes(searchQuery) ||
+        client.bedNumber?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        client.caresId?.toLowerCase().includes(searchQuery.toLowerCase())
+    )
+    .sort((a, b) => {
+      // Extract room numbers
+      const roomA = a.bed?.roomNumber || '';
+      const roomB = b.bed?.roomNumber || '';
+
+      // Extract bed numbers
+      const bedA = a.bed?.bedNumber || a.bedNumber || '';
+      const bedB = b.bed?.bedNumber || b.bedNumber || '';
+
+      // Check if either client has no room/bed data - push to end
+      const hasRoomBedA = roomA && bedA;
+      const hasRoomBedB = roomB && bedB;
+
+      if (!hasRoomBedA && !hasRoomBedB) {
+        // Both have no data, keep original order
+        return 0;
+      }
+      if (!hasRoomBedA) {
+        // A has no data, put it last
+        return 1;
+      }
+      if (!hasRoomBedB) {
+        // B has no data, put it last
+        return -1;
+      }
+
+      // Both have data, sort by room number first (numeric)
+      const roomNumA = parseInt(roomA) || 0;
+      const roomNumB = parseInt(roomB) || 0;
+
+      if (roomNumA !== roomNumB) {
+        return roomNumA - roomNumB;
+      }
+
+      // If room numbers are equal, sort by bed number
+      // Extract numeric part and alphabetic part for natural sorting
+      const bedNumA = bedA.match(/\d+/)?.[0] || '';
+      const bedNumB = bedB.match(/\d+/)?.[0] || '';
+      const bedCharA = bedA.replace(/\d+/, '') || '';
+      const bedCharB = bedB.replace(/\d+/, '') || '';
+
+      // Compare numeric parts
+      const bedNumAInt = parseInt(bedNumA) || 0;
+      const bedNumBInt = parseInt(bedNumB) || 0;
+
+      if (bedNumAInt !== bedNumBInt) {
+        return bedNumAInt - bedNumBInt;
+      }
+
+      // If numeric parts are equal, compare alphabetic parts
+      return bedCharA.localeCompare(bedCharB);
+    });
 
   const handleOpenModal = (client?: Client) => {
     if (client) {
@@ -875,6 +928,7 @@ export default function ClientsPage() {
         const mobile = client.phone || client.mobile ? formatPhoneNumber(client.phone || client.mobile || '') : '-';
         const email = client.email || '-';
         const roomNumber = client.bed?.roomNumber || '-';
+        const bedNumber = client.bed?.bedNumber || client.bedNumber || '-';
         const shelterName = client.shelterName || '-';
 
         const row: any[] = [
@@ -889,6 +943,7 @@ export default function ClientsPage() {
 
         row.push(
           roomNumber, // Room Number
+          bedNumber, // Bed Number
           name, // Name
           mobile, // Mobile Number
           email, // Email
@@ -902,14 +957,14 @@ export default function ClientsPage() {
       if (user?.role === 'admin') {
         headers.push('Shelter');
       }
-      headers.push('Room Number', 'Client Name', 'Mobile Number', 'Email');
+      headers.push('Room no.', 'Bed no.', 'Client Name', 'Mobile Number', 'Email');
 
       // Calculate column widths
       const baseWidths = [18, 22]; // S. No, Client ID
       if (user?.role === 'admin') {
         baseWidths.push(30); // Shelter
       }
-      baseWidths.push(25, 35, 28, 35); // Room Number, Client Name, Mobile Number, Email
+      baseWidths.push(25, 25, 35, 28, 35); // Room Number, Bed Number, Client Name, Mobile Number, Email
 
       const totalTableWidth = baseWidths.reduce((sum, width) => sum + width, 0);
       const equalMargin = (pageWidth - totalTableWidth) / 2; // Center the table
@@ -956,14 +1011,16 @@ export default function ClientsPage() {
           if (user?.role === 'admin') {
             styles[2] = { cellWidth: 30, halign: 'left' }; // Shelter
             styles[3] = { cellWidth: 25, halign: 'left' }; // Room Number
+            styles[4] = { cellWidth: 25, halign: 'left' }; // Bed Number
+            styles[5] = { cellWidth: 35, halign: 'left' }; // Client Name
+            styles[6] = { cellWidth: 28, halign: 'left' }; // Mobile Number
+            styles[7] = { cellWidth: 35, halign: 'left' }; // Email
+          } else {
+            styles[2] = { cellWidth: 25, halign: 'left' }; // Room Number
+            styles[3] = { cellWidth: 25, halign: 'left' }; // Bed Number
             styles[4] = { cellWidth: 35, halign: 'left' }; // Client Name
             styles[5] = { cellWidth: 28, halign: 'left' }; // Mobile Number
             styles[6] = { cellWidth: 35, halign: 'left' }; // Email
-          } else {
-            styles[2] = { cellWidth: 25, halign: 'left' }; // Room Number
-            styles[3] = { cellWidth: 35, halign: 'left' }; // Client Name
-            styles[4] = { cellWidth: 28, halign: 'left' }; // Mobile Number
-            styles[5] = { cellWidth: 35, halign: 'left' }; // Email
           }
           return styles;
         })(),
@@ -1131,7 +1188,7 @@ export default function ClientsPage() {
               </svg>
               View room History
             </button> */}
-            <button
+            {/* <button
               onClick={handleSyncUsers}
               disabled={isSyncing}
               className="inline-flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
@@ -1152,7 +1209,7 @@ export default function ClientsPage() {
                   Sync Users
                 </>
               )}
-            </button>
+            </button> */}
             {permissions.canUploadClientExcel && (
               <button
                 onClick={() => setIsUploadModalOpen(true)}
@@ -1206,6 +1263,12 @@ export default function ClientsPage() {
                     S. No
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                    Room no.
+                  </th>
+                  <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                    Bed no.
+                  </th>
+                  <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
                     Client ID
                   </th>
                   {user?.role === 'admin' && (
@@ -1213,9 +1276,7 @@ export default function ClientsPage() {
                       Shelter
                     </th>
                   )}
-                  <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
-                    Room Number
-                  </th>
+
                   <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
                     Client  Name
                   </th>
@@ -1226,9 +1287,9 @@ export default function ClientsPage() {
                     Email
                   </th>
 
-                  <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                  {/* <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
                     Status
-                  </th>
+                  </th> */}
                   <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
                     Actions
                   </th>
@@ -1237,7 +1298,7 @@ export default function ClientsPage() {
               <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                 {filteredClients.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                    <td colSpan={user?.role === 'admin' ? 10 : 9} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                       No clients found
                     </td>
                   </tr>
@@ -1258,6 +1319,9 @@ export default function ClientsPage() {
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         {client.bed?.roomNumber || '-'}
                       </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                        {client.bed?.bedNumber || client.bedNumber || '-'}
+                      </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                         {client.firstName} {client.lastName}
                       </td>
@@ -1268,7 +1332,7 @@ export default function ClientsPage() {
                         {client.email || '-'}
                       </td>
 
-                      <td className="px-4 py-3 whitespace-nowrap">
+                      {/* <td className="px-4 py-3 whitespace-nowrap">
                         <span
                           className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(
                             client.status
@@ -1276,7 +1340,7 @@ export default function ClientsPage() {
                         >
                           Active
                         </span>
-                      </td>
+                      </td> */}
                       <td className=" py-3 whitespace-nowrap text-sm flex justify-center">
                         <div className="flex items-center gap-2">
                           <button

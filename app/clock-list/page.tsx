@@ -511,14 +511,15 @@ export default function ClockListPage() {
                                             Client
                                         </th>
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                            Bed no.
+                                        </th>
+                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                             Date
                                         </th>
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                             Time
                                         </th>
-                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                            Bed Number
-                                        </th>
+
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                             Machine Type
                                         </th>
@@ -528,9 +529,7 @@ export default function ClockListPage() {
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                             Mode
                                         </th>
-                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                            Entry Type
-                                        </th>
+
                                     </tr>
                                 </thead>
                                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
@@ -556,9 +555,10 @@ export default function ClockListPage() {
                                                     {(currentPage - 1) * pageSize + index + 1}
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
-                                                    {record.staffName && record.staffNumber
-                                                        ? `${record.staffName} (${record.staffNumber})`
-                                                        : record.staffName || record.staffNumber || '-'}
+                                                    {record.staffName}
+                                                </td>
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                    {record.assignedBedNumber || '-'}
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {displayDate}
@@ -566,9 +566,7 @@ export default function ClockListPage() {
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {displayTime}
                                                 </td>
-                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                    {record.assignedBedNumber || '-'}
-                                                </td>
+
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {displayMachineType}
                                                 </td>
@@ -576,11 +574,9 @@ export default function ClockListPage() {
                                                     {record.machineFor || 'attendance'}
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                    {getModeDisplayLabel(record.mode)}
-                                                </td>
-                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {record.entryType || '-'}
                                                 </td>
+
                                             </tr>
                                         );
                                     })}

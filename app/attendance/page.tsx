@@ -1367,9 +1367,7 @@ export default function AttendancePage() {
                           {(currentPage - 1) * pageSize + index + 1}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
-                          {record.staffName && record.staffNumber
-                            ? `${record.staffName} (${record.staffNumber})`
-                            : record.staffName || record.staffNumber || '-'}
+                          {record.staffName}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {record.shelterName || '-'}

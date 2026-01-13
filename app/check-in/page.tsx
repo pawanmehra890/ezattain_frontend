@@ -109,9 +109,8 @@ export default function CheckInPage() {
       } else if (response.data) {
         // Ensure beds is always an array
         const bedsData = Array.isArray(response.data) ? response.data : [response.data];
-        // Filter to show only occupied beds
-        const occupiedBeds = bedsData.filter((bed) => bed.status === 'occupied');
-        setBeds(occupiedBeds);
+        // Show all beds in dropdown
+        setBeds(bedsData);
       } else {
         setBeds([]);
       }
