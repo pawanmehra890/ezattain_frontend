@@ -44,6 +44,7 @@ export interface AddEmployeeRequest {
     shelterId?: string; // Shelter ID for the client
     email: string; // Email address (required)
     phone: string; // Phone number (required, digits only)
+    caresId?: string; // CARES ID
 }
 
 export interface UpdateEmployeeRequest {
@@ -78,6 +79,7 @@ export interface UpdateUserRequest {
     phone: string;
     gender?: 0 | 1;
     shelterId?: string;
+    caresId?: string; // CARES ID
 }
 
 export interface RemoveEmployeeRequest {
@@ -751,7 +753,7 @@ export async function syncUsers(): Promise<ApiResponse<{ success: boolean; messa
     }
 }
 
-export async function getAllClients(params: GetEmployeesParams & { clientId?: string; bedNumber?: string } = {}): Promise<ApiResponse<ExtendedClient[]>> {
+export async function getAllClients(params: GetEmployeesParams & { clientId?: string; bedNumber?: string; roomNumber?: string; shelterId?: string } = {}): Promise<ApiResponse<ExtendedClient[]>> {
     try {
         // Build query parameters
         const queryParams = new URLSearchParams();
@@ -779,6 +781,12 @@ export async function getAllClients(params: GetEmployeesParams & { clientId?: st
         }
         if (params.bedNumber && params.bedNumber.trim() !== '') {
             queryParams.append('bedNumber', params.bedNumber.trim());
+        }
+        if (params.roomNumber && params.roomNumber.trim() !== '') {
+            queryParams.append('roomNumber', params.roomNumber.trim());
+        }
+        if (params.shelterId && params.shelterId.trim() !== '') {
+            queryParams.append('shelterId', params.shelterId.trim());
         }
         if (params.pageNum) {
             queryParams.append('pageNum', params.pageNum.toString());

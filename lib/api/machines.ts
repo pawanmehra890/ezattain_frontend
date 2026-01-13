@@ -139,11 +139,19 @@ export async function addDevice(deviceData: AddDeviceRequest): Promise<ApiRespon
 /**
  * Get all devices from API
  */
-export async function getDevices(): Promise<ApiResponse<DevicesListResponse>> {
+export async function getDevices(shelterId?: string): Promise<ApiResponse<DevicesListResponse>> {
     try {
-        const response = await axiosInstance.get<DevicesListResponse>(
-            getApiUrl(API_CONFIG.ENDPOINTS.DEVICES.BASE)
-        );
+        // Build query parameters using URLSearchParams
+        const queryParams = new URLSearchParams();
+        
+        if (shelterId) {
+            queryParams.append('shelterId', shelterId);
+        }
+
+        const url = getApiUrl(API_CONFIG.ENDPOINTS.DEVICES.BASE);
+        const fullUrl = queryParams.toString() ? `${url}?${queryParams.toString()}` : url;
+
+        const response = await axiosInstance.get<DevicesListResponse>(fullUrl);
 
         if (response.data.statusCode !== 200) {
             return {

@@ -49,6 +49,7 @@ export interface ApiResponse<T> {
 export interface GetEmployeesParams {
     shelterId?: string;
     departmentId?: string | number;
+    search?: string;
 }
 
 export interface BulkUploadRequest {
@@ -75,13 +76,22 @@ export interface UpdateEmployeeRequest {
  */
 export async function getEmployees(params?: GetEmployeesParams): Promise<ApiResponse<EmployeeApiResponse>> {
     try {
+        const queryParams: Record<string, string | number> = {};
+        
+        if (params?.shelterId) {
+            queryParams.shelterId = params.shelterId;
+        }
+        if (params?.departmentId !== undefined && params?.departmentId !== null) {
+            queryParams.departmentId = params.departmentId;
+        }
+        if (params?.search && params.search.trim() !== '') {
+            queryParams.search = params.search.trim();
+        }
+
         const response = await axiosInstance.get<EmployeeApiResponse>(
             getApiUrl(API_CONFIG.ENDPOINTS.EMPLOYEES.BASE),
             {
-                params: {
-                    shelterId: params?.shelterId,
-                    departmentId: params?.departmentId,
-                },
+                params: queryParams,
             }
         );
 

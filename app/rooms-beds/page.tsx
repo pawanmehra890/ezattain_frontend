@@ -5,11 +5,17 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import Modal from '@/components/Modal';
-import { getRooms, createRoomWithBeds, updateBedStatus, uploadRoomsExcel, deleteRoom, deleteBed, assignBed, unassignBed, type Room, type Bed } from '@/lib/api/rooms';
-import { getAllClients, type ExtendedClient } from '@/lib/api/clients';
+import { getRooms, createRoomWithBeds, updateBedStatus, uploadRoomsExcel, deleteRoom, deleteBed, assignBed, unassignBed, getUnassignedClients, type Room, type Bed, type GetRoomsFilters } from '@/lib/api/rooms';
+import { type ExtendedClient } from '@/lib/api/clients';
+import { getShelters, type Shelter } from '@/lib/api/shelters';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
+import { getAdminLogo, getShelterLogo } from '@/lib/api/logos';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import moment from 'moment';
+import '../main.css';
 
 export default function RoomsBedsPage() {
   const router = useRouter();
@@ -26,7 +32,7 @@ export default function RoomsBedsPage() {
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
   const [bedStatusData, setBedStatusData] = useState({
     bedNumber: '',
-    isActive: false,
+    status: 'vacant' as 'vacant' | 'out of order',
   });
   const [isUpdatingBedStatus, setIsUpdatingBedStatus] = useState(false);
   const [isDeleteRoomModalOpen, setIsDeleteRoomModalOpen] = useState(false);
@@ -47,18 +53,73 @@ export default function RoomsBedsPage() {
   const [formData, setFormData] = useState({
     roomNumber: '',
     floor: '' as string | number,
-    beds: [{ bedNumber: '', isActive: false }] as Bed[],
+    beds: [{ bedNumber: '', isActive: true }] as Bed[], // isActive: true means vacant initially
   });
 
-  // Fetch rooms on mount
+  // Filter states
+  const [shelters, setShelters] = useState<Shelter[]>([]);
+  const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+  const [filterRoomNumber, setFilterRoomNumber] = useState<string>('');
+  const [filterStatus, setFilterStatus] = useState<string>('');
+
+  // Fetch shelters on mount (for admin)
+  useEffect(() => {
+    if (user?.role === 'admin') {
+      const fetchShelters = async () => {
+        try {
+          const response = await getShelters();
+          if (response.data?.data) {
+            const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+            setShelters(sheltersData);
+          }
+        } catch (error) {
+          console.error('Failed to fetch shelters:', error);
+        }
+      };
+      fetchShelters();
+    } else if (user?.role === 'shelter' && user?.shelterId) {
+      // For shelter users, set their shelter ID
+      setSelectedShelterId(user.shelterId);
+    }
+  }, [user?.role, user?.shelterId]);
+
+  // Fetch rooms on mount and when filters change
   useEffect(() => {
     fetchRooms();
-  }, []);
+  }, [selectedShelterId, filterRoomNumber, filterStatus]);
 
   const fetchRooms = async () => {
     setIsLoading(true);
     try {
-      const response = await getRooms();
+      const filters: GetRoomsFilters = {};
+
+      // Add shelter filter
+      if (selectedShelterId) {
+        filters.shelterId = selectedShelterId;
+      } else if (user?.role === 'shelter' && user?.shelterId) {
+        filters.shelterId = user.shelterId;
+      }
+
+      // Add room number filter
+      if (filterRoomNumber.trim()) {
+        filters.room = filterRoomNumber.trim();
+      }
+
+      // Add status filter (map frontend status to backend status)
+      if (filterStatus) {
+        // Frontend: "Vacant" -> Backend: "vacant"
+        // Frontend: "Out of Order" -> Backend: "out of order"
+        // Frontend: "Occupied" -> Backend: "occupied"
+        if (filterStatus === 'Vacant') {
+          filters.status = 'vacant';
+        } else if (filterStatus === 'Out of Order') {
+          filters.status = 'out of order';
+        } else if (filterStatus === 'Occupied') {
+          filters.status = 'occupied';
+        }
+      }
+
+      const response = await getRooms(Object.keys(filters).length > 0 ? filters : undefined);
       if (response.error) {
         toast.error(response.error);
       } else if (response.data) {
@@ -79,11 +140,23 @@ export default function RoomsBedsPage() {
     return acc;
   }, {} as Record<number, Room[]>);
 
+  // Flatten all beds into a single array for table display
+  const allBeds = rooms.flatMap((room) =>
+    room.beds.map((bed) => ({
+      room,
+      bed,
+      serialNumber: 0, // Will be set when rendering
+    }))
+  );
+
+
   const getBedColor = (bed: Bed) => {
     if (bed.status === 'occupied') {
       return 'border-red-500 bg-red-50 dark:bg-red-900/20';
     }
-    return bed.isActive
+    // Map isActive to status: true = vacant, false = out of order
+    const bedStatus = bed.status || (bed.isActive ? 'vacant' : 'out of order');
+    return bedStatus === 'vacant'
       ? 'border-green-500 bg-green-50 dark:bg-green-900/20'
       : 'border-blue-500 bg-blue-50 dark:bg-blue-900/20';
   };
@@ -92,7 +165,9 @@ export default function RoomsBedsPage() {
     if (bed.status === 'occupied') {
       return 'text-red-700 dark:text-red-300';
     }
-    return bed.isActive
+    // Map isActive to status: true = vacant, false = out of order
+    const bedStatus = bed.status || (bed.isActive ? 'vacant' : 'out of order');
+    return bedStatus === 'vacant'
       ? 'text-green-700 dark:text-green-300'
       : 'text-blue-700 dark:text-blue-300';
   };
@@ -101,7 +176,7 @@ export default function RoomsBedsPage() {
     setFormData({
       roomNumber: '',
       floor: '',
-      beds: [{ bedNumber: '', isActive: false }],
+      beds: [{ bedNumber: '', isActive: true }],
     });
     setIsModalOpen(true);
   };
@@ -111,7 +186,7 @@ export default function RoomsBedsPage() {
     setFormData({
       roomNumber: '',
       floor: '',
-      beds: [{ bedNumber: '', isActive: false }],
+      beds: [{ bedNumber: '', isActive: true }],
     });
   };
 
@@ -152,7 +227,7 @@ export default function RoomsBedsPage() {
       const nextLetter = letters[prev.beds.length % letters.length];
       const newBed: Bed = {
         bedNumber: prev.roomNumber ? `${prev.roomNumber}-${nextLetter}` : `-${nextLetter}`,
-        isActive: false,
+        isActive: true,
       };
       return {
         ...prev,
@@ -213,9 +288,11 @@ export default function RoomsBedsPage() {
   // Open bed status modal
   const handleOpenBedStatusModal = (room: Room, bed: Bed) => {
     setSelectedRoom(room);
+    // Map bed status: if status exists use it, otherwise map isActive (true = vacant, false = out of order)
+    const bedStatus = bed.status || (bed.isActive ? 'vacant' : 'out of order');
     setBedStatusData({
       bedNumber: bed.bedNumber,
-      isActive: bed.isActive,
+      status: bedStatus === 'vacant' ? 'vacant' : 'out of order',
     });
     setIsBedStatusModalOpen(true);
   };
@@ -226,7 +303,7 @@ export default function RoomsBedsPage() {
     setSelectedRoom(null);
     setBedStatusData({
       bedNumber: '',
-      isActive: false,
+      status: 'vacant',
     });
   };
 
@@ -248,7 +325,7 @@ export default function RoomsBedsPage() {
     try {
       const response = await updateBedStatus(selectedRoom._id, {
         bedNumber: bedStatusData.bedNumber.trim(),
-        isActive: bedStatusData.isActive,
+        status: bedStatusData.status,
       });
 
       if (response.error) {
@@ -331,17 +408,17 @@ export default function RoomsBedsPage() {
     setSelectedClientId('');
     setIsAssignModalOpen(true);
 
-    // Fetch clients when modal opens
+    // Fetch unassigned clients when modal opens
     setIsLoadingClients(true);
     try {
-      const response = await getAllClients();
+      const response = await getUnassignedClients();
       if (response.error) {
         toast.error(response.error);
       } else if (response.data) {
         setClients(response.data);
       }
     } catch (error) {
-      toast.error('Failed to fetch clients');
+      toast.error('Failed to fetch unassigned clients');
     } finally {
       setIsLoadingClients(false);
     }
@@ -366,26 +443,42 @@ export default function RoomsBedsPage() {
       return;
     }
 
-    const selectedClient = clients.find(c => c._id === selectedClientId || c.enrollId?.toString() === selectedClientId);
-    if (!selectedClient || !selectedClient.enrollId) {
+    const selectedClient = clients.find(c =>
+      c._id === selectedClientId ||
+      c.enrollId?.toString() === selectedClientId ||
+      (c as any).id?.toString() === selectedClientId
+    );
+
+    if (!selectedClient) {
       toast.error('Invalid client selected');
       return;
     }
 
+    // Get enrollId from various possible fields
+    const enrollIdValue = selectedClient.enrollId || (selectedClient as any).id || selectedClient._id;
+    if (!enrollIdValue) {
+      toast.error('Invalid client enroll ID');
+      return;
+    }
+
     // Convert enrollId to number (API expects number)
-    const enrollId = typeof selectedClient.enrollId === 'string'
-      ? parseInt(selectedClient.enrollId, 10)
-      : selectedClient.enrollId;
+    const enrollId = typeof enrollIdValue === 'string'
+      ? parseInt(enrollIdValue, 10)
+      : enrollIdValue;
 
     if (isNaN(enrollId)) {
       toast.error('Invalid client enroll ID');
       return;
     }
 
+    // Get client name - use name field if available, otherwise construct from firstName and lastName
+    const clientName = (selectedClient as any).name || `${selectedClient.firstName || ''} ${selectedClient.lastName || ''}`.trim();
+
     setIsAssigning(true);
     try {
       const response = await assignBed(bedToAssign.room._id, bedToAssign.bed.bedNumber, {
         enrollId: enrollId,
+        clientName: clientName || undefined,
       });
 
       if (response.error) {
@@ -528,7 +621,8 @@ export default function RoomsBedsPage() {
         floor: typeof formData.floor === 'string' ? parseInt(formData.floor) : formData.floor,
         beds: formData.beds.map((bed) => ({
           bedNumber: bed.bedNumber.trim(),
-          isActive: bed.isActive,
+          // Map isActive to status: true = vacant, false = out of order
+          status: (bed.isActive ? 'vacant' : 'out of order') as 'vacant' | 'out of order',
         })),
       });
 
@@ -546,11 +640,308 @@ export default function RoomsBedsPage() {
     }
   };
 
+  const handleExportPDF = async () => {
+    try {
+      toast.loading('Generating PDF...', { id: 'pdf-export' });
+
+      if (allBeds.length === 0) {
+        toast.error('No rooms/beds to export', { id: 'pdf-export' });
+        return;
+      }
+
+      // Helper function to convert image URL to base64
+      const convertImageUrlToBase64 = async (imageUrl: string): Promise<string | null> => {
+        try {
+          const response = await fetch(imageUrl);
+          const blob = await response.blob();
+          return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              const base64String = reader.result as string;
+              resolve(base64String);
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+        } catch (error) {
+          console.error('Failed to convert image URL to base64:', error);
+          return null;
+        }
+      };
+
+      // Fetch logo based on user role
+      let logoBase64: string | null = null;
+      try {
+        if (user?.role === 'admin') {
+          const adminLogoResponse = await getAdminLogo();
+          if (adminLogoResponse.data) {
+            if (adminLogoResponse.data.logo) {
+              logoBase64 = await convertImageUrlToBase64(adminLogoResponse.data.logo);
+            } else if (adminLogoResponse.data.file) {
+              logoBase64 = adminLogoResponse.data.file;
+            }
+          }
+        } else if (user?.role === 'shelter' && user?.shelterId) {
+          const shelterLogoResponse = await getShelterLogo(user.shelterId);
+          if (shelterLogoResponse.data) {
+            if (shelterLogoResponse.data.logo) {
+              logoBase64 = await convertImageUrlToBase64(shelterLogoResponse.data.logo);
+            } else if (shelterLogoResponse.data.file) {
+              logoBase64 = shelterLogoResponse.data.file;
+            }
+          }
+        }
+      } catch (error) {
+        console.error('Failed to fetch logo:', error);
+      }
+
+      // Create PDF in portrait mode
+      const doc = new jsPDF('portrait', 'mm', 'a4');
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+
+      // Get user name from context
+      const generatedByName = user?.name || 'Admin';
+
+      // Header section with logo and title
+      const headerY = 15;
+      const leftLogoX = 20;
+      const logoSize = 16;
+
+      // Add logo on the left side if available
+      if (logoBase64) {
+        try {
+          doc.addImage(logoBase64, 'PNG', leftLogoX, headerY - logoSize / 2, logoSize, logoSize);
+        } catch (error) {
+          console.error('Failed to add logo to PDF:', error);
+          doc.setDrawColor(200, 200, 200);
+          doc.setLineWidth(0.5);
+          doc.circle(leftLogoX + logoSize / 2, headerY, logoSize / 2, 'S');
+        }
+      } else {
+        doc.setDrawColor(200, 200, 200);
+        doc.setLineWidth(0.5);
+        doc.circle(leftLogoX + logoSize / 2, headerY, logoSize / 2, 'S');
+      }
+
+      // Title centered and underlined
+      const title = 'Rooms & Beds Report';
+      doc.setFontSize(16);
+      doc.setFont('helvetica', 'bold');
+      const titleWidth = doc.getTextWidth(title);
+      const titleX = (pageWidth - titleWidth) / 2;
+      doc.text(title, titleX, headerY);
+
+      // Underline the title
+      doc.setLineWidth(0.5);
+      doc.setDrawColor(0, 0, 0);
+      doc.line(titleX, headerY + 2, titleX + titleWidth, headerY + 2);
+
+      // Report details section
+      let yPos = headerY + 15;
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'normal');
+
+      doc.text(`Report type: Rooms & Beds Report`, 20, yPos);
+      yPos += 6;
+
+      doc.text(`Total Records: ${allBeds.length}`, 20, yPos);
+
+      // Generated timestamp on the same line, aligned right
+      const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
+      const generatedTextWidth = doc.getTextWidth(generatedText);
+      doc.text(generatedText, pageWidth - 20 - generatedTextWidth, yPos);
+      yPos += 6;
+
+      // Generated by user name
+      doc.text(`Generated by: ${generatedByName}`, 20, yPos);
+      yPos += 10;
+
+      // Prepare table data
+      const tableData = allBeds.map((item, index) => {
+        const { room, bed } = item;
+        const bedStatus = bed.status === 'occupied' || bed.assignedUserId
+          ? 'Occupied'
+          : bed.status === 'vacant' || (bed.status === undefined && bed.isActive)
+            ? 'Vacant'
+            : 'Out of Order';
+        const assignedClient = bed.assignedClientName || bed.assignedUser?.name || '-';
+        const shelterName = room.shelter?.name || (room.shelterId && shelters.find(s => s._id === room.shelterId)?.name) || '-';
+
+        const row: any[] = [
+          index + 1, // S. No
+          room.roomNumber, // Room no.
+          bed.bedNumber, // Bed num
+          bedStatus, // Status
+        ];
+
+        // Add Shelter column only for admin
+        if (user?.role === 'admin') {
+          row.push(shelterName);
+        }
+
+        row.push(assignedClient); // Client Name
+
+        return row;
+      });
+
+      // Define column headers
+      const headers: string[] = ['S. No', 'Room no.', 'Bed no.', 'Status'];
+      if (user?.role === 'admin') {
+        headers.push('Shelter');
+      }
+      headers.push('Client Name');
+
+      // Calculate column widths
+      const baseWidths = [15, 25, 25, 30]; // S. No, Room no., Bed num, Status
+      if (user?.role === 'admin') {
+        baseWidths.push(35); // Shelter
+      }
+      baseWidths.push(40); // Client Name
+
+      const totalTableWidth = baseWidths.reduce((sum, width) => sum + width, 0);
+      const equalMargin = (pageWidth - totalTableWidth) / 2;
+
+      // Add table with styling matching the UI table
+      autoTable(doc, {
+        startY: yPos,
+        head: [headers],
+        body: tableData,
+        theme: 'grid',
+        headStyles: {
+          fillColor: [255, 255, 255], // white background
+          textColor: [75, 85, 99], // text-gray-600
+          fontStyle: 'bold',
+          fontSize: 9,
+          lineColor: [229, 231, 235],
+          lineWidth: 0.5,
+          cellPadding: 3
+        },
+        bodyStyles: {
+          fillColor: [255, 255, 255], // white background
+          textColor: [75, 85, 99], // text-gray-600
+          fontSize: 9,
+          lineColor: [229, 231, 235],
+          lineWidth: 0.5,
+          cellPadding: 3
+        },
+        alternateRowStyles: {
+          fillColor: [255, 255, 255],
+        },
+        styles: {
+          fontSize: 9,
+          cellPadding: 3,
+          lineColor: [229, 231, 235],
+          lineWidth: 0.5,
+          overflow: 'linebreak'
+        },
+        margin: { left: equalMargin, right: equalMargin },
+        columnStyles: (() => {
+          const styles: any = {
+            0: { cellWidth: 15, halign: 'center' }, // S. No
+            1: { cellWidth: 25, halign: 'left' }, // Room no.
+            2: { cellWidth: 25, halign: 'left' }, // Bed num
+            3: { cellWidth: 30, halign: 'center' }, // Status
+          };
+          if (user?.role === 'admin') {
+            styles[4] = { cellWidth: 35, halign: 'left' }; // Shelter
+            styles[5] = { cellWidth: 40, halign: 'left' }; // Client Name
+          } else {
+            styles[4] = { cellWidth: 40, halign: 'left' }; // Client Name
+          }
+          return styles;
+        })(),
+      });
+
+      // Generate filename with timestamp
+      const filename = `rooms-beds-report-${moment().format('YYYYMMDD-HHmmss')}.pdf`;
+
+      // Save PDF
+      doc.save(filename);
+
+      toast.success(`PDF exported successfully! (${allBeds.length} records)`, { id: 'pdf-export' });
+    } catch (err: any) {
+      console.error('PDF export error:', err);
+      toast.error('Failed to export PDF: ' + (err?.message || 'Unknown error'), { id: 'pdf-export' });
+    }
+  };
+
   return (
     <div>
       <div className="mb-6">
         <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Rooms & Beds</h1>
         <p className="text-gray-600 dark:text-gray-400">Manage room and bed assignments</p>
+      </div>
+
+      {/* Filters Section */}
+      <div className="mb-6 bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
+        <div className="flex flex-col sm:flex-row gap-4 items-end">
+          {/* Shelter Filter (Admin only) */}
+          {user?.role === 'admin' && (
+            <div className="w-full sm:w-60">
+              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Shelter
+              </label>
+              <select
+                value={selectedShelterId}
+                onChange={(e) => setSelectedShelterId(e.target.value)}
+                className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              >
+                <option value="">All Shelters</option>
+                {shelters.map((shelter) => (
+                  <option key={shelter._id} value={shelter._id}>
+                    {shelter.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Room Number Filter */}
+          <div className="w-full sm:w-60">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Room Number
+            </label>
+            <input
+              type="text"
+              value={filterRoomNumber}
+              onChange={(e) => setFilterRoomNumber(e.target.value)}
+              placeholder="e.g., 301"
+              className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+            />
+          </div>
+
+          {/* Status Filter */}
+          <div className="w-full sm:w-60">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Status
+            </label>
+            <select
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+              className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+            >
+              <option value="">All Status</option>
+              <option value="Vacant">Vacant</option>
+              <option value="Out of Order">Out of Order</option>
+              <option value="Occupied">Occupied</option>
+            </select>
+          </div>
+
+          {/* Reset Filter Button */}
+          {(selectedShelterId || filterRoomNumber || filterStatus) && (
+            <button
+              onClick={() => {
+                setSelectedShelterId('');
+                setFilterRoomNumber('');
+                setFilterStatus('');
+              }}
+              className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors whitespace-nowrap"
+            >
+              Reset Filters
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -561,14 +952,24 @@ export default function RoomsBedsPage() {
           </div>
           <div className="flex items-center gap-2">
             <div className="w-4 h-4 border-2 border-green-500 bg-green-50 dark:bg-green-900/20"></div>
-            <span className="text-sm text-gray-600 dark:text-gray-400">Active</span>
+            <span className="text-sm text-gray-600 dark:text-gray-400">Vacant</span>
           </div>
           <div className="flex items-center gap-2">
             <div className="w-4 h-4 border-2 border-blue-500 bg-blue-50 dark:bg-blue-900/20"></div>
-            <span className="text-sm text-gray-600 dark:text-gray-400">Inactive</span>
+            <span className="text-sm text-gray-600 dark:text-gray-400">Out of Order</span>
           </div>
         </div>
         <div className="flex gap-3">
+          <button
+            onClick={handleExportPDF}
+            disabled={allBeds.length === 0}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            Export PDF
+          </button>
           <button
             onClick={() => router.push('/rooms-beds/complete-view')}
             className="inline-flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-md transition-colors"
@@ -587,7 +988,8 @@ export default function RoomsBedsPage() {
                 d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
               />
             </svg>
-            View Complete Data
+            Room History
+
           </button>
           {permissions.canManageRooms && (
             <button
@@ -602,7 +1004,7 @@ export default function RoomsBedsPage() {
                   d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
                 />
               </svg>
-              Upload Excel
+              Upload Beds
             </button>
           )}
           {permissions.canAddRoom && (
@@ -623,64 +1025,96 @@ export default function RoomsBedsPage() {
         <div className="text-center py-8 text-gray-500 dark:text-gray-400">Loading rooms...</div>
       ) : (
         <>
-          {Object.entries(groupedRooms)
-            .sort(([a], [b]) => parseInt(a) - parseInt(b))
-            .map(([floor, floorRooms]) => (
-              <div key={floor} className="mb-8">
-                <div className="flex items-center gap-2 mb-4">
-                  <svg className="w-5 h-5 text-gray-600 dark:text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
-                  </svg>
-                  <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Floor {floor}</h2>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {floorRooms.map((room) => {
-                    const activeCount = room.beds.filter((b) => b.isActive).length;
-                    const totalBeds = room.beds.length;
-                    return (
-                      <div
-                        key={room._id}
-                        className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4"
-                      >
-                        <div className="flex items-center justify-between mb-4">
-                          <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Room {room.roomNumber}</h3>
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm text-gray-600 dark:text-gray-400">
-                              {activeCount}/{totalBeds} Active
-                            </span>
-                            {permissions.canManageRooms && (
-                              <button
-                                onClick={() => handleDeleteRoomClick(room)}
-                                className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600"
-                                title="Delete Room"
-                              >
-                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    strokeWidth={2}
-                                    d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                                  />
-                                </svg>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-2 gap-3">
-                          {room.beds.map((bed, bedIndex) => (
-                            <div
-                              key={bedIndex}
-                              className={`p-3 rounded-lg border-2 ${getBedColor(bed)} ${getBedTextColor(bed)} relative`}
+          {allBeds.length > 0 ? (
+            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                  <thead>
+                    <tr>
+                      <th className="px-4 py-2 text-left text-xs font-medium tracking-wider whitespace-nowrap">
+                        S. No
+                      </th>
+                      <th className="px-4 py-2 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                        Room no.
+                      </th>
+                      <th className="px-4 py-2 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                        Bed no.
+                      </th>
+                      <th className="px-4 py-2 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                        Status
+                      </th>
+                      {user?.role === 'admin' && (
+                        <th className="px-4 py-2 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                          Shelter
+                        </th>
+                      )}
+                      <th className="px-4 py-2 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                        Client Name
+                      </th>
+                      {user?.role !== 'admin' && (
+                        <th className="px-4 py-2 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                          Action
+                        </th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                    {allBeds.map((item, index) => {
+                      const { room, bed } = item;
+                      // Status logic: Occupied if assigned, otherwise use status from API (vacant or out of order)
+                      const bedStatus = bed.status === 'occupied' || bed.assignedUserId
+                        ? 'Occupied'
+                        : bed.status === 'vacant' || (bed.status === undefined && bed.isActive)
+                          ? 'Vacant'
+                          : 'Out of Order';
+                      const roomStatus = room.beds.filter((b) => b.isActive).length > 0 ? 'Active' : 'Inactive';
+                      // Show assignedClientName if available, otherwise fallback to assignedUser.name, or show "-"
+                      const assignedClient = bed.assignedClientName || bed.assignedUser?.name || '-';
+                      // Get shelter name
+                      const shelterName = room.shelter?.name || (room.shelterId && shelters.find(s => s._id === room.shelterId)?.name) || '-';
+
+                      return (
+                        <tr key={`${room._id}-${bed.bedNumber}-${index}`} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                            {index + 1}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                            {room.roomNumber}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                            {bed.bedNumber}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <span
+                              className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${bed.status === 'occupied' || bed.assignedUserId
+                                ? 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                                : bed.status === 'vacant' || (bed.status === undefined && bed.isActive)
+                                  ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
+                                  : 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200'
+                                }`}
                             >
+                              {bedStatus}
+                            </span>
+                          </td>
+                          {user?.role === 'admin' && (
+                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                              {shelterName}
+                            </td>
+                          )}
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                            {assignedClient}
+                          </td>
+                          {user?.role !== 'admin' && (
+                            <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
                               {permissions.canManageRooms && (
-                                <div className="absolute top-2 right-2 flex items-center gap-1">
+                                <div className="flex items-center gap-2">
                                   {bed.assignedUserId || bed.status === 'occupied' ? (
                                     <button
                                       onClick={() => handleUnassignBedClick(room, bed)}
                                       className="text-orange-600 dark:text-orange-400 hover:text-orange-800 dark:hover:text-orange-600"
                                       title="Unassign Bed"
                                     >
-                                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path
                                           strokeLinecap="round"
                                           strokeLinejoin="round"
@@ -701,7 +1135,7 @@ export default function RoomsBedsPage() {
                                       className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600"
                                       title="Assign Bed to Client"
                                     >
-                                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path
                                           strokeLinecap="round"
                                           strokeLinejoin="round"
@@ -713,10 +1147,10 @@ export default function RoomsBedsPage() {
                                   )}
                                   <button
                                     onClick={() => handleOpenBedStatusModal(room, bed)}
-                                    className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                                    className="text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
                                     title="Bed Settings"
                                   >
-                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                       <path
                                         strokeLinecap="round"
                                         strokeLinejoin="round"
@@ -731,7 +1165,7 @@ export default function RoomsBedsPage() {
                                     className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600"
                                     title="Delete Bed"
                                   >
-                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                       <path
                                         strokeLinecap="round"
                                         strokeLinejoin="round"
@@ -742,30 +1176,16 @@ export default function RoomsBedsPage() {
                                   </button>
                                 </div>
                               )}
-                              <div className="flex items-center gap-2 mb-1">
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    strokeWidth={2}
-                                    d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"
-                                  />
-                                </svg>
-                                <span className="text-sm font-medium">{bed.bedNumber}</span>
-                              </div>
-                              <span className="text-xs">
-                                {bed.status === 'occupied' ? 'Occupied' : bed.isActive ? 'Active' : 'Inactive'}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-            ))}
-          {rooms.length === 0 && (
+            </div>
+          ) : (
             <div className="text-center py-8 text-gray-500 dark:text-gray-400">
               No rooms found. Click "Add Room" to create your first room.
             </div>
@@ -864,7 +1284,7 @@ export default function RoomsBedsPage() {
                           placeholder="A"
                           maxLength={1}
                           disabled={false}
-                          className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none uppercase"
+                          className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none "
                           style={{ textTransform: 'uppercase' }}
                         />
                       </div>
@@ -961,17 +1381,20 @@ export default function RoomsBedsPage() {
           </div>
 
           <div>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={bedStatusData.isActive}
-                onChange={(e) => setBedStatusData({ ...bedStatusData, isActive: e.target.checked })}
-                className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-              />
-              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Active</span>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Status <span className="text-red-500">*</span>
             </label>
+            <select
+              value={bedStatusData.status}
+              onChange={(e) => setBedStatusData({ ...bedStatusData, status: e.target.value as 'vacant' | 'out of order' })}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              required
+            >
+              <option value="vacant">Vacant</option>
+              <option value="out of order">Out of Order</option>
+            </select>
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-              Check to set bed as active, uncheck to set as inactive
+              Select the bed status
             </p>
           </div>
 
@@ -1217,14 +1640,18 @@ export default function RoomsBedsPage() {
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               >
                 <option value="">-- Select a client --</option>
-                {clients.map((client) => (
-                  <option
-                    key={client._id || client.enrollId}
-                    value={client._id || client.enrollId?.toString() || ''}
-                  >
-                    {client.firstName} {client.lastName} {client.enrollId ? `(ID: ${client.enrollId})` : ''}
-                  </option>
-                ))}
+                {clients.map((client) => {
+                  const clientName = (client as any).name || `${client.firstName || ''} ${client.lastName || ''}`.trim();
+                  const clientId = client.enrollId || (client as any).id || client._id;
+                  return (
+                    <option
+                      key={client._id || client.enrollId || (client as any).id}
+                      value={client._id || client.enrollId?.toString() || (client as any).id?.toString() || ''}
+                    >
+                      {clientName} {clientId ? `(ID: ${clientId})` : ''}
+                    </option>
+                  );
+                })}
               </select>
             )}
             {clients.length === 0 && !isLoadingClients && (

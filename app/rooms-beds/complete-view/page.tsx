@@ -3,7 +3,8 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { getCompleteRoomsData, type CompleteRoomsData, type CompleteRoom } from '@/lib/api/rooms';
+import { getCompleteRoomsData, type CompleteRoomsData, type CompleteRoom, type CompleteRoomBed, type AssignmentHistoryEntry } from '@/lib/api/rooms';
+import moment from 'moment';
 
 export default function CompleteRoomsViewPage() {
     const router = useRouter();
@@ -64,7 +65,7 @@ export default function CompleteRoomsViewPage() {
         }
         return (
             <span className="px-2 py-1 text-xs rounded-full bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200">
-                Available
+                Vacant
             </span>
         );
     };
@@ -72,6 +73,21 @@ export default function CompleteRoomsViewPage() {
     return (
         <div>
             <div className="mb-6 flex items-center justify-between">
+                <style>
+                    {
+                        `
+                        /* Main CSS file for table header styling */
+
+table thead th {
+    background-color: #ff5c1f;
+    color: black;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+                        `
+                    }
+                </style>
                 <div>
                     <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Complete Rooms & Beds View</h1>
                     <p className="text-gray-600 dark:text-gray-400">View all rooms, beds, and their current status</p>
@@ -172,106 +188,110 @@ export default function CompleteRoomsViewPage() {
                         <table className="w-full">
                             <thead className="bg-gray-50 dark:bg-gray-900">
                                 <tr>
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                         S.No.
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                         Room Number
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                         Floor
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                         Bed Number
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                         Status
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                                        Active
+
+
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                        Client Name
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                                        Assigned User
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                        Assigned At
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                                        Enroll ID
-                                    </th>
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                                        Staff Number
-                                    </th>
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                                        Contact
-                                    </th>
+
+
                                 </tr>
                             </thead>
                             <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                                 {(() => {
                                     let serialNumber = 0;
                                     return filteredRooms
-                                        .sort((a, b) => {
-                                            // Sort by floor first, then by room number
-                                            if (a.floor !== b.floor) {
-                                                return a.floor - b.floor;
-                                            }
-                                            return parseInt(a.roomNumber) - parseInt(b.roomNumber);
-                                        })
-                                        .map((room) =>
-                                            room.beds.map((bed, bedIndex) => {
-                                                serialNumber++;
-                                                return (
-                                                    <tr
-                                                        key={`${room.roomId}-${bed.bedNumber}`}
-                                                        className={`hover:bg-gray-50 dark:hover:bg-gray-700 ${bed.status === 'occupied' ? 'bg-red-50 dark:bg-red-900/10' : ''
-                                                            }`}
-                                                    >
-                                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                            {serialNumber}
-                                                        </td>
-                                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
-                                                            {bedIndex === 0 ? room.roomNumber : ''}
-                                                        </td>
-                                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                            {bedIndex === 0 ? room.floor : ''}
-                                                        </td>
-                                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
-                                                            {bed.bedNumber}
-                                                        </td>
-                                                        <td className="px-6 py-4 whitespace-nowrap">
-                                                            {getStatusBadge(bed.status)}
-                                                        </td>
-                                                        <td className="px-6 py-4 whitespace-nowrap">
-                                                            <span
-                                                                className={`px-2 py-1 text-xs rounded-full ${bed.isActive
-                                                                    ? 'bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200'
-                                                                    : 'bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200'
+                                        .flatMap((room) =>
+                                            room.beds.flatMap((bed) => {
+                                                // If bed has assignment history, create a row for each history entry
+                                                if (bed.assignmentHistory && bed.assignmentHistory.length > 0) {
+                                                    return bed.assignmentHistory.map((historyEntry, historyIndex) => {
+                                                        serialNumber++;
+                                                        return (
+                                                            <tr
+                                                                key={`${room.roomId}-${bed.bedNumber}-${historyIndex}`}
+                                                                className={`hover:bg-gray-50 dark:hover:bg-gray-700 ${bed.status === 'occupied' ? 'bg-red-50 dark:bg-red-900/10' : ''
                                                                     }`}
                                                             >
-                                                                {bed.isActive ? 'Active' : 'Inactive'}
-                                                            </span>
-                                                        </td>
-                                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                                                            {bed.assignedUser ? (
-                                                                <div className="flex flex-col">
-                                                                    <span className="font-medium">{bed.assignedUser.name}</span>
-                                                                    {bed.assignedUser.email && (
-                                                                        <span className="text-xs text-gray-500 dark:text-gray-400">{bed.assignedUser.email}</span>
-                                                                    )}
-                                                                </div>
-                                                            ) : (
-                                                                <span className="text-gray-400 dark:text-gray-500">-</span>
-                                                            )}
-                                                        </td>
-                                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                            {bed.assignedUser ? bed.assignedUser.enrollId : '-'}
-                                                        </td>
-                                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                            {bed.assignedUser ? bed.assignedUser.staffNumber : '-'}
-                                                        </td>
-                                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                            {bed.assignedUser?.phone || '-'}
-                                                        </td>
-                                                    </tr>
-                                                );
+                                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                                    {serialNumber}
+                                                                </td>
+                                                                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                                                                    {room.roomNumber}
+                                                                </td>
+                                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                                    {room.floor}
+                                                                </td>
+                                                                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                                                                    {bed.bedNumber}
+                                                                </td>
+                                                                <td className="px-6 py-4 whitespace-nowrap">
+                                                                    {getStatusBadge(bed.status)}
+                                                                </td>
+
+                                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                                                                    {historyEntry.clientName || '-'}
+                                                                </td>
+                                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                                                                    {historyEntry.assignedAt
+                                                                        ? moment(historyEntry.assignedAt).format('MM/DD/YYYY HH:mm:ss')
+                                                                        : '-'}
+                                                                </td>
+
+                                                            </tr>
+                                                        );
+                                                    });
+                                                } else {
+                                                    // If no assignment history, show one row with bed info and empty history fields
+                                                    serialNumber++;
+                                                    return (
+                                                        <tr
+                                                            key={`${room.roomId}-${bed.bedNumber}`}
+                                                            className={`hover:bg-gray-50 dark:hover:bg-gray-700 ${bed.status === 'occupied' ? 'bg-red-50 dark:bg-red-900/10' : ''
+                                                                }`}
+                                                        >
+                                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                                {serialNumber}
+                                                            </td>
+                                                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                                                                {room.roomNumber}
+                                                            </td>
+                                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                                {room.floor}
+                                                            </td>
+                                                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                                                                {bed.bedNumber}
+                                                            </td>
+                                                            <td className="px-6 py-4 whitespace-nowrap">
+                                                                {getStatusBadge(bed.status)}
+                                                            </td>
+                                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                                                                {bed.assignedClientName || bed.assignedUser?.name || '-'}
+                                                            </td>
+                                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                                                                -
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                }
                                             })
                                         );
                                 })()}

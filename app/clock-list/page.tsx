@@ -3,11 +3,16 @@
 import { useState, useEffect, useRef } from 'react';
 import { getManualAttendanceRecords, type AttendanceRecord, type GetAttendanceRecordsParams } from '@/lib/api/attendance';
 import { getAllBeds } from '@/lib/api/rooms';
+import { getShelters, type Shelter } from '@/lib/api/shelters';
 import Pagination from '@/components/Pagination';
 import toast from 'react-hot-toast';
 import moment from 'moment';
+import DatePicker from 'react-datepicker';
+import 'react-datepicker/dist/react-datepicker.css';
+import { useAuth } from '@/contexts/AuthContext';
 
 export default function ClockListPage() {
+    const { user } = useAuth();
     const [records, setRecords] = useState<AttendanceRecord[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -16,19 +21,10 @@ export default function ClockListPage() {
     const [pageSize, setPageSize] = useState(15);
     const isInitialMount = useRef(true);
 
-    // Helper function to get date in YYYY-MM-DD format using moment
-    const getDateString = (date: Date): string => {
-        return moment(date).format('YYYY-MM-DD');
-    };
-
     // Filter states
     const [filters, setFilters] = useState<GetAttendanceRecordsParams>({
-        startdate: (() => {
-            const date = new Date();
-            date.setDate(date.getDate() - 7);
-            return getDateString(date);
-        })(), // Default: 7 days ago
-        enddate: getDateString(new Date()), // Default: today
+        startdate: moment(new Date()).format('MM-DD-YYYY'), // Default: today
+        enddate: moment(new Date()).format('MM-DD-YYYY'), // Default: today
         enrollId: undefined,
         staffNumber: '',
         staffName: '',
@@ -47,25 +43,87 @@ export default function ClockListPage() {
     const [beds, setBeds] = useState<string[]>([]);
     const [isLoadingBeds, setIsLoadingBeds] = useState(false);
 
-    // Fetch beds on mount
+    // State for shelter and bed filters
+    const [shelters, setShelters] = useState<Shelter[]>([]);
+    const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+
+    // Helper function to convert MM-DD-YYYY to YYYY-MM-DD for API
+    const convertDateForAPI = (dateStr: string): string => {
+        if (!dateStr) return '';
+        // If already in YYYY-MM-DD format, return as is
+        if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+            return dateStr;
+        }
+        // Convert MM-DD-YYYY to YYYY-MM-DD
+        const parsed = moment(dateStr, 'MM-DD-YYYY');
+        if (parsed.isValid()) {
+            return parsed.format('YYYY-MM-DD');
+        }
+        return dateStr;
+    };
+
+    // Fetch shelters on mount
+    useEffect(() => {
+        const fetchShelters = async () => {
+            try {
+                const response = await getShelters();
+                if (response.error) {
+                    console.error('Failed to fetch shelters:', response.error);
+                } else if (response.data?.data) {
+                    const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+
+                    // If user is a shelter, filter to only show their shelter
+                    if (user?.role === 'shelter' && user?.name) {
+                        // Match shelter by name (case-insensitive)
+                        const userShelter = sheltersData.find(
+                            (shelter) => shelter.name.toLowerCase() === user.name.toLowerCase()
+                        );
+
+                        if (userShelter) {
+                            // Only show the user's shelter
+                            setShelters([userShelter]);
+                        } else {
+                            // If no match found, show all but log a warning
+                            console.warn('Could not find matching shelter for user:', user.name);
+                            setShelters(sheltersData);
+                        }
+                    } else {
+                        // Admin or other roles see all shelters
+                        setShelters(sheltersData);
+                    }
+                }
+            } catch (error) {
+                console.error('Error fetching shelters:', error);
+            }
+        };
+
+        fetchShelters();
+    }, [user?.role, user?.name]);
+
+    // Fetch beds when shelter is selected
     useEffect(() => {
         const fetchBeds = async () => {
+            if (!selectedShelterId) {
+                setBeds([]);
+                return;
+            }
+
             setIsLoadingBeds(true);
             try {
-                const response = await getAllBeds();
+                const response = await getAllBeds(selectedShelterId);
                 if (response.error) {
                     console.error('Failed to fetch beds:', response.error);
                 } else if (response.data) {
-                    // Extract all unique bed numbers from bedrooms array
-                    const allBeds: string[] = [];
+                    // Extract unique bed numbers
+                    const bedNumbers: string[] = [];
                     response.data.bedrooms.forEach((bedroom) => {
-                        if (bedroom.bedNumber && !allBeds.includes(bedroom.bedNumber)) {
-                            allBeds.push(bedroom.bedNumber);
+                        if (bedroom.bedNumber && !bedNumbers.includes(bedroom.bedNumber)) {
+                            bedNumbers.push(bedroom.bedNumber);
                         }
                     });
                     // Sort bed numbers
-                    allBeds.sort();
-                    setBeds(allBeds);
+                    bedNumbers.sort();
+                    setBeds(bedNumbers);
                 }
             } catch (error) {
                 console.error('Error fetching beds:', error);
@@ -75,7 +133,7 @@ export default function ClockListPage() {
         };
 
         fetchBeds();
-    }, []);
+    }, [selectedShelterId]);
 
     // Fetch records on mount
     useEffect(() => {
@@ -84,13 +142,13 @@ export default function ClockListPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // Fetch records when page or page size changes
+    // Fetch records when page, page size, or selected shelter changes (but not on initial mount)
     useEffect(() => {
         if (!isInitialMount.current) {
             fetchRecords();
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [currentPage, pageSize]);
+    }, [currentPage, pageSize, selectedShelterId]);
 
     const fetchRecords = async () => {
         setIsLoading(true);
@@ -99,10 +157,18 @@ export default function ClockListPage() {
         try {
             // Validate dates before making API call
             if (filters.startdate && filters.enddate) {
-                const startDate = new Date(filters.startdate);
-                const endDate = new Date(filters.enddate);
+                const startDate = moment(filters.startdate, 'MM-DD-YYYY');
+                const endDate = moment(filters.enddate, 'MM-DD-YYYY');
 
-                if (endDate < startDate) {
+                if (!startDate.isValid() || !endDate.isValid()) {
+                    const errorMsg = 'Please enter valid dates in MM-DD-YYYY format';
+                    toast.error(errorMsg);
+                    setError(errorMsg);
+                    setIsLoading(false);
+                    return;
+                }
+
+                if (endDate.isBefore(startDate)) {
                     const errorMsg = 'End date must be after start date';
                     toast.error(errorMsg);
                     setError(errorMsg);
@@ -111,10 +177,14 @@ export default function ClockListPage() {
                 }
             }
 
-            const params: GetAttendanceRecordsParams = {
+            // Convert dates from MM-DD-YYYY to YYYY-MM-DD for API
+            const params: any = {
                 ...filters,
+                startdate: filters.startdate ? convertDateForAPI(filters.startdate) : undefined,
+                enddate: filters.enddate ? convertDateForAPI(filters.enddate) : undefined,
                 pageNum: currentPage,
                 limit: pageSize,
+                shelterId: selectedShelterId || undefined,
             };
 
             console.log('[Clock List Page] Fetching records with params:', params);
@@ -145,14 +215,17 @@ export default function ClockListPage() {
 
     const handleFilterChange = (key: keyof GetAttendanceRecordsParams, value: any) => {
         setFilters((prev) => {
-            // Format dates to YYYY-MM-DD format
+            // Format dates to MM-DD-YYYY format for display
             if (key === 'startdate' || key === 'enddate') {
                 if (value === '' || !value) {
                     return { ...prev, [key]: undefined };
                 }
-                // Ensure date is in YYYY-MM-DD format
-                const formattedDate = formatDate(value);
-                return { ...prev, [key]: formattedDate || value };
+                // Convert to MM-DD-YYYY format
+                const date = moment(value);
+                if (date.isValid()) {
+                    return { ...prev, [key]: date.format('MM-DD-YYYY') };
+                }
+                return { ...prev, [key]: value };
             }
             return {
                 ...prev,
@@ -161,15 +234,22 @@ export default function ClockListPage() {
         });
     };
 
-    // Helper function to format date as YYYY-MM-DD using moment
-    const formatDate = (date: Date | string | undefined): string => {
-        if (!date) return '';
-        // Use moment to parse and format the date
-        const momentDate = moment(date);
-        if (!momentDate.isValid()) {
+    // Helper function to format date as MM-DD-YYYY for display
+    const formatDate = (date: Date | string): string => {
+        if (typeof date === 'string') {
+            // If already in MM-DD-YYYY format, return as is
+            if (/^\d{2}-\d{2}-\d{4}$/.test(date)) {
+                return date;
+            }
+            // Try to parse and format to MM-DD-YYYY
+            const parsed = moment(date);
+            if (parsed.isValid()) {
+                return parsed.format('MM-DD-YYYY');
+            }
             return '';
         }
-        return momentDate.format('YYYY-MM-DD');
+        // If Date object, format it to MM-DD-YYYY
+        return moment(date).format('MM-DD-YYYY');
     };
 
     const handleApplyFilters = () => {
@@ -179,12 +259,10 @@ export default function ClockListPage() {
 
     const handleResetFilters = () => {
         const today = new Date();
-        const sevenDaysAgo = new Date();
-        sevenDaysAgo.setDate(today.getDate() - 7);
 
         const defaultFilters: GetAttendanceRecordsParams = {
-            startdate: getDateString(sevenDaysAgo),
-            enddate: getDateString(today),
+            startdate: moment(today).format('MM-DD-YYYY'),
+            enddate: moment(today).format('MM-DD-YYYY'),
             enrollId: undefined,
             staffNumber: '',
             staffName: '',
@@ -200,6 +278,8 @@ export default function ClockListPage() {
         };
         setFilters(defaultFilters);
         setCurrentPage(1);
+        setSelectedShelterId('');
+        setBeds([]);
     };
 
     const getModeDisplayLabel = (mode: number) => {
@@ -256,105 +336,100 @@ export default function ClockListPage() {
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 mb-6">
                 <div className="p-4 border-b border-gray-200 dark:border-gray-700">
                     <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Filters</h2>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+                    {/* All filters in one row */}
+                    <div className="flex flex-wrap items-end gap-4 mb-4">
+                        <div className="flex-1 min-w-[150px]">
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Shelter
+                            </label>
+                            <select
+                                value={selectedShelterId}
+                                onChange={(e) => {
+                                    setSelectedShelterId(e.target.value);
+                                    setBeds([]);
+                                }}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            >
+                                {user?.role === 'shelter' ? (
+                                    // For shelter users, only show their shelter (no "All Shelters" option)
+                                    shelters.length > 0 ? (
+                                        shelters.map((shelter) => (
+                                            <>
+                                                <option value="">Select</option>
+                                                <option key={shelter._id} value={shelter._id}>
+                                                    {shelter.name}
+                                                </option>
+                                            </>
+                                        ))
+                                    ) : (
+                                        <option value="">No shelter found</option>
+                                    )
+                                ) : (
+                                    // For admin/other users, show all shelters with "All Shelters" option
+                                    <>
+                                        <option value="">All Shelters</option>
+                                        {shelters.map((shelter) => (
+                                            <option key={shelter._id} value={shelter._id}>
+                                                {shelter.name}
+                                            </option>
+                                        ))}
+                                    </>
+                                )}
+                            </select>
+                        </div>
                         {/* Start Date */}
-                        <div>
+                        <div className="flex-1 min-w-[150px]">
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 Start Date
                             </label>
-                            <input
-                                type="date"
-                                value={filters.startdate ? formatDate(filters.startdate) : ''}
-                                onChange={(e) => {
-                                    const dateValue = e.target.value;
-                                    if (dateValue) {
-                                        handleFilterChange('startdate', dateValue);
+                            <DatePicker
+                                selected={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : null}
+                                onChange={(date: Date | null) => {
+                                    if (date) {
+                                        const formattedDate = moment(date).format('MM-DD-YYYY');
+                                        handleFilterChange('startdate', formattedDate);
                                     } else {
-                                        handleFilterChange('startdate', undefined);
+                                        handleFilterChange('startdate', '');
                                     }
                                 }}
+                                dateFormat="MM-dd-yyyy"
+                                placeholderText="MM-DD-YYYY"
                                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                                wrapperClassName="w-full"
                             />
                         </div>
 
                         {/* End Date */}
-                        <div>
+                        <div className="flex-1 min-w-[150px]">
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 End Date
                             </label>
-                            <input
-                                type="date"
-                                value={filters.enddate ? formatDate(filters.enddate) : ''}
-                                onChange={(e) => {
-                                    const dateValue = e.target.value;
-                                    if (dateValue) {
-                                        handleFilterChange('enddate', dateValue);
+                            <DatePicker
+                                selected={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : null}
+                                onChange={(date: Date | null) => {
+                                    if (date) {
+                                        const formattedDate = moment(date).format('MM-DD-YYYY');
+                                        handleFilterChange('enddate', formattedDate);
                                     } else {
-                                        handleFilterChange('enddate', undefined);
+                                        handleFilterChange('enddate', '');
                                     }
                                 }}
+                                dateFormat="MM-dd-yyyy"
+                                placeholderText="MM-DD-YYYY"
                                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                                wrapperClassName="w-full"
                             />
-                        </div>
-
-                        {/* Enroll ID */}
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Client Number
-                            </label>
-                            <input
-                                type="number"
-                                value={filters.enrollId || ''}
-                                onChange={(e) => {
-                                    const value = e.target.value ? parseInt(e.target.value) : undefined;
-                                    handleFilterChange('enrollId', value);
-                                }}
-                                placeholder="Client registration number"
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                            />
-                        </div>
-
-                        {/* Machine Type */}
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Machine Type
-                            </label>
-                            <select
-                                value={filters.machineType || ''}
-                                onChange={(e) => handleFilterChange('machineType', e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                            >
-                                <option value="">All Types</option>
-                                <option value="arrival">Arrival</option>
-                                <option value="departure">Departure</option>
-                            </select>
-                        </div>
-
-                        {/* Machine For */}
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Machine For
-                            </label>
-                            <select
-                                value={filters.machineFor || ''}
-                                onChange={(e) => handleFilterChange('machineFor', e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                            >
-                                <option value="">All</option>
-                                <option value="meals">Meals</option>
-                                <option value="attendance">Attendance</option>
-                            </select>
                         </div>
 
                         {/* Bed Number */}
-                        <div>
+                        <div className="flex-1 min-w-[150px]">
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 Bed Number
                             </label>
                             <select
                                 value={filters.bedNumber || ''}
                                 onChange={(e) => handleFilterChange('bedNumber', e.target.value)}
-                                disabled={isLoadingBeds}
+                                disabled={isLoadingBeds || !selectedShelterId}
                                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                                 <option value="">All Beds</option>
@@ -367,8 +442,8 @@ export default function ClockListPage() {
                         </div>
                     </div>
 
-                    {/* Filter Actions */}
-                    <div className="flex gap-3 mt-4">
+                    {/* Filter Actions - Reset and Search buttons in one row */}
+                    <div className="flex gap-3">
                         <button
                             onClick={handleResetFilters}
                             className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
@@ -405,25 +480,25 @@ export default function ClockListPage() {
                 <div className="overflow-x-auto">
                     {isLoading ? (
                         <div className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
-                                            <svg
+                            <svg
                                 className="animate-spin h-8 w-8 mx-auto mb-2"
-                                                xmlns="http://www.w3.org/2000/svg"
-                                                fill="none"
-                                                viewBox="0 0 24 24"
-                                            >
+                                xmlns="http://www.w3.org/2000/svg"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                            >
                                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                                <path
-                                                    className="opacity-75"
-                                                    fill="currentColor"
-                                                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                                                ></path>
-                                            </svg>
+                                <path
+                                    className="opacity-75"
+                                    fill="currentColor"
+                                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                                ></path>
+                            </svg>
                             Loading attendance records...
                         </div>
                     ) : records.length === 0 ? (
                         <div className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                             No attendance records found. Try adjusting your filters.
-                                        </div>
+                        </div>
                     ) : (
                         <>
                             <table className="w-full min-w-full">
@@ -456,7 +531,7 @@ export default function ClockListPage() {
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                             Entry Type
                                         </th>
-                                </tr>
+                                    </tr>
                                 </thead>
                                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                                     {records.map((record, index) => {
@@ -476,7 +551,7 @@ export default function ClockListPage() {
                                         const displayMachineType = normalizedMachineType || '-';
 
                                         return (
-                                    <tr key={record.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                                            <tr key={record.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {(currentPage - 1) * pageSize + index + 1}
                                                 </td>
@@ -487,30 +562,30 @@ export default function ClockListPage() {
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {displayDate}
-                                        </td>
+                                                </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {displayTime}
-                                        </td>
+                                                </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {record.assignedBedNumber || '-'}
-                                        </td>
+                                                </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {displayMachineType}
-                                        </td>
+                                                </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {record.machineFor || 'attendance'}
-                                        </td>
+                                                </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {getModeDisplayLabel(record.mode)}
-                                        </td>
+                                                </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {record.entryType || '-'}
-                                        </td>
-                                    </tr>
+                                                </td>
+                                            </tr>
                                         );
                                     })}
-                        </tbody>
-                    </table>
+                                </tbody>
+                            </table>
 
                             {/* Pagination */}
                             {totalPages > 0 && (

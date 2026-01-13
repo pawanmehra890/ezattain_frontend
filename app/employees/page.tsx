@@ -36,6 +36,7 @@ export default function EmployeesPage() {
   const [shelters, setShelters] = useState<Shelter[]>([]);
   const [selectedShelterId, setSelectedShelterId] = useState<string>('');
   const [selectedDepartmentId, setSelectedDepartmentId] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
@@ -101,20 +102,34 @@ export default function EmployeesPage() {
 
   // Fetch employees and shelters on mount
   useEffect(() => {
-    fetchEmployees();
     // Only fetch shelters if user is admin
     if (user?.role === 'admin') {
       fetchShelters();
     }
     fetchDepartments();
+    fetchEmployees();
   }, [user?.role]);
 
-  const fetchEmployees = async (filters?: { shelterId?: string; departmentId?: string | number }) => {
+  // Fetch employees when search query, shelter, or department changes (with debounce for search)
+  useEffect(() => {
+    const timeoutId = setTimeout(() => {
+      fetchEmployees({
+        shelterId: selectedShelterId || undefined,
+        departmentId: selectedDepartmentId ? Number(selectedDepartmentId) : undefined,
+        search: searchQuery || undefined,
+      });
+    }, searchQuery ? 500 : 0); // 500ms debounce only for search, immediate for filters
+
+    return () => clearTimeout(timeoutId);
+  }, [searchQuery, selectedShelterId, selectedDepartmentId]);
+
+  const fetchEmployees = async (filters?: { shelterId?: string; departmentId?: string | number; search?: string }) => {
     setIsLoading(true);
     try {
       const response = await getEmployees({
         shelterId: filters?.shelterId,
         departmentId: filters?.departmentId,
+        search: filters?.search,
       });
       if (response.error) {
         toast.error(response.error);
@@ -603,6 +618,18 @@ export default function EmployeesPage() {
           <div className="flex flex-col sm:flex-row gap-4 w-full lg:w-auto">
             <div className="w-full sm:w-60">
               <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Search (Phone/Email)
+              </label>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search by phone or email"
+                className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              />
+            </div>
+            <div className="w-full sm:w-60">
+              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Department
               </label>
               <select
@@ -613,6 +640,7 @@ export default function EmployeesPage() {
                   await fetchEmployees({
                     departmentId: value ? Number(value) : undefined,
                     shelterId: selectedShelterId || undefined,
+                    search: searchQuery || undefined,
                   });
                 }}
                 className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
@@ -639,6 +667,7 @@ export default function EmployeesPage() {
                     await fetchEmployees({
                       departmentId: selectedDepartmentId || undefined,
                       shelterId: value || undefined,
+                      search: searchQuery || undefined,
                     });
                   }}
                   className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"

@@ -391,12 +391,10 @@ export default function CheckInPage() {
               <input
                 type="date"
                 value={attendanceDate}
-                onChange={(e) => {
-                  const formattedDate = formatDate(e.target.value);
-                  setAttendanceDate(formattedDate || e.target.value);
-                }}
+                disabled
+                readOnly
                 required
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
               />
             </div>
             <div>

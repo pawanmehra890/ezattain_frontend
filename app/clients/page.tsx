@@ -103,7 +103,7 @@ export default function ClientsPage() {
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showFilters, setShowFilters] = useState(true);
-  const [filters, setFilters] = useState<GetEmployeesParams & { clientId?: string; bedNumber?: string }>({
+  const [filters, setFilters] = useState<GetEmployeesParams & { clientId?: string; roomNumber?: string; shelterId?: string }>({
     enrollId: undefined,
     staffNumber: '',
     name: '',
@@ -113,8 +113,10 @@ export default function ClientsPage() {
     pageNum: 1,
     limit: 50,
     clientId: '',
-    bedNumber: '',
+    roomNumber: '',
+    shelterId: '',
   });
+  const [selectedShelterId, setSelectedShelterId] = useState<string>('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -147,6 +149,7 @@ export default function ClientsPage() {
     shelterId: '',
     email: '',
     phone: '',
+    caresId: '',
   });
 
   // Available machines for assignment
@@ -210,7 +213,8 @@ export default function ClientsPage() {
         ...(filters.departmentIds && filters.departmentIds.length > 0 && { departmentIds: filters.departmentIds }),
         ...(filters.customerId && { customerId: filters.customerId }),
         ...(filters.clientId && filters.clientId.trim() !== '' && { clientId: filters.clientId.trim() }),
-        ...(filters.bedNumber && filters.bedNumber.trim() !== '' && { bedNumber: filters.bedNumber.trim() }),
+        ...(filters.roomNumber && filters.roomNumber.trim() !== '' && { roomNumber: filters.roomNumber.trim() }),
+        ...(filters.shelterId && filters.shelterId.trim() !== '' && { shelterId: filters.shelterId.trim() }),
         pageNum: filters.pageNum || 1,
         limit: filters.limit || 50,
       };
@@ -307,6 +311,9 @@ export default function ClientsPage() {
       customerId: undefined,
       pageNum: 1,
       limit: 50,
+      clientId: '',
+      roomNumber: '',
+      shelterId: '',
     });
     setTimeout(() => {
       fetchClients();
@@ -395,6 +402,7 @@ export default function ClientsPage() {
         shelterId: shelterId,
         email: client.email || '',
         phone: formattedPhone,
+        caresId: client.caresId || '',
       });
     } else {
       setEditingClient(null);
@@ -417,6 +425,7 @@ export default function ClientsPage() {
         shelterId: shelterId,
         email: '',
         phone: '',
+        caresId: '',
       });
     }
     setIsModalOpen(true);
@@ -556,6 +565,7 @@ export default function ClientsPage() {
       shelterId: shelterId,
       email: '',
       phone: '',
+      caresId: '',
     });
   };
 
@@ -639,6 +649,7 @@ export default function ClientsPage() {
           ...(formData.shelterId && { shelterId: formData.shelterId }),
           email: formData.email,
           phone: removePhoneFormatting(formData.phone.trim()),
+          ...(formData.caresId && formData.caresId.trim() !== '' && { caresId: formData.caresId.trim() }),
         };
 
         const response = await updateUser(updateData);
@@ -665,6 +676,7 @@ export default function ClientsPage() {
         ...(formData.shelterId && { shelterId: formData.shelterId }),
         email: formData.email,
         phone: removePhoneFormatting(formData.phone.trim()),
+        ...(formData.caresId && formData.caresId.trim() !== '' && { caresId: formData.caresId.trim() }),
       };
 
       const response = await addEmployee(employeeData);
@@ -862,28 +874,50 @@ export default function ClientsPage() {
         const name = `${client.firstName || ''} ${client.lastName || ''}`.trim() || '-';
         const mobile = client.phone || client.mobile ? formatPhoneNumber(client.phone || client.mobile || '') : '-';
         const email = client.email || '-';
-        const bedNumber = client.bed?.bedNumber || client.bedNumber || '-';
-        const status = client.status || '-';
+        const roomNumber = client.bed?.roomNumber || '-';
+        const shelterName = client.shelterName || '-';
 
-        return [
+        const row: any[] = [
           index + 1, // S. No
           client.enrollId || '-', // Client ID
-          bedNumber, // Bed Number
+        ];
+
+        // Add Shelter column only for admin
+        if (user?.role === 'admin') {
+          row.push(shelterName); // Shelter
+        }
+
+        row.push(
+          roomNumber, // Room Number
           name, // Name
           mobile, // Mobile Number
           email, // Email
-        ];
+        );
+
+        return row;
       });
 
-      // Calculate total table width and center it
-      // Column widths: 18 + 22 + 35 + 28 + 35 + 20 + 25 = 183mm
-      const totalTableWidth = 18 + 22 + 35 + 28 + 35 + 20 + 25; // Sum of all column widths
+      // Define column headers
+      const headers: string[] = ['S. No', 'Client ID'];
+      if (user?.role === 'admin') {
+        headers.push('Shelter');
+      }
+      headers.push('Room Number', 'Client Name', 'Mobile Number', 'Email');
+
+      // Calculate column widths
+      const baseWidths = [18, 22]; // S. No, Client ID
+      if (user?.role === 'admin') {
+        baseWidths.push(30); // Shelter
+      }
+      baseWidths.push(25, 35, 28, 35); // Room Number, Client Name, Mobile Number, Email
+
+      const totalTableWidth = baseWidths.reduce((sum, width) => sum + width, 0);
       const equalMargin = (pageWidth - totalTableWidth) / 2; // Center the table
 
       // Add table with styling matching the UI table
       autoTable(doc, {
         startY: yPos,
-        head: [['S. No', 'Client ID', 'Bed Number', 'Client Name', 'Mobile Number', 'Email']],
+        head: [headers],
         body: tableData,
         theme: 'grid',
         headStyles: {
@@ -914,15 +948,25 @@ export default function ClientsPage() {
           overflow: 'linebreak'
         },
         margin: { left: equalMargin, right: equalMargin },
-        columnStyles: {
-          0: { cellWidth: 18, halign: 'center' }, // S. No
-          1: { cellWidth: 22, halign: 'center' }, // Client ID
-          2: { cellWidth: 35, halign: 'left' }, // Name
-          3: { cellWidth: 28, halign: 'left' }, // Mobile Number
-          4: { cellWidth: 35, halign: 'left' }, // Email
-          5: { cellWidth: 20, halign: 'center' }, // Bed Number
-          6: { cellWidth: 25, halign: 'center' }, // Status - increased width to prevent cutoff
-        },
+        columnStyles: (() => {
+          const styles: any = {
+            0: { cellWidth: 18, halign: 'center' }, // S. No
+            1: { cellWidth: 22, halign: 'center' }, // Client ID
+          };
+          if (user?.role === 'admin') {
+            styles[2] = { cellWidth: 30, halign: 'left' }; // Shelter
+            styles[3] = { cellWidth: 25, halign: 'left' }; // Room Number
+            styles[4] = { cellWidth: 35, halign: 'left' }; // Client Name
+            styles[5] = { cellWidth: 28, halign: 'left' }; // Mobile Number
+            styles[6] = { cellWidth: 35, halign: 'left' }; // Email
+          } else {
+            styles[2] = { cellWidth: 25, halign: 'left' }; // Room Number
+            styles[3] = { cellWidth: 35, halign: 'left' }; // Client Name
+            styles[4] = { cellWidth: 28, halign: 'left' }; // Mobile Number
+            styles[5] = { cellWidth: 35, halign: 'left' }; // Email
+          }
+          return styles;
+        })(),
       });
 
       // Generate filename with timestamp
@@ -972,6 +1016,25 @@ export default function ClientsPage() {
         <div className="p-4">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Filters</h2>
           <div className="flex flex-wrap items-end gap-4">
+            {user?.role === 'admin' && (
+              <div className="flex-1 min-w-[150px]">
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                  Shelter
+                </label>
+                <select
+                  value={filters.shelterId || ''}
+                  onChange={(e) => setFilters({ ...filters, shelterId: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
+                >
+                  <option value="">All Shelters</option>
+                  {shelters.map((shelter) => (
+                    <option key={shelter._id} value={shelter._id}>
+                      {shelter.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="flex-1 min-w-[150px]">
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
                 Client ID
@@ -998,16 +1061,17 @@ export default function ClientsPage() {
             </div>
             <div className="flex-1 min-w-[150px]">
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-                Bed Number
+                Room Number
               </label>
               <input
                 type="text"
-                value={filters.bedNumber || ''}
-                onChange={(e) => setFilters({ ...filters, bedNumber: e.target.value })}
-                placeholder="Enter Bed Number"
+                value={filters.roomNumber || ''}
+                onChange={(e) => setFilters({ ...filters, roomNumber: e.target.value })}
+                placeholder="Enter Room Number"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
               />
             </div>
+
             <div className="flex items-center gap-2">
               <button
                 onClick={handleApplyFilters}
@@ -1059,14 +1123,14 @@ export default function ClientsPage() {
             />
           </div>
           <div className="flex gap-2">
-            <button
+            {/* <button
               className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
               View room History
-            </button>
+            </button> */}
             <button
               onClick={handleSyncUsers}
               disabled={isSyncing}
@@ -1144,8 +1208,13 @@ export default function ClientsPage() {
                   <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
                     Client ID
                   </th>
+                  {user?.role === 'admin' && (
+                    <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                      Shelter
+                    </th>
+                  )}
                   <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
-                    Bed Number
+                    Room Number
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
                     Client  Name
@@ -1181,8 +1250,13 @@ export default function ClientsPage() {
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         {client.enrollId || '-'}
                       </td>
+                      {user?.role === 'admin' && (
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                          {client.shelterName || '-'}
+                        </td>
+                      )}
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {client.bed?.bedNumber || client.bedNumber || '-'}
+                        {client.bed?.roomNumber || '-'}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                         {client.firstName} {client.lastName}
@@ -1636,6 +1710,19 @@ export default function ClientsPage() {
               />
             </div>
           )}
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              CARES ID
+            </label>
+            <input
+              type="text"
+              value={formData.caresId}
+              onChange={(e) => setFormData({ ...formData, caresId: e.target.value })}
+              placeholder="Enter CARES ID"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+            />
+          </div>
 
           <div className="flex justify-end gap-3 pt-4">
             <button

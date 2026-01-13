@@ -69,6 +69,7 @@ export const API_CONFIG = {
       COMPLETE_DATA: '/rooms/complete-data',
       GET_BEDS: '/rooms/beds',
       GET_BEDS_BY_SHELTER: (shelterId: string) => `/rooms/shelter/${shelterId}/beds`,
+      UNASSIGNED_CLIENTS: '/rooms/unassigned-clients',
     },
     CHECK_IN_OUT: {
       GET_ROOM_BEDS: (roomNumber: string) => `/check-in-check-out/rooms/${roomNumber}/beds`,

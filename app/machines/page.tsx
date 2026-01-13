@@ -32,6 +32,7 @@ export default function MachinesPage() {
     const [selectedDevice, setSelectedDevice] = useState<Device | null>(null);
     const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([]);
     const [shelters, setShelters] = useState<Array<{ _id: string; name: string; customerId?: number }>>([]);
+    const [selectedShelterId, setSelectedShelterId] = useState<string>('');
     const [formData, setFormData] = useState<AddDeviceRequest>({
         series: '',
         type: 9, // Default to AI dynamic face machine
@@ -55,13 +56,23 @@ export default function MachinesPage() {
     useEffect(() => {
         fetchDepartments();
         fetchShelters();
+        // For shelter users, set their shelter ID
+        if (user?.role === 'shelter' && user?.shelterId) {
+            setSelectedShelterId(user.shelterId);
+        }
+    }, [user?.role, user?.shelterId]);
+
+    // Fetch devices when shelter filter changes
+    useEffect(() => {
         fetchDevices();
-    }, []);
+    }, [selectedShelterId]);
 
     const fetchDevices = async () => {
         setIsLoading(true);
         try {
-            const response = await getDevices();
+            // Use shelterId from filter, or user's shelterId for shelter users
+            const shelterIdToUse = selectedShelterId || (user?.role === 'shelter' && user?.shelterId ? user.shelterId : undefined);
+            const response = await getDevices(shelterIdToUse);
             if (response.error) {
                 toast.error(response.error);
                 return;
@@ -300,6 +311,39 @@ export default function MachinesPage() {
             <div className="mb-6">
                 <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Machines</h1>
                 <p className="text-gray-600 dark:text-gray-400">Manage machines and their assignments</p>
+            </div>
+
+            {/* Shelter Filter */}
+            <div className="mb-6 bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
+                <div className="flex flex-col sm:flex-row gap-4 items-end">
+                    {user?.role === 'admin' && (
+                        <div className="w-full sm:w-60">
+                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Shelter
+                            </label>
+                            <select
+                                value={selectedShelterId}
+                                onChange={(e) => setSelectedShelterId(e.target.value)}
+                                className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            >
+                                <option value="">All Shelters</option>
+                                {shelters.map((shelter) => (
+                                    <option key={shelter._id} value={shelter._id}>
+                                        {shelter.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
+                    {selectedShelterId && (
+                        <button
+                            onClick={() => setSelectedShelterId('')}
+                            className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors whitespace-nowrap"
+                        >
+                            Reset Filter
+                        </button>
+                    )}
+                </div>
             </div>
 
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">

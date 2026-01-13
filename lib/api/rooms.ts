@@ -2,11 +2,14 @@ import { API_CONFIG, getApiUrl } from '../config';
 import axiosInstance from './interceptor';
 import { AxiosError } from 'axios';
 import { extractApiErrorMessage } from './errorHandler';
+import type { ExtendedClient } from './clients';
 
 export interface Bed {
   bedNumber: string;
-  isActive: boolean;
+  isActive: boolean; // Keep for backward compatibility
+  status?: 'vacant' | 'out of order' | 'occupied'; // New status field
   assignedUserId?: number | null;
+  assignedClientName?: string | null;
   assignedUser?: {
     enrollId: string;
     staffNumber: string;
@@ -15,7 +18,6 @@ export interface Bed {
     email?: string;
     phone?: string;
   } | null;
-  status?: string;
 }
 
 export interface RoomWithAssignments {
@@ -30,10 +32,19 @@ export interface RoomWithAssignments {
   updatedAt?: string;
 }
 
+export interface AssignmentHistoryEntry {
+  enrollId: number;
+  clientName?: string | null;
+  assignedAt: string;
+  assignedBy?: string | null;
+  notes?: string | null;
+}
+
 export interface CompleteRoomBed {
   bedNumber: string;
   isActive: boolean;
   assignedUserId?: number | null;
+  assignedClientName?: string | null;
   assignedUser?: {
     enrollId: string;
     staffNumber: string;
@@ -43,6 +54,7 @@ export interface CompleteRoomBed {
     phone?: string;
   } | null;
   status: string;
+  assignmentHistory?: AssignmentHistoryEntry[];
 }
 
 export interface CompleteRoom {
@@ -98,19 +110,30 @@ export interface Room {
   roomNumber: string;
   floor: number;
   beds: Bed[];
+  shelterId?: string | null;
+  shelter?: {
+    _id: string;
+    name: string;
+  } | null;
   createdAt?: string;
   updatedAt?: string;
+}
+
+
+export interface CreateBedRequest {
+  bedNumber: string;
+  status: 'vacant' | 'out of order';
 }
 
 export interface CreateRoomWithBedsRequest {
   roomNumber: string;
   floor: number;
-  beds: Bed[];
+  beds: CreateBedRequest[];
 }
 
 export interface UpdateBedStatusRequest {
   bedNumber: string;
-  isActive: boolean;
+  status: 'vacant' | 'out of order';
 }
 
 export interface ApiResponse<T> {
@@ -126,16 +149,38 @@ export interface RoomsApiResponse {
 }
 
 /**
+
+/**
+ * Filters for getting rooms
+ */
+export interface GetRoomsFilters {
+  shelterId?: string;
+  room?: string;
+  status?: 'vacant' | 'out of order' | 'occupied';
+}
+
+/**
  * Get all rooms
  */
-export async function getRooms(shelterId?: string): Promise<ApiResponse<Room[]>> {
+export async function getRooms(filters?: GetRoomsFilters): Promise<ApiResponse<Room[]>> {
   try {
-    const response = await axiosInstance.get<RoomsApiResponse>(
-      getApiUrl(API_CONFIG.ENDPOINTS.ROOMS.BASE),
-      shelterId ? {
-        params: { shelterId },
-      } : {}
-    );
+    // Build query parameters using URLSearchParams
+    const queryParams = new URLSearchParams();
+
+    if (filters?.shelterId) {
+      queryParams.append('shelterId', filters.shelterId);
+    }
+    if (filters?.room) {
+      queryParams.append('room', filters.room);
+    }
+    if (filters?.status) {
+      queryParams.append('status', filters.status);
+    }
+
+    const url = getApiUrl(API_CONFIG.ENDPOINTS.ROOMS.BASE);
+    const fullUrl = queryParams.toString() ? `${url}?${queryParams.toString()}` : url;
+
+    const response = await axiosInstance.get<RoomsApiResponse>(fullUrl);
 
     if (response.data.statusCode !== 200 || !response.data.data) {
       return {
@@ -314,6 +359,7 @@ export async function deleteBed(roomId: string, bedNumber: string): Promise<ApiR
  */
 export interface AssignBedRequest {
   enrollId: number;
+  clientName?: string; // Optional client name
 }
 
 export async function assignBed(
@@ -481,7 +527,7 @@ export async function getCompleteRoomsData(): Promise<ApiResponse<CompleteRoomsD
 export async function getAllBeds(shelterId?: string): Promise<ApiResponse<BedsResponse>> {
   try {
     // Use shelter-specific endpoint if shelterId is provided
-    const endpoint = shelterId 
+    const endpoint = shelterId
       ? getApiUrl(API_CONFIG.ENDPOINTS.ROOMS.GET_BEDS_BY_SHELTER(shelterId))
       : getApiUrl(API_CONFIG.ENDPOINTS.ROOMS.GET_BEDS);
 
@@ -511,3 +557,31 @@ export async function getAllBeds(shelterId?: string): Promise<ApiResponse<BedsRe
   }
 }
 
+/**
+ * Get unassigned clients (clients without bed assignments)
+ */
+export async function getUnassignedClients(): Promise<ApiResponse<ExtendedClient[]>> {
+  try {
+    const response = await axiosInstance.get<{
+      statusCode: number;
+      message: string;
+      error?: string;
+      data?: ExtendedClient[];
+    }>(API_CONFIG.ENDPOINTS.ROOMS.UNASSIGNED_CLIENTS);
+
+    // Handle success response
+    if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+      return {
+        data: response.data.data || [],
+        message: response.data.message || 'Unassigned clients fetched successfully',
+      };
+    }    // Handle error response
+    return {
+      error: response.data.error || response.data.message || 'Failed to fetch unassigned clients',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to fetch unassigned clients'),
+    };
+  }
+}
