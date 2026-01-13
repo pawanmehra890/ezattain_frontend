@@ -232,7 +232,16 @@ async function loadLocalEmployeeData(): Promise<EmployeeResponse | null> {
 /**
  * Extended Client interface with all employee fields
  */
+export interface BedInfo {
+    roomId?: string;
+    roomNumber?: string;
+    bedNumber?: string;
+    floor?: number;
+}
+
 export interface ExtendedClient extends Client {
+    bed?: BedInfo;
+    id?: number | string; // ID from API (can be number or string, used for bed history)
     // Employee fields
     enrollId?: string;
     staffNumber?: string;
@@ -742,14 +751,52 @@ export async function syncUsers(): Promise<ApiResponse<{ success: boolean; messa
     }
 }
 
-export async function getAllClients(params: GetEmployeesParams = {}): Promise<ApiResponse<ExtendedClient[]>> {
+export async function getAllClients(params: GetEmployeesParams & { clientId?: string; bedNumber?: string } = {}): Promise<ApiResponse<ExtendedClient[]>> {
     try {
-        // Call API endpoint /api/users
+        // Build query parameters
+        const queryParams = new URLSearchParams();
+
+        if (params.enrollId !== undefined && params.enrollId !== null) {
+            queryParams.append('enrollId', params.enrollId.toString());
+        }
+        if (params.staffNumber && params.staffNumber.trim() !== '') {
+            queryParams.append('staffNumber', params.staffNumber.trim());
+        }
+        if (params.name && params.name.trim() !== '') {
+            queryParams.append('name', params.name.trim());
+        }
+        if (params.mobile && params.mobile.trim() !== '') {
+            queryParams.append('mobile', params.mobile.trim());
+        }
+        if (params.departmentIds && params.departmentIds.length > 0) {
+            params.departmentIds.forEach(id => queryParams.append('departmentIds', id.toString()));
+        }
+        if (params.customerId !== undefined && params.customerId !== null) {
+            queryParams.append('customerId', params.customerId.toString());
+        }
+        if (params.clientId && params.clientId.trim() !== '') {
+            queryParams.append('clientId', params.clientId.trim());
+        }
+        if (params.bedNumber && params.bedNumber.trim() !== '') {
+            queryParams.append('bedNumber', params.bedNumber.trim());
+        }
+        if (params.pageNum) {
+            queryParams.append('pageNum', params.pageNum.toString());
+        }
+        if (params.limit) {
+            queryParams.append('limit', params.limit.toString());
+        }
+
+        // Call API endpoint /api/users with query parameters
+        const endpoint = queryParams.toString()
+            ? `${API_CONFIG.ENDPOINTS.CLIENTS.BASE}?${queryParams.toString()}`
+            : API_CONFIG.ENDPOINTS.CLIENTS.BASE;
+
         const response = await axiosInstance.get<{
             statusCode: number;
             message: string;
             data: any[];
-        }>(API_CONFIG.ENDPOINTS.CLIENTS.BASE);
+        }>(endpoint);
 
         if (response.data.statusCode !== 200 || !response.data.data) {
             return {
@@ -774,7 +821,7 @@ export async function getAllClients(params: GetEmployeesParams = {}): Promise<Ap
             }
 
             return {
-                _id: user._id || user.id?.toString(),
+                _id: user._id || user.id?.toString() || '',
                 firstName,
                 lastName,
                 phone: user.mobile || user.phone || '',
@@ -782,7 +829,8 @@ export async function getAllClients(params: GetEmployeesParams = {}): Promise<Ap
                 caresId: user.staffNumber || user.enrollId,
                 language: '',
                 country: '',
-                bedNumber: '',
+                bedNumber: user.bed?.bedNumber || user.bedNumber || '',
+                bed: user.bed || (user.bedNumber ? { bedNumber: user.bedNumber } : undefined),
                 assignMachine: '',
                 status,
                 checkInDate: user.staffDateStr || user.staffDate || '',
@@ -790,6 +838,8 @@ export async function getAllClients(params: GetEmployeesParams = {}): Promise<Ap
                 // Extended employee fields
                 enrollId: user.enrollId,
                 staffNumber: user.staffNumber,
+                // Include id field for bed history navigation
+                id: user.id || user.enrollId || user._id,
                 idNumber: user.idNumber,
                 icCard: user.icCard,
                 punchPwd: user.punchPwd?.toString(),
@@ -948,6 +998,84 @@ export async function deleteClient(enrollId: number | string): Promise<ApiRespon
     } catch (error) {
         return {
             error: error instanceof Error ? error.message : 'Failed to delete client',
+        };
+    }
+}
+
+export interface BedHistoryEntry {
+    _id?: string;
+    roomId?: string;
+    roomNumber?: string;
+    bedNumber?: string;
+    floor?: number;
+    action?: string; // 'assigned' | 'unassigned'
+    attendanceTime?: string;
+    userName?: string;
+    enrollId?: number | string;
+    source?: string;
+    isCurrent?: boolean;
+    // Legacy fields for backward compatibility
+    clientId?: string;
+    bed?: {
+        roomId?: string;
+        roomNumber?: string;
+        bedNumber?: string;
+        floor?: number;
+    };
+    assignedAt?: string;
+    unassignedAt?: string;
+    status?: string;
+}
+
+export interface BedHistoryResponse {
+    user?: {
+        id?: number;
+        enrollId?: string;
+        name?: string;
+        email?: string;
+        phone?: string;
+    };
+    client?: any;
+    currentBed?: {
+        roomId?: string;
+        roomNumber?: string;
+        bedNumber?: string;
+        floor?: number;
+        isActive?: boolean;
+    };
+    bedHistory?: BedHistoryEntry[];
+    data?: BedHistoryEntry[] | {
+        bedHistory?: BedHistoryEntry[];
+    };
+    total?: number;
+}
+
+/**
+ * Get bed history for a client by enrollId
+ */
+export async function getBedHistory(enrollId: string): Promise<ApiResponse<BedHistoryResponse>> {
+    try {
+        const endpoint = API_CONFIG.ENDPOINTS.USERS.BED_HISTORY(enrollId);
+        const response = await axiosInstance.get<{
+            statusCode: number;
+            message: string;
+            data?: BedHistoryResponse;
+            error?: string;
+        }>(endpoint);
+
+        if (response.data.statusCode === 200 && response.data.data) {
+            return {
+                data: response.data.data,
+                message: response.data.message || 'Bed history fetched successfully',
+            };
+        }
+
+        return {
+            error: response.data.error || response.data.message || 'Failed to fetch bed history',
+        };
+    } catch (error) {
+        return {
+            error: extractApiErrorMessage(error, 'Failed to fetch bed history'),
         };
     }
 }

@@ -250,40 +250,23 @@ export default function CheckInPage() {
 
       {/* Action Type Selection - 2 Columns */}
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6 mb-6">
-        <div className="mb-4">
+        <div className="mb-4 w-1/2">
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
             Action Type <span className="text-red-500">*</span>
           </label>
-          <div className="grid grid-cols-2 gap-4">
-            <button
-              type="button"
-              onClick={() => {
-                setActionType('check-in');
-                setSelectedBed('');
-                setBedUserDetails(null);
-              }}
-              className={`px-4 py-3 rounded-md font-medium transition-colors ${actionType === 'check-in'
-                ? 'bg-blue-600 text-white hover:bg-blue-700'
-                : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
-                }`}
-            >
-              Arrive
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActionType('check-out');
-                setSelectedBed('');
-                setBedUserDetails(null);
-              }}
-              className={`px-4 py-3 rounded-md font-medium transition-colors ${actionType === 'check-out'
-                ? 'bg-red-600 text-white hover:bg-red-700'
-                : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
-                }`}
-            >
-              Departure
-            </button>
-          </div>
+          <select
+            value={actionType}
+            onChange={(e) => {
+              const newActionType = e.target.value as 'check-in' | 'check-out';
+              setActionType(newActionType);
+              setSelectedBed('');
+              setBedUserDetails(null);
+            }}
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+          >
+            <option value="check-in">Arrive</option>
+            <option value="check-out">Departure</option>
+          </select>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">

@@ -1,7 +1,9 @@
 'use client';
 
+import '../main.css';
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
+import Link from 'next/link';
 import Modal from '@/components/Modal';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useAuth } from '@/contexts/AuthContext';
@@ -21,17 +23,29 @@ import {
 import { getDepartments } from '@/lib/api/departments';
 import { getShelters } from '@/lib/api/shelters';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
+import { getAdminLogo, getShelterLogo } from '@/lib/api/logos';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import moment from 'moment';
 
 interface Pass {
-  _id: string;
+  id: string;
   passNumber: string;
   issueDate: string;
   expiryDate: string;
   status: 'active' | 'expired' | 'revoked';
 }
 
+interface Bed {
+  roomId?: string;
+  roomNumber?: string;
+  bedNumber?: string;
+  floor?: number;
+}
+
 interface Client {
   _id: string;
+  id?: number | string; // ID from API (can be number or string)
   firstName: string;
   lastName: string;
   name?: string;
@@ -42,6 +56,7 @@ interface Client {
   language?: string;
   country?: string;
   bedNumber?: string;
+  bed?: Bed;
   machineId?: string;
   checkInDate: string;
   status: 'checked in' | 'checked out' | 'awol';
@@ -88,7 +103,7 @@ export default function ClientsPage() {
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showFilters, setShowFilters] = useState(true);
-  const [filters, setFilters] = useState<GetEmployeesParams>({
+  const [filters, setFilters] = useState<GetEmployeesParams & { clientId?: string; bedNumber?: string }>({
     enrollId: undefined,
     staffNumber: '',
     name: '',
@@ -97,6 +112,8 @@ export default function ClientsPage() {
     customerId: undefined,
     pageNum: 1,
     limit: 50,
+    clientId: '',
+    bedNumber: '',
   });
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
@@ -119,8 +136,11 @@ export default function ClientsPage() {
   const [shelters, setShelters] = useState<Array<{ _id: string; name: string; customerId?: number }>>([]);
   const [formData, setFormData] = useState({
     enrollId: '',
+    enrollIdManual: '', // Manual 3 digits part (for shelter users)
     staffNumber: '',
-    name: '',
+    firstName: '',
+    lastName: '',
+    name: '', // Will be concatenated from firstName + lastName
     departmentId: '28581', // Default department ID
     punchPwd: '',
     sex: '' as '' | '0' | '1',
@@ -182,13 +202,15 @@ export default function ClientsPage() {
     setError(null);
     try {
       // Build filter params
-      const filterParams: GetEmployeesParams = {
+      const filterParams: any = {
         ...(filters.enrollId && { enrollId: filters.enrollId }),
         ...(filters.staffNumber && filters.staffNumber.trim() !== '' && { staffNumber: filters.staffNumber }),
         ...(filters.name && filters.name.trim() !== '' && { name: filters.name }),
         ...(filters.mobile && filters.mobile.trim() !== '' && { mobile: filters.mobile }),
         ...(filters.departmentIds && filters.departmentIds.length > 0 && { departmentIds: filters.departmentIds }),
         ...(filters.customerId && { customerId: filters.customerId }),
+        ...(filters.clientId && filters.clientId.trim() !== '' && { clientId: filters.clientId.trim() }),
+        ...(filters.bedNumber && filters.bedNumber.trim() !== '' && { bedNumber: filters.bedNumber.trim() }),
         pageNum: filters.pageNum || 1,
         limit: filters.limit || 50,
       };
@@ -199,6 +221,7 @@ export default function ClientsPage() {
       } else if (response.data) {
         const transformedClients = response.data.map((client: ApiClient) => ({
           _id: client._id || '',
+          id: (client as any).id || client.enrollId || client._id, // Use id, enrollId, or _id as fallback
           firstName: client.firstName,
           lastName: client.lastName,
           phone: client.phone,
@@ -207,6 +230,7 @@ export default function ClientsPage() {
           language: client.language,
           country: client.country,
           bedNumber: client.bedNumber,
+          bed: client.bed || (client.bedNumber ? { bedNumber: client.bedNumber } : undefined),
           machineId: client.assignMachine || client.machineId,
           checkInDate: client.checkInDate || new Date().toISOString().split('T')[0],
           status: normalizeStatus(client.status),
@@ -320,26 +344,51 @@ export default function ClientsPage() {
   const handleOpenModal = (client?: Client) => {
     if (client) {
       setEditingClient(client);
-      // Combine firstName and lastName into name
-      const fullName = `${client.firstName} ${client.lastName}`.trim();
+      // Split name into firstName and lastName if available, otherwise use firstName and lastName from client
+      let firstName = client.firstName || '';
+      let lastName = client.lastName || '';
+
+      // If name exists but firstName/lastName don't, try to split the name
+      if (!firstName && !lastName && client.name) {
+        const nameParts = client.name.trim().split(/\s+/);
+        firstName = nameParts[0] || '';
+        lastName = nameParts.slice(1).join(' ') || '';
+      }
+
       // Use shelterId directly from client data, or find from customerId if not available
       let shelterId = client.shelterId || '';
       if (!shelterId && client.customerId) {
         const matchingShelter = shelters.find(s => s.customerId === client.customerId);
         shelterId = matchingShelter?._id || '';
       }
-      // For shelter users, auto-select their shelter
-      if (user?.role === 'shelter' && !shelterId) {
+      // For shelter/staff users, auto-select their shelter
+      if ((user?.role === 'shelter' || user?.role === 'staff') && !shelterId) {
         const userShelter = shelters.find(s => s.name === user.name);
         shelterId = userShelter?._id || '';
       }
       // Format phone number for display
       const phoneValue = client.phone || client.mobile || '';
       const formattedPhone = phoneValue ? formatPhoneNumber(phoneValue) : '';
+
+      // Split enrollId if it's 6 digits and user is shelter/staff (first 3 = shelter code, last 3 = manual)
+      let enrollIdFull = client.enrollId?.toString() || '';
+      let enrollIdManual = '';
+      if ((user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode && enrollIdFull.length === 6) {
+        const shelterCode = user.shelterCode.padStart(3, '0'); // Ensure 3 digits
+        if (enrollIdFull.startsWith(shelterCode)) {
+          enrollIdManual = enrollIdFull.slice(3);
+        } else {
+          enrollIdFull = client.enrollId?.toString() || '';
+        }
+      }
+
       setFormData({
-        enrollId: client.enrollId || '',
+        enrollId: enrollIdFull,
+        enrollIdManual: enrollIdManual,
         staffNumber: client.staffNumber || client.caresId || '',
-        name: fullName || client.name || '',
+        firstName: firstName,
+        lastName: lastName,
+        name: `${firstName} ${lastName}`.trim(), // Concatenate for API
         departmentId: client.departmentId?.toString() || '28581', // Use client's departmentId or default
         punchPwd: client.punchPwd || '',
         sex: client.sex?.toString() === '0' || client.sex?.toString() === '1' ? (client.sex.toString() as '0' | '1') : '',
@@ -349,15 +398,18 @@ export default function ClientsPage() {
       });
     } else {
       setEditingClient(null);
-      // For shelter users, auto-select their shelter
+      // For shelter/staff users, auto-select their shelter
       let shelterId = '';
-      if (user?.role === 'shelter') {
+      if (user?.role === 'shelter' || user?.role === 'staff') {
         const userShelter = shelters.find(s => s.name === user.name);
         shelterId = userShelter?._id || '';
       }
       setFormData({
         enrollId: '',
+        enrollIdManual: '',
         staffNumber: '',
+        firstName: '',
+        lastName: '',
         name: '',
         departmentId: '28581', // Default department ID
         punchPwd: '',
@@ -485,15 +537,18 @@ export default function ClientsPage() {
   const handleCloseModal = () => {
     setIsModalOpen(false);
     setEditingClient(null);
-    // For shelter users, auto-select their shelter
+    // For shelter/staff users, auto-select their shelter
     let shelterId = '';
-    if (user?.role === 'shelter') {
+    if (user?.role === 'shelter' || user?.role === 'staff') {
       const userShelter = shelters.find(s => s.name === user.name);
       shelterId = userShelter?._id || '';
     }
     setFormData({
       enrollId: '',
+      enrollIdManual: '',
       staffNumber: '',
+      firstName: '',
+      lastName: '',
       name: '',
       departmentId: '28581', // Default department ID
       punchPwd: '',
@@ -510,9 +565,30 @@ export default function ClientsPage() {
     setError(null);
 
     try {
+      // Concatenate firstName and lastName into name
+      const fullName = `${formData.firstName} ${formData.lastName}`.trim();
+
+      // For shelter/staff users, combine shelter code + manual part for enrollId
+      let finalEnrollId = formData.enrollId;
+      if ((user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode && !editingClient) {
+        const shelterCode = (user.shelterCode || '').padStart(3, '0'); // Ensure 3 digits
+        if (formData.enrollIdManual.length < 3) {
+          setError('Enroll ID manual part must be exactly 3 digits');
+          setIsSubmitting(false);
+          return;
+        }
+        if (formData.enrollIdManual.length > 3) {
+          setError('Enroll ID manual part cannot be more than 3 digits');
+          setIsSubmitting(false);
+          return;
+        }
+        const manualPart = formData.enrollIdManual.padStart(3, '0'); // Ensure 3 digits
+        finalEnrollId = shelterCode + manualPart;
+      }
+
       // Validate required fields
-      if (!formData.enrollId || !formData.staffNumber || !formData.name || !formData.departmentId || !formData.email || !formData.phone) {
-        setError('Please fill in all required fields: Enroll ID, Staff Number, Name, Department, Email, and Phone');
+      if (!finalEnrollId || !formData.staffNumber || !formData.firstName || !formData.lastName || !formData.departmentId || !formData.email || !formData.phone || !formData.punchPwd || !formData.sex) {
+        setError('Please fill in all required fields: Enroll ID, Staff Number, First Name, Last Name, Department, Email, Phone, Gender, and Punch Password');
         setIsSubmitting(false);
         return;
       }
@@ -533,30 +609,33 @@ export default function ClientsPage() {
         return;
       }
 
-      // Validate punch password (if provided, must be numbers only and max 6 digits)
-      if (formData.punchPwd) {
-        const punchPwdDigits = formData.punchPwd.replace(/\D/g, '');
-        if (punchPwdDigits.length !== formData.punchPwd.length) {
-          setError('Punch Password must contain only numbers');
-          setIsSubmitting(false);
-          return;
-        }
-        if (punchPwdDigits.length > 6) {
-          setError('Punch Password cannot be more than 6 digits');
-          setIsSubmitting(false);
-          return;
-        }
+      // Validate punch password (required, must be numbers only, 4-6 digits)
+      const punchPwdDigits = formData.punchPwd.replace(/\D/g, '');
+      if (punchPwdDigits.length !== formData.punchPwd.length) {
+        setError('Punch Password must contain only numbers');
+        setIsSubmitting(false);
+        return;
+      }
+      if (punchPwdDigits.length < 4) {
+        setError('Punch Password must be at least 4 digits');
+        setIsSubmitting(false);
+        return;
+      }
+      if (punchPwdDigits.length > 6) {
+        setError('Punch Password cannot be more than 6 digits');
+        setIsSubmitting(false);
+        return;
       }
 
       // If editing, use update API
       if (editingClient) {
         const updateData: UpdateUserRequest = {
-          enrollId: parseInt(formData.enrollId),
-          name: formData.name,
+          enrollId: parseInt(finalEnrollId),
+          name: fullName, // Use concatenated name
           staffNumber: formData.staffNumber,
           departmentId: parseInt(formData.departmentId),
-          ...(formData.punchPwd && { punchPwd: formData.punchPwd }),
-          ...(formData.sex && { gender: parseInt(formData.sex) as 0 | 1 }),
+          punchPwd: formData.punchPwd, // Required field
+          gender: parseInt(formData.sex) as 0 | 1, // Required field
           ...(formData.shelterId && { shelterId: formData.shelterId }),
           email: formData.email,
           phone: removePhoneFormatting(formData.phone.trim()),
@@ -577,12 +656,12 @@ export default function ClientsPage() {
 
       // Add new client
       const employeeData: AddEmployeeRequest = {
-        enrollId: parseInt(formData.enrollId),
+        enrollId: parseInt(finalEnrollId),
         staffNumber: formData.staffNumber,
-        name: formData.name,
+        name: fullName, // Use concatenated name
         departmentId: parseInt(formData.departmentId),
-        ...(formData.punchPwd && { punchPwd: formData.punchPwd }),
-        ...(formData.sex && { sex: parseInt(formData.sex) as 0 | 1 }),
+        punchPwd: formData.punchPwd, // Required field
+        sex: parseInt(formData.sex) as 0 | 1, // Required field
         ...(formData.shelterId && { shelterId: formData.shelterId }),
         email: formData.email,
         phone: removePhoneFormatting(formData.phone.trim()),
@@ -668,6 +747,199 @@ export default function ClientsPage() {
     }
   };
 
+  const handleExportPDF = async () => {
+    try {
+      setIsLoading(true);
+      toast.loading('Generating PDF...', { id: 'pdf-export' });
+
+      if (filteredClients.length === 0) {
+        toast.error('No clients to export', { id: 'pdf-export' });
+        setIsLoading(false);
+        return;
+      }
+
+      // Helper function to convert image URL to base64
+      const convertImageUrlToBase64 = async (imageUrl: string): Promise<string | null> => {
+        try {
+          const response = await fetch(imageUrl);
+          const blob = await response.blob();
+          return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              const base64String = reader.result as string;
+              resolve(base64String);
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+        } catch (error) {
+          console.error('Failed to convert image URL to base64:', error);
+          return null;
+        }
+      };
+
+      // Fetch admin logo only
+      let adminLogoBase64: string | null = null;
+
+      try {
+        // Fetch admin logo for left side
+        const adminLogoResponse = await getAdminLogo();
+        if (adminLogoResponse.data) {
+          if (adminLogoResponse.data.logo) {
+            adminLogoBase64 = await convertImageUrlToBase64(adminLogoResponse.data.logo);
+          } else if (adminLogoResponse.data.file) {
+            adminLogoBase64 = adminLogoResponse.data.file;
+          }
+        }
+      } catch (error) {
+        console.error('Failed to fetch admin logo:', error);
+      }
+
+      // Create PDF in portrait mode
+      const doc = new jsPDF('portrait', 'mm', 'a4');
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+
+      // Get user name from context
+      const generatedByName = user?.name || 'Admin';
+
+      // Header section with logo and title
+      const headerY = 15;
+      const leftLogoX = 20;
+      const logoSize = 16;
+
+      // Add admin logo on the left side if available
+      if (adminLogoBase64) {
+        try {
+          doc.addImage(adminLogoBase64, 'PNG', leftLogoX, headerY - logoSize / 2, logoSize, logoSize);
+        } catch (error) {
+          console.error('Failed to add admin logo to PDF:', error);
+          doc.setDrawColor(200, 200, 200);
+          doc.setLineWidth(0.5);
+          doc.circle(leftLogoX + logoSize / 2, headerY, logoSize / 2, 'S');
+        }
+      } else {
+        doc.setDrawColor(200, 200, 200);
+        doc.setLineWidth(0.5);
+        doc.circle(leftLogoX + logoSize / 2, headerY, logoSize / 2, 'S');
+      }
+
+      // Title centered and underlined
+      const title = 'Clients Report';
+      doc.setFontSize(16);
+      doc.setFont('helvetica', 'bold');
+      const titleWidth = doc.getTextWidth(title);
+      const titleX = (pageWidth - titleWidth) / 2;
+      doc.text(title, titleX, headerY);
+
+      // Underline the title
+      doc.setLineWidth(0.5);
+      doc.setDrawColor(0, 0, 0);
+      doc.line(titleX, headerY + 2, titleX + titleWidth, headerY + 2);
+
+      // Report details section
+      let yPos = headerY + 15;
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'normal');
+
+      doc.text(`Report type: Clients Report`, 20, yPos);
+      yPos += 6;
+
+      doc.text(`Total Records: ${filteredClients.length}`, 20, yPos);
+
+      // Generated timestamp on the same line, aligned right
+      const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
+      const generatedTextWidth = doc.getTextWidth(generatedText);
+      doc.text(generatedText, pageWidth - 20 - generatedTextWidth, yPos);
+      yPos += 6;
+
+      // Generated by user name
+      doc.text(`Generated by: ${generatedByName}`, 20, yPos);
+      yPos += 10;
+
+      // Prepare table data
+      const tableData = filteredClients.map((client, index) => {
+        const name = `${client.firstName || ''} ${client.lastName || ''}`.trim() || '-';
+        const mobile = client.phone || client.mobile ? formatPhoneNumber(client.phone || client.mobile || '') : '-';
+        const email = client.email || '-';
+        const bedNumber = client.bed?.bedNumber || client.bedNumber || '-';
+        const status = client.status || '-';
+
+        return [
+          index + 1, // S. No
+          client.enrollId || '-', // Client ID
+          bedNumber, // Bed Number
+          name, // Name
+          mobile, // Mobile Number
+          email, // Email
+        ];
+      });
+
+      // Calculate total table width and center it
+      // Column widths: 18 + 22 + 35 + 28 + 35 + 20 + 25 = 183mm
+      const totalTableWidth = 18 + 22 + 35 + 28 + 35 + 20 + 25; // Sum of all column widths
+      const equalMargin = (pageWidth - totalTableWidth) / 2; // Center the table
+
+      // Add table with styling matching the UI table
+      autoTable(doc, {
+        startY: yPos,
+        head: [['S. No', 'Client ID', 'Bed Number', 'Client Name', 'Mobile Number', 'Email']],
+        body: tableData,
+        theme: 'grid',
+        headStyles: {
+          fillColor: [249, 250, 251], // bg-gray-50 - light gray background like table header
+          textColor: [107, 114, 128], // text-gray-500 - medium gray text
+          fontStyle: 'bold',
+          fontSize: 9,
+          lineColor: [229, 231, 235], // border-gray-200 - light gray borders
+          lineWidth: 0.5,
+          cellPadding: 3
+        },
+        bodyStyles: {
+          fillColor: [255, 255, 255], // bg-white - white background
+          textColor: [75, 85, 99], // text-gray-600 - darker gray text
+          fontSize: 9,
+          lineColor: [229, 231, 235], // border-gray-200 - light gray borders
+          lineWidth: 0.5,
+          cellPadding: 3
+        },
+        alternateRowStyles: {
+          fillColor: [255, 255, 255], // Keep white for all rows
+        },
+        styles: {
+          fontSize: 9,
+          cellPadding: 3,
+          lineColor: [229, 231, 235], // border-gray-200
+          lineWidth: 0.5,
+          overflow: 'linebreak'
+        },
+        margin: { left: equalMargin, right: equalMargin },
+        columnStyles: {
+          0: { cellWidth: 18, halign: 'center' }, // S. No
+          1: { cellWidth: 22, halign: 'center' }, // Client ID
+          2: { cellWidth: 35, halign: 'left' }, // Name
+          3: { cellWidth: 28, halign: 'left' }, // Mobile Number
+          4: { cellWidth: 35, halign: 'left' }, // Email
+          5: { cellWidth: 20, halign: 'center' }, // Bed Number
+          6: { cellWidth: 25, halign: 'center' }, // Status - increased width to prevent cutoff
+        },
+      });
+
+      // Generate filename with timestamp
+      const filename = `clients-report-${moment().format('YYYYMMDD-HHmmss')}.pdf`;
+
+      // Save PDF
+      doc.save(filename);
+
+      toast.success(`PDF exported successfully! (${filteredClients.length} records)`, { id: 'pdf-export' });
+    } catch (err: any) {
+      console.error('PDF export error:', err);
+      toast.error('Failed to export PDF: ' + (err?.message || 'Unknown error'), { id: 'pdf-export' });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'checked in':
@@ -695,7 +967,70 @@ export default function ClientsPage() {
         </div>
       )}
 
-      {/* Filters Section - Commented Out */}
+      {/* Filters Section */}
+      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 mb-6">
+        <div className="p-4">
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Filters</h2>
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="flex-1 min-w-[150px]">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                Client ID
+              </label>
+              <input
+                type="text"
+                value={filters.clientId || ''}
+                onChange={(e) => setFilters({ ...filters, clientId: e.target.value })}
+                placeholder="Enter Client ID"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
+              />
+            </div>
+            <div className="flex-1 min-w-[150px]">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                Mobile Number
+              </label>
+              <input
+                type="text"
+                value={filters.mobile || ''}
+                onChange={(e) => setFilters({ ...filters, mobile: e.target.value })}
+                placeholder="Enter Mobile Number"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
+              />
+            </div>
+            <div className="flex-1 min-w-[150px]">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                Bed Number
+              </label>
+              <input
+                type="text"
+                value={filters.bedNumber || ''}
+                onChange={(e) => setFilters({ ...filters, bedNumber: e.target.value })}
+                placeholder="Enter Bed Number"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={handleApplyFilters}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-all shadow-sm hover:shadow-md"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+                Search
+              </button>
+              <button
+                onClick={handleResetFilters}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-all shadow-sm hover:shadow-md"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                Reset
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
         <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -724,6 +1059,14 @@ export default function ClientsPage() {
             />
           </div>
           <div className="flex gap-2">
+            <button
+              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              View room History
+            </button>
             <button
               onClick={handleSyncUsers}
               disabled={isSyncing}
@@ -762,6 +1105,16 @@ export default function ClientsPage() {
                 Upload Excel
               </button>
             )}
+            <button
+              onClick={handleExportPDF}
+              disabled={isLoading || filteredClients.length === 0}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              Export PDF
+            </button>
             {permissions.canAddClient && (
               <button
                 onClick={() => handleOpenModal()}
@@ -783,31 +1136,31 @@ export default function ClientsPage() {
             </div>
           ) : (
             <table className="w-full min-w-full">
-              <thead className="bg-gray-50 dark:bg-gray-900">
+              <thead>
                 <tr>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    S.No.
+                  <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                    S. No
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                  <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
                     Client ID
                   </th>
-
-                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    Name
+                  <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                    Bed Number
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    Mobile
+                  <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                    Client  Name
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                  <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                    Mobile Number
+                  </th>
+                  <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
                     Email
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    Shelter
+
+                  <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                    Status
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    Sign-in/Sign-out
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                  <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
                     Actions
                   </th>
                 </tr>
@@ -828,7 +1181,9 @@ export default function ClientsPage() {
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         {client.enrollId || '-'}
                       </td>
-
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                        {client.bed?.bedNumber || client.bedNumber || '-'}
+                      </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                         {client.firstName} {client.lastName}
                       </td>
@@ -838,25 +1193,22 @@ export default function ClientsPage() {
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         {client.email || '-'}
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {client.shelterName || '-'}
-                      </td>
+
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span
                           className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(
                             client.status
                           )}`}
                         >
-                          {client.status}
-
+                          Active
                         </span>
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm">
+                      <td className=" py-3 whitespace-nowrap text-sm flex justify-center">
                         <div className="flex items-center gap-2">
                           <button
                             onClick={() => handleOpenModal(client)}
                             disabled={!client.enrollId}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="inline-flex items-center gap-1  py-1.5 text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             title={client.enrollId ? 'Update client' : 'Cannot update: No Enroll ID'}
                           >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -867,12 +1219,25 @@ export default function ClientsPage() {
                                 d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
                               />
                             </svg>
-                            Update
                           </button>
+                          <Link
+                            href={`/clients/bed-history/${client.enrollId || client.id || client._id}`}
+                            className="inline-flex items-center gap-1  py-1.5 text-sm font-medium text-purple-600 dark:text-purple-400 hover:text-purple-800 dark:hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-900/20 rounded-md transition-colors"
+                            title="View bed history"
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth={2}
+                                d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
+                              />
+                            </svg>
+                          </Link>
                           <button
                             onClick={() => handleDeleteClick(client)}
                             disabled={!client.enrollId}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="inline-flex items-center gap-1  py-1.5 text-sm font-medium text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             title={client.enrollId ? 'Delete client' : 'Cannot delete: No Enroll ID'}
                           >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -883,7 +1248,6 @@ export default function ClientsPage() {
                                 d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
                               />
                             </svg>
-                            Delete
                           </button>
                         </div>
                       </td>
@@ -1011,36 +1375,80 @@ export default function ClientsPage() {
         <form onSubmit={handleSubmit} className="space-y-4 max-h-[80vh] overflow-y-auto pr-2">
           {/* Required Fields */}
           <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Enroll ID <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="number"
-                required
-                value={formData.enrollId}
-                onChange={(e) => {
-                  const enrollIdValue = e.target.value;
-                  setFormData({
-                    ...formData,
-                    enrollId: enrollIdValue,
-                    staffNumber: editingClient ? formData.staffNumber : enrollIdValue // Auto-fill Client Number with Enroll ID only when adding
-                  });
-                }}
-                disabled={!!editingClient}
-                readOnly={!!editingClient}
-                placeholder="Client registration number"
-                className={`w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md ${editingClient
-                  ? 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed'
-                  : 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white'
-                  } focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none`}
-              />
-              {editingClient && (
+            {(user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode && !editingClient ? (
+              // Split Enroll ID for shelter/staff users (shelter code + manual 3 digits)
+              <div className="w-full">
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  Enroll ID <span className="text-red-500">*</span>
+                </label>
+                <div className="flex items-center gap-2 w-full">
+                  {/* Shelter Code (disabled, 3 digits) */}
+                  <input
+                    type="text"
+                    value={(user?.shelterCode || '').padStart(3, '0')}
+                    disabled
+                    readOnly
+                    maxLength={3}
+                    className="w-[50px] shrink-0 px-1 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed text-center font-mono text-sm"
+                  />
+                  <input
+                    type="text"
+                    required
+                    value={formData.enrollIdManual}
+                    onChange={(e) => {
+                      // Only allow numbers, max 3 digits
+                      const value = e.target.value.replace(/\D/g, '').slice(0, 3);
+                      const shelterCode = (user?.shelterCode || '').padStart(3, '0');
+                      const combinedEnrollId = value.length === 3 ? shelterCode + value : '';
+                      setFormData({
+                        ...formData,
+                        enrollIdManual: value,
+                        enrollId: combinedEnrollId,
+                        staffNumber: editingClient ? formData.staffNumber : (combinedEnrollId || formData.staffNumber) // Auto-fill Client Number with Enroll ID only when adding
+                      });
+                    }}
+                    placeholder="123"
+                    maxLength={3}
+                    className="w-1/2 shrink-0  py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-center font-mono text-sm"
+                  />
+                </div>
                 <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                  Enroll ID cannot be changed
+                  Enter 3 digits (minimum required)
                 </p>
-              )}
-            </div>
+              </div>
+            ) : (
+              // Regular Enroll ID for admin or when editing
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  Enroll ID <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="number"
+                  required
+                  value={formData.enrollId}
+                  onChange={(e) => {
+                    const enrollIdValue = e.target.value;
+                    setFormData({
+                      ...formData,
+                      enrollId: enrollIdValue,
+                      staffNumber: editingClient ? formData.staffNumber : enrollIdValue // Auto-fill Client Number with Enroll ID only when adding
+                    });
+                  }}
+                  disabled={!!editingClient}
+                  readOnly={!!editingClient}
+                  placeholder="Client registration number"
+                  className={`w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md ${editingClient
+                    ? 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed'
+                    : 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white'
+                    } focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none`}
+                />
+                {editingClient && (
+                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    Enroll ID cannot be changed
+                  </p>
+                )}
+              </div>
+            )}
 
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -1067,18 +1475,41 @@ export default function ClientsPage() {
             </div>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Name <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              placeholder="Client name"
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-            />
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                First Name <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={formData.firstName}
+                onChange={(e) => {
+                  const firstName = e.target.value;
+                  const fullName = `${firstName} ${formData.lastName}`.trim();
+                  setFormData({ ...formData, firstName, name: fullName });
+                }}
+                placeholder="First name"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Last Name <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={formData.lastName}
+                onChange={(e) => {
+                  const lastName = e.target.value;
+                  const fullName = `${formData.firstName} ${lastName}`.trim();
+                  setFormData({ ...formData, lastName, name: fullName });
+                }}
+                placeholder="Last name"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
@@ -1134,9 +1565,10 @@ export default function ClientsPage() {
 
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Gender
+              Gender <span className="text-red-500">*</span>
             </label>
             <select
+              required
               value={formData.sex}
               onChange={(e) => setFormData({ ...formData, sex: e.target.value as '' | '0' | '1' })}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
@@ -1149,20 +1581,25 @@ export default function ClientsPage() {
 
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Punch Password
+              Punch Password <span className="text-red-500">*</span>
             </label>
             <input
               type="text"
+              required
               value={formData.punchPwd}
+              minLength={4}
               onChange={(e) => {
                 // Only allow numbers and limit to 6 digits
                 const value = e.target.value.replace(/\D/g, '').slice(0, 6);
                 setFormData({ ...formData, punchPwd: value });
               }}
-              placeholder="Card-punch password (max 6 digits, numbers only)"
+              placeholder="Card-punch password (4-6 digits, numbers only)"
               maxLength={6}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             />
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              Must be 4-6 digits, numbers only
+            </p>
           </div>
 
           {user?.role === 'admin' && (
@@ -1185,7 +1622,7 @@ export default function ClientsPage() {
             </div>
           )}
 
-          {user?.role === 'shelter' && formData.shelterId && (
+          {(user?.role === 'shelter' || user?.role === 'staff') && formData.shelterId && (
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Shelter

@@ -51,6 +51,10 @@ export const API_CONFIG = {
       BULK_UPLOAD: '/employees/bulk-upload',
       UPDATE: (employeeId: string) => `/employees/${employeeId}`,
     },
+    USERS: {
+      BASE: '/users',
+      BED_HISTORY: (enrollId: string) => `/users/bed-history/enroll/${enrollId}`,
+    },
     ROOMS: {
       BASE: '/rooms',
       CREATE_WITH_BEDS: '/rooms/with-bed',

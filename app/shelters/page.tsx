@@ -1,5 +1,6 @@
 'use client';
 
+import '../main.css';
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { getShelters, createShelter, updateShelterCredentials, deleteShelter, type Shelter, type CreateShelterRequest } from '@/lib/api/shelters';
@@ -258,15 +259,15 @@ export default function SheltersPage() {
                 return;
             }
 
-            // Validate dhsid is required and must be between 5-7 digits
+            // Validate dhsid is required and must be between 5-7 alphanumeric characters
             if (!formData.dhsid || !formData.dhsid.trim()) {
-                toast.error('DHSID is required');
+                toast.error('DHS ID is required');
                 setIsSubmitting(false);
                 return;
             }
-            const dhsidRegex = /^\d{5,7}$/;
+            const dhsidRegex = /^[A-Za-z0-9]{5,7}$/;
             if (!dhsidRegex.test(formData.dhsid.trim())) {
-                toast.error('DHSID must be between 5 and 7 digits');
+                toast.error('DHSID must be between 5 and 7 alphanumeric characters (letters or numbers)');
                 setIsSubmitting(false);
                 return;
             }
@@ -494,18 +495,18 @@ export default function SheltersPage() {
                     shelter.city || '-', // City
                     shelter.state || '-', // State
                     emailLogin, // Email Login
-                    status, // Status
                 ];
             });
 
-            // Calculate total table width (approximate column widths)
-            const totalTableWidth = 15 + 35 + 15 + 20 + 25 + 20 + 20 + 35 + 20; // Sum of column widths
-            const equalMargin = (pageWidth - totalTableWidth) / 2;
+            // Calculate total table width (sum of all column widths)
+            // Column widths: 15 + 35 + 15 + 20 + 25 + 20 + 20 + 35 = 185mm
+            const totalTableWidth = 15 + 35 + 15 + 20 + 25 + 20 + 20 + 35; // Sum of column widths
+            const equalMargin = (pageWidth - totalTableWidth) / 2; // Center the table horizontally
 
             // Add table with styling matching the UI table
             autoTable(doc, {
                 startY: yPos,
-                head: [['S.no', 'Shelter Name', 'SID', 'DHSID', 'Phone', 'City', 'State', 'Email Login', 'Status']],
+                head: [['S.no', 'Shelter Name', 'SID', 'DHS ID', 'Phone', 'City', 'State', 'Email Login']],
                 body: tableData,
                 theme: 'grid',
                 headStyles: {
@@ -545,7 +546,6 @@ export default function SheltersPage() {
                     5: { cellWidth: 20 }, // City
                     6: { cellWidth: 20 }, // State
                     7: { cellWidth: 35 }, // Email Login
-                    8: { cellWidth: 20 }, // Status
                 },
             });
 
@@ -655,36 +655,38 @@ export default function SheltersPage() {
 
                 <div className="overflow-x-auto">
                     <table className="w-full">
-                        <thead className="bg-gray-50 dark:bg-gray-900">
+                        <thead>
                             <tr>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
+                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">
                                     S.no
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
-                                    Shelter Name
-                                </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
+                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">
                                     SID
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
-                                    DHSID
+                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">
+                                    DHS ID
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
+                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">
+                                    Shelter Name
+                                </th>
+
+
+                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">
                                     Phone
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
+                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">
                                     City
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
+                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">
                                     State
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
+                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">
                                     Email Login
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
+                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">
                                     Status
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
+                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">
                                     Action
                                 </th>
                             </tr>
@@ -708,15 +710,16 @@ export default function SheltersPage() {
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {index + 1}
                                         </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
-                                            {shelter.name}
-                                        </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {shelter.code}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {shelter.dhsid || '-'}
                                         </td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                                            {shelter.name}
+                                        </td>
+
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {shelter.phone}
                                         </td>
@@ -965,23 +968,23 @@ export default function SheltersPage() {
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            DHSID <span className="text-red-500">*</span>
+                            DHS ID <span className="text-red-500">*</span>
                         </label>
                         <input
                             type="text"
                             required
                             value={formData.dhsid || ''}
                             onChange={(e) => {
-                                // Only allow numbers and limit to 7 digits
-                                const value = e.target.value.replace(/\D/g, '').slice(0, 7);
+                                // Allow alphanumeric characters and limit to 7 characters
+                                const value = e.target.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 7);
                                 setFormData({ ...formData, dhsid: value });
                             }}
-                            placeholder="e.g., 12345"
+                            placeholder="e.g., 12345 or ABC12"
                             maxLength={7}
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                         {formData.dhsid && (formData.dhsid.length < 5 || formData.dhsid.length > 7) && (
-                            <p className="mt-1 text-xs text-red-500">DHSID must be between 5 and 7 digits</p>
+                            <p className="mt-1 text-xs text-red-500">DHS ID must be between 5 and 7 alphanumeric characters</p>
                         )}
                         <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Unique field (sparse index allows multiple null values)</p>
                     </div>

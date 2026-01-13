@@ -88,6 +88,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     role: apiUser.role,
                     name: apiUser.email.split('@')[0].replace(/\./g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()),
                     initials: userInitials,
+                    shelterCode: apiUser.shelterCode,
+                    shelterId: apiUser.shelterId,
                 };
 
                 setIsAuthenticated(true);

@@ -8,6 +8,8 @@ export interface LoginRequest {
 export interface LoginUser {
   email: string;
   role: string;
+  shelterCode?: string;
+  shelterId?: string;
 }
 
 export interface LoginResponseData {
@@ -27,5 +29,7 @@ export interface AuthUser {
   role: string;
   name: string;
   initials: string;
+  shelterCode?: string;
+  shelterId?: string;
 }
 
