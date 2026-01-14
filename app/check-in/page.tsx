@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { getRooms, type Room } from '@/lib/api/rooms';
 import { getRoomBeds, getBedUser, checkIn, checkOut, type BedUser } from '@/lib/api/checkInOut';
+import ConfirmationModal from '@/components/ConfirmationModal';
 
 export default function CheckInPage() {
   const [actionType, setActionType] = useState<'check-in' | 'check-out'>('check-in'); // Keep internal as check-in/check-out for API
@@ -22,6 +23,7 @@ export default function CheckInPage() {
   const [bedSearch, setBedSearch] = useState<string>('');
   const [showRoomDropdown, setShowRoomDropdown] = useState(false);
   const [showBedDropdown, setShowBedDropdown] = useState(false);
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
 
   // Helper function to format date as YYYY-MM-DD
   const formatDate = (date: Date | string): string => {
@@ -140,8 +142,9 @@ export default function CheckInPage() {
   };
 
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async () => {
+    // Close confirmation modal once user confirms
+    setIsConfirmOpen(false);
 
     if (!selectedRoom || !selectedBed) {
       toast.error('Please select a room and bed');
@@ -258,9 +261,9 @@ export default function CheckInPage() {
             onChange={(e) => {
               const newActionType = e.target.value as 'check-in' | 'check-out';
               setActionType(newActionType);
-              setSelectedBed('');
-              setBedUserDetails(null);
-            }}
+                setSelectedBed('');
+                setBedUserDetails(null);
+              }}
             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
           >
             <option value="check-in">Arrive</option>
@@ -268,7 +271,13 @@ export default function CheckInPage() {
           </select>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setIsConfirmOpen(true);
+          }}
+          className="space-y-4"
+        >
           {/* Room and Bed Selection - 2 Columns in One Row */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Room Selection - Searchable */}
@@ -490,6 +499,23 @@ export default function CheckInPage() {
           </div>
         </form>
       </div>
+      <ConfirmationModal
+        isOpen={isConfirmOpen}
+        onClose={() => {
+          if (!isSubmitting) setIsConfirmOpen(false);
+        }}
+        onConfirm={() => {
+          if (!isSubmitting) {
+            void handleSubmit();
+          }
+        }}
+        title={actionType === 'check-in' ? 'Confirm Arrive' : 'Confirm Departure'}
+        message="Once this attendance is submitted it cannot be undone or deleted. Are you sure you want to continue?"
+        confirmText={actionType === 'check-in' ? 'Yes, Arrive' : 'Yes, Departure'}
+        cancelText="No, Go Back"
+        confirmButtonColor={actionType === 'check-in' ? 'blue' : 'red'}
+        isLoading={isSubmitting}
+      />
     </div>
   );
 }

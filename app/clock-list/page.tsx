@@ -4,11 +4,14 @@ import { useState, useEffect, useRef } from 'react';
 import { getManualAttendanceRecords, type AttendanceRecord, type GetAttendanceRecordsParams } from '@/lib/api/attendance';
 import { getAllBeds } from '@/lib/api/rooms';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
+import { getAdminLogo, getShelterLogo } from '@/lib/api/logos';
 import Pagination from '@/components/Pagination';
 import toast from 'react-hot-toast';
 import moment from 'moment';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { useAuth } from '@/contexts/AuthContext';
 
 export default function ClockListPage() {
@@ -39,9 +42,9 @@ export default function ClockListPage() {
         bedNumber: '',
     });
 
-    // State for beds dropdown
-    const [beds, setBeds] = useState<string[]>([]);
-    const [isLoadingBeds, setIsLoadingBeds] = useState(false);
+    // State for rooms dropdown
+    const [rooms, setRooms] = useState<string[]>([]);
+    const [isLoadingRooms, setIsLoadingRooms] = useState(false);
 
     // State for shelter and bed filters
     const [shelters, setShelters] = useState<Shelter[]>([]);
@@ -100,39 +103,39 @@ export default function ClockListPage() {
         fetchShelters();
     }, [user?.role, user?.name]);
 
-    // Fetch beds when shelter is selected
+    // Fetch rooms when shelter is selected
     useEffect(() => {
-        const fetchBeds = async () => {
+        const fetchRooms = async () => {
             if (!selectedShelterId) {
-                setBeds([]);
+                setRooms([]);
                 return;
             }
 
-            setIsLoadingBeds(true);
+            setIsLoadingRooms(true);
             try {
                 const response = await getAllBeds(selectedShelterId);
                 if (response.error) {
-                    console.error('Failed to fetch beds:', response.error);
+                    console.error('Failed to fetch rooms:', response.error);
                 } else if (response.data) {
-                    // Extract unique bed numbers
-                    const bedNumbers: string[] = [];
+                    // Extract unique room numbers
+                    const roomNumbers: string[] = [];
                     response.data.bedrooms.forEach((bedroom) => {
-                        if (bedroom.bedNumber && !bedNumbers.includes(bedroom.bedNumber)) {
-                            bedNumbers.push(bedroom.bedNumber);
+                        if (bedroom.roomNumber && !roomNumbers.includes(bedroom.roomNumber)) {
+                            roomNumbers.push(bedroom.roomNumber);
                         }
                     });
-                    // Sort bed numbers
-                    bedNumbers.sort();
-                    setBeds(bedNumbers);
+                    // Sort room numbers
+                    roomNumbers.sort();
+                    setRooms(roomNumbers);
                 }
             } catch (error) {
-                console.error('Error fetching beds:', error);
+                console.error('Error fetching rooms:', error);
             } finally {
-                setIsLoadingBeds(false);
+                setIsLoadingRooms(false);
             }
         };
 
-        fetchBeds();
+        fetchRooms();
     }, [selectedShelterId]);
 
     // Fetch records on mount
@@ -275,11 +278,12 @@ export default function ClockListPage() {
             machineType: '',
             checkIn: undefined,
             bedNumber: '',
+            roomNumber: '',
         };
         setFilters(defaultFilters);
         setCurrentPage(1);
         setSelectedShelterId('');
-        setBeds([]);
+        setRooms([]);
     };
 
     const getModeDisplayLabel = (mode: number) => {
@@ -317,6 +321,345 @@ export default function ClockListPage() {
 
     const totalPages = Math.ceil(totalRecords / pageSize);
 
+    const handleExportPDF = async () => {
+        try {
+            setIsLoading(true);
+            toast.loading('Generating PDF...', { id: 'pdf-export' });
+
+            // Validate dates before making API call
+            if (filters.startdate && filters.enddate) {
+                const startDate = moment(filters.startdate, 'MM-DD-YYYY');
+                const endDate = moment(filters.enddate, 'MM-DD-YYYY');
+
+                if (!startDate.isValid() || !endDate.isValid()) {
+                    toast.error('Please enter valid dates in MM-DD-YYYY format', { id: 'pdf-export' });
+                    setIsLoading(false);
+                    return;
+                }
+
+                if (endDate.isBefore(startDate)) {
+                    toast.error('End date must be after start date', { id: 'pdf-export' });
+                    setIsLoading(false);
+                    return;
+                }
+            }
+
+            // Fetch all records without pagination for PDF
+            const params: any = {
+                ...filters,
+                startdate: filters.startdate ? convertDateForAPI(filters.startdate) : undefined,
+                enddate: filters.enddate ? convertDateForAPI(filters.enddate) : undefined,
+                pageNum: 1,
+                limit: 10000, // Large limit to get all records
+                shelterId: selectedShelterId || undefined,
+            };
+
+            const response = await getManualAttendanceRecords(params);
+
+            if (response.error) {
+                toast.error(response.error, { id: 'pdf-export' });
+                setIsLoading(false);
+                return;
+            }
+
+            const allRecords = response.data?.data?.rows || [];
+
+            if (allRecords.length === 0) {
+                toast.error('No records to export', { id: 'pdf-export' });
+                setIsLoading(false);
+                return;
+            }
+
+            // Get shelter name
+            const selectedShelter = selectedShelterId
+                ? shelters.find(s => s._id === selectedShelterId)
+                : null;
+            const shelterName = selectedShelter?.name || (user?.role === 'admin' ? 'Admin' : 'All Shelters');
+
+            // Helper function to convert image URL to base64
+            const convertImageUrlToBase64 = async (imageUrl: string): Promise<string | null> => {
+                try {
+                    const response = await fetch(imageUrl);
+                    const blob = await response.blob();
+                    return new Promise((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onloadend = () => {
+                            const base64String = reader.result as string;
+                            resolve(base64String);
+                        };
+                        reader.onerror = reject;
+                        reader.readAsDataURL(blob);
+                    });
+                } catch (error) {
+                    console.error('Failed to convert image URL to base64:', error);
+                    return null;
+                }
+            };
+
+            // Fetch logos based on user role
+            let adminLogoBase64: string | null = null;
+            let shelterLogoBase64: string | null = null;
+
+            try {
+                // Always fetch admin logo for right side
+                const adminLogoResponse = await getAdminLogo();
+                if (adminLogoResponse.data) {
+                    if (adminLogoResponse.data.logo) {
+                        adminLogoBase64 = await convertImageUrlToBase64(adminLogoResponse.data.logo);
+                    } else if (adminLogoResponse.data.file) {
+                        adminLogoBase64 = adminLogoResponse.data.file;
+                    }
+                }
+            } catch (error) {
+                console.error('Failed to fetch admin logo:', error);
+            }
+
+            // If shelter user, fetch shelter logo for left side
+            if (user?.role === 'shelter' && selectedShelterId) {
+                try {
+                    const shelterLogoResponse = await getShelterLogo(selectedShelterId);
+                    if (shelterLogoResponse.data) {
+                        if (shelterLogoResponse.data.logo) {
+                            shelterLogoBase64 = await convertImageUrlToBase64(shelterLogoResponse.data.logo);
+                        } else if (shelterLogoResponse.data.file) {
+                            shelterLogoBase64 = shelterLogoResponse.data.file;
+                        }
+                    }
+                } catch (error) {
+                    console.error('Failed to fetch shelter logo:', error);
+                }
+            }
+
+            // Create PDF in portrait mode
+            const doc = new jsPDF('portrait', 'mm', 'a4');
+            const pageWidth = doc.internal.pageSize.getWidth();
+            const pageHeight = doc.internal.pageSize.getHeight();
+
+            const generatedByName = user?.name || 'Admin';
+
+            // Format dates for display
+            const formatDateForDisplay = (dateStr: string | undefined): string => {
+                if (!dateStr) return 'N/A';
+                const date = moment(dateStr, 'MM-DD-YYYY');
+                if (date.isValid()) {
+                    return date.format('MM/DD/YYYY');
+                }
+                return dateStr;
+            };
+
+            const startDateFormatted = formatDateForDisplay(filters.startdate);
+            const endDateFormatted = formatDateForDisplay(filters.enddate);
+
+            // Header section
+            const headerY = 15;
+            const leftLogoX = 20;
+            const rightLogoX = pageWidth - 20;
+            const logoSize = 16;
+
+            // Add admin logo on left side (always)
+            if (adminLogoBase64) {
+                try {
+                    doc.addImage(adminLogoBase64, 'PNG', leftLogoX, headerY - logoSize / 2, logoSize, logoSize);
+                } catch (error) {
+                    console.error('Failed to add admin logo to PDF:', error);
+                    doc.setDrawColor(200, 200, 200);
+                    doc.setLineWidth(0.5);
+                    doc.circle(leftLogoX + logoSize / 2, headerY, logoSize / 2, 'S');
+                }
+            } else {
+                doc.setDrawColor(200, 200, 200);
+                doc.setLineWidth(0.5);
+                doc.circle(leftLogoX + logoSize / 2, headerY, logoSize / 2, 'S');
+            }
+
+            // Add shelter logo on right side (if shelter user)
+            if (user?.role === 'shelter' && shelterLogoBase64) {
+                try {
+                    doc.addImage(shelterLogoBase64, 'PNG', rightLogoX - logoSize, headerY - logoSize / 2, logoSize, logoSize);
+                } catch (error) {
+                    console.error('Failed to add shelter logo to PDF:', error);
+                    doc.setDrawColor(200, 200, 200);
+                    doc.setLineWidth(0.5);
+                    doc.circle(rightLogoX - logoSize / 2, headerY, logoSize / 2, 'S');
+                }
+            } else if (user?.role === 'shelter') {
+                doc.setDrawColor(200, 200, 200);
+                doc.setLineWidth(0.5);
+                doc.circle(rightLogoX - logoSize / 2, headerY, logoSize / 2, 'S');
+            }
+
+            // Title centered and underlined
+            const title = 'Clock List Report';
+            doc.setFontSize(16);
+            doc.setFont('helvetica', 'bold');
+            const titleWidth = doc.getTextWidth(title);
+            const titleX = (pageWidth - titleWidth) / 2;
+            doc.text(title, titleX, headerY);
+
+            // Underline the title
+            doc.setLineWidth(0.5);
+            doc.setDrawColor(0, 0, 0);
+            doc.line(titleX, headerY + 2, titleX + titleWidth, headerY + 2);
+
+            // Report details section
+            let yPos = headerY + 15;
+            doc.setFontSize(10);
+            doc.setFont('helvetica', 'normal');
+
+            doc.text(`Report type: Clock List Report`, 20, yPos);
+            yPos += 6;
+
+            doc.text(`Date Range: ${startDateFormatted} - ${endDateFormatted}`, 20, yPos);
+            yPos += 6;
+
+            doc.text(`Total Records: ${allRecords.length}`, 20, yPos);
+
+            // Generated timestamp on the same line, aligned right
+            const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
+            const generatedTextWidth = doc.getTextWidth(generatedText);
+            doc.text(generatedText, pageWidth - 20 - generatedTextWidth, yPos);
+            yPos += 6;
+
+            // Generated by user name
+            doc.text(`Generated by: ${generatedByName}`, 20, yPos);
+            yPos += 10;
+
+            const showCreatedByColumn = user?.role !== 'staff';
+
+            // Prepare table data
+            const tableData = allRecords.map((record, index) => {
+                const machineType = record.machineType || '';
+                const dateTime = parseArriveTime(record.arriveTimeStr, record.arriveTime);
+
+                const normalizedMachineType = machineType === 'check in' ? 'arrival' :
+                    machineType === 'check out' ? 'departure' : machineType;
+
+                const displayDate = (normalizedMachineType === 'arrival' || normalizedMachineType === 'departure' ||
+                    machineType === 'check in' || machineType === 'check out') ? dateTime.date : '-';
+                const displayTime = (normalizedMachineType === 'arrival' || normalizedMachineType === 'departure' ||
+                    machineType === 'check in' || machineType === 'check out') ? dateTime.time : '-';
+
+                const formattedDate = displayDate && displayDate !== '-'
+                    ? moment(displayDate).format('MM/DD/YYYY')
+                    : '-';
+
+                const clientName = record.staffName || record.staffNumber || '-';
+                // Use entryType to match the table display
+                const modeDisplay = record.entryType || '-';
+
+                // Created By label: "Name (type)"
+                const createdByLabel = record.createdByName
+                    ? record.createdByType
+                        ? `${record.createdByName} (${record.createdByType})`
+                        : record.createdByName
+                    : '-';
+
+                const row: (string | number)[] = [
+                    index + 1, // Srno
+                    record.assignedRoomNumber || '-', // Room number
+                    record.assignedBedNumber || '-', // Bed number
+                    clientName, // Client Name
+                ];
+
+                if (showCreatedByColumn) {
+                    row.push(createdByLabel); // Created By
+                }
+
+                row.push(
+                    formattedDate, // Date
+                    displayTime, // Time
+                    normalizedMachineType || '-', // Machine Type
+                    record.machineFor || 'attendance', // Machine For
+                    modeDisplay || '-' // Mode
+                );
+
+                return row;
+            });
+
+            // Set proper margins (10mm on each side)
+            const leftMargin = 10;
+            const rightMargin = 10;
+            const availableWidth = pageWidth - leftMargin - rightMargin; // 190mm
+
+            // Add table
+            autoTable(doc, {
+                startY: yPos,
+                head: [
+                    showCreatedByColumn
+                        ? ['Sr no.', 'Room no.', 'Bed no.', 'Client Name', 'Created By', 'Date', 'Time', 'Machine Type', 'Machine For', 'Mode']
+                        : ['Sr no.', 'Room no.', 'Bed no.', 'Client Name', 'Date', 'Time', 'Machine Type', 'Machine For', 'Mode']
+                ],
+                body: tableData,
+                theme: 'grid',
+                headStyles: {
+                    fillColor: [249, 250, 251],
+                    textColor: [107, 114, 128],
+                    fontStyle: 'bold',
+                    fontSize: 8,
+                    lineColor: [229, 231, 235],
+                    lineWidth: 0.5,
+                    cellPadding: 2
+                },
+                bodyStyles: {
+                    fillColor: [255, 255, 255],
+                    textColor: [75, 85, 99],
+                    fontSize: 8,
+                    lineColor: [229, 231, 235],
+                    lineWidth: 0.5,
+                    cellPadding: 2
+                },
+                alternateRowStyles: {
+                    fillColor: [255, 255, 255],
+                },
+                styles: {
+                    fontSize: 8,
+                    cellPadding: 2,
+                    lineColor: [229, 231, 235],
+                    lineWidth: 0.5,
+                    overflow: 'linebreak'
+                },
+                margin: { left: leftMargin, right: rightMargin },
+                columnStyles: showCreatedByColumn
+                    ? {
+                        0: { cellWidth: 12, halign: 'center' }, // Srno
+                        1: { cellWidth: 15, halign: 'center' }, // Room number
+                        2: { cellWidth: 15, halign: 'center' }, // Bed number
+                        3: { cellWidth: 28, halign: 'left' }, // Client Name
+                        4: { cellWidth: 25, halign: 'left' }, // Created By
+                        5: { cellWidth: 18, halign: 'center' }, // Date
+                        6: { cellWidth: 15, halign: 'center' }, // Time
+                        7: { cellWidth: 20, halign: 'center' }, // Machine Type
+                        8: { cellWidth: 20, halign: 'center' }, // Machine For
+                        9: { cellWidth: 22, halign: 'center' }, // Mode
+                    }
+                    : {
+                        0: { cellWidth: 12, halign: 'center' }, // Srno
+                        1: { cellWidth: 15, halign: 'center' }, // Room number
+                        2: { cellWidth: 15, halign: 'center' }, // Bed number
+                        3: { cellWidth: 32, halign: 'left' }, // Client Name
+                        4: { cellWidth: 18, halign: 'center' }, // Date
+                        5: { cellWidth: 15, halign: 'center' }, // Time
+                        6: { cellWidth: 20, halign: 'center' }, // Machine Type
+                        7: { cellWidth: 20, halign: 'center' }, // Machine For
+                        8: { cellWidth: 23, halign: 'center' }, // Mode
+                    },
+            });
+
+            // Generate filename
+            const filename = `clock-list-report-${filters.startdate || 'all'}-to-${filters.enddate || 'all'}-${moment().format('YYYYMMDD-HHmmss')}.pdf`;
+
+            // Save PDF
+            doc.save(filename);
+
+            toast.success(`PDF exported successfully! (${allRecords.length} records)`, { id: 'pdf-export' });
+        } catch (err: any) {
+            console.error('PDF export error:', err);
+            toast.error('Failed to export PDF: ' + (err?.message || 'Unknown error'), { id: 'pdf-export' });
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
     return (
         <div>
             <div className="mb-6 flex items-center justify-between">
@@ -324,6 +667,16 @@ export default function ClockListPage() {
                     <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Clock List</h1>
                     <p className="text-gray-600 dark:text-gray-400">View and filter manual attendance records</p>
                 </div>
+                <button
+                    onClick={handleExportPDF}
+                    disabled={isLoading || records.length === 0}
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    Export PDF
+                </button>
             </div>
 
             {error && (
@@ -346,7 +699,7 @@ export default function ClockListPage() {
                                 value={selectedShelterId}
                                 onChange={(e) => {
                                     setSelectedShelterId(e.target.value);
-                                    setBeds([]);
+                                    setRooms([]);
                                 }}
                                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                             >
@@ -421,21 +774,21 @@ export default function ClockListPage() {
                             />
                         </div>
 
-                        {/* Bed Number */}
+                        {/* Room Number */}
                         <div className="flex-1 min-w-[150px]">
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Bed Number
+                                Room Number
                             </label>
                             <select
-                                value={filters.bedNumber || ''}
-                                onChange={(e) => handleFilterChange('bedNumber', e.target.value)}
-                                disabled={isLoadingBeds || !selectedShelterId}
+                                value={filters.roomNumber || ''}
+                                onChange={(e) => handleFilterChange('roomNumber', e.target.value)}
+                                disabled={isLoadingRooms || !selectedShelterId}
                                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                             >
-                                <option value="">All Beds</option>
-                                {beds.map((bedNumber) => (
-                                    <option key={bedNumber} value={bedNumber}>
-                                        {bedNumber}
+                                <option value="">All Rooms</option>
+                                {rooms.map((roomNumber) => (
+                                    <option key={roomNumber} value={roomNumber}>
+                                        {roomNumber}
                                     </option>
                                 ))}
                             </select>
@@ -508,11 +861,19 @@ export default function ClockListPage() {
                                             S.No.
                                         </th>
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                            Client
+                                            Room no.
                                         </th>
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                             Bed no.
                                         </th>
+                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                            Client Name
+                                        </th>
+                                        {user?.role !== 'staff' && (
+                                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                                Created By
+                                            </th>
+                                        )}
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                             Date
                                         </th>
@@ -554,12 +915,24 @@ export default function ClockListPage() {
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {(currentPage - 1) * pageSize + index + 1}
                                                 </td>
-                                                <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
-                                                    {record.staffName}
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                    {record.assignedRoomNumber || '-'}
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {record.assignedBedNumber || '-'}
                                                 </td>
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                                                    {record.staffName}
+                                                </td>
+                                                {user?.role !== 'staff' && (
+                                                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                        {record.createdByName
+                                                            ? record.createdByType
+                                                                ? `${record.createdByName} (${record.createdByType})`
+                                                                : record.createdByName
+                                                            : '-'}
+                                                    </td>
+                                                )}
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {displayDate}
                                                 </td>

@@ -1,6 +1,5 @@
 'use client';
 
-import '../main.css';
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import Link from 'next/link';
@@ -230,7 +229,7 @@ export default function ClientsPage() {
           lastName: client.lastName,
           phone: client.phone,
           email: client.email,
-          caresId: client.caresId,
+          caresId: client.caresId || '',
           language: client.language,
           country: client.country,
           bedNumber: client.bedNumber,
@@ -455,7 +454,7 @@ export default function ClientsPage() {
         shelterId: shelterId,
         email: client.email || '',
         phone: formattedPhone,
-        caresId: client.caresId || '',
+        caresId: client.caresId ?? '', // Use nullish coalescing to ensure it's always a string
       });
     } else {
       setEditingClient(null);
@@ -1787,6 +1786,7 @@ export default function ClientsPage() {
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             />
           </div>
+
 
           <div className="flex justify-end gap-3 pt-4">
             <button

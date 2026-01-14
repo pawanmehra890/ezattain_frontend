@@ -34,6 +34,8 @@ export interface AttendanceRecord {
     assignedBedNumber?: string; // Assigned bed number
     entryType?: string; // e.g., "Manually Added"
     shelterName?: string; // Shelter name
+    createdByName?: string; // Who created the record
+    createdByType?: string; // "employee" | "shelter" | "admin"
 }
 
 export interface AttendanceResponse {
@@ -61,6 +63,7 @@ export interface GetAttendanceRecordsParams {
     machineType?: string; // "arrival" or "departure"
     checkIn?: boolean;
     bedNumber?: string; // Bed number filter
+    roomNumber?: string; // Room number filter
     shelterId?: string; // Shelter ID filter
     roomId?: string; // Room ID filter
 }
@@ -312,6 +315,9 @@ export async function getAttendanceRecords(
         if (params.bedNumber) {
             queryParams.append('bedNumber', params.bedNumber);
         }
+        if (params.roomNumber) {
+            queryParams.append('roomNumber', params.roomNumber);
+        }
         if (params.shelterId) {
             queryParams.append('shelterId', params.shelterId);
         }
@@ -364,8 +370,12 @@ export async function getAttendanceRecords(
             machineFor: row.machineFor || undefined,
             assignedRoomNumber: row.assignedRoomNumber || undefined,
             assignedBedNumber: row.assignedBedNumber || undefined,
-            entryType: row.entryType || undefined,
+                entryType: row.entryType || undefined,
+                createdByName: row.createdByName || undefined,
+                createdByType: row.createdByType || undefined,
             shelterName: row.shelterName || row.shelterId?.name || undefined,
+            createdByName: row.createdByName || undefined,
+            createdByType: row.createdByType || undefined,
         }));
 
         return {
@@ -530,6 +540,12 @@ export async function getManualAttendanceRecords(
         if (params.bedNumber) {
             queryParams.append('bedNumber', params.bedNumber);
         }
+        if (params.roomNumber) {
+            queryParams.append('roomNumber', params.roomNumber);
+        }
+        if (params.shelterId) {
+            queryParams.append('shelterId', params.shelterId);
+        }
 
         // Call API endpoint /api/attendance/manual
         const response = await axiosInstance.get<{
@@ -575,6 +591,8 @@ export async function getManualAttendanceRecords(
                 assignedRoomNumber: row.assignedRoomNumber || row.roomNumber || undefined,
                 assignedBedNumber: row.assignedBedNumber || row.bedNumber || undefined,
                 entryType: row.entryType || undefined,
+                createdByName: row.createdByName || undefined,
+                createdByType: row.createdByType || undefined,
             }));
 
             return {

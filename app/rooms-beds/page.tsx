@@ -15,7 +15,6 @@ import { getAdminLogo, getShelterLogo } from '@/lib/api/logos';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import moment from 'moment';
-import '../main.css';
 
 export default function RoomsBedsPage() {
   const router = useRouter();
@@ -1001,7 +1000,7 @@ export default function RoomsBedsPage() {
             Room History
 
           </button>
-          {permissions.canManageRooms && (
+          {/* {permissions.canManageRooms && (
             <button
               onClick={() => setIsUploadModalOpen(true)}
               className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors"
@@ -1016,7 +1015,7 @@ export default function RoomsBedsPage() {
               </svg>
               Upload Beds
             </button>
-          )}
+          )} */}
           {permissions.canAddRoom && (
             <button
               onClick={handleOpenModal}

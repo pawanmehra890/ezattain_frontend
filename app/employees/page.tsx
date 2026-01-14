@@ -1,6 +1,5 @@
 'use client';
 
-import '../main.css';
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import {
@@ -695,17 +694,17 @@ export default function EmployeesPage() {
               Export PDF
             </button>
 
-            {permissions.canAddEmployee && (
-              <button
-                onClick={() => handleOpenModal()}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                </svg>
-                Add Employee
-              </button>
-            )}
+          {permissions.canAddEmployee && (
+            <button
+              onClick={() => handleOpenModal()}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+              Add Employee
+            </button>
+          )}
           </div>
         </div>
 

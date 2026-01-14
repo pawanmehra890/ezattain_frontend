@@ -21,6 +21,9 @@ export interface Shelter {
     createdAt?: string;
     updatedAt?: string;
     __v?: number;
+    logo?: string; // Logo URL from Cloudinary or other source
+    isDeleted?: boolean;
+    status?: string;
 }
 
 export interface CreateShelterRequest {

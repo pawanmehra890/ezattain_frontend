@@ -297,6 +297,40 @@ export async function uploadRoomsExcel(file: string): Promise<ApiResponse<any>> 
 }
 
 /**
+ * Upload Excel file for bulk room and bed import (Admin endpoint with shelterId)
+ */
+export async function uploadRoomsExcelAdmin(file: string, shelterId: string): Promise<ApiResponse<any>> {
+  try {
+    const response = await axiosInstance.post<{
+      statusCode: number;
+      message: string;
+      error?: string;
+      data?: any;
+    }>('/rooms/admin/upload-excel', {
+      file,
+      shelterId,
+    });
+
+    // Handle success response
+    if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+      return {
+        data: response.data.data,
+        message: response.data.message || 'Rooms uploaded successfully',
+      };
+    }
+
+    // Handle error response
+    return {
+      error: response.data.error || response.data.message || 'Failed to upload Excel file',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to upload Excel file'),
+    };
+  }
+}
+
+/**
  * Delete a room
  */
 export async function deleteRoom(roomId: string): Promise<ApiResponse<void>> {

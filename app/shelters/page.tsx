@@ -1,6 +1,5 @@
 'use client';
 
-import '../main.css';
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { getShelters, createShelter, updateShelterCredentials, deleteShelter, type Shelter, type CreateShelterRequest } from '@/lib/api/shelters';
@@ -8,6 +7,7 @@ import { formatDateMDY } from '@/lib/utils/date';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
 import { getAdminLogo } from '@/lib/api/logos';
+import { uploadRoomsExcelAdmin } from '@/lib/api/rooms';
 import Modal from '@/components/Modal';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
@@ -60,6 +60,12 @@ export default function SheltersPage() {
     const [isPermissionsModalOpen, setIsPermissionsModalOpen] = useState(false);
     const [permissionsShelter, setPermissionsShelter] = useState<Shelter | null>(null);
     const [selectedRoutes, setSelectedRoutes] = useState<string[]>([]);
+
+    // Upload Excel modal states
+    const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+    const [isUploading, setIsUploading] = useState(false);
+    const [uploadError, setUploadError] = useState<string | null>(null);
+    const [uploadShelter, setUploadShelter] = useState<Shelter | null>(null);
 
     // Flattened list of routes from navigation config for checkbox UI
     const routeOptions = navigationItems.flatMap((item) => {
@@ -216,6 +222,61 @@ export default function SheltersPage() {
         setSelectedRoutes((prev) =>
             prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path]
         );
+    };
+
+    const handleOpenUploadModal = (shelter: Shelter) => {
+        setUploadShelter(shelter);
+        setUploadError(null);
+        setIsUploadModalOpen(true);
+    };
+
+    const handleCloseUploadModal = () => {
+        setIsUploadModalOpen(false);
+        setUploadShelter(null);
+        setUploadError(null);
+    };
+
+    const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file || !uploadShelter) return;
+
+        // Check file size (10MB limit)
+        const maxSize = 10 * 1024 * 1024; // 10MB
+        if (file.size > maxSize) {
+            setUploadError('File size exceeds 10MB limit. Please upload a smaller file.');
+            toast.error('File size exceeds 10MB limit');
+            return;
+        }
+
+        setIsUploading(true);
+        setUploadError(null);
+
+        try {
+            // Convert file to base64
+            const reader = new FileReader();
+            reader.onloadend = async () => {
+                const base64String = reader.result as string;
+                // Remove data URL prefix if present
+                const base64Data = base64String.includes(',') ? base64String.split(',')[1] : base64String;
+
+                const response = await uploadRoomsExcelAdmin(base64Data, uploadShelter._id);
+                if (response.error) {
+                    setUploadError(response.error);
+                    toast.error(response.error);
+                } else {
+                    setIsUploadModalOpen(false);
+                    toast.success('Rooms and beds uploaded successfully!');
+                    setUploadShelter(null);
+                }
+                setIsUploading(false);
+            };
+            reader.readAsDataURL(file);
+        } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : 'Failed to upload file';
+            setUploadError(errorMessage);
+            toast.error(errorMessage);
+            setIsUploading(false);
+        }
     };
 
     const handleDeleteShelter = async (shelter: Shelter) => {
@@ -811,6 +872,25 @@ export default function SheltersPage() {
                                                         />
                                                     </svg>
                                                 </button>
+                                                <button
+                                                    onClick={() => handleOpenUploadModal(shelter)}
+                                                    className="text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-600"
+                                                    title="Upload Rooms & Beds Excel"
+                                                >
+                                                    <svg
+                                                        className="w-5 h-5"
+                                                        fill="none"
+                                                        stroke="currentColor"
+                                                        viewBox="0 0 24 24"
+                                                    >
+                                                        <path
+                                                            strokeLinecap="round"
+                                                            strokeLinejoin="round"
+                                                            strokeWidth={2}
+                                                            d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
+                                                        />
+                                                    </svg>
+                                                </button>
                                             </div>
                                         </td>
                                     </tr>
@@ -1246,6 +1326,111 @@ export default function SheltersPage() {
                             className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-md transition-colors"
                         >
                             Save
+                        </button>
+                    </div>
+                </div>
+            </Modal>
+
+            {/* Upload Excel Modal */}
+            <Modal
+                isOpen={isUploadModalOpen}
+                onClose={handleCloseUploadModal}
+                title={uploadShelter ? `Upload Rooms & Beds - ${uploadShelter.name}` : 'Upload Rooms & Beds'}
+                description="Upload an Excel file to import rooms and beds in bulk for this shelter"
+            >
+                <div className="space-y-4">
+                    {/* Download Template Button */}
+                    <div className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700">
+                        <div>
+                            <p className="text-sm font-medium text-gray-900 dark:text-gray-200">
+                                Need a template?
+                            </p>
+                            <p className="text-xs text-gray-500 dark:text-gray-400">
+                                Download a sample CSV template to get started
+                            </p>
+                        </div>
+                        <a
+                            href="/roomtemplate.csv"
+                            download="roomtemplate"
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-md transition-colors"
+                        >
+                            <svg
+                                className="w-4 h-4"
+                                fill="none"
+                                stroke="currentColor"
+                                viewBox="0 0 24 24"
+                            >
+                                <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    strokeWidth={2}
+                                    d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                                />
+                            </svg>
+                            Download Template
+                        </a>
+                    </div>
+
+                    {/* File Upload */}
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            Select Excel File <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                            type="file"
+                            accept=".xlsx,.xls"
+                            onChange={handleFileUpload}
+                            disabled={isUploading}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50"
+                        />
+                        <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                            Supported formats: .xlsx, .xls | Maximum file size: 10MB
+                        </p>
+                    </div>
+
+                    {/* Error Display */}
+                    {uploadError && (
+                        <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-3">
+                            <p className="text-sm text-red-800 dark:text-red-200">{uploadError}</p>
+                        </div>
+                    )}
+
+                    {/* Uploading Status */}
+                    {isUploading && (
+                        <div className="flex items-center gap-2 text-sm text-blue-600 dark:text-blue-400">
+                            <svg
+                                className="animate-spin h-4 w-4"
+                                xmlns="http://www.w3.org/2000/svg"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                            >
+                                <circle
+                                    className="opacity-25"
+                                    cx="12"
+                                    cy="12"
+                                    r="10"
+                                    stroke="currentColor"
+                                    strokeWidth="4"
+                                ></circle>
+                                <path
+                                    className="opacity-75"
+                                    fill="currentColor"
+                                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                                ></path>
+                            </svg>
+                            Uploading and processing file...
+                        </div>
+                    )}
+
+                    {/* Actions */}
+                    <div className="flex justify-end gap-3 pt-4">
+                        <button
+                            type="button"
+                            onClick={handleCloseUploadModal}
+                            disabled={isUploading}
+                            className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50"
+                        >
+                            Close
                         </button>
                     </div>
                 </div>

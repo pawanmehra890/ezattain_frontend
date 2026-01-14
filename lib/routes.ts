@@ -27,6 +27,7 @@ export const routes = {
     leaveManagement: '/attendance/leave-management',
     departments: '/system-settings/departments',
     logos: '/system-settings/logos',
+    profile: '/system-settings/profile',
 } as const;
 
 // Navigation menu structure
@@ -208,7 +209,7 @@ export const navigationItems: NavItem[] = [
         label: 'System Settings',
         path: '#',
         icon: 'settings',
-        roles: ['admin', 'shelter'], // Admin and shelter can access system settings
+        roles: ['admin', 'shelter', 'staff'], // Admin, shelter, and staff can access system settings
         children: [
             {
                 label: 'Departments',
@@ -221,6 +222,12 @@ export const navigationItems: NavItem[] = [
                 path: routes.logos,
                 icon: 'image',
                 roles: ['admin', 'shelter'],
+            },
+            {
+                label: 'Profile',
+                path: routes.profile,
+                icon: 'user',
+                roles: ['admin', 'shelter', 'staff'],
             },
         ],
     },

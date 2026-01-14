@@ -48,6 +48,7 @@ export interface AddEmployeeRequest {
 }
 
 export interface UpdateEmployeeRequest {
+    caresId?: string;
     enrollId: number;
     staffNumber: string;
     name: string;
@@ -385,6 +386,7 @@ export async function addEmployee(employeeData: AddEmployeeRequest): Promise<Api
             ...(employeeData.shelterId && { shelterId: employeeData.shelterId }),
             email: employeeData.email,
             phone: employeeData.phone,
+            caresId: employeeData.caresId
         };
 
         const response = await axiosInstance.post<{
@@ -472,6 +474,7 @@ export async function updateUser(userData: UpdateUserRequest): Promise<ApiRespon
             ...(userData.punchPwd && { punchPwd: userData.punchPwd }),
             ...(userData.gender !== undefined && { gender: userData.gender }),
             ...(userData.shelterId && { shelterId: userData.shelterId }),
+            ...(userData.caresId !== undefined && { caresId: userData.caresId }),
             email: userData.email,
             phone: userData.phone,
         };
@@ -537,6 +540,7 @@ export async function updateEmployee(employeeData: UpdateEmployeeRequest): Promi
             staffNumber: employeeData.staffNumber,
             name: employeeData.name,
             departmentId: employeeData.departmentId,
+            ...(employeeData.caresId && { caresId: employeeData.caresId }),
             ...(employeeData.idNumber && { idNumber: employeeData.idNumber }),
             ...(employeeData.icCard && { icCard: employeeData.icCard }),
             ...(employeeData.punchPwd && { punchPwd: employeeData.punchPwd }),
@@ -834,7 +838,7 @@ export async function getAllClients(params: GetEmployeesParams & { clientId?: st
                 lastName,
                 phone: user.mobile || user.phone || '',
                 email: user.email,
-                caresId: user.staffNumber || user.enrollId,
+                caresId: user.caresId || '',
                 language: '',
                 country: '',
                 bedNumber: user.bed?.bedNumber || user.bedNumber || '',

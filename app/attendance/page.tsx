@@ -59,11 +59,12 @@ export default function AttendancePage() {
     machineType: '',
     checkIn: undefined,
     bedNumber: '',
+    roomNumber: '',
   });
 
-  // State for beds dropdown
-  const [beds, setBeds] = useState<string[]>([]);
-  const [isLoadingBeds, setIsLoadingBeds] = useState(false);
+  // State for rooms dropdown
+  const [rooms, setRooms] = useState<string[]>([]);
+  const [isLoadingRooms, setIsLoadingRooms] = useState(false);
 
   // Control when export is allowed (after a successful search with results)
   const [canExport, setCanExport] = useState(false);
@@ -113,39 +114,39 @@ export default function AttendancePage() {
     fetchShelters();
   }, [user?.role, user?.name]);
 
-  // Fetch beds when shelter is selected
+  // Fetch rooms when shelter is selected
   useEffect(() => {
-    const fetchBeds = async () => {
+    const fetchRooms = async () => {
       if (!selectedShelterId) {
-        setBeds([]);
+        setRooms([]);
         return;
       }
 
-      setIsLoadingBeds(true);
+      setIsLoadingRooms(true);
       try {
         const response = await getAllBeds(selectedShelterId);
         if (response.error) {
-          console.error('Failed to fetch beds:', response.error);
+          console.error('Failed to fetch rooms:', response.error);
         } else if (response.data) {
-          // Extract unique bed numbers
-          const bedNumbers: string[] = [];
+          // Extract unique room numbers
+          const roomNumbers: string[] = [];
           response.data.bedrooms.forEach((bedroom) => {
-            if (bedroom.bedNumber && !bedNumbers.includes(bedroom.bedNumber)) {
-              bedNumbers.push(bedroom.bedNumber);
+            if (bedroom.roomNumber && !roomNumbers.includes(bedroom.roomNumber)) {
+              roomNumbers.push(bedroom.roomNumber);
             }
           });
-          // Sort bed numbers
-          bedNumbers.sort();
-          setBeds(bedNumbers);
+          // Sort room numbers
+          roomNumbers.sort();
+          setRooms(roomNumbers);
         }
       } catch (error) {
-        console.error('Error fetching beds:', error);
+        console.error('Error fetching rooms:', error);
       } finally {
-        setIsLoadingBeds(false);
+        setIsLoadingRooms(false);
       }
     };
 
-    fetchBeds();
+    fetchRooms();
   }, [selectedShelterId]);
 
   // Auto-sync on mount/refresh
@@ -566,11 +567,13 @@ export default function AttendancePage() {
       machineFor: '',
       machineType: '',
       checkIn: undefined,
+      bedNumber: '',
+      roomNumber: '',
     };
     setFilters(defaultFilters);
     setCurrentPage(1);
     setSelectedShelterId('');
-    setBeds([]);
+    setRooms([]);
     setCanExport(false);
     setHasSearched(false);
   };
@@ -927,6 +930,7 @@ export default function AttendancePage() {
 
         return [
           index + 1, // Srno
+          record.assignedRoomNumber || '-', // Room number
           record.assignedBedNumber || '-', // Bed number
           clientName, // Client Name
           arriveDate, // Arr Date
@@ -938,14 +942,14 @@ export default function AttendancePage() {
       });
 
       // Calculate total table width
-      const totalTableWidth = 19 + 22 + 35 + 22 + 18 + 22 + 18 + 25; // Sum of all column widths = 181mm
+      const totalTableWidth = 19 + 22 + 22 + 35 + 22 + 18 + 22 + 18 + 25; // Sum of all column widths = 203mm
       // A4 page width is 210mm, so we need equal margins to center the table
-      const equalMargin = (pageWidth - totalTableWidth) / 2; // (210 - 181) / 2 = 14.5mm
+      const equalMargin = (pageWidth - totalTableWidth) / 2; // (210 - 203) / 2 = 3.5mm
 
       // Add table with styling matching the attendance table
       autoTable(doc, {
         startY: yPos,
-        head: [['Sr no.', 'Bed number', 'Client Name', 'Arr Date', 'Arr time', 'Dep Date', 'Dep time', 'mode']],
+        head: [['Sr no.', 'Room no.', 'Bed no,', 'Client Name', 'Arr Date', 'Arr time', 'Dep Date', 'Dep time', 'mode']],
         body: tableData,
         theme: 'grid',
         headStyles: {
@@ -978,13 +982,14 @@ export default function AttendancePage() {
         margin: { left: equalMargin, right: equalMargin },
         columnStyles: {
           0: { cellWidth: 19, halign: 'center' }, // Srno
-          1: { cellWidth: 22, halign: 'center' }, // Bed number
-          2: { cellWidth: 35, halign: 'left' }, // Client Name
-          3: { cellWidth: 22, halign: 'center' }, // Arr Date
-          4: { cellWidth: 18, halign: 'center' }, // Arr time
-          5: { cellWidth: 22, halign: 'center' }, // Dep Date
-          6: { cellWidth: 18, halign: 'center' }, // Dep time
-          7: { cellWidth: 25, halign: 'center' }, // mode - increased width to show full text
+          1: { cellWidth: 22, halign: 'center' }, // Room number
+          2: { cellWidth: 22, halign: 'center' }, // Bed number
+          3: { cellWidth: 35, halign: 'left' }, // Client Name
+          4: { cellWidth: 22, halign: 'center' }, // Arr Date
+          5: { cellWidth: 18, halign: 'center' }, // Arr time
+          6: { cellWidth: 22, halign: 'center' }, // Dep Date
+          7: { cellWidth: 18, halign: 'center' }, // Dep time
+          8: { cellWidth: 25, halign: 'center' }, // mode - increased width to show full text
         },
       });
 
@@ -1032,7 +1037,7 @@ export default function AttendancePage() {
                 value={selectedShelterId}
                 onChange={(e) => {
                   setSelectedShelterId(e.target.value);
-                  setBeds([]);
+                  setRooms([]);
                 }}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               >
@@ -1126,25 +1131,26 @@ export default function AttendancePage() {
               />
             </div> */}
 
-            {/* Machine Type */}
+            {/* Room Number */}
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Bed Number
+                Room Number
               </label>
               <select
-                value={filters.bedNumber || ''}
-                onChange={(e) => handleFilterChange('bedNumber', e.target.value)}
-                disabled={isLoadingBeds || !selectedShelterId}
+                value={filters.roomNumber || ''}
+                onChange={(e) => handleFilterChange('roomNumber', e.target.value)}
+                disabled={isLoadingRooms || !selectedShelterId}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <option value="">All Beds</option>
-                {beds.map((bedNumber) => (
-                  <option key={bedNumber} value={bedNumber}>
-                    {bedNumber}
+                <option value="">All Rooms</option>
+                {rooms.map((roomNumber) => (
+                  <option key={roomNumber} value={roomNumber}>
+                    {roomNumber}
                   </option>
                 ))}
               </select>
             </div>
+            {/* Machine Type */}
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Machine Type
@@ -1297,13 +1303,13 @@ export default function AttendancePage() {
                       S.No.
                     </th>
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                      Client
+                      Room no.
                     </th>
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                      Shelter Name
+                      Bed no.
                     </th>
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                      Bed Number
+                      Client Name
                     </th>
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                       Arrive Date
@@ -1366,14 +1372,14 @@ export default function AttendancePage() {
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {(currentPage - 1) * pageSize + index + 1}
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
-                          {record.staffName}
-                        </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                          {record.shelterName || '-'}
+                          {record.assignedRoomNumber || '-'}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {record.assignedBedNumber || '-'}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                          {record.staffName}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {arriveDate}

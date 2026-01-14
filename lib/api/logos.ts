@@ -157,6 +157,8 @@ export async function uploadShelterLogo(file: string, shelterId?: string): Promi
 export interface AllLogosResponse {
   admin?: LogoResponse;
   shelter?: LogoResponse;
+  adminLogo?: string; // Direct admin logo URL from API
+  shelterLogo?: string | null; // Direct shelter logo URL from API
 }
 
 export async function getAllLogos(): Promise<ApiResponse<AllLogosResponse>> {
@@ -165,14 +167,34 @@ export async function getAllLogos(): Promise<ApiResponse<AllLogosResponse>> {
       statusCode?: number;
       message?: string;
       error?: string;
-      data?: AllLogosResponse;
+      data?: AllLogosResponse | {
+        adminLogo?: string;
+        shelterLogo?: string | null;
+      };
     }>(getApiUrl(API_CONFIG.ENDPOINTS.LOGOS.ALL));
 
     if (response.data.statusCode === 200 || response.data.statusCode === 201) {
-      return {
-        data: response.data.data,
-        message: response.data.message || 'Logos retrieved successfully',
-      };
+      // Handle both response formats:
+      // 1. { data: { admin: { logo: "..." }, shelter: { logo: "..." } } }
+      // 2. { data: { adminLogo: "...", shelterLogo: null } }
+      const responseData = response.data.data;
+      if (responseData) {
+        // Check if it's the new format with adminLogo/shelterLogo directly
+        if ('adminLogo' in responseData || 'shelterLogo' in responseData) {
+          return {
+            data: {
+              adminLogo: responseData.adminLogo,
+              shelterLogo: responseData.shelterLogo || null,
+            },
+            message: response.data.message || 'Logos retrieved successfully',
+          };
+        }
+        // Otherwise, use the old format
+        return {
+          data: responseData as AllLogosResponse,
+          message: response.data.message || 'Logos retrieved successfully',
+        };
+      }
     }
 
     return {

@@ -1,9 +1,0 @@
-/* Main CSS file for table header styling */
-
-table thead th {
-    background-color: #ff5c1f;
-    color: black;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
