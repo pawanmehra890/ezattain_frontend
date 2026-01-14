@@ -781,6 +781,8 @@ export default function RoomsBedsPage() {
           index + 1, // S. No
           room.roomNumber, // Room no.
           bed.bedNumber, // Bed num
+          assignedClient, // Client Name
+          room.floor, // Floor
           bedStatus, // Status
         ];
 
@@ -789,24 +791,20 @@ export default function RoomsBedsPage() {
           row.push(shelterName);
         }
 
-        row.push(assignedClient); // Client Name
-
         return row;
       });
 
       // Define column headers
-      const headers: string[] = ['S. No', 'Room no.', 'Bed no.', 'Status'];
+      const headers: string[] = ['S. No', 'Room no.', 'Bed no.', 'Client Name', 'Floor', 'Status'];
       if (user?.role === 'admin') {
         headers.push('Shelter');
       }
-      headers.push('Client Name');
 
       // Calculate column widths
-      const baseWidths = [15, 25, 25, 30]; // S. No, Room no., Bed num, Status
+      const baseWidths = [15, 25, 25, 40, 20, 30]; // S. No, Room no., Bed num, Client Name, Floor, Status
       if (user?.role === 'admin') {
         baseWidths.push(35); // Shelter
       }
-      baseWidths.push(40); // Client Name
 
       const totalTableWidth = baseWidths.reduce((sum, width) => sum + width, 0);
       const equalMargin = (pageWidth - totalTableWidth) / 2;
@@ -850,13 +848,12 @@ export default function RoomsBedsPage() {
             0: { cellWidth: 15, halign: 'center' }, // S. No
             1: { cellWidth: 25, halign: 'left' }, // Room no.
             2: { cellWidth: 25, halign: 'left' }, // Bed num
-            3: { cellWidth: 30, halign: 'center' }, // Status
+            3: { cellWidth: 40, halign: 'left' }, // Client Name
+            4: { cellWidth: 20, halign: 'center' }, // Floor
+            5: { cellWidth: 30, halign: 'center' }, // Status
           };
           if (user?.role === 'admin') {
-            styles[4] = { cellWidth: 35, halign: 'left' }; // Shelter
-            styles[5] = { cellWidth: 40, halign: 'left' }; // Client Name
-          } else {
-            styles[4] = { cellWidth: 40, halign: 'left' }; // Client Name
+            styles[6] = { cellWidth: 35, halign: 'left' }; // Shelter
           }
           return styles;
         })(),
@@ -1050,6 +1047,12 @@ export default function RoomsBedsPage() {
                         Bed no.
                       </th>
                       <th className="px-4 py-2 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                        Client Name
+                      </th>
+                      <th className="px-4 py-2 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                        Floor
+                      </th>
+                      <th className="px-4 py-2 text-left text-xs font-bold tracking-wider whitespace-nowrap">
                         Status
                       </th>
                       {user?.role === 'admin' && (
@@ -1057,9 +1060,6 @@ export default function RoomsBedsPage() {
                           Shelter
                         </th>
                       )}
-                      <th className="px-4 py-2 text-left text-xs font-bold tracking-wider whitespace-nowrap">
-                        Client Name
-                      </th>
                       {user?.role !== 'admin' && (
                         <th className="px-4 py-2 text-left text-xs font-bold tracking-wider whitespace-nowrap">
                           Action
@@ -1093,6 +1093,12 @@ export default function RoomsBedsPage() {
                           <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
                             {bed.bedNumber}
                           </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                            {assignedClient}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                            {room.floor}
+                          </td>
                           <td className="px-4 py-3 whitespace-nowrap">
                             <span
                               className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${bed.status === 'occupied' || bed.assignedUserId
@@ -1110,9 +1116,6 @@ export default function RoomsBedsPage() {
                               {shelterName}
                             </td>
                           )}
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                            {assignedClient}
-                          </td>
                           {user?.role !== 'admin' && (
                             <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
                               {permissions.canManageRooms && (

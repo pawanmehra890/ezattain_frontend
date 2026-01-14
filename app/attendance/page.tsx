@@ -43,6 +43,67 @@ export default function AttendancePage() {
     return dateStr;
   };
 
+  // Helper function to extract numeric part from room/bed number for sorting
+  const extractNumericPart = (str: string): number => {
+    if (!str || str === '-') return 0;
+    const match = str.match(/\d+/);
+    return match ? parseInt(match[0], 10) : 0;
+  };
+
+  // Helper function to sort bed numbers (handles formats like "101-A", "752-101-A")
+  const sortBedNumbers = (a: string, b: string): number => {
+    if (!a || a === '-') return 1;
+    if (!b || b === '-') return -1;
+
+    // Extract room number part if bed number includes it (e.g., "752-101-A")
+    const aParts = a.split('-');
+    const bParts = b.split('-');
+
+    // Compare numeric parts first
+    for (let i = 0; i < Math.max(aParts.length, bParts.length); i++) {
+      const aPart = aParts[i] || '';
+      const bPart = bParts[i] || '';
+
+      const aNum = extractNumericPart(aPart);
+      const bNum = extractNumericPart(bPart);
+
+      if (aNum !== bNum) {
+        return aNum - bNum;
+      }
+
+      // If numeric parts are equal, compare alphabetically
+      if (aPart !== bPart) {
+        return aPart.localeCompare(bPart);
+      }
+    }
+
+    return 0;
+  };
+
+  // Sort records by room number, then bed number
+  const sortRecords = (recordsToSort: AttendanceRecord[]): AttendanceRecord[] => {
+    return [...recordsToSort].sort((a, b) => {
+      // First sort by room number
+      const aRoomNum = extractNumericPart(a.assignedRoomNumber || '');
+      const bRoomNum = extractNumericPart(b.assignedRoomNumber || '');
+
+      if (aRoomNum !== bRoomNum) {
+        return aRoomNum - bRoomNum;
+      }
+
+      // If room numbers are equal, sort alphabetically by room number string
+      const aRoomStr = a.assignedRoomNumber || '';
+      const bRoomStr = b.assignedRoomNumber || '';
+      const roomCompare = aRoomStr.localeCompare(bRoomStr);
+      if (roomCompare !== 0) {
+        return roomCompare;
+      }
+
+      // If room numbers are equal, sort by bed number
+      return sortBedNumbers(a.assignedBedNumber || '', b.assignedBedNumber || '');
+    });
+  };
+
   // Filter states
   const [filters, setFilters] = useState<GetAttendanceRecordsParams>({
     startdate: moment(new Date()).format('MM-DD-YYYY'), // Default: today
@@ -724,13 +785,16 @@ export default function AttendancePage() {
         return;
       }
 
-      const allRecords = response.data?.data?.rows || [];
+      let allRecords = response.data?.data?.rows || [];
 
       if (allRecords.length === 0) {
         toast.error('No records to export', { id: 'pdf-export' });
         setIsLoading(false);
         return;
       }
+
+      // Sort records by room number, then bed number
+      allRecords = sortRecords(allRecords);
 
       // Get shelter name - show actual shelter name if selected
       // If admin generated without selecting shelter, show "Admin" instead of "All Shelters"
@@ -1338,7 +1402,7 @@ export default function AttendancePage() {
                   </tr>
                 </thead>
                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                  {records.map((record, index) => {
+                  {sortRecords(records).map((record, index) => {
                     const machineType = record.machineType || '';
                     const dateTime = parseArriveTime(record.arriveTimeStr, record.arriveTime);
 

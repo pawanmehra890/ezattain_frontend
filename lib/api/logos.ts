@@ -190,10 +190,10 @@ export async function getAllLogos(): Promise<ApiResponse<AllLogosResponse>> {
           };
         }
         // Otherwise, use the old format
-        return {
+      return {
           data: responseData as AllLogosResponse,
-          message: response.data.message || 'Logos retrieved successfully',
-        };
+        message: response.data.message || 'Logos retrieved successfully',
+      };
       }
     }
 

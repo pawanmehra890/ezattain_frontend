@@ -370,7 +370,7 @@ export async function getAttendanceRecords(
             machineFor: row.machineFor || undefined,
             assignedRoomNumber: row.assignedRoomNumber || undefined,
             assignedBedNumber: row.assignedBedNumber || undefined,
-                entryType: row.entryType || undefined,
+            entryType: row.entryType || undefined,
                 createdByName: row.createdByName || undefined,
                 createdByType: row.createdByType || undefined,
             shelterName: row.shelterName || row.shelterId?.name || undefined,

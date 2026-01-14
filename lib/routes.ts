@@ -172,11 +172,11 @@ export const navigationItems: NavItem[] = [
         path: routes.workOrders,
         icon: 'wrench',
     },
-    {
-        label: 'Complaint List',
-        path: routes.complianceList,
-        icon: 'shield-check',
-    },
+    // {
+    //     label: 'Complaint List',
+    //     path: routes.complianceList,
+    //     icon: 'shield-check',
+    // },
     {
         label: 'Machines',
         path: routes.machines,

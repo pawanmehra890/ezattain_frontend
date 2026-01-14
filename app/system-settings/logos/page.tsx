@@ -70,7 +70,7 @@ export default function LogosPage() {
         setShelterLogo(shelter.logo);
       } else {
         // If not in shelter data, fetch from API
-        fetchShelterLogo(selectedShelterId);
+      fetchShelterLogo(selectedShelterId);
       }
     }
   }, [isAdmin, isShelter, selectedShelterId, shelters]);
