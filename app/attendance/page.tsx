@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { getAttendanceRecords, syncAttendance, type AttendanceRecord, type GetAttendanceRecordsParams } from '@/lib/api/attendance';
 import { getAllBeds } from '@/lib/api/rooms';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
-import { getAdminLogo, getShelterLogo } from '@/lib/api/logos';
+import { setupPDFHeader } from '@/lib/utils/pdfHelpers';
 import Pagination from '@/components/Pagination';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
@@ -803,67 +803,6 @@ export default function AttendancePage() {
         : null;
       const shelterName = selectedShelter?.name || (user?.role === 'admin' ? 'Admin' : 'All Shelters');
 
-      // Helper function to convert image URL to base64
-      const convertImageUrlToBase64 = async (imageUrl: string): Promise<string | null> => {
-        try {
-          const response = await fetch(imageUrl);
-          const blob = await response.blob();
-          return new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onloadend = () => {
-              const base64String = reader.result as string;
-              resolve(base64String);
-            };
-            reader.onerror = reject;
-            reader.readAsDataURL(blob);
-          });
-        } catch (error) {
-          console.error('Failed to convert image URL to base64:', error);
-          return null;
-        }
-      };
-
-      // Fetch both logos: admin logo for left, shelter logo for right
-      let adminLogoBase64: string | null = null;
-      let shelterLogoBase64: string | null = null;
-
-      try {
-        // Always fetch admin logo for left side
-        const adminLogoResponse = await getAdminLogo();
-        if (adminLogoResponse.data) {
-          // Check if it's a URL or base64
-          if (adminLogoResponse.data.logo) {
-            // It's a URL, convert to base64
-            adminLogoBase64 = await convertImageUrlToBase64(adminLogoResponse.data.logo);
-          } else if (adminLogoResponse.data.file) {
-            // It's already base64
-            adminLogoBase64 = adminLogoResponse.data.file;
-          }
-        }
-      } catch (error) {
-        console.error('Failed to fetch admin logo:', error);
-        // Continue without logo if fetch fails
-      }
-
-      try {
-        // Always fetch shelter logo for right side
-        // Pass selectedShelterId to get the correct shelter logo
-        const shelterLogoResponse = await getShelterLogo(selectedShelterId || undefined);
-        if (shelterLogoResponse.data) {
-          // Check if it's a URL or base64
-          if (shelterLogoResponse.data.logo) {
-            // It's a URL, convert to base64
-            shelterLogoBase64 = await convertImageUrlToBase64(shelterLogoResponse.data.logo);
-          } else if (shelterLogoResponse.data.file) {
-            // It's already base64
-            shelterLogoBase64 = shelterLogoResponse.data.file;
-          }
-        }
-      } catch (error) {
-        console.error('Failed to fetch shelter logo:', error);
-        // Continue without logo if fetch fails
-      }
-
       // Create PDF in portrait mode
       const doc = new jsPDF('portrait', 'mm', 'a4');
       const pageWidth = doc.internal.pageSize.getWidth();
@@ -885,62 +824,18 @@ export default function AttendancePage() {
       const startDateFormatted = formatDateForDisplay(filters.startdate);
       const endDateFormatted = formatDateForDisplay(filters.enddate);
 
-      // Header section with logo and shelter name
-      const headerY = 15;
-      const leftLogoX = 20;
-      const rightLogoX = pageWidth - 20;
-      const logoSize = 16; // Logo size in mm
-
-      // Add admin logo on the left side if available
-      if (adminLogoBase64) {
-        try {
-          doc.addImage(adminLogoBase64, 'PNG', leftLogoX, headerY - logoSize / 2, logoSize, logoSize);
-        } catch (error) {
-          console.error('Failed to add admin logo to PDF:', error);
-          // Draw placeholder circle if logo fails to load
-          doc.setDrawColor(200, 200, 200);
-          doc.setLineWidth(0.5);
-          doc.circle(leftLogoX + logoSize / 2, headerY, logoSize / 2, 'S');
-        }
-      } else {
-        // Draw circle placeholder if no admin logo
-        doc.setDrawColor(200, 200, 200);
-        doc.setLineWidth(0.5);
-        doc.circle(leftLogoX + logoSize / 2, headerY, logoSize / 2, 'S');
-      }
-
-      // Add shelter logo on the right side if available
-      if (shelterLogoBase64) {
-        try {
-          doc.addImage(shelterLogoBase64, 'PNG', rightLogoX - logoSize, headerY - logoSize / 2, logoSize, logoSize);
-        } catch (error) {
-          console.error('Failed to add shelter logo to PDF:', error);
-          // Draw placeholder circle if logo fails to load
-          doc.setDrawColor(200, 200, 200);
-          doc.setLineWidth(0.5);
-          doc.circle(rightLogoX - logoSize / 2, headerY, logoSize / 2, 'S');
-        }
-      } else {
-        // Draw circle placeholder if no shelter logo
-        doc.setDrawColor(200, 200, 200);
-        doc.setLineWidth(0.5);
-        doc.circle(rightLogoX - logoSize / 2, headerY, logoSize / 2, 'S');
-      }
-
-      // Shelter Name centered and underlined
-      doc.setFontSize(16);
-      doc.setFont('helvetica', 'bold');
-      const shelterNameWidth = doc.getTextWidth(shelterName);
-      const shelterNameX = (pageWidth - shelterNameWidth) / 2;
-      doc.text(shelterName, shelterNameX, headerY);
-
-      // Underline the shelter name
-      doc.setLineWidth(0.5);
-      doc.setDrawColor(0, 0, 0);
-      doc.line(shelterNameX, headerY + 2, shelterNameX + shelterNameWidth, headerY + 2);
+      // Setup PDF header with logos and shelter info
+      const { yPos: headerYPos } = await setupPDFHeader({
+        doc,
+        user,
+        reportTitle: 'Attendance Report',
+        pageWidth,
+        pageHeight,
+        headerY: 15,
+      });
 
       // Report details section
-      let yPos = headerY + 15;
+      let yPos = headerYPos;
       doc.setFontSize(10);
       doc.setFont('helvetica', 'normal');
 

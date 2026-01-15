@@ -4,6 +4,9 @@ export const API_CONFIG = {
   ENDPOINTS: {
     AUTH: {
       LOGIN: '/auth/login',
+      FORGOT_PASSWORD_REQUEST_OTP: '/auth/forgot-password/request-otp',
+      FORGOT_PASSWORD_VERIFY_OTP: '/auth/forgot-password/verify-otp',
+      FORGOT_PASSWORD_RESET: '/auth/forgot-password/reset-password',
     },
     CLIENTS: {
       BASE: '/users',
@@ -45,6 +48,7 @@ export const API_CONFIG = {
     SHELTERS: {
       BASE: '/shelters',
       CREDENTIALS: (id: string) => `/shelters/${id}/credentials`,
+      ME: '/shelters/me',
     },
     EMPLOYEES: {
       BASE: '/employees',
@@ -85,6 +89,11 @@ export const API_CONFIG = {
       ADMIN: '/logo/admin',
       SHELTER: (shelterId?: string) => shelterId ? `/logo/shelter/${shelterId}` : '/logo/shelter',
       ALL: '/logo/all',
+    },
+    WORK_ORDERS: {
+      BASE: '/work-orders',
+      BY_ID: (id: string) => `/work-orders/${id}`,
+      SEND_EMAIL: '/work-orders/send-email',
     },
   },
 } as const;

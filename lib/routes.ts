@@ -2,6 +2,7 @@
 export const routes = {
     // Public routes
     login: '/login',
+    forgotPassword: '/forgot-password',
     home: '/',
 
     // Protected routes

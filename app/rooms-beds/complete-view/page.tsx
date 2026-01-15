@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { getCompleteRoomsData, type CompleteRoomsData, type CompleteRoom, type CompleteRoomBed, type AssignmentHistoryEntry } from '@/lib/api/rooms';
-import { getAdminLogo, getShelterLogo } from '@/lib/api/logos';
+import { setupPDFHeader } from '@/lib/utils/pdfHelpers';
 import { useAuth } from '@/contexts/AuthContext';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
 import moment from 'moment';
@@ -165,60 +165,6 @@ export default function CompleteRoomsViewPage() {
                 return;
             }
 
-            // Helper function to convert image URL to base64
-            const convertImageUrlToBase64 = async (imageUrl: string): Promise<string | null> => {
-                try {
-                    const response = await fetch(imageUrl);
-                    const blob = await response.blob();
-                    return new Promise((resolve, reject) => {
-                        const reader = new FileReader();
-                        reader.onloadend = () => {
-                            const base64String = reader.result as string;
-                            resolve(base64String);
-                        };
-                        reader.onerror = reject;
-                        reader.readAsDataURL(blob);
-                    });
-                } catch (error) {
-                    console.error('Failed to convert image URL to base64:', error);
-                    return null;
-                }
-            };
-
-            // Fetch logos based on user role
-            let adminLogoBase64: string | null = null;
-            let shelterLogoBase64: string | null = null;
-
-            try {
-                // Always fetch admin logo for left side
-                const adminLogoResponse = await getAdminLogo();
-                if (adminLogoResponse.data) {
-                    if (adminLogoResponse.data.logo) {
-                        adminLogoBase64 = await convertImageUrlToBase64(adminLogoResponse.data.logo);
-                    } else if (adminLogoResponse.data.file) {
-                        adminLogoBase64 = adminLogoResponse.data.file;
-                    }
-                }
-            } catch (error) {
-                console.error('Failed to fetch admin logo:', error);
-            }
-
-            // If shelter user, fetch shelter logo for right side
-            if (user?.role === 'shelter' && selectedShelterId) {
-                try {
-                    const shelterLogoResponse = await getShelterLogo(selectedShelterId);
-                    if (shelterLogoResponse.data) {
-                        if (shelterLogoResponse.data.logo) {
-                            shelterLogoBase64 = await convertImageUrlToBase64(shelterLogoResponse.data.logo);
-                        } else if (shelterLogoResponse.data.file) {
-                            shelterLogoBase64 = shelterLogoResponse.data.file;
-                        }
-                    }
-                } catch (error) {
-                    console.error('Failed to fetch shelter logo:', error);
-                }
-            }
-
             // Create PDF in portrait mode
             const doc = new jsPDF('portrait', 'mm', 'a4');
             const pageWidth = doc.internal.pageSize.getWidth();
@@ -226,79 +172,18 @@ export default function CompleteRoomsViewPage() {
 
             const generatedByName = user?.name || 'Admin';
 
-            // Header section
-            const headerY = 15;
-            const leftLogoX = 20;
-            const rightLogoX = pageWidth - 20;
-            const logoSize = 16;
-
-            // Logo positioning based on user role
-            if (user?.role === 'admin') {
-                // Admin user: Only admin logo on right side
-                if (adminLogoBase64) {
-                    try {
-                        doc.addImage(adminLogoBase64, 'PNG', rightLogoX - logoSize, headerY - logoSize / 2, logoSize, logoSize);
-                    } catch (error) {
-                        console.error('Failed to add admin logo to PDF:', error);
-                        doc.setDrawColor(200, 200, 200);
-                        doc.setLineWidth(0.5);
-                        doc.circle(rightLogoX - logoSize / 2, headerY, logoSize / 2, 'S');
-                    }
-                } else {
-                    doc.setDrawColor(200, 200, 200);
-                    doc.setLineWidth(0.5);
-                    doc.circle(rightLogoX - logoSize / 2, headerY, logoSize / 2, 'S');
-                }
-            } else {
-                // Shelter user: Admin logo on left, Shelter logo on right
-                // Add admin logo on left side
-                if (adminLogoBase64) {
-                    try {
-                        doc.addImage(adminLogoBase64, 'PNG', leftLogoX, headerY - logoSize / 2, logoSize, logoSize);
-                    } catch (error) {
-                        console.error('Failed to add admin logo to PDF:', error);
-                        doc.setDrawColor(200, 200, 200);
-                        doc.setLineWidth(0.5);
-                        doc.circle(leftLogoX + logoSize / 2, headerY, logoSize / 2, 'S');
-                    }
-                } else {
-                    doc.setDrawColor(200, 200, 200);
-                    doc.setLineWidth(0.5);
-                    doc.circle(leftLogoX + logoSize / 2, headerY, logoSize / 2, 'S');
-                }
-
-                // Add shelter logo on right side
-                if (shelterLogoBase64) {
-                    try {
-                        doc.addImage(shelterLogoBase64, 'PNG', rightLogoX - logoSize, headerY - logoSize / 2, logoSize, logoSize);
-                    } catch (error) {
-                        console.error('Failed to add shelter logo to PDF:', error);
-                        doc.setDrawColor(200, 200, 200);
-                        doc.setLineWidth(0.5);
-                        doc.circle(rightLogoX - logoSize / 2, headerY, logoSize / 2, 'S');
-                    }
-                } else {
-                    doc.setDrawColor(200, 200, 200);
-                    doc.setLineWidth(0.5);
-                    doc.circle(rightLogoX - logoSize / 2, headerY, logoSize / 2, 'S');
-                }
-            }
-
-            // Title centered and underlined
-            const title = 'Complete Rooms & Beds Report';
-            doc.setFontSize(16);
-            doc.setFont('helvetica', 'bold');
-            const titleWidth = doc.getTextWidth(title);
-            const titleX = (pageWidth - titleWidth) / 2;
-            doc.text(title, titleX, headerY);
-
-            // Underline the title
-            doc.setLineWidth(0.5);
-            doc.setDrawColor(0, 0, 0);
-            doc.line(titleX, headerY + 2, titleX + titleWidth, headerY + 2);
+            // Setup PDF header with logos and shelter info
+            const { yPos: headerYPos } = await setupPDFHeader({
+                doc,
+                user,
+                reportTitle: 'Complete Rooms & Beds Report',
+                pageWidth,
+                pageHeight,
+                headerY: 15,
+            });
 
             // Report details section
-            let yPos = headerY + 15;
+            let yPos = headerYPos;
             doc.setFontSize(10);
             doc.setFont('helvetica', 'normal');
 
@@ -570,22 +455,17 @@ table thead th {
                                         Bed No.
                                     </th>
                                     <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                        Client Name
+                                    </th>
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                         Floor
                                     </th>
-
                                     <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                         Status
-                                    </th>
-
-
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                        Client Name
                                     </th>
                                     <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                         Assigned At
                                     </th>
-
-
                                 </tr>
                             </thead>
                             <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
@@ -613,23 +493,20 @@ table thead th {
                                                                 <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                                                                     {bed.bedNumber}
                                                                 </td>
+                                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                                                                    {historyEntry.clientName || '-'}
+                                                                </td>
                                                                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                                     {room.floor}
                                                                 </td>
-
                                                                 <td className="px-6 py-4 whitespace-nowrap">
                                                                     {getStatusBadge(bed.status)}
-                                                                </td>
-
-                                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                                                                    {historyEntry.clientName || '-'}
                                                                 </td>
                                                                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
                                                                     {historyEntry.assignedAt
                                                                         ? moment(historyEntry.assignedAt).format('MM/DD/YYYY HH:mm:ss')
                                                                         : '-'}
                                                                 </td>
-
                                                             </tr>
                                                         );
                                                     });
@@ -651,14 +528,14 @@ table thead th {
                                                             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                                                                 {bed.bedNumber}
                                                             </td>
+                                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                                                                {bed.assignedClientName || bed.assignedUser?.name || '-'}
+                                                            </td>
                                                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                                 {room.floor}
                                                             </td>
                                                             <td className="px-6 py-4 whitespace-nowrap">
                                                                 {getStatusBadge(bed.status)}
-                                                            </td>
-                                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                                                                {bed.assignedClientName || bed.assignedUser?.name || '-'}
                                                             </td>
                                                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
                                                                 -

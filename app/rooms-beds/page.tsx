@@ -11,7 +11,7 @@ import { getShelters, type Shelter } from '@/lib/api/shelters';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
-import { getAdminLogo, getShelterLogo } from '@/lib/api/logos';
+import { setupPDFHeader } from '@/lib/utils/pdfHelpers';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import moment from 'moment';
@@ -658,52 +658,6 @@ export default function RoomsBedsPage() {
         return;
       }
 
-      // Helper function to convert image URL to base64
-      const convertImageUrlToBase64 = async (imageUrl: string): Promise<string | null> => {
-        try {
-          const response = await fetch(imageUrl);
-          const blob = await response.blob();
-          return new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onloadend = () => {
-              const base64String = reader.result as string;
-              resolve(base64String);
-            };
-            reader.onerror = reject;
-            reader.readAsDataURL(blob);
-          });
-        } catch (error) {
-          console.error('Failed to convert image URL to base64:', error);
-          return null;
-        }
-      };
-
-      // Fetch logo based on user role
-      let logoBase64: string | null = null;
-      try {
-        if (user?.role === 'admin') {
-          const adminLogoResponse = await getAdminLogo();
-          if (adminLogoResponse.data) {
-            if (adminLogoResponse.data.logo) {
-              logoBase64 = await convertImageUrlToBase64(adminLogoResponse.data.logo);
-            } else if (adminLogoResponse.data.file) {
-              logoBase64 = adminLogoResponse.data.file;
-            }
-          }
-        } else if (user?.role === 'shelter' && user?.shelterId) {
-          const shelterLogoResponse = await getShelterLogo(user.shelterId);
-          if (shelterLogoResponse.data) {
-            if (shelterLogoResponse.data.logo) {
-              logoBase64 = await convertImageUrlToBase64(shelterLogoResponse.data.logo);
-            } else if (shelterLogoResponse.data.file) {
-              logoBase64 = shelterLogoResponse.data.file;
-            }
-          }
-        }
-      } catch (error) {
-        console.error('Failed to fetch logo:', error);
-      }
-
       // Create PDF in portrait mode
       const doc = new jsPDF('portrait', 'mm', 'a4');
       const pageWidth = doc.internal.pageSize.getWidth();
@@ -712,42 +666,18 @@ export default function RoomsBedsPage() {
       // Get user name from context
       const generatedByName = user?.name || 'Admin';
 
-      // Header section with logo and title
-      const headerY = 15;
-      const leftLogoX = 20;
-      const logoSize = 16;
-
-      // Add logo on the left side if available
-      if (logoBase64) {
-        try {
-          doc.addImage(logoBase64, 'PNG', leftLogoX, headerY - logoSize / 2, logoSize, logoSize);
-        } catch (error) {
-          console.error('Failed to add logo to PDF:', error);
-          doc.setDrawColor(200, 200, 200);
-          doc.setLineWidth(0.5);
-          doc.circle(leftLogoX + logoSize / 2, headerY, logoSize / 2, 'S');
-        }
-      } else {
-        doc.setDrawColor(200, 200, 200);
-        doc.setLineWidth(0.5);
-        doc.circle(leftLogoX + logoSize / 2, headerY, logoSize / 2, 'S');
-      }
-
-      // Title centered and underlined
-      const title = 'Rooms & Beds Report';
-      doc.setFontSize(16);
-      doc.setFont('helvetica', 'bold');
-      const titleWidth = doc.getTextWidth(title);
-      const titleX = (pageWidth - titleWidth) / 2;
-      doc.text(title, titleX, headerY);
-
-      // Underline the title
-      doc.setLineWidth(0.5);
-      doc.setDrawColor(0, 0, 0);
-      doc.line(titleX, headerY + 2, titleX + titleWidth, headerY + 2);
+      // Setup PDF header with logos and shelter info
+      const { yPos: headerYPos } = await setupPDFHeader({
+        doc,
+        user,
+        reportTitle: 'Rooms & Beds Report',
+        pageWidth,
+        pageHeight,
+        headerY: 15,
+      });
 
       // Report details section
-      let yPos = headerY + 15;
+      let yPos = headerYPos;
       doc.setFontSize(10);
       doc.setFont('helvetica', 'normal');
 

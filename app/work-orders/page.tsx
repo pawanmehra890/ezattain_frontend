@@ -1,9 +1,974 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import toast from 'react-hot-toast';
+import Modal from '@/components/Modal';
+import ConfirmationModal from '@/components/ConfirmationModal';
+import { useAuth } from '@/contexts/AuthContext';
+import {
+    getWorkOrders,
+    createWorkOrder,
+    updateWorkOrder,
+    deleteWorkOrder,
+    getWorkOrderById,
+    sendWorkOrderEmail,
+    type WorkOrder,
+    type CreateWorkOrderRequest,
+    type UpdateWorkOrderRequest,
+} from '@/lib/api/workOrders';
+import { getRooms, type Room } from '@/lib/api/rooms';
+import { getRoomBeds, type BedUser } from '@/lib/api/checkInOut';
+import { getShelters, type Shelter } from '@/lib/api/shelters';
+import moment from 'moment';
+
 export default function WorkOrdersPage() {
+    const { user } = useAuth();
+    const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+    const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+    const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
+    const [selectedWorkOrder, setSelectedWorkOrder] = useState<WorkOrder | null>(null);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isDeleting, setIsDeleting] = useState(false);
+    const [isSendingEmail, setIsSendingEmail] = useState(false);
+    const [emailAddress, setEmailAddress] = useState<string>('');
+    const [currentPage, setCurrentPage] = useState(1);
+    const [totalPages, setTotalPages] = useState(1);
+    const [limit] = useState(10);
+
+    // Room and bed dropdown states
+    const [rooms, setRooms] = useState<Room[]>([]);
+    const [beds, setBeds] = useState<BedUser[]>([]);
+    const [selectedRoom, setSelectedRoom] = useState<string>('');
+    const [selectedBed, setSelectedBed] = useState<string>('');
+    const [isLoadingRooms, setIsLoadingRooms] = useState(false);
+    const [isLoadingBeds, setIsLoadingBeds] = useState(false);
+
+    // Shelter filter state (for admin)
+    const [shelters, setShelters] = useState<Shelter[]>([]);
+    const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+
+    const [formData, setFormData] = useState<CreateWorkOrderRequest>({
+        email: user?.email || '',
+        requesterName: '',
+        title: '',
+        floor: undefined,
+        roomNo: '',
+        bedNo: '',
+        priorityLevel: 'medium',
+        requestDate: new Date().toISOString(),
+        description: '',
+    });
+
+    const [editFormData, setEditFormData] = useState<UpdateWorkOrderRequest>({
+        title: '',
+        priorityLevel: 'medium',
+        status: 'pending',
+        workCompletedBy: '',
+        completedDate: '',
+        completedWorkInspected: false,
+        completedWorkInspectedDate: '',
+        description: '',
+    });
+
+    const isShelter = user?.role === 'shelter';
+    const isAdmin = user?.role === 'admin';
+
+    // Helper function to get shelter name
+    const getShelterName = (order: WorkOrder): string => {
+        if (order.shelterName) {
+            return order.shelterName;
+        }
+        if (typeof order.shelterId === 'object' && order.shelterId?.name) {
+            return order.shelterId.name;
+        }
+        return '-';
+    };
+
+    // Helper function to format date as MM-DD-YYYY HH:mm (matching manual punch format)
+    const formatRequestDate = (dateStr: string): string => {
+        if (!dateStr) return '-';
+        return moment(dateStr).format('MM-DD-YYYY HH:mm');
+    };
+
+    // Fetch shelters on mount (for admin users)
+    useEffect(() => {
+        if (isAdmin) {
+            const fetchShelters = async () => {
+                try {
+                    const response = await getShelters();
+                    if (response.error) {
+                        console.error('Failed to fetch shelters:', response.error);
+                    } else if (response.data?.data) {
+                        const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+                        setShelters(sheltersData);
+                    }
+                } catch (error) {
+                    console.error('Error fetching shelters:', error);
+                }
+            };
+            fetchShelters();
+        }
+    }, [isAdmin]);
+
+    useEffect(() => {
+        fetchWorkOrders();
+    }, [currentPage, selectedShelterId]);
+
+    // Fetch rooms when create modal opens
+    useEffect(() => {
+        if (isCreateModalOpen) {
+            fetchRooms();
+        } else {
+            // Reset when modal closes
+            setRooms([]);
+            setBeds([]);
+            setSelectedRoom('');
+            setSelectedBed('');
+        }
+    }, [isCreateModalOpen]);
+
+    // Fetch beds when room is selected
+    useEffect(() => {
+        if (selectedRoom) {
+            fetchBeds(selectedRoom);
+            // Update form data with room number and floor
+            const room = rooms.find(r => r.roomNumber === selectedRoom);
+            if (room) {
+                setFormData(prev => ({
+                    ...prev,
+                    roomNo: room.roomNumber,
+                    floor: room.floor,
+                }));
+            }
+            // Reset bed selection when room changes
+            setSelectedBed('');
+            setFormData(prev => ({ ...prev, bedNo: '' }));
+        } else {
+            setBeds([]);
+            setSelectedBed('');
+        }
+    }, [selectedRoom, rooms]);
+
+    // Update form data when bed is selected
+    useEffect(() => {
+        if (selectedBed) {
+            setFormData(prev => ({ ...prev, bedNo: selectedBed }));
+        }
+    }, [selectedBed]);
+
+    const fetchRooms = async () => {
+        setIsLoadingRooms(true);
+        try {
+            const response = await getRooms();
+            if (response.error) {
+                toast.error(response.error);
+            } else if (response.data) {
+                setRooms(response.data);
+            }
+        } catch (error) {
+            toast.error('Failed to fetch rooms');
+        } finally {
+            setIsLoadingRooms(false);
+        }
+    };
+
+    const fetchBeds = async (roomNumber: string) => {
+        setIsLoadingBeds(true);
+        try {
+            const response = await getRoomBeds(roomNumber);
+            if (response.error) {
+                toast.error(response.error);
+                setBeds([]);
+            } else if (response.data) {
+                const bedsData = Array.isArray(response.data) ? response.data : [response.data];
+                setBeds(bedsData);
+            } else {
+                setBeds([]);
+            }
+        } catch (error) {
+            toast.error('Failed to fetch beds');
+            setBeds([]);
+        } finally {
+            setIsLoadingBeds(false);
+        }
+    };
+
+    const fetchWorkOrders = async () => {
+        setIsLoading(true);
+        try {
+            const params: { page: number; limit: number; shelterId?: string } = {
+                page: currentPage,
+                limit,
+            };
+            if (isAdmin && selectedShelterId) {
+                params.shelterId = selectedShelterId;
+            }
+            const response = await getWorkOrders(params);
+            if (response.error) {
+                toast.error(response.error);
+                return;
+            }
+            if (response.data) {
+                setWorkOrders(response.data.data || []);
+                setTotalPages(Math.ceil((response.data.total || 0) / limit));
+            }
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to fetch work orders');
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const handleCreate = async () => {
+        if (!formData.title || !formData.requesterName || !formData.email || !selectedRoom || !selectedBed) {
+            toast.error('Please fill in all required fields');
+            return;
+        }
+
+        setIsSubmitting(true);
+        try {
+            const response = await createWorkOrder(formData);
+            if (response.error) {
+                toast.error(response.error);
+                return;
+            }
+            toast.success('Work order created successfully');
+            setIsCreateModalOpen(false);
+            resetCreateForm();
+            fetchWorkOrders();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to create work order');
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
+    const handleEdit = async () => {
+        if (!selectedWorkOrder) return;
+
+        setIsSubmitting(true);
+        try {
+            const response = await updateWorkOrder(selectedWorkOrder._id, editFormData);
+            if (response.error) {
+                toast.error(response.error);
+                return;
+            }
+            toast.success('Work order updated successfully');
+            setIsEditModalOpen(false);
+            setSelectedWorkOrder(null);
+            fetchWorkOrders();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to update work order');
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
+    const handleDelete = async () => {
+        if (!selectedWorkOrder) return;
+
+        setIsDeleting(true);
+        try {
+            const response = await deleteWorkOrder(selectedWorkOrder._id);
+            if (response.error) {
+                toast.error(response.error);
+                return;
+            }
+            toast.success('Work order deleted successfully');
+            setIsDeleteModalOpen(false);
+            setSelectedWorkOrder(null);
+            fetchWorkOrders();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to delete work order');
+        } finally {
+            setIsDeleting(false);
+        }
+    };
+
+    const openEditModal = async (workOrder: WorkOrder) => {
+        setSelectedWorkOrder(workOrder);
+        setEditFormData({
+            title: workOrder.title,
+            priorityLevel: workOrder.priorityLevel,
+            status: workOrder.status || 'pending',
+            workCompletedBy: workOrder.workCompletedBy || '',
+            completedDate: workOrder.completedDate ? moment(workOrder.completedDate).format('YYYY-MM-DDTHH:mm') : '',
+            completedWorkInspected: workOrder.completedWorkInspected || false,
+            completedWorkInspectedDate: workOrder.completedWorkInspectedDate
+                ? moment(workOrder.completedWorkInspectedDate).format('YYYY-MM-DDTHH:mm')
+                : '',
+            description: workOrder.description || '',
+        });
+        setIsEditModalOpen(true);
+    };
+
+    const openDeleteModal = (workOrder: WorkOrder) => {
+        setSelectedWorkOrder(workOrder);
+        setIsDeleteModalOpen(true);
+    };
+
+    const openEmailModal = (workOrder: WorkOrder) => {
+        setSelectedWorkOrder(workOrder);
+        setEmailAddress(workOrder.email || '');
+        setIsEmailModalOpen(true);
+    };
+
+    const handleSendEmail = async () => {
+        if (!selectedWorkOrder || !emailAddress) {
+            toast.error('Please enter an email address');
+            return;
+        }
+
+        // Validate email format
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(emailAddress)) {
+            toast.error('Please enter a valid email address');
+            return;
+        }
+
+        setIsSendingEmail(true);
+        try {
+            const response = await sendWorkOrderEmail({
+                workOrderId: selectedWorkOrder._id,
+                email: emailAddress,
+            });
+            if (response.error) {
+                toast.error(response.error);
+                return;
+            }
+            toast.success('Email sent successfully');
+            setIsEmailModalOpen(false);
+            setEmailAddress('');
+            setSelectedWorkOrder(null);
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to send email');
+        } finally {
+            setIsSendingEmail(false);
+        }
+    };
+
+    const resetCreateForm = () => {
+        setFormData({
+            email: user?.email || '',
+            requesterName: '',
+            title: '',
+            floor: undefined,
+            roomNo: '',
+            bedNo: '',
+            priorityLevel: 'medium',
+            requestDate: new Date().toISOString(),
+            description: '',
+        });
+        setSelectedRoom('');
+        setSelectedBed('');
+        setBeds([]);
+    };
+
+    const getPriorityColor = (priority: string) => {
+        switch (priority) {
+            case 'urgent':
+                return 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200';
+            case 'high':
+                return 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200';
+            case 'medium':
+                return 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200';
+            case 'low':
+                return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200';
+            default:
+                return 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200';
+        }
+    };
+
+    const getStatusColor = (status?: string) => {
+        switch (status) {
+            case 'completed':
+                return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200';
+            case 'in_progress':
+                return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200';
+            case 'cancelled':
+                return 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200';
+            case 'pending':
+            default:
+                return 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200';
+        }
+    };
+
+    const filteredWorkOrders = workOrders.filter((order) => {
+        const query = searchQuery.toLowerCase();
+        return (
+            order.title.toLowerCase().includes(query) ||
+            order.requesterName.toLowerCase().includes(query) ||
+            order.email.toLowerCase().includes(query) ||
+            order.roomNo?.toLowerCase().includes(query) ||
+            order.bedNo?.toLowerCase().includes(query) ||
+            order.description?.toLowerCase().includes(query)
+        );
+    });
+
     return (
-        <div>
-            <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-6">Work Orders</h1>
-            <p className="text-gray-600 dark:text-gray-400">Work orders page coming soon...</p>
+        <div className="">
+            <div className="flex justify-between items-center mb-6">
+                <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Work Orders</h1>
+                {isShelter && (
+                    <button
+                        onClick={() => setIsCreateModalOpen(true)}
+                        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md transition-colors"
+                    >
+                        Create Work Order
+                    </button>
+                )}
+            </div>
+
+            <div className="mb-4 flex gap-4">
+
+                {isAdmin && (
+                    <select
+                        value={selectedShelterId}
+                        onChange={(e) => {
+                            setSelectedShelterId(e.target.value);
+                            setCurrentPage(1); // Reset to first page when filter changes
+                        }}
+                        className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none min-w-[200px]"
+                    >
+                        <option value="">All Shelters</option>
+                        {shelters.map((shelter) => (
+                            <option key={shelter._id} value={shelter._id}>
+                                {shelter.name}
+                            </option>
+                        ))}
+                    </select>
+                )}
+            </div>
+
+            {isLoading ? (
+                <div className="text-center py-8">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
+                    <p className="mt-4 text-gray-600 dark:text-gray-400">Loading work orders...</p>
+                </div>
+            ) : (
+                <>
+                    <div className="overflow-x-auto">
+                        <table className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden w-full">
+                            <thead>
+                                <tr>
+                                    <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                                        S. No
+                                    </th>
+                                    <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                                        Title
+                                    </th>
+                                    <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                                        Requester
+                                    </th>
+                                    <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                                        Location
+                                    </th>
+                                    <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                                        Priority
+                                    </th>
+                                    <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                                        Status
+                                    </th>
+                                    <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                                        Request Date
+                                    </th>
+                                    {isAdmin && (
+                                        <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                                            Shelter
+                                        </th>
+                                    )}
+                                    <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                                        Actions
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                                {filteredWorkOrders.length === 0 ? (
+                                    <tr>
+                                        <td
+                                            colSpan={isAdmin ? 9 : 8}
+                                            className="px-6 py-8 text-center text-gray-500 dark:text-gray-400"
+                                        >
+                                            No work orders found
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    filteredWorkOrders.map((order, index) => (
+                                        <tr key={order._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {index + 1}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                                                {order.title}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                <div>{order.requesterName}</div>
+                                                <div className="text-xs text-gray-400">{order.email}</div>
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {order.floor && `Floor ${order.floor}`}
+                                                {order.roomNo && `, Room ${order.roomNo}`}
+                                                {order.bedNo && `, Bed ${order.bedNo}`}
+                                                {!order.floor && !order.roomNo && !order.bedNo && '-'}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap">
+                                                <span
+                                                    className={`px-2 py-1 text-xs font-semibold rounded-full ${getPriorityColor(order.priorityLevel)}`}
+                                                >
+                                                    {order.priorityLevel.toUpperCase()}
+                                                </span>
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap">
+                                                <span
+                                                    className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(order.status)}`}
+                                                >
+                                                    {order.status?.toUpperCase().replace('_', ' ') || 'PENDING'}
+                                                </span>
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {formatRequestDate(order.requestDate)}
+                                            </td>
+                                            {isAdmin && (
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                    {getShelterName(order)}
+                                                </td>
+                                            )}
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm">
+                                                <div className="flex items-center gap-2">
+                                                    <button
+                                                        onClick={() => openEditModal(order)}
+                                                        className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-md transition-colors"
+                                                        title="Edit work order"
+                                                    >
+                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path
+                                                                strokeLinecap="round"
+                                                                strokeLinejoin="round"
+                                                                strokeWidth={2}
+                                                                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                                                            />
+                                                        </svg>
+                                                    </button>
+                                                    <button
+                                                        onClick={() => openEmailModal(order)}
+                                                        className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-green-600 dark:text-green-400 hover:text-green-800 dark:hover:text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20 rounded-md transition-colors"
+                                                        title="Send email"
+                                                    >
+                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path
+                                                                strokeLinecap="round"
+                                                                strokeLinejoin="round"
+                                                                strokeWidth={2}
+                                                                d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
+                                                            />
+                                                        </svg>
+                                                    </button>
+                                                    <button
+                                                        onClick={() => openDeleteModal(order)}
+                                                        className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors"
+                                                        title="Delete work order"
+                                                    >
+                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path
+                                                                strokeLinecap="round"
+                                                                strokeLinejoin="round"
+                                                                strokeWidth={2}
+                                                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                                                            />
+                                                        </svg>
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {totalPages > 1 && (
+                        <div className="mt-4 flex justify-center items-center gap-2">
+                            <button
+                                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                                disabled={currentPage === 1}
+                                className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                Previous
+                            </button>
+                            <span className="text-gray-600 dark:text-gray-400">
+                                Page {currentPage} of {totalPages}
+                            </span>
+                            <button
+                                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                                disabled={currentPage === totalPages}
+                                className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                Next
+                            </button>
+                        </div>
+                    )}
+                </>
+            )}
+
+            {/* Create Modal */}
+            <Modal
+                isOpen={isCreateModalOpen}
+                onClose={() => {
+                    setIsCreateModalOpen(false);
+                    resetCreateForm();
+                }}
+                title="Create Work Order"
+                maxWidth="lg"
+            >
+                <div className="space-y-4">
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            Email <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                            type="email"
+                            value={formData.email}
+                            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                            required
+                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            Requester Name <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                            type="text"
+                            value={formData.requesterName}
+                            onChange={(e) => setFormData({ ...formData, requesterName: e.target.value })}
+                            required
+                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            Title <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                            type="text"
+                            value={formData.title}
+                            onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                            required
+                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-4">
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Floor</label>
+                            <input
+                                type="number"
+                                value={formData.floor || ''}
+                                readOnly
+                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Room No <span className="text-red-500">*</span></label>
+                            <select
+                                value={selectedRoom}
+                                onChange={(e) => setSelectedRoom(e.target.value)}
+                                disabled={isLoadingRooms}
+                                required
+                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                <option value="">Select Room</option>
+                                {rooms.map((room) => (
+                                    <option key={room._id || room.roomNumber} value={room.roomNumber}>
+                                        {room.roomNumber}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Bed No <span className="text-red-500">*</span></label>
+                            <select
+                                value={selectedBed}
+                                onChange={(e) => setSelectedBed(e.target.value)}
+                                disabled={!selectedRoom || isLoadingBeds}
+                                required
+                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                <option value="">{selectedRoom ? (isLoadingBeds ? 'Loading beds...' : 'Select Bed') : 'Select Room First'}</option>
+                                {beds.map((bed) => (
+                                    <option key={bed.bedNumber} value={bed.bedNumber}>
+                                        {bed.bedNumber}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            Priority Level <span className="text-red-500">*</span>
+                        </label>
+                        <select
+                            value={formData.priorityLevel}
+                            onChange={(e) => setFormData({ ...formData, priorityLevel: e.target.value as any })}
+                            required
+                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        >
+                            <option value="low">Low</option>
+                            <option value="medium">Medium</option>
+                            <option value="high">High</option>
+                            <option value="urgent">Urgent</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            Request Date <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                            type="datetime-local"
+                            value={moment(formData.requestDate).format('YYYY-MM-DDTHH:mm')}
+                            onChange={(e) => setFormData({ ...formData, requestDate: new Date(e.target.value).toISOString() })}
+                            required
+                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Description</label>
+                        <textarea
+                            value={formData.description}
+                            onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                            rows={4}
+                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                    </div>
+
+                    <div className="flex justify-end gap-3 pt-4">
+                        <button
+                            onClick={() => {
+                                setIsCreateModalOpen(false);
+                                resetCreateForm();
+                            }}
+                            className="px-4 py-2 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-900 dark:text-white rounded-md transition-colors"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            onClick={handleCreate}
+                            disabled={isSubmitting}
+                            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {isSubmitting ? 'Creating...' : 'Create'}
+                        </button>
+                    </div>
+                </div>
+            </Modal>
+
+            {/* Edit Modal */}
+            <Modal
+                isOpen={isEditModalOpen}
+                onClose={() => {
+                    setIsEditModalOpen(false);
+                    setSelectedWorkOrder(null);
+                }}
+                title="Edit Work Order"
+                maxWidth="lg"
+            >
+                <div className="space-y-4">
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Title</label>
+                        <input
+                            type="text"
+                            value={editFormData.title}
+                            onChange={(e) => setEditFormData({ ...editFormData, title: e.target.value })}
+                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Priority Level</label>
+                        <select
+                            value={editFormData.priorityLevel}
+                            onChange={(e) => setEditFormData({ ...editFormData, priorityLevel: e.target.value as any })}
+                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        >
+                            <option value="low">Low</option>
+                            <option value="medium">Medium</option>
+                            <option value="high">High</option>
+                            <option value="urgent">Urgent</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Status</label>
+                        <select
+                            value={editFormData.status}
+                            onChange={(e) => setEditFormData({ ...editFormData, status: e.target.value as any })}
+                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        >
+                            <option value="pending">Pending</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="completed">Completed</option>
+                            <option value="cancelled">Cancelled</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Work Completed By</label>
+                        <input
+                            type="text"
+                            value={editFormData.workCompletedBy}
+                            onChange={(e) => setEditFormData({ ...editFormData, workCompletedBy: e.target.value })}
+                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Completed Date</label>
+                        <input
+                            type="datetime-local"
+                            value={editFormData.completedDate}
+                            onChange={(e) => setEditFormData({ ...editFormData, completedDate: e.target.value })}
+                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                    </div>
+
+                    <div className="flex items-center">
+                        <input
+                            type="checkbox"
+                            checked={editFormData.completedWorkInspected}
+                            onChange={(e) => setEditFormData({ ...editFormData, completedWorkInspected: e.target.checked })}
+                            className="mr-2"
+                        />
+                        <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Completed Work Inspected</label>
+                    </div>
+
+                    {editFormData.completedWorkInspected && (
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                Inspection Date
+                            </label>
+                            <input
+                                type="datetime-local"
+                                value={editFormData.completedWorkInspectedDate}
+                                onChange={(e) => setEditFormData({ ...editFormData, completedWorkInspectedDate: e.target.value })}
+                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            />
+                        </div>
+                    )}
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Description</label>
+                        <textarea
+                            value={editFormData.description}
+                            onChange={(e) => setEditFormData({ ...editFormData, description: e.target.value })}
+                            rows={4}
+                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                    </div>
+
+                    <div className="flex justify-end gap-3 pt-4">
+                        <button
+                            onClick={() => {
+                                setIsEditModalOpen(false);
+                                setSelectedWorkOrder(null);
+                            }}
+                            className="px-4 py-2 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-900 dark:text-white rounded-md transition-colors"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            onClick={handleEdit}
+                            disabled={isSubmitting}
+                            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {isSubmitting ? 'Updating...' : 'Update'}
+                        </button>
+                    </div>
+                </div>
+            </Modal>
+
+            {/* Delete Confirmation Modal */}
+            <ConfirmationModal
+                isOpen={isDeleteModalOpen}
+                onClose={() => {
+                    setIsDeleteModalOpen(false);
+                    setSelectedWorkOrder(null);
+                }}
+                onConfirm={handleDelete}
+                title="Delete Work Order"
+                message={`Are you sure you want to delete the work order "${selectedWorkOrder?.title}"? This action cannot be undone.`}
+                confirmText="Delete"
+                cancelText="Cancel"
+                isLoading={isDeleting}
+            />
+
+            {/* Send Email Modal */}
+            <Modal
+                isOpen={isEmailModalOpen}
+                onClose={() => {
+                    setIsEmailModalOpen(false);
+                    setEmailAddress('');
+                    setSelectedWorkOrder(null);
+                }}
+                title="Send Work Order Email"
+                maxWidth="md"
+            >
+                <div className="space-y-4">
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            Work Order
+                        </label>
+                        <input
+                            type="text"
+                            value={selectedWorkOrder?.title || ''}
+                            readOnly
+                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            Email Address <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                            type="email"
+                            value={emailAddress}
+                            onChange={(e) => setEmailAddress(e.target.value)}
+                            placeholder="Enter recipient email address"
+                            required
+                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                    </div>
+
+                    <div className="flex justify-end gap-3 pt-4">
+                        <button
+                            onClick={() => {
+                                setIsEmailModalOpen(false);
+                                setEmailAddress('');
+                                setSelectedWorkOrder(null);
+                            }}
+                            className="px-4 py-2 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-900 dark:text-white rounded-md transition-colors"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            onClick={handleSendEmail}
+                            disabled={isSendingEmail || !emailAddress}
+                            className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {isSendingEmail ? 'Sending...' : 'Send Email'}
+                        </button>
+                    </div>
+                </div>
+            </Modal>
         </div>
     );
 }
-

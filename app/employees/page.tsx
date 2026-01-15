@@ -18,7 +18,7 @@ import { getDepartments as getDepartmentsApi, type Department as DepartmentApi }
 import { formatDateMDY } from '@/lib/utils/date';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
-import { getAdminLogo } from '@/lib/api/logos';
+import { setupPDFHeader } from '@/lib/utils/pdfHelpers';
 import Modal from '@/components/Modal';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
@@ -436,41 +436,6 @@ export default function EmployeesPage() {
         return;
       }
 
-      // Helper function to convert image URL to base64
-      const convertImageUrlToBase64 = async (imageUrl: string): Promise<string | null> => {
-        try {
-          const response = await fetch(imageUrl);
-          const blob = await response.blob();
-          return new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onloadend = () => {
-              const base64String = reader.result as string;
-              resolve(base64String);
-            };
-            reader.onerror = reject;
-            reader.readAsDataURL(blob);
-          });
-        } catch (error) {
-          console.error('Failed to convert image URL to base64:', error);
-          return null;
-        }
-      };
-
-      // Fetch admin logo
-      let adminLogoBase64: string | null = null;
-      try {
-        const adminLogoResponse = await getAdminLogo();
-        if (adminLogoResponse.data) {
-          if (adminLogoResponse.data.logo) {
-            adminLogoBase64 = await convertImageUrlToBase64(adminLogoResponse.data.logo);
-          } else if (adminLogoResponse.data.file) {
-            adminLogoBase64 = adminLogoResponse.data.file;
-          }
-        }
-      } catch (error) {
-        console.error('Failed to fetch admin logo:', error);
-      }
-
       // Create PDF in portrait mode
       const doc = new jsPDF('portrait', 'mm', 'a4');
       const pageWidth = doc.internal.pageSize.getWidth();
@@ -479,42 +444,18 @@ export default function EmployeesPage() {
       // Get user name from context
       const generatedByName = user?.name || 'Admin';
 
-      // Header section with logo
-      const headerY = 15;
-      const leftLogoX = 20;
-      const logoSize = 16;
-
-      // Add admin logo on the left side if available
-      if (adminLogoBase64) {
-        try {
-          doc.addImage(adminLogoBase64, 'PNG', leftLogoX, headerY - logoSize / 2, logoSize, logoSize);
-        } catch (error) {
-          console.error('Failed to add admin logo to PDF:', error);
-          doc.setDrawColor(200, 200, 200);
-          doc.setLineWidth(0.5);
-          doc.circle(leftLogoX + logoSize / 2, headerY, logoSize / 2, 'S');
-        }
-      } else {
-        doc.setDrawColor(200, 200, 200);
-        doc.setLineWidth(0.5);
-        doc.circle(leftLogoX + logoSize / 2, headerY, logoSize / 2, 'S');
-      }
-
-      // Title centered
-      doc.setFontSize(16);
-      doc.setFont('helvetica', 'bold');
-      const title = 'Employees Report';
-      const titleWidth = doc.getTextWidth(title);
-      const titleX = (pageWidth - titleWidth) / 2;
-      doc.text(title, titleX, headerY);
-
-      // Underline the title
-      doc.setLineWidth(0.5);
-      doc.setDrawColor(0, 0, 0);
-      doc.line(titleX, headerY + 2, titleX + titleWidth, headerY + 2);
+      // Setup PDF header with logos and shelter info
+      const { yPos: headerYPos } = await setupPDFHeader({
+        doc,
+        user,
+        reportTitle: 'Employees Report',
+        pageWidth,
+        pageHeight,
+        headerY: 15,
+      });
 
       // Report details section
-      let yPos = headerY + 15;
+      let yPos = headerYPos;
       doc.setFontSize(10);
       doc.setFont('helvetica', 'normal');
 

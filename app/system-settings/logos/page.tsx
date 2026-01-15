@@ -20,60 +20,99 @@ export default function LogosPage() {
   const isAdmin = user?.role === 'admin';
   const isShelter = user?.role === 'shelter';
 
+  // Set shelterId immediately from user object if available
+  useEffect(() => {
+    if (isShelter && user?.shelterId && !selectedShelterId) {
+      setSelectedShelterId(user.shelterId);
+    }
+  }, [isShelter, user?.shelterId]);
+
   // Fetch shelters on mount (only for shelter users)
   useEffect(() => {
     const fetchShelters = async () => {
       try {
+        // First, try to use shelterId directly from user object
+        if (isShelter && user?.shelterId) {
+          setSelectedShelterId(user.shelterId);
+        }
+
         const response = await getShelters();
         if (response.error) {
           console.error('Failed to fetch shelters:', response.error);
+          // If we have shelterId from user, we can still proceed
+          if (isShelter && user?.shelterId) {
+            // Try to fetch logo directly
+            fetchShelterLogo(user.shelterId);
+          }
         } else if (response.data?.data) {
           const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
           setShelters(sheltersData);
 
-          // For shelter users, find and set their shelter by matching name
-          if (isShelter && user?.name && sheltersData.length > 0) {
-            // Match shelter by name (case-insensitive)
-            const userShelter = sheltersData.find(
-              (shelter) => shelter.name.toLowerCase() === user.name.toLowerCase()
-            );
+          // For shelter users, prioritize shelterId from user object
+          if (isShelter) {
+            let shelterToUse: Shelter | undefined;
 
-            if (userShelter?._id) {
-              setSelectedShelterId(userShelter._id);
-              // If shelter has a logo in the API response, use it directly
-              if (userShelter.logo) {
-                setShelterLogo(userShelter.logo);
+            // First, try to find by shelterId from user object
+            if (user?.shelterId) {
+              shelterToUse = sheltersData.find(s => s._id === user.shelterId);
+              if (shelterToUse) {
+                setSelectedShelterId(shelterToUse._id);
+                if (shelterToUse.logo) {
+                  setShelterLogo(shelterToUse.logo);
+                }
               }
-            } else {
-              console.warn('Could not find matching shelter for user:', user.name);
+            }
+
+            // If not found by ID, try matching by name
+            if (!shelterToUse && user?.name) {
+              const userShelter = sheltersData.find(
+                (shelter) => shelter.name.toLowerCase() === user.name.toLowerCase()
+              );
+
+              if (userShelter?._id) {
+                setSelectedShelterId(userShelter._id);
+                if (userShelter.logo) {
+                  setShelterLogo(userShelter.logo);
+                }
+              } else {
+                console.warn('Could not find matching shelter for user:', user.name);
+              }
             }
           }
         }
       } catch (error) {
         console.error('Error fetching shelters:', error);
+        // If we have shelterId from user, we can still proceed
+        if (isShelter && user?.shelterId) {
+          fetchShelterLogo(user.shelterId);
+        }
       }
     };
 
     if (isShelter) {
       fetchShelters();
     }
-  }, [isShelter, user?.name]);
+  }, [isShelter, user?.name, user?.shelterId]);
 
   // Fetch logos on mount
   useEffect(() => {
     if (isAdmin) {
       fetchAllLogos();
-    } else if (isShelter && selectedShelterId) {
-      // First check if shelter data has logo
-      const shelter = shelters.find(s => s._id === selectedShelterId);
-      if (shelter?.logo) {
-        setShelterLogo(shelter.logo);
-      } else {
-        // If not in shelter data, fetch from API
-      fetchShelterLogo(selectedShelterId);
+    } else if (isShelter) {
+      // Use shelterId from user object or selectedShelterId
+      const shelterIdToUse = user?.shelterId || selectedShelterId;
+      if (shelterIdToUse) {
+        // First check if shelter data has logo
+        const shelter = shelters.find(s => s._id === shelterIdToUse);
+        if (shelter?.logo) {
+          setShelterLogo(shelter.logo);
+        } else {
+          // If not in shelter data, fetch from API
+          fetchShelterLogo(shelterIdToUse);
+        }
       }
     }
-  }, [isAdmin, isShelter, selectedShelterId, shelters]);
+  }, [isAdmin, isShelter, selectedShelterId, shelters, user?.shelterId]);
 
   const fetchAllLogos = async () => {
     setIsLoadingAdmin(true);
@@ -183,9 +222,13 @@ export default function LogosPage() {
         setIsUploadingAdmin(false);
       }
     } else {
-      // For shelter logo, require shelterId
-      const shelterIdToUse = selectedShelterId;
+      // For shelter logo, use shelterId from user object or selectedShelterId
+      const shelterIdToUse = user?.shelterId || selectedShelterId;
 
+      if (!shelterIdToUse) {
+        toast.error('Shelter ID is required. Please refresh the page or contact support.');
+        return;
+      }
 
       setIsUploadingShelter(true);
       try {
@@ -195,6 +238,10 @@ export default function LogosPage() {
         } else {
           toast.success('Shelter logo uploaded successfully');
           setShelterLogo(base64String);
+          // Update selectedShelterId if it wasn't set
+          if (!selectedShelterId && shelterIdToUse) {
+            setSelectedShelterId(shelterIdToUse);
+          }
         }
       } catch (error) {
         toast.error('Failed to upload shelter logo');
@@ -327,7 +374,7 @@ export default function LogosPage() {
                     type="file"
                     accept="image/*"
                     onChange={(e) => handleFileSelect(e, 'shelter')}
-                    disabled={isUploadingShelter || !selectedShelterId}
+                    disabled={isUploadingShelter || (!selectedShelterId && !user?.shelterId)}
                     className="block w-full text-sm text-gray-500 dark:text-gray-400
                       file:mr-4 file:py-2 file:px-4
                       file:rounded-md file:border-0
@@ -338,7 +385,7 @@ export default function LogosPage() {
                       cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   />
                 </label>
-                {!selectedShelterId && (
+                {!selectedShelterId && !user?.shelterId && (
                   <p className="mt-2 text-sm text-yellow-600 dark:text-yellow-400">
                     Please wait while your shelter is being loaded...
                   </p>

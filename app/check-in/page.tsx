@@ -288,7 +288,7 @@ export default function CheckInPage() {
               <div className="relative">
                 <input
                   type="text"
-                  value={selectedRoom ? rooms.find(r => r.roomNumber === selectedRoom)?.roomNumber || roomSearch : roomSearch}
+                  value={roomSearch !== '' ? roomSearch : (selectedRoom ? rooms.find(r => r.roomNumber === selectedRoom)?.roomNumber || '' : '')}
                   onChange={(e) => {
                     setRoomSearch(e.target.value);
                     setShowRoomDropdown(true);
@@ -296,7 +296,12 @@ export default function CheckInPage() {
                       setSelectedRoom('');
                     }
                   }}
-                  onFocus={() => setShowRoomDropdown(true)}
+                  onFocus={(e) => {
+                    if (selectedRoom && !roomSearch) {
+                      setRoomSearch(selectedRoom);
+                    }
+                    setShowRoomDropdown(true);
+                  }}
                   onBlur={() => setTimeout(() => setShowRoomDropdown(false), 200)}
                   placeholder="Search or select a room"
                   disabled={isLoadingRooms}
@@ -343,7 +348,7 @@ export default function CheckInPage() {
               <div className="relative">
                 <input
                   type="text"
-                  value={selectedBed ? beds.find(b => b.bedNumber === selectedBed)?.bedNumber || bedSearch : bedSearch}
+                  value={bedSearch !== '' ? bedSearch : (selectedBed ? beds.find(b => b.bedNumber === selectedBed)?.bedNumber || '' : '')}
                   onChange={(e) => {
                     setBedSearch(e.target.value);
                     setShowBedDropdown(true);
@@ -352,7 +357,14 @@ export default function CheckInPage() {
                       setBedUserDetails(null);
                     }
                   }}
-                  onFocus={() => selectedRoom && setShowBedDropdown(true)}
+                  onFocus={(e) => {
+                    if (selectedBed && !bedSearch) {
+                      setBedSearch(selectedBed);
+                    }
+                    if (selectedRoom) {
+                      setShowBedDropdown(true);
+                    }
+                  }}
                   onBlur={() => setTimeout(() => setShowBedDropdown(false), 200)}
                   placeholder={selectedRoom ? "Search or select a bed" : "Select a room first"}
                   disabled={!selectedRoom || isLoadingBeds}

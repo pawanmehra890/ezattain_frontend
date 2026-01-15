@@ -216,3 +216,32 @@ export async function deleteShelter(shelterId: string): Promise<ApiResponse<Shel
     }
 }
 
+/**
+ * Get current shelter details (for logged-in shelter user)
+ */
+export async function getCurrentShelter(): Promise<ApiResponse<Shelter>> {
+    try {
+        const response = await axiosInstance.get<{
+            statusCode: number;
+            message: string;
+            data: Shelter;
+        }>(getApiUrl(API_CONFIG.ENDPOINTS.SHELTERS.ME));
+
+        if (response.data.statusCode === 200 && response.data.data) {
+            return { data: response.data.data };
+        }
+
+        return {
+            error: response.data.message || 'Failed to fetch shelter details',
+        };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to fetch shelter details',
+        };
+    }
+}

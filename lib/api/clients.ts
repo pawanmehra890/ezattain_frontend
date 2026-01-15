@@ -116,6 +116,7 @@ export interface GetEmployeesParams {
     limit?: number;
     queryPic?: 0 | 1;
     customerId?: number;
+    search?: string;
 }
 
 // Employee interface (from Yunatt API / employee JSON)
@@ -797,6 +798,9 @@ export async function getAllClients(params: GetEmployeesParams & { clientId?: st
         }
         if (params.limit) {
             queryParams.append('limit', params.limit.toString());
+        }
+        if (params.search && params.search.trim() !== '') {
+            queryParams.append('search', params.search.trim());
         }
 
         // Call API endpoint /api/users with query parameters

@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { getManualAttendanceRecords, type AttendanceRecord, type GetAttendanceRecordsParams } from '@/lib/api/attendance';
 import { getAllBeds } from '@/lib/api/rooms';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
-import { getAdminLogo, getShelterLogo } from '@/lib/api/logos';
+import { setupPDFHeader } from '@/lib/utils/pdfHelpers';
 import Pagination from '@/components/Pagination';
 import toast from 'react-hot-toast';
 import moment from 'moment';
@@ -376,60 +376,6 @@ export default function ClockListPage() {
                 : null;
             const shelterName = selectedShelter?.name || (user?.role === 'admin' ? 'Admin' : 'All Shelters');
 
-            // Helper function to convert image URL to base64
-            const convertImageUrlToBase64 = async (imageUrl: string): Promise<string | null> => {
-                try {
-                    const response = await fetch(imageUrl);
-                    const blob = await response.blob();
-                    return new Promise((resolve, reject) => {
-                        const reader = new FileReader();
-                        reader.onloadend = () => {
-                            const base64String = reader.result as string;
-                            resolve(base64String);
-                        };
-                        reader.onerror = reject;
-                        reader.readAsDataURL(blob);
-                    });
-                } catch (error) {
-                    console.error('Failed to convert image URL to base64:', error);
-                    return null;
-                }
-            };
-
-            // Fetch logos based on user role
-            let adminLogoBase64: string | null = null;
-            let shelterLogoBase64: string | null = null;
-
-            try {
-                // Always fetch admin logo for right side
-                const adminLogoResponse = await getAdminLogo();
-                if (adminLogoResponse.data) {
-                    if (adminLogoResponse.data.logo) {
-                        adminLogoBase64 = await convertImageUrlToBase64(adminLogoResponse.data.logo);
-                    } else if (adminLogoResponse.data.file) {
-                        adminLogoBase64 = adminLogoResponse.data.file;
-                    }
-                }
-            } catch (error) {
-                console.error('Failed to fetch admin logo:', error);
-            }
-
-            // If shelter user, fetch shelter logo for left side
-            if (user?.role === 'shelter' && selectedShelterId) {
-                try {
-                    const shelterLogoResponse = await getShelterLogo(selectedShelterId);
-                    if (shelterLogoResponse.data) {
-                        if (shelterLogoResponse.data.logo) {
-                            shelterLogoBase64 = await convertImageUrlToBase64(shelterLogoResponse.data.logo);
-                        } else if (shelterLogoResponse.data.file) {
-                            shelterLogoBase64 = shelterLogoResponse.data.file;
-                        }
-                    }
-                } catch (error) {
-                    console.error('Failed to fetch shelter logo:', error);
-                }
-            }
-
             // Create PDF in portrait mode
             const doc = new jsPDF('portrait', 'mm', 'a4');
             const pageWidth = doc.internal.pageSize.getWidth();
@@ -450,59 +396,18 @@ export default function ClockListPage() {
             const startDateFormatted = formatDateForDisplay(filters.startdate);
             const endDateFormatted = formatDateForDisplay(filters.enddate);
 
-            // Header section
-            const headerY = 15;
-            const leftLogoX = 20;
-            const rightLogoX = pageWidth - 20;
-            const logoSize = 16;
-
-            // Add admin logo on left side (always)
-            if (adminLogoBase64) {
-                try {
-                    doc.addImage(adminLogoBase64, 'PNG', leftLogoX, headerY - logoSize / 2, logoSize, logoSize);
-                } catch (error) {
-                    console.error('Failed to add admin logo to PDF:', error);
-                    doc.setDrawColor(200, 200, 200);
-                    doc.setLineWidth(0.5);
-                    doc.circle(leftLogoX + logoSize / 2, headerY, logoSize / 2, 'S');
-                }
-            } else {
-                doc.setDrawColor(200, 200, 200);
-                doc.setLineWidth(0.5);
-                doc.circle(leftLogoX + logoSize / 2, headerY, logoSize / 2, 'S');
-            }
-
-            // Add shelter logo on right side (if shelter user)
-            if (user?.role === 'shelter' && shelterLogoBase64) {
-                try {
-                    doc.addImage(shelterLogoBase64, 'PNG', rightLogoX - logoSize, headerY - logoSize / 2, logoSize, logoSize);
-                } catch (error) {
-                    console.error('Failed to add shelter logo to PDF:', error);
-                    doc.setDrawColor(200, 200, 200);
-                    doc.setLineWidth(0.5);
-                    doc.circle(rightLogoX - logoSize / 2, headerY, logoSize / 2, 'S');
-                }
-            } else if (user?.role === 'shelter') {
-                doc.setDrawColor(200, 200, 200);
-                doc.setLineWidth(0.5);
-                doc.circle(rightLogoX - logoSize / 2, headerY, logoSize / 2, 'S');
-            }
-
-            // Title centered and underlined
-            const title = 'Clock List Report';
-            doc.setFontSize(16);
-            doc.setFont('helvetica', 'bold');
-            const titleWidth = doc.getTextWidth(title);
-            const titleX = (pageWidth - titleWidth) / 2;
-            doc.text(title, titleX, headerY);
-
-            // Underline the title
-            doc.setLineWidth(0.5);
-            doc.setDrawColor(0, 0, 0);
-            doc.line(titleX, headerY + 2, titleX + titleWidth, headerY + 2);
+            // Setup PDF header with logos and shelter info
+            const { yPos: headerYPos } = await setupPDFHeader({
+                doc,
+                user,
+                reportTitle: 'Clock List Report',
+                pageWidth,
+                pageHeight,
+                headerY: 15,
+            });
 
             // Report details section
-            let yPos = headerY + 15;
+            let yPos = headerYPos;
             doc.setFontSize(10);
             doc.setFont('helvetica', 'normal');
 
