@@ -108,11 +108,11 @@ export const navigationItems: NavItem[] = [
             //     path: routes.attendanceReport,
             //     icon: 'file-bar-chart',
             // },
-            {
-                label: 'Leave Management',
-                path: routes.leaveManagement,
-                icon: 'calendar',
-            },
+            // {
+            //     label: 'Leave Management',
+            //     path: routes.leaveManagement,
+            //     icon: 'calendar',
+            // },
         ],
     },
     {

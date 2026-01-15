@@ -22,6 +22,7 @@ import {
 import { getDepartments } from '@/lib/api/departments';
 import { getShelters } from '@/lib/api/shelters';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
+import { filterNumbersFromName } from '@/lib/utils/nameValidation';
 import { setupPDFHeader } from '@/lib/utils/pdfHelpers';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -1416,7 +1417,7 @@ export default function ClientsPage() {
                 required
                 value={formData.firstName}
                 onChange={(e) => {
-                  const firstName = e.target.value;
+                  const firstName = filterNumbersFromName(e.target.value);
                   const fullName = `${firstName} ${formData.lastName}`.trim();
                   setFormData({ ...formData, firstName, name: fullName });
                 }}
@@ -1433,7 +1434,7 @@ export default function ClientsPage() {
                 required
                 value={formData.lastName}
                 onChange={(e) => {
-                  const lastName = e.target.value;
+                  const lastName = filterNumbersFromName(e.target.value);
                   const fullName = `${formData.firstName} ${lastName}`.trim();
                   setFormData({ ...formData, lastName, name: fullName });
                 }}

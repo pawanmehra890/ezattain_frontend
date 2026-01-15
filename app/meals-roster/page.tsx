@@ -1,5 +1,7 @@
 'use client';
 
+import { filterNumbersFromName } from '@/lib/utils/nameValidation';
+
 import { useState, useMemo } from 'react';
 
 interface MealEntry {
@@ -494,7 +496,7 @@ export default function MealsRosterPage() {
                                             required
                                             value={formData.clientName}
                                             onChange={(e) => {
-                                                const name = e.target.value;
+                                                const name = filterNumbersFromName(e.target.value);
                                                 setFormData({ ...formData, clientName: name });
                                                 // Auto-fill bed number if client is found
                                                 const client = mockClients.find(

@@ -14,6 +14,7 @@ import {
 } from '@/lib/api/profile';
 import { getDepartments, type Department } from '@/lib/api/departments';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
+import { filterNumbersFromName } from '@/lib/utils/nameValidation';
 import { validatePasswordStrength } from '@/lib/utils/password';
 
 export default function ProfilePage() {
@@ -582,7 +583,7 @@ export default function ProfilePage() {
                                     <input
                                         type="text"
                                         value={employeeData.fullName}
-                                        onChange={(e) => setEmployeeData({ ...employeeData, fullName: e.target.value })}
+                                        onChange={(e) => setEmployeeData({ ...employeeData, fullName: filterNumbersFromName(e.target.value) })}
                                         className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                         required
                                     />

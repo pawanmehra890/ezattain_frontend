@@ -17,6 +17,7 @@ import { getShelters, type Shelter } from '@/lib/api/shelters';
 import { getDepartments as getDepartmentsApi, type Department as DepartmentApi } from '@/lib/api/departments';
 import { formatDateMDY } from '@/lib/utils/date';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
+import { filterNumbersFromName } from '@/lib/utils/nameValidation';
 import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
 import { setupPDFHeader } from '@/lib/utils/pdfHelpers';
 import Modal from '@/components/Modal';
@@ -810,7 +811,7 @@ export default function EmployeesPage() {
               type="text"
               required
               value={formData.fullName}
-              onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+              onChange={(e) => setFormData({ ...formData, fullName: filterNumbersFromName(e.target.value) })}
               placeholder="e.g., John Doe"
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             />
@@ -1076,7 +1077,7 @@ export default function EmployeesPage() {
               type="text"
               required
               value={updateFormData.fullName}
-              onChange={(e) => setUpdateFormData({ ...updateFormData, fullName: e.target.value })}
+              onChange={(e) => setUpdateFormData({ ...updateFormData, fullName: filterNumbersFromName(e.target.value) })}
               placeholder="e.g., John Doe"
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             />
