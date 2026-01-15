@@ -154,27 +154,14 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
       yPos += 5;
     }
 
-    // Phone and email
-    const contactParts = [];
+    // Phone only (email removed)
     if (currentShelter.phone) {
       const formattedPhone = formatPhoneNumber(currentShelter.phone);
-      contactParts.push(`+1 ${formattedPhone}`);
-    }
-    if (currentShelter.email) {
-      contactParts.push(currentShelter.email);
-    }
-    const contactLine = contactParts.join('\n');
-    
-    if (contactLine) {
-      const contactLines = contactLine.split('\n');
-      contactLines.forEach((line, idx) => {
-        if (line) {
-          const lineWidth = doc.getTextWidth(line);
-          const lineX = (pageWidth - lineWidth) / 2;
-          doc.text(line, lineX, yPos + (idx * 5));
-        }
-      });
-      yPos += contactLines.length * 5 + 3;
+      const phoneLine = `+1 ${formattedPhone}`;
+      const phoneWidth = doc.getTextWidth(phoneLine);
+      const phoneX = (pageWidth - phoneWidth) / 2;
+      doc.text(phoneLine, phoneX, yPos);
+      yPos += 5;
     }
   } else {
     // Title centered and underlined for admin
@@ -191,17 +178,7 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
     yPos += 6;
   }
 
-  // Add admin logo at bottom left for shelter users
-  if (user?.role === 'shelter' && adminLogoBase64) {
-    const bottomY = pageHeight - 30;
-    try {
-      doc.addImage(adminLogoBase64, 'PNG', leftLogoX, bottomY - logoSize / 2, logoSize, logoSize);
-      doc.setFontSize(8);
-      doc.text('Admin Logo', leftLogoX, bottomY + logoSize / 2 + 3);
-    } catch (error) {
-      console.error('Failed to add admin logo at bottom:', error);
-    }
-  }
+  // Admin logo at bottom removed for shelter users
 
   return {
     yPos: yPos + 9,

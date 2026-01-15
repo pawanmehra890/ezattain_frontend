@@ -310,7 +310,7 @@ export default function ProfilePage() {
                             <input
                                 type="email"
                                 value={user.email || ''}
-                                disabled
+                                disabled={true}
                                 className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400 cursor-not-allowed"
                             />
                         </div>
@@ -394,8 +394,8 @@ export default function ProfilePage() {
                                     <input
                                         type="email"
                                         value={shelterData.email}
-                                        onChange={(e) => setShelterData({ ...shelterData, email: e.target.value })}
-                                        className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        disabled={true}
+                                        className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400 cursor-not-allowed"
                                     />
                                 </div>
                                 <div>
