@@ -146,21 +146,31 @@ export default function AttendancePage() {
         } else if (response.data?.data) {
           const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
 
-          // If user is a shelter, filter to only show their shelter
-          if (user?.role === 'shelter' && user?.name) {
-            // Match shelter by name (case-insensitive)
+          // If user is a shelter, filter to only show their shelter and auto-select it
+          if (user?.role === 'shelter' && user?.shelterId) {
+            // Find shelter by ID from user data
             const userShelter = sheltersData.find(
-              (shelter) => shelter.name.toLowerCase() === user.name.toLowerCase()
+              (shelter) => shelter._id === user.shelterId
             );
 
             if (userShelter) {
               // Only show the user's shelter
               setShelters([userShelter]);
-              // Don't auto-select - let user select manually
+              // Auto-select the shelter
+              setSelectedShelterId(user.shelterId);
             } else {
-              // If no match found, show all but log a warning
-              console.warn('Could not find matching shelter for user:', user.name);
-              setShelters(sheltersData);
+              // Fallback: try to match by name
+              const shelterByName = sheltersData.find(
+                (shelter) => shelter.name.toLowerCase() === user.name.toLowerCase()
+              );
+              
+              if (shelterByName) {
+                setShelters([shelterByName]);
+                setSelectedShelterId(shelterByName._id);
+              } else {
+                console.warn('Could not find matching shelter for user:', user.name);
+                setShelters(sheltersData);
+              }
             }
           } else {
             // Admin or other roles see all shelters
@@ -173,7 +183,7 @@ export default function AttendancePage() {
     };
 
     fetchShelters();
-  }, [user?.role, user?.name]);
+  }, [user?.role, user?.name, user?.shelterId]);
 
   // Fetch rooms when shelter is selected
   useEffect(() => {
@@ -998,20 +1008,16 @@ export default function AttendancePage() {
                   setSelectedShelterId(e.target.value);
                   setRooms([]);
                 }}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                disabled={user?.role === 'shelter'}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {user?.role === 'shelter' ? (
-                  // For shelter users, only show their shelter (no "All Shelters" option)
+                  // For shelter users, only show their shelter (no "Select" option)
                   shelters.length > 0 ? (
                     shelters.map((shelter) => (
-                      <>
-                        <option value="">Select</option>
-                        <option key={shelter._id} value={shelter._id}>
-                          {shelter.name}
-                        </option>
-
-                      </>
-
+                      <option key={shelter._id} value={shelter._id}>
+                        {shelter.name}
+                      </option>
                     ))
                   ) : (
                     <option value="">No shelter found</option>
@@ -1109,10 +1115,10 @@ export default function AttendancePage() {
                 ))}
               </select>
             </div>
-            {/* Machine Type */}
+            {/* Device Type */}
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Machine Type
+                Device Type
               </label>
               <select
                 value={filters.machineType || ''}
@@ -1125,10 +1131,10 @@ export default function AttendancePage() {
               </select>
             </div>
 
-            {/* Machine For */}
+            {/* Category */}
             {/* <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Machine For
+                Category
               </label>
               <select
                 value={filters.machineFor || ''}
@@ -1283,10 +1289,10 @@ export default function AttendancePage() {
                       Departure Time
                     </th>
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                      Machine Type
+                      Device Type
                     </th>
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                      Machine For
+                      Category
                     </th>
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                       Mode

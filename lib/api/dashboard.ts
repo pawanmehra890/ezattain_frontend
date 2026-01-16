@@ -28,6 +28,7 @@ export interface RoomSummary {
   totalBeds: number;
   occupied?: number;
   available?: number;
+  outOfOrder?: number;
 }
 
 export interface AttendanceSummary {

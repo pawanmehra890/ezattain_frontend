@@ -192,7 +192,7 @@ export default function MachinesPage() {
 
         // Validate required fields
         if (!updateFormData.series || !updateFormData.name || !updateFormData.machineType || !updateFormData.machineFor || !updateFormData.location) {
-            setUpdateError('Please fill in all required fields: Serial Number, Device Name, Machine Type, Machine For, and Location');
+            setUpdateError('Please fill in all required fields: Serial Number, Device Name, Device Type, Category, and Location');
             setIsUpdating(false);
             return;
         }
@@ -309,8 +309,8 @@ export default function MachinesPage() {
     return (
         <div>
             <div className="mb-6">
-                <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Machines</h1>
-                <p className="text-gray-600 dark:text-gray-400">Manage machines and their assignments</p>
+                <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Devices</h1>
+                <p className="text-gray-600 dark:text-gray-400">Manage devices and their assignments</p>
             </div>
 
             {/* Shelter Filter */}
@@ -349,7 +349,7 @@ export default function MachinesPage() {
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
                 <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                     <div className="flex-1" />
-                    {permissions.canAddMachine && (
+                    {permissions.canAddDevice && (
                         <button
                             onClick={handleOpenModal}
                             className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
@@ -357,7 +357,7 @@ export default function MachinesPage() {
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
                             </svg>
-                            Add Machine
+                            Add Device
                         </button>
                     )}
                 </div>
@@ -385,10 +385,10 @@ export default function MachinesPage() {
                                     Location
                                 </th>
                                 <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                                    Machine Type
+                                    Device Type
                                 </th>
                                 <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                                    Machine For
+                                    Category
                                 </th>
                                 <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                     Departments
@@ -492,7 +492,7 @@ export default function MachinesPage() {
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                                                 <div className="flex flex-col items-start gap-2">
-                                                    {(permissions.canManageMachines || user?.role === 'admin') && (
+                                                    {(permissions.canManageDevices || user?.role === 'admin') && (
                                                         <button
                                                             onClick={() => handleCheckStatus(device.series)}
                                                             disabled={deviceStatus?.isLoading}
@@ -517,11 +517,11 @@ export default function MachinesPage() {
                                                             )}
                                                         </button>
                                                     )}
-                                                    {permissions.canUpdateMachine && (
+                                                    {permissions.canUpdateDevice && (
                                                         <button
                                                             onClick={() => handleOpenUpdateModal(device)}
                                                             className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20 hover:bg-green-100 dark:hover:bg-green-900/30 rounded-md transition-colors"
-                                                            title="Update Machine"
+                                                            title="Update Device"
                                                         >
                                                             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
@@ -540,12 +540,12 @@ export default function MachinesPage() {
                 </div>
             </div>
 
-            {/* Add Machine Modal */}
+            {/* Add Device Modal */}
             <Modal
                 isOpen={isModalOpen}
                 onClose={handleCloseModal}
-                title="Add New Machine"
-                description="Enter the machine information below (Maximum 50 devices)"
+                title="Add New Device"
+                description="Enter the device information below (Maximum 50 devices)"
             >
                 {error && (
                     <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md">
@@ -610,7 +610,7 @@ export default function MachinesPage() {
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
                         />
                         <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                            Department ID 28581 will be used for this machine
+                            Department ID 28581 will be used for this device
                         </p>
                     </div>
 
@@ -643,14 +643,14 @@ export default function MachinesPage() {
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Machine Type
+                            Device Type
                         </label>
                         <select
                             value={formData.machineType || ''}
                             onChange={(e) => setFormData({ ...formData, machineType: e.target.value })}
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         >
-                            <option value="">Select Machine Type</option>
+                            <option value="">Select Device Type</option>
                             <option value="arrival">Arrival</option>
                             <option value="departure">Departure</option>
                         </select>
@@ -658,14 +658,14 @@ export default function MachinesPage() {
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Machine For
+                            Category
                         </label>
                         <select
                             value={formData.machineFor || ''}
                             onChange={(e) => setFormData({ ...formData, machineFor: e.target.value })}
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         >
-                            <option value="">Select Machine For</option>
+                            <option value="">Select Category</option>
                             <option value="meals">Meals</option>
                             <option value="attendance">Attendance</option>
                         </select>
@@ -710,18 +710,18 @@ export default function MachinesPage() {
                                     Adding...
                                 </span>
                             ) : (
-                                'Add Machine'
+                                'Add Device'
                             )}
                         </button>
                     </div>
                 </form>
             </Modal>
 
-            {/* Update Machine Modal */}
+            {/* Update Device Modal */}
             <Modal
                 isOpen={isUpdateModalOpen}
                 onClose={handleCloseUpdateModal}
-                title="Update Machine"
+                title="Update Device"
                 description={`Update machine details for ${selectedDevice?.series || ''}`}
             >
                 {updateError && (
@@ -761,7 +761,7 @@ export default function MachinesPage() {
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Machine Type <span className="text-red-500">*</span>
+                            Device Type <span className="text-red-500">*</span>
                         </label>
                         <select
                             required
@@ -769,7 +769,7 @@ export default function MachinesPage() {
                             onChange={(e) => setUpdateFormData({ ...updateFormData, machineType: e.target.value })}
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         >
-                            <option value="">Select Machine Type</option>
+                            <option value="">Select Device Type</option>
                             <option value="arrival">Arrival</option>
                             <option value="departure">Departure</option>
                         </select>
@@ -777,7 +777,7 @@ export default function MachinesPage() {
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Machine For <span className="text-red-500">*</span>
+                            Category <span className="text-red-500">*</span>
                         </label>
                         <select
                             required
@@ -785,7 +785,7 @@ export default function MachinesPage() {
                             onChange={(e) => setUpdateFormData({ ...updateFormData, machineFor: e.target.value })}
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         >
-                            <option value="">Select Machine For</option>
+                            <option value="">Select Category</option>
                             <option value="meals">Meals</option>
                             <option value="attendance">Attendance</option>
                         </select>
@@ -864,7 +864,7 @@ export default function MachinesPage() {
                                     Updating...
                                 </span>
                             ) : (
-                                'Update Machine'
+                                'Update Device'
                             )}
                         </button>
                     </div>

@@ -75,20 +75,31 @@ export default function ClockListPage() {
                 } else if (response.data?.data) {
                     const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
 
-                    // If user is a shelter, filter to only show their shelter
-                    if (user?.role === 'shelter' && user?.name) {
-                        // Match shelter by name (case-insensitive)
+                    // If user is a shelter, filter to only show their shelter and auto-select it
+                    if (user?.role === 'shelter' && user?.shelterId) {
+                        // Find shelter by ID from user data
                         const userShelter = sheltersData.find(
-                            (shelter) => shelter.name.toLowerCase() === user.name.toLowerCase()
+                            (shelter) => shelter._id === user.shelterId
                         );
 
                         if (userShelter) {
                             // Only show the user's shelter
                             setShelters([userShelter]);
+                            // Auto-select the shelter
+                            setSelectedShelterId(user.shelterId);
                         } else {
-                            // If no match found, show all but log a warning
-                            console.warn('Could not find matching shelter for user:', user.name);
-                            setShelters(sheltersData);
+                            // Fallback: try to match by name
+                            const shelterByName = sheltersData.find(
+                                (shelter) => shelter.name.toLowerCase() === user.name.toLowerCase()
+                            );
+                            
+                            if (shelterByName) {
+                                setShelters([shelterByName]);
+                                setSelectedShelterId(shelterByName._id);
+                            } else {
+                                console.warn('Could not find matching shelter for user:', user.name);
+                                setShelters(sheltersData);
+                            }
                         }
                     } else {
                         // Admin or other roles see all shelters
@@ -101,7 +112,7 @@ export default function ClockListPage() {
         };
 
         fetchShelters();
-    }, [user?.role, user?.name]);
+    }, [user?.role, user?.name, user?.shelterId]);
 
     // Fetch rooms when shelter is selected
     useEffect(() => {
@@ -190,7 +201,7 @@ export default function ClockListPage() {
                 shelterId: selectedShelterId || undefined,
             };
 
-            console.log('[Clock List Page] Fetching records with params:', params);
+            console.log('[Manual Punch Page] Fetching records with params:', params);
 
             const response = await getManualAttendanceRecords(params);
 
@@ -400,7 +411,7 @@ export default function ClockListPage() {
             const { yPos: headerYPos } = await setupPDFHeader({
                 doc,
                 user,
-                reportTitle: 'Clock List Report',
+                reportTitle: 'Manual Punch Report',
                 pageWidth,
                 pageHeight,
                 headerY: 15,
@@ -411,7 +422,7 @@ export default function ClockListPage() {
             doc.setFontSize(10);
             doc.setFont('helvetica', 'normal');
 
-            doc.text(`Report type: Clock List Report`, 20, yPos);
+            doc.text(`Report type: Manual Punch Report`, 20, yPos);
             yPos += 6;
 
             doc.text(`Date Range: ${startDateFormatted} - ${endDateFormatted}`, 20, yPos);
@@ -473,8 +484,8 @@ export default function ClockListPage() {
                 row.push(
                     formattedDate, // Date
                     displayTime, // Time
-                    normalizedMachineType || '-', // Machine Type
-                    record.machineFor || 'attendance', // Machine For
+                    normalizedMachineType || '-', // Device Type
+                    record.machineFor || 'attendance', // Category
                     modeDisplay || '-' // Mode
                 );
 
@@ -491,8 +502,8 @@ export default function ClockListPage() {
                 startY: yPos,
                 head: [
                     showCreatedByColumn
-                        ? ['Sr no.', 'Room no.', 'Bed no.', 'Client Name', 'Created By', 'Date', 'Time', 'Machine Type', 'Machine For', 'Mode']
-                        : ['Sr no.', 'Room no.', 'Bed no.', 'Client Name', 'Date', 'Time', 'Machine Type', 'Machine For', 'Mode']
+                        ? ['Sr no.', 'Room no.', 'Bed no.', 'Client Name', 'Created By', 'Date', 'Time', 'Device Type', 'Category', 'Mode']
+                        : ['Sr no.', 'Room no.', 'Bed no.', 'Client Name', 'Date', 'Time', 'Device Type', 'Category', 'Mode']
                 ],
                 body: tableData,
                 theme: 'grid',
@@ -533,8 +544,8 @@ export default function ClockListPage() {
                         4: { cellWidth: 25, halign: 'left' }, // Created By
                         5: { cellWidth: 18, halign: 'center' }, // Date
                         6: { cellWidth: 15, halign: 'center' }, // Time
-                        7: { cellWidth: 20, halign: 'center' }, // Machine Type
-                        8: { cellWidth: 20, halign: 'center' }, // Machine For
+                        7: { cellWidth: 20, halign: 'center' }, // Device Type
+                        8: { cellWidth: 20, halign: 'center' }, // Category
                         9: { cellWidth: 22, halign: 'center' }, // Mode
                     }
                     : {
@@ -544,8 +555,8 @@ export default function ClockListPage() {
                         3: { cellWidth: 32, halign: 'left' }, // Client Name
                         4: { cellWidth: 18, halign: 'center' }, // Date
                         5: { cellWidth: 15, halign: 'center' }, // Time
-                        6: { cellWidth: 20, halign: 'center' }, // Machine Type
-                        7: { cellWidth: 20, halign: 'center' }, // Machine For
+                        6: { cellWidth: 20, halign: 'center' }, // Device Type
+                        7: { cellWidth: 20, halign: 'center' }, // Category
                         8: { cellWidth: 23, halign: 'center' }, // Mode
                     },
             });
@@ -569,7 +580,7 @@ export default function ClockListPage() {
         <div>
             <div className="mb-6 flex items-center justify-between">
                 <div>
-                    <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Clock List</h1>
+                    <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Manual Punch</h1>
                     <p className="text-gray-600 dark:text-gray-400">View and filter manual attendance records</p>
                 </div>
                 <button
@@ -606,18 +617,16 @@ export default function ClockListPage() {
                                     setSelectedShelterId(e.target.value);
                                     setRooms([]);
                                 }}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                                disabled={user?.role === 'shelter'}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                             >
                                 {user?.role === 'shelter' ? (
-                                    // For shelter users, only show their shelter (no "All Shelters" option)
+                                    // For shelter users, only show their shelter (no "Select" option)
                                     shelters.length > 0 ? (
                                         shelters.map((shelter) => (
-                                            <>
-                                                <option value="">Select</option>
-                                                <option key={shelter._id} value={shelter._id}>
-                                                    {shelter.name}
-                                                </option>
-                                            </>
+                                            <option key={shelter._id} value={shelter._id}>
+                                                {shelter.name}
+                                            </option>
                                         ))
                                     ) : (
                                         <option value="">No shelter found</option>
@@ -787,10 +796,10 @@ export default function ClockListPage() {
                                         </th>
 
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                            Machine Type
+                                            Device Type
                                         </th>
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                            Machine For
+                                            Category
                                         </th>
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                             Mode

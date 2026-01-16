@@ -53,7 +53,7 @@ export default function WorkOrdersPage() {
 
     const [formData, setFormData] = useState<CreateWorkOrderRequest>({
         email: user?.email || '',
-        requesterName: '',
+        requesterName: user?.name || '',
         title: '',
         floor: undefined,
         roomNo: '',
@@ -354,7 +354,7 @@ export default function WorkOrdersPage() {
     const resetCreateForm = () => {
         setFormData({
             email: user?.email || '',
-            requesterName: '',
+            requesterName: user?.name || '',
             title: '',
             floor: undefined,
             roomNo: '',
@@ -625,18 +625,6 @@ export default function WorkOrdersPage() {
                 maxWidth="lg"
             >
                 <div className="space-y-4">
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                            Email <span className="text-red-500">*</span>
-                        </label>
-                        <input
-                            type="email"
-                            value={formData.email}
-                            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                            required
-                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                    </div>
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
@@ -647,7 +635,8 @@ export default function WorkOrdersPage() {
                             value={formData.requesterName}
                             onChange={(e) => setFormData({ ...formData, requesterName: e.target.value })}
                             required
-                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            disabled
+                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-60 disabled:cursor-not-allowed disabled:bg-gray-100 dark:disabled:bg-gray-800"
                         />
                     </div>
 
@@ -666,15 +655,6 @@ export default function WorkOrdersPage() {
 
                     <div className="grid grid-cols-3 gap-4">
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Floor</label>
-                            <input
-                                type="number"
-                                value={formData.floor || ''}
-                                readOnly
-                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
-                            />
-                        </div>
-                        <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Room No <span className="text-red-500">*</span></label>
                             <select
                                 value={selectedRoom}
@@ -691,6 +671,16 @@ export default function WorkOrdersPage() {
                                 ))}
                             </select>
                         </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Floor</label>
+                            <input
+                                type="number"
+                                value={formData.floor || ''}
+                                readOnly
+                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+                            />
+                        </div>
+
                         <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Bed No <span className="text-red-500">*</span></label>
                             <select

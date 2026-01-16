@@ -23,11 +23,11 @@ export interface Permissions {
   // Shelter permissions
   canManageShelters: boolean;
 
-  // Machine permissions
-  canAddMachine: boolean;
-  canViewMachines: boolean;
-  canManageMachines: boolean; // Edit, delete, check status, etc.
-  canUpdateMachine: boolean; // Update machine details (admin only)
+  // Device permissions
+  canAddDevice: boolean;
+  canViewDevices: boolean;
+  canManageDevices: boolean; // Edit, delete, check status, etc.
+  canUpdateDevice: boolean; // Update device details (admin only)
 
   // Department permissions
   canManageDepartments: boolean;
@@ -64,11 +64,11 @@ export function getPermissions(user: AuthUser | null): Permissions {
     // Shelter permissions
     canManageShelters: role === 'admin', // Only admin can manage shelters
 
-    // Machine permissions
-    canAddMachine: role === 'shelter', // Only shelter can add machines
-    canViewMachines: role === 'admin' || role === 'shelter' || role === 'staff', // All can view machines
-    canManageMachines: role === 'shelter', // Only shelter can manage machines (check status, edit, delete, etc.)
-    canUpdateMachine: role === 'admin', // Only admin can update machine details
+    // Device permissions
+    canAddDevice: role === 'shelter', // Only shelter can add devices
+    canViewDevices: role === 'admin' || role === 'shelter' || role === 'staff', // All can view devices
+    canManageDevices: role === 'shelter', // Only shelter can manage devices (check status, edit, delete, etc.)
+    canUpdateDevice: role === 'admin', // Only admin can update device details
 
     // Department permissions
     canManageDepartments: role === 'admin', // Only admin can manage departments

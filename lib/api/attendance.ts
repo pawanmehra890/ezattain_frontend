@@ -28,7 +28,7 @@ export interface AttendanceRecord {
     temperatureFah: string;
     deptId: number;
     deptName: string;
-    machineType?: string; // Type/category of machine (e.g., "check in", "check out")
+    machineType?: string; // Type/category of device (e.g., "check in", "check out")
     machineFor?: string; // e.g., "attendance"
     assignedRoomNumber?: string; // Assigned room number
     assignedBedNumber?: string; // Assigned bed number

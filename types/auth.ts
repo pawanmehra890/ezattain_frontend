@@ -10,6 +10,7 @@ export interface LoginUser {
   role: string;
   shelterCode?: string;
   shelterId?: string;
+  shelterName?: string;
 }
 
 export interface LoginResponseData {

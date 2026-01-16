@@ -138,10 +138,10 @@ export const navigationItems: NavItem[] = [
                 roles: ['staff', 'shelter'], // Staff and shelter can check-in/out
             },
             {
-                label: 'Manual-punch List',
+                label: 'Manual Punch List',
                 path: routes.clientList,
                 icon: 'list',
-                roles: ['admin', 'shelter', 'staff'], // All roles can view clock list
+                roles: ['admin', 'shelter', 'staff'], // All roles can view manual punch list
             },
         ],
         roles: ['admin', 'shelter', 'staff'], // All roles can see this menu
@@ -179,10 +179,10 @@ export const navigationItems: NavItem[] = [
     //     icon: 'shield-check',
     // },
     {
-        label: 'Machines',
+        label: 'Devices',
         path: routes.machines,
         icon: 'cpu',
-        roles: ['admin', 'shelter', 'staff'], // All roles can view machines, but only shelter can manage
+        roles: ['admin', 'shelter', 'staff'], // All roles can view devices, but only shelter can manage
     },
     {
         label: 'Stock Management',
