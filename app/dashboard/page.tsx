@@ -270,7 +270,7 @@ export default function DashboardPage() {
                     </div>
 
                     {/* Bed Occupancy Chart - Only show for shelter and admin roles */}
-                    {(user?.role === 'shelter' || user?.role === 'admin') && dashboardData && (
+                    {(user?.role === 'shelter' || user?.role === 'admin') && dashboardData && 'rooms' in dashboardData.summary && (
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                             <div className="lg:col-span-1">
                                 <OccupancyChart 
