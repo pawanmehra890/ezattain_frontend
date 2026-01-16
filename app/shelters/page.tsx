@@ -571,8 +571,8 @@ export default function SheltersPage() {
                 body: tableData,
                 theme: 'grid',
                 headStyles: {
-                    fillColor: [249, 250, 251], // bg-gray-50 - light gray background like table header
-                    textColor: [107, 114, 128], // text-gray-500 - medium gray text
+                    fillColor: [12, 95, 242], // hsl(217 91% 50%) - bright blue header
+                    textColor: [255, 255, 255], // white text for contrast
                     fontStyle: 'bold',
                     fontSize: 9,
                     lineColor: [229, 231, 235], // border-gray-200 - light gray borders

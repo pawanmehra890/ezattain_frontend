@@ -2,10 +2,13 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { getManualAttendanceRecords, type AttendanceRecord, type GetAttendanceRecordsParams } from '@/lib/api/attendance';
-import { getAllBeds } from '@/lib/api/rooms';
+import { getAllBeds, getRooms, type Room } from '@/lib/api/rooms';
+import { getRoomBeds, getBedUser, checkIn, checkOut, type BedUser } from '@/lib/api/checkInOut';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
 import { setupPDFHeader } from '@/lib/utils/pdfHelpers';
 import Pagination from '@/components/Pagination';
+import Modal from '@/components/Modal';
+import ConfirmationModal from '@/components/ConfirmationModal';
 import toast from 'react-hot-toast';
 import moment from 'moment';
 import DatePicker from 'react-datepicker';
@@ -49,6 +52,26 @@ export default function ClockListPage() {
     // State for shelter and bed filters
     const [shelters, setShelters] = useState<Shelter[]>([]);
     const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+
+    // State for Add Manual Punch Modal
+    const [isAddPunchModalOpen, setIsAddPunchModalOpen] = useState(false);
+    const [actionType, setActionType] = useState<'check-in' | 'check-out'>('check-in');
+    const [punchRooms, setPunchRooms] = useState<Room[]>([]);
+    const [selectedPunchRoom, setSelectedPunchRoom] = useState<string>('');
+    const [selectedPunchBed, setSelectedPunchBed] = useState<string>('');
+    const [punchBeds, setPunchBeds] = useState<BedUser[]>([]);
+    const [punchBedUserDetails, setPunchBedUserDetails] = useState<BedUser | null>(null);
+    const [isLoadingPunchRooms, setIsLoadingPunchRooms] = useState(false);
+    const [isLoadingPunchBeds, setIsLoadingPunchBeds] = useState(false);
+    const [isLoadingPunchBedUser, setIsLoadingPunchBedUser] = useState(false);
+    const [isSubmittingPunch, setIsSubmittingPunch] = useState(false);
+    const [punchAttendanceDate, setPunchAttendanceDate] = useState<string>('');
+    const [punchAttendanceTime, setPunchAttendanceTime] = useState<string>('');
+    const [punchRoomSearch, setPunchRoomSearch] = useState<string>('');
+    const [punchBedSearch, setPunchBedSearch] = useState<string>('');
+    const [showPunchRoomDropdown, setShowPunchRoomDropdown] = useState(false);
+    const [showPunchBedDropdown, setShowPunchBedDropdown] = useState(false);
+    const [isPunchConfirmOpen, setIsPunchConfirmOpen] = useState(false);
 
     // Helper function to convert MM-DD-YYYY to YYYY-MM-DD for API
     const convertDateForAPI = (dateStr: string): string => {
@@ -332,6 +355,187 @@ export default function ClockListPage() {
 
     const totalPages = Math.ceil(totalRecords / pageSize);
 
+    // Helper function to format date as YYYY-MM-DD
+    const formatPunchDate = (date: Date | string): string => {
+        if (typeof date === 'string') {
+            if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+                return date;
+            }
+            const parsed = new Date(date);
+            if (!isNaN(parsed.getTime())) {
+                const year = parsed.getFullYear();
+                const month = String(parsed.getMonth() + 1).padStart(2, '0');
+                const day = String(parsed.getDate()).padStart(2, '0');
+                return `${year}-${month}-${day}`;
+            }
+            return '';
+        }
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+    };
+
+    // Open Add Manual Punch Modal
+    const handleOpenAddPunchModal = () => {
+        setIsAddPunchModalOpen(true);
+        fetchPunchRooms();
+        const now = new Date();
+        setPunchAttendanceDate(formatPunchDate(now));
+        const hours = String(now.getHours()).padStart(2, '0');
+        const minutes = String(now.getMinutes()).padStart(2, '0');
+        setPunchAttendanceTime(`${hours}:${minutes}`);
+    };
+
+    // Close Add Manual Punch Modal
+    const handleCloseAddPunchModal = () => {
+        setIsAddPunchModalOpen(false);
+        setActionType('check-in');
+        setSelectedPunchRoom('');
+        setSelectedPunchBed('');
+        setPunchBeds([]);
+        setPunchBedUserDetails(null);
+        setPunchRoomSearch('');
+        setPunchBedSearch('');
+    };
+
+    // Fetch rooms for punch modal
+    const fetchPunchRooms = async () => {
+        setIsLoadingPunchRooms(true);
+        try {
+            const response = await getRooms();
+            if (response.error) {
+                toast.error(response.error);
+            } else if (response.data) {
+                setPunchRooms(response.data);
+            }
+        } catch (error) {
+            toast.error('Failed to fetch rooms');
+        } finally {
+            setIsLoadingPunchRooms(false);
+        }
+    };
+
+    // Fetch beds for selected room in punch modal
+    const fetchPunchBeds = async (roomNumber: string) => {
+        setIsLoadingPunchBeds(true);
+        try {
+            const response = await getRoomBeds(roomNumber);
+            if (response.error) {
+                toast.error(response.error);
+                setPunchBeds([]);
+            } else if (response.data) {
+                const bedsData = Array.isArray(response.data) ? response.data : [response.data];
+                setPunchBeds(bedsData);
+            } else {
+                setPunchBeds([]);
+            }
+        } catch (error) {
+            toast.error('Failed to fetch beds');
+            setPunchBeds([]);
+        } finally {
+            setIsLoadingPunchBeds(false);
+        }
+    };
+
+    // Fetch bed user details in punch modal
+    const fetchPunchBedUser = async (roomNumber: string, bedNumber: string) => {
+        setIsLoadingPunchBedUser(true);
+        try {
+            const response = await getBedUser(roomNumber, bedNumber);
+            if (response.error) {
+                setPunchBedUserDetails(null);
+            } else if (response.data) {
+                setPunchBedUserDetails(response.data);
+            }
+        } catch (error) {
+            setPunchBedUserDetails(null);
+        } finally {
+            setIsLoadingPunchBedUser(false);
+        }
+    };
+
+    // Handle room selection change in punch modal
+    useEffect(() => {
+        if (selectedPunchRoom) {
+            fetchPunchBeds(selectedPunchRoom);
+            setSelectedPunchBed('');
+            setPunchBedUserDetails(null);
+            setPunchBedSearch('');
+        } else {
+            setPunchBeds([]);
+            setSelectedPunchBed('');
+            setPunchBedUserDetails(null);
+            setPunchBedSearch('');
+        }
+    }, [selectedPunchRoom]);
+
+    // Handle bed selection change in punch modal
+    useEffect(() => {
+        if (selectedPunchRoom && selectedPunchBed) {
+            fetchPunchBedUser(selectedPunchRoom, selectedPunchBed);
+        } else {
+            setPunchBedUserDetails(null);
+        }
+    }, [selectedPunchRoom, selectedPunchBed]);
+
+    // Handle submit manual punch
+    const handleSubmitManualPunch = async () => {
+        setIsPunchConfirmOpen(false);
+
+        if (!selectedPunchRoom || !selectedPunchBed) {
+            toast.error('Please select a room and bed');
+            return;
+        }
+
+        if (!punchBedUserDetails || !punchBedUserDetails.assignedUser) {
+            toast.error('Bed is not assigned to any user. Please assign a user to the bed first.');
+            return;
+        }
+
+        const enrollId = typeof punchBedUserDetails.assignedUser.enrollId === 'string'
+            ? parseInt(punchBedUserDetails.assignedUser.enrollId, 10)
+            : parseInt(punchBedUserDetails.assignedUser.enrollId || '0', 10);
+
+        if (isNaN(enrollId)) {
+            toast.error('Invalid user enroll ID');
+            return;
+        }
+
+        setIsSubmittingPunch(true);
+        try {
+            const attendanceDateTime = punchAttendanceDate && punchAttendanceTime
+                ? new Date(`${punchAttendanceDate}T${punchAttendanceTime}:00`).toISOString()
+                : new Date().toISOString();
+
+            const response = actionType === 'check-in'
+                ? await checkIn({
+                    roomNumber: selectedPunchRoom,
+                    bedNumber: selectedPunchBed,
+                    enrollId: enrollId,
+                    attendanceTime: attendanceDateTime,
+                })
+                : await checkOut({
+                    roomNumber: selectedPunchRoom,
+                    bedNumber: selectedPunchBed,
+                    enrollId: enrollId,
+                    attendanceTime: attendanceDateTime,
+                });
+
+            if (response.error) {
+                toast.error(response.error);
+            } else {
+                toast.success(actionType === 'check-in' ? 'Arrive successful!' : 'Departure successful!');
+                handleCloseAddPunchModal();
+                fetchRecords(); // Refresh the list
+            }
+        } catch (error) {
+            toast.error(actionType === 'check-in' ? 'Failed to check in' : 'Failed to check out');
+        } finally {
+            setIsSubmittingPunch(false);
+        }
+    };
+
     const handleExportPDF = async () => {
         try {
             setIsLoading(true);
@@ -508,8 +712,8 @@ export default function ClockListPage() {
                 body: tableData,
                 theme: 'grid',
                 headStyles: {
-                    fillColor: [249, 250, 251],
-                    textColor: [107, 114, 128],
+                    fillColor: [12, 95, 242], // hsl(217 91% 50%) - bright blue header
+                    textColor: [255, 255, 255], // white text for contrast
                     fontStyle: 'bold',
                     fontSize: 8,
                     lineColor: [229, 231, 235],
@@ -583,16 +787,27 @@ export default function ClockListPage() {
                     <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Manual Punch</h1>
                     <p className="text-gray-600 dark:text-gray-400">View and filter manual attendance records</p>
                 </div>
-                <button
-                    onClick={handleExportPDF}
-                    disabled={isLoading || records.length === 0}
-                    className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                    </svg>
-                    Export PDF
-                </button>
+                <div className="flex gap-3">
+                    <button
+                        onClick={handleOpenAddPunchModal}
+                        className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+                    >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                        </svg>
+                        Add Manual Punch
+                    </button>
+                    <button
+                        onClick={handleExportPDF}
+                        disabled={isLoading || records.length === 0}
+                        className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        Export PDF
+                    </button>
+                </div>
             </div>
 
             {error && (
@@ -886,6 +1101,295 @@ export default function ClockListPage() {
                     )}
                 </div>
             </div>
+
+            {/* Add Manual Punch Modal */}
+            <Modal
+                isOpen={isAddPunchModalOpen}
+                onClose={handleCloseAddPunchModal}
+                title="Add Manual Punch"
+                description="Record a manual arrive or departure"
+                maxWidth="2xl"
+            >
+                <form
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        setIsPunchConfirmOpen(true);
+                    }}
+                    className="space-y-4"
+                >
+                    {/* Action Type Selection */}
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            Action Type <span className="text-red-500">*</span>
+                        </label>
+                        <select
+                            value={actionType}
+                            onChange={(e) => {
+                                const newActionType = e.target.value as 'check-in' | 'check-out';
+                                setActionType(newActionType);
+                                setSelectedPunchBed('');
+                                setPunchBedUserDetails(null);
+                            }}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        >
+                            <option value="check-in">Arrive</option>
+                            <option value="check-out">Departure</option>
+                        </select>
+                    </div>
+
+                    {/* Room and Bed Selection */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {/* Room Selection */}
+                        <div className="relative">
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                Room Number <span className="text-red-500">*</span>
+                            </label>
+                            <div className="relative">
+                                <input
+                                    type="text"
+                                    value={punchRoomSearch !== '' ? punchRoomSearch : (selectedPunchRoom ? punchRooms.find(r => r.roomNumber === selectedPunchRoom)?.roomNumber || '' : '')}
+                                    onChange={(e) => {
+                                        setPunchRoomSearch(e.target.value);
+                                        setShowPunchRoomDropdown(true);
+                                        if (!e.target.value) {
+                                            setSelectedPunchRoom('');
+                                        }
+                                    }}
+                                    onFocus={() => {
+                                        if (selectedPunchRoom && !punchRoomSearch) {
+                                            setPunchRoomSearch(selectedPunchRoom);
+                                        }
+                                        setShowPunchRoomDropdown(true);
+                                    }}
+                                    onBlur={() => setTimeout(() => setShowPunchRoomDropdown(false), 200)}
+                                    placeholder="Search or select a room"
+                                    disabled={isLoadingPunchRooms}
+                                    className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50"
+                                />
+                                {showPunchRoomDropdown && (
+                                    <div className="absolute z-10 w-full mt-1 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md shadow-lg max-h-60 overflow-auto">
+                                        {punchRooms
+                                            .filter((room) =>
+                                                room.roomNumber.toLowerCase().includes(punchRoomSearch.toLowerCase()) ||
+                                                room.floor.toString().includes(punchRoomSearch)
+                                            )
+                                            .map((room) => (
+                                                <div
+                                                    key={room._id}
+                                                    onClick={() => {
+                                                        setSelectedPunchRoom(room.roomNumber);
+                                                        setPunchRoomSearch('');
+                                                        setShowPunchRoomDropdown(false);
+                                                    }}
+                                                    className="px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer text-gray-900 dark:text-white"
+                                                >
+                                                    {room.roomNumber} (Floor {room.floor})
+                                                </div>
+                                            ))}
+                                        {punchRooms.filter((room) =>
+                                            room.roomNumber.toLowerCase().includes(punchRoomSearch.toLowerCase()) ||
+                                            room.floor.toString().includes(punchRoomSearch)
+                                        ).length === 0 && (
+                                                <div className="px-4 py-2 text-gray-500 dark:text-gray-400 text-sm">
+                                                    No rooms found
+                                                </div>
+                                            )}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Bed Selection */}
+                        <div className="relative">
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                Bed Number <span className="text-red-500">*</span>
+                            </label>
+                            <div className="relative">
+                                <input
+                                    type="text"
+                                    value={punchBedSearch !== '' ? punchBedSearch : (selectedPunchBed ? punchBeds.find(b => b.bedNumber === selectedPunchBed)?.bedNumber || '' : '')}
+                                    onChange={(e) => {
+                                        setPunchBedSearch(e.target.value);
+                                        setShowPunchBedDropdown(true);
+                                        if (!e.target.value) {
+                                            setSelectedPunchBed('');
+                                            setPunchBedUserDetails(null);
+                                        }
+                                    }}
+                                    onFocus={() => {
+                                        if (selectedPunchBed && !punchBedSearch) {
+                                            setPunchBedSearch(selectedPunchBed);
+                                        }
+                                        if (selectedPunchRoom) {
+                                            setShowPunchBedDropdown(true);
+                                        }
+                                    }}
+                                    onBlur={() => setTimeout(() => setShowPunchBedDropdown(false), 200)}
+                                    placeholder={selectedPunchRoom ? "Search or select a bed" : "Select a room first"}
+                                    disabled={!selectedPunchRoom || isLoadingPunchBeds}
+                                    className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50"
+                                />
+                                {showPunchBedDropdown && selectedPunchRoom && (
+                                    <div className="absolute z-10 w-full mt-1 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md shadow-lg max-h-60 overflow-auto">
+                                        {punchBeds
+                                            .filter((bed) =>
+                                                bed.bedNumber.toLowerCase().includes(punchBedSearch.toLowerCase())
+                                            )
+                                            .map((bed) => (
+                                                <div
+                                                    key={bed.bedNumber}
+                                                    onClick={() => {
+                                                        setSelectedPunchBed(bed.bedNumber);
+                                                        setPunchBedSearch('');
+                                                        setShowPunchBedDropdown(false);
+                                                    }}
+                                                    className="px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer text-gray-900 dark:text-white"
+                                                >
+                                                    {bed.bedNumber}
+                                                </div>
+                                            ))}
+                                        {punchBeds.filter((bed) =>
+                                            bed.bedNumber.toLowerCase().includes(punchBedSearch.toLowerCase())
+                                        ).length === 0 && (
+                                                <div className="px-4 py-2 text-gray-500 dark:text-gray-400 text-sm">
+                                                    No beds found
+                                                </div>
+                                            )}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Attendance Date and Time */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                Attendance Date <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="date"
+                                value={punchAttendanceDate}
+                                disabled
+                                readOnly
+                                required
+                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                Attendance Time <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="time"
+                                value={punchAttendanceTime}
+                                onChange={(e) => setPunchAttendanceTime(e.target.value)}
+                                required
+                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            />
+                        </div>
+                    </div>
+
+                    {/* Bed User Details Preview */}
+                    {selectedPunchBed && (
+                        <div className="bg-gray-50 dark:bg-gray-900 rounded-lg p-4 border border-gray-200 dark:border-gray-700">
+                            <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">Bed Details Preview</h3>
+                            {isLoadingPunchBedUser ? (
+                                <div className="text-center py-4 text-gray-500 dark:text-gray-400">Loading bed details...</div>
+                            ) : punchBedUserDetails && punchBedUserDetails.assignedUser ? (
+                                <div className="space-y-3">
+                                    <div>
+                                        <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                                            Client Name
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={punchBedUserDetails.assignedUser.name}
+                                            disabled
+                                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+                                        />
+                                    </div>
+                                </div>
+                            ) : (
+                                <div>
+                                    <span className="px-2 py-1 text-xs rounded-full bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200">
+                                        Available - No user assigned
+                                    </span>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Submit Buttons */}
+                    <div className="flex justify-end gap-3 pt-4 border-t border-gray-200 dark:border-gray-700">
+                        <button
+                            type="button"
+                            onClick={handleCloseAddPunchModal}
+                            disabled={isSubmittingPunch}
+                            className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={isSubmittingPunch || !selectedPunchRoom || !selectedPunchBed}
+                            className={`px-6 py-2 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${actionType === 'check-in'
+                                ? 'bg-blue-600 hover:bg-blue-700'
+                                : 'bg-red-600 hover:bg-red-700'
+                                }`}
+                        >
+                            {isSubmittingPunch ? (
+                                <span className="flex items-center gap-2">
+                                    <svg
+                                        className="animate-spin h-4 w-4 text-white"
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        fill="none"
+                                        viewBox="0 0 24 24"
+                                    >
+                                        <circle
+                                            className="opacity-25"
+                                            cx="12"
+                                            cy="12"
+                                            r="10"
+                                            stroke="currentColor"
+                                            strokeWidth="4"
+                                        ></circle>
+                                        <path
+                                            className="opacity-75"
+                                            fill="currentColor"
+                                            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                                        ></path>
+                                    </svg>
+                                    Processing...
+                                </span>
+                            ) : actionType === 'check-in' ? (
+                                'Arrive'
+                            ) : (
+                                'Departure'
+                            )}
+                        </button>
+                    </div>
+                </form>
+            </Modal>
+
+            {/* Confirmation Modal for Manual Punch */}
+            <ConfirmationModal
+                isOpen={isPunchConfirmOpen}
+                onClose={() => {
+                    if (!isSubmittingPunch) setIsPunchConfirmOpen(false);
+                }}
+                onConfirm={() => {
+                    if (!isSubmittingPunch) {
+                        void handleSubmitManualPunch();
+                    }
+                }}
+                title={actionType === 'check-in' ? 'Confirm Arrive' : 'Confirm Departure'}
+                message="Once this attendance is submitted it cannot be undone or deleted. Are you sure you want to continue?"
+                confirmText={actionType === 'check-in' ? 'Yes, Arrive' : 'Yes, Departure'}
+                cancelText="No, Go Back"
+                confirmButtonColor={actionType === 'check-in' ? 'blue' : 'red'}
+                isLoading={isSubmittingPunch}
+            />
         </div>
     );
 }

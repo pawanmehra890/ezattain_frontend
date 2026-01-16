@@ -76,28 +76,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 const { access_token, user: apiUser } = data.data;
 
                 // Create user object with initials
-                // For shelter users, use shelterName; for others, derive from email
-                const userName = apiUser.role === 'shelter' && apiUser.shelterName
-                    ? apiUser.shelterName
-                    : apiUser.email.split('@')[0].replace(/\./g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
-
-                const userInitials = apiUser.role === 'shelter' && apiUser.shelterName
-                    ? apiUser.shelterName
-                        .split(' ')
-                        .map((n) => n[0]?.toUpperCase() || '')
-                        .join('')
-                        .slice(0, 2) || 'SH'
-                    : apiUser.email
-                        .split('@')[0]
-                        .split('.')
-                        .map((n) => n[0]?.toUpperCase() || '')
-                        .join('')
-                        .slice(0, 2) || 'AD';
+                const userInitials = apiUser.email
+                    .split('@')[0]
+                    .split('.')
+                    .map((n) => n[0]?.toUpperCase() || '')
+                    .join('')
+                    .slice(0, 2) || 'AD';
 
                 const userData: AuthUser = {
                     email: apiUser.email,
                     role: apiUser.role,
-                    name: userName,
+                    name: apiUser.email.split('@')[0].replace(/\./g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()),
                     initials: userInitials,
                     shelterCode: apiUser.shelterCode,
                     shelterId: apiUser.shelterId,

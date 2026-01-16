@@ -92,7 +92,7 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
 
   const leftLogoX = 20;
   const rightLogoX = pageWidth - 20;
-  const logoSize = 16;
+  const logoSize = 24; // Increased from 16 to 24 for larger logos
   let yPos = headerY;
 
   // Add admin logo on the left side if available

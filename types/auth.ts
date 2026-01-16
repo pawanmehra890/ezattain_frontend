@@ -32,5 +32,6 @@ export interface AuthUser {
   initials: string;
   shelterCode?: string;
   shelterId?: string;
+  shelterName?: string;
 }
 

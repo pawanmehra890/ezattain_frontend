@@ -127,24 +127,10 @@ export const navigationItems: NavItem[] = [
         icon: 'bed',
     },
     {
-        label: 'Manual-punch In/Out',
-        path: '#',
+        label: 'Manual Punch',
+        path: routes.clientList,
         icon: 'clipboard-check',
-        children: [
-            {
-                label: 'Add Manual Punch',
-                path: routes.checkIn,
-                icon: 'log-in',
-                roles: ['staff', 'shelter'], // Staff and shelter can check-in/out
-            },
-            {
-                label: 'Manual Punch List',
-                path: routes.clientList,
-                icon: 'list',
-                roles: ['admin', 'shelter', 'staff'], // All roles can view manual punch list
-            },
-        ],
-        roles: ['admin', 'shelter', 'staff'], // All roles can see this menu
+        roles: ['admin', 'shelter', 'staff'], // All roles can see manual punch
     },
     {
         label: 'Meals',

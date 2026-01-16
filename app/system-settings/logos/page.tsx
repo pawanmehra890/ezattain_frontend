@@ -99,6 +99,9 @@ export default function LogosPage() {
     if (isAdmin) {
       fetchAllLogos();
     } else if (isShelter) {
+      // Fetch admin logo for shelter users
+      fetchAdminLogo();
+
       // Use shelterId from user object or selectedShelterId
       const shelterIdToUse = user?.shelterId || selectedShelterId;
       if (shelterIdToUse) {
@@ -133,6 +136,30 @@ export default function LogosPage() {
       }
     } catch (error) {
       toast.error('Failed to fetch logos');
+    } finally {
+      setIsLoadingAdmin(false);
+    }
+  };
+
+  const fetchAdminLogo = async () => {
+    setIsLoadingAdmin(true);
+    try {
+      const response = await getAdminLogo();
+      if (response.error) {
+        // If no logo exists, that's okay
+        if (!response.error.includes('404') && !response.error.includes('not found')) {
+          toast.error(response.error);
+        }
+      } else if (response.data) {
+        // Handle URL or base64 format
+        if (response.data.logo) {
+          setAdminLogo(response.data.logo);
+        } else if (response.data.file) {
+          setAdminLogo(response.data.file);
+        }
+      }
+    } catch (error) {
+      console.error('Failed to fetch admin logo:', error);
     } finally {
       setIsLoadingAdmin(false);
     }
@@ -261,8 +288,8 @@ export default function LogosPage() {
       </div>
 
       <div className={`grid gap-6 ${isAdmin ? 'grid-cols-1 max-w-2xl mx-auto' : 'grid-cols-1 md:grid-cols-2'}`}>
-        {/* Admin Logo Section - Only for Admin */}
-        {isAdmin && (
+        {/* Admin Logo Section - For Admin and Shelter Users */}
+        {(isAdmin || isShelter) && (
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
             <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
               Admin Logo
@@ -328,8 +355,8 @@ export default function LogosPage() {
           </div>
         )}
 
-        {/* Shelter Logo Section - Only for Shelter Users (not admin) */}
-        {isShelter && !isAdmin && (
+        {/* Shelter Logo Section - Only for Shelter Users */}
+        {isShelter && (
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
             <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
               Shelter Logo

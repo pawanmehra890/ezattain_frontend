@@ -60,7 +60,7 @@ export default function LoginPage() {
     }
 
     return (
-        <div className="min-h-screen relative flex items-center justify-center p-4 overflow-auto scrollbar-thin">
+        <div className="min-h-screen relative flex items-center justify-center p-4 overflow-auto scrollbar-thin" style={{ backgroundImage: 'url(/login-bg.jpg)', backgroundSize: 'cover', backgroundPosition: 'center' }}>
             {/* Background with gradient overlay */}
             <div className="absolute inset-0 bg-linear-to-br from-primary/80 via-primary/70 to-chart-4/80" />
 

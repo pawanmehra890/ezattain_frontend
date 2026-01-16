@@ -152,11 +152,25 @@ body {
 
 /* Table header styling - applied globally to all pages */
 table thead th {
-  background-color: hsl(217 91% 50%);
-  color: white;
+  background-color: hsl(217 91% 50%) !important;
+  color: white !important;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+  color-adjust: exact !important;
+}
+
+/* Ensure table headers print with color */
+@media print {
+  table thead th {
+    background-color: hsl(217 91% 50%) !important;
+    color: white !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
 }
 
 /* Animation keyframes */

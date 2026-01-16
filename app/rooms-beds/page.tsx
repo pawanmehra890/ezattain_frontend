@@ -340,12 +340,12 @@ export default function RoomsBedsPage() {
       if (response.error) {
         toast.error(response.error);
       } else {
-        toast.success('Bed status updated successfully!');
+        toast.success('Bed status updated successfully!', { duration: 3000 });
         handleCloseBedStatusModal();
         await fetchRooms();
       }
     } catch (error) {
-      toast.error('Failed to update bed status');
+      toast.error('Failed to update bed status', { duration: 3000 });
     } finally {
       setIsUpdatingBedStatus(false);
     }
@@ -359,7 +359,7 @@ export default function RoomsBedsPage() {
 
   const handleDeleteRoomConfirm = async () => {
     if (!roomToDelete || !roomToDelete._id) {
-      toast.error('Invalid room selected');
+      toast.error('Invalid room selected', { duration: 3000 });
       return;
     }
 
@@ -367,15 +367,15 @@ export default function RoomsBedsPage() {
     try {
       const response = await deleteRoom(roomToDelete._id);
       if (response.error) {
-        toast.error(response.error);
+        toast.error(response.error, { duration: 4000 });
       } else {
-        toast.success('Room deleted successfully!');
+        toast.success('Room deleted successfully!', { duration: 3000 });
         setIsDeleteRoomModalOpen(false);
         setRoomToDelete(null);
         await fetchRooms();
       }
     } catch (error) {
-      toast.error('Failed to delete room');
+      toast.error('Failed to delete room', { duration: 3000 });
     } finally {
       setIsDeletingRoom(false);
     }
@@ -397,7 +397,7 @@ export default function RoomsBedsPage() {
     try {
       const response = await deleteBed(bedToDelete.room._id, bedToDelete.bed.bedNumber);
       if (response.error) {
-        toast.error(response.error);
+        toast.error(response.error, { duration: 4000 });
       } else {
         toast.success('Bed deleted successfully!');
         setIsDeleteBedModalOpen(false);

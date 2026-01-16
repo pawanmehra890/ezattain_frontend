@@ -224,7 +224,7 @@ export default function WorkOrdersPage() {
     };
 
     const handleCreate = async () => {
-        if (!formData.title || !formData.requesterName || !formData.email || !selectedRoom || !selectedBed) {
+        if (!formData.title || !formData.requesterName || !formData.email || !selectedRoom || !selectedBed || !formData.description || !formData.description.trim()) {
             toast.error('Please fill in all required fields');
             return;
         }
@@ -459,7 +459,7 @@ export default function WorkOrdersPage() {
                                         S. No
                                     </th>
                                     <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
-                                        Title
+                                        Work       Title
                                     </th>
                                     <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
                                         Requester
@@ -510,8 +510,7 @@ export default function WorkOrdersPage() {
                                                 <div className="text-xs text-gray-400">{order.email}</div>
                                             </td>
                                             <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                {order.floor && `Floor ${order.floor}`}
-                                                {order.roomNo && `, Room ${order.roomNo}`}
+                                                {order.roomNo && `Room ${order.roomNo}`}
                                                 {order.bedNo && `, Bed ${order.bedNo}`}
                                                 {!order.floor && !order.roomNo && !order.bedNo && '-'}
                                             </td>
@@ -642,7 +641,7 @@ export default function WorkOrdersPage() {
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                            Title <span className="text-red-500">*</span>
+                            Work       Title <span className="text-red-500">*</span>
                         </label>
                         <input
                             type="text"
@@ -672,16 +671,6 @@ export default function WorkOrdersPage() {
                             </select>
                         </div>
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Floor</label>
-                            <input
-                                type="number"
-                                value={formData.floor || ''}
-                                readOnly
-                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
-                            />
-                        </div>
-
-                        <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Bed No <span className="text-red-500">*</span></label>
                             <select
                                 value={selectedBed}
@@ -698,6 +687,17 @@ export default function WorkOrdersPage() {
                                 ))}
                             </select>
                         </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Floor</label>
+                            <input
+                                type="number"
+                                value={formData.floor || ''}
+                                readOnly
+                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+                            />
+                        </div>
+
+
                     </div>
 
                     <div>
@@ -731,11 +731,15 @@ export default function WorkOrdersPage() {
                     </div>
 
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Description</label>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            Description <span className="text-red-500">*</span>
+                        </label>
                         <textarea
                             value={formData.description}
                             onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                             rows={4}
+                            required
+                            placeholder="Enter work order description"
                             className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                     </div>
@@ -773,7 +777,7 @@ export default function WorkOrdersPage() {
             >
                 <div className="space-y-4">
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Title</label>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Work       Title</label>
                         <input
                             type="text"
                             value={editFormData.title}
