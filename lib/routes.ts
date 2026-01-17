@@ -18,6 +18,7 @@ export const routes = {
     mealsTracking: '/meals-tracking',
     mealsReport: '/meals-report',
     workOrders: '/work-orders',
+    workOrderEmailSettings: '/work-orders/email-settings',
     complianceList: '/compliance-list',
     announcements: '/announcements',
     machines: '/machines',
@@ -156,8 +157,21 @@ export const navigationItems: NavItem[] = [
     },
     {
         label: 'Work Orders',
-        path: routes.workOrders,
+        path: '#',
         icon: 'wrench',
+        children: [
+            {
+                label: 'Work Orders',
+                path: routes.workOrders,
+                icon: 'list',
+            },
+            {
+                label: 'Email Settings',
+                path: routes.workOrderEmailSettings,
+                icon: 'mail',
+                roles: ['shelter'],
+            },
+        ],
     },
     // {
     //     label: 'Complaint List',

@@ -111,7 +111,6 @@ export default function SheltersPage() {
             shelter.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
             (shelter.dhsid && shelter.dhsid.toLowerCase().includes(searchQuery.toLowerCase())) ||
             (shelter.zipCode && shelter.zipCode.toLowerCase().includes(searchQuery.toLowerCase())) ||
-            (shelter.billingEmail && shelter.billingEmail.toLowerCase().includes(searchQuery.toLowerCase())) ||
             (shelter.email && shelter.email.toLowerCase().includes(searchQuery.toLowerCase()))
     );
 
@@ -544,7 +543,7 @@ export default function SheltersPage() {
 
             // Prepare table data
             const tableData = filteredShelters.map((shelter, index) => {
-                const emailLogin = shelter.email || shelter.billingEmail || '-';
+                const emailLogin = shelter.email || '-';
                 const status = shelter.isActive ? 'Active' : 'Inactive';
 
                 return [
@@ -791,15 +790,7 @@ export default function SheltersPage() {
                                             {shelter.state || '-'}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                            <div className="flex flex-col gap-1">
-                                                {shelter.billingEmail && (
-                                                    <span className="text-xs text-gray-500 dark:text-gray-400">Email: {shelter.billingEmail}</span>
-                                                )}
-                                                {shelter.email && (
-                                                    <span className="text-xs text-gray-500 dark:text-gray-400">{shelter.email}</span>
-                                                )}
-                                                {!shelter.billingEmail && !shelter.email && <span>-</span>}
-                                            </div>
+                                            {shelter.email || '-'}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${shelter.isActive ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'

@@ -94,6 +94,10 @@ export const API_CONFIG = {
       BASE: '/work-orders',
       BY_ID: (id: string) => `/work-orders/${id}`,
       SEND_EMAIL: '/work-orders/send-email',
+      EMAILS: {
+        BASE: '/work-orders/emails',
+        BY_ID: (id: string) => `/work-orders/emails/${id}`,
+      },
     },
   },
 } as const;

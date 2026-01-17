@@ -6,6 +6,8 @@ import { getDashboard, type DashboardResponse, type AdminDashboardResponse, type
 import toast from 'react-hot-toast';
 import { StatCard } from '@/components/dashboard/StatCard';
 import { OccupancyChart } from '@/components/dashboard/OccupancyChart';
+import { WorkOrdersChart } from '@/components/dashboard/WorkOrdersChart';
+import { getWorkOrders } from '@/lib/api/workOrders';
 import Link from 'next/link';
 import { routes } from '@/lib/routes';
 import {
@@ -19,6 +21,7 @@ import {
     CalendarDays,
     LogIn,
     Smartphone,
+    Wrench,
 } from 'lucide-react';
 
 export default function DashboardPage() {
@@ -27,10 +30,40 @@ export default function DashboardPage() {
     const [dashboardData, setDashboardData] = useState<DashboardResponse | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [workOrdersData, setWorkOrdersData] = useState<{
+        pending: number;
+        inProgress: number;
+        completed: number;
+        cancelled: number;
+    }>({
+        pending: 0,
+        inProgress: 0,
+        completed: 0,
+        cancelled: 0,
+    });
 
     useEffect(() => {
         fetchDashboardData();
+        fetchWorkOrdersData();
     }, []);
+
+    const fetchWorkOrdersData = async () => {
+        try {
+            const response = await getWorkOrders({ page: 1, limit: 1000 });
+            if (response.data && response.data.data) {
+                const orders = response.data.data;
+                const breakdown = {
+                    pending: orders.filter((o) => o.status === 'pending' || !o.status).length,
+                    inProgress: orders.filter((o) => o.status === 'in_progress').length,
+                    completed: orders.filter((o) => o.status === 'completed').length,
+                    cancelled: orders.filter((o) => o.status === 'cancelled').length,
+                };
+                setWorkOrdersData(breakdown);
+            }
+        } catch (err) {
+            console.error('Failed to fetch work orders:', err);
+        }
+    };
 
     useEffect(() => {
         const updateTime = () => {
@@ -121,6 +154,16 @@ export default function DashboardPage() {
                     icon={LogIn}
                     gradient="bg-linear-to-br from-success to-chart-2"
                 />
+                {summary.workOrders && (
+                    <StatCard
+                        title="Work Orders"
+                        value={summary.workOrders.total}
+                        change="Total work orders"
+                        changeType="positive"
+                        icon={Wrench}
+                        gradient="bg-linear-to-br from-warning to-chart-3"
+                    />
+                )}
             </>
         );
     };
@@ -162,7 +205,7 @@ export default function DashboardPage() {
                 <StatCard
                     title="Occupied Beds"
                     value={summary.rooms.occupied || 0}
-                    change={`${summary.rooms.available || 0} available`}
+                    change={`${summary.rooms.available || 0} vacant`}
                     changeType="positive"
                     icon={UserCheck}
                     gradient="bg-linear-to-br from-success to-chart-2"
@@ -182,6 +225,16 @@ export default function DashboardPage() {
                     icon={LogIn}
                     gradient="bg-linear-to-br from-success to-chart-2"
                 />
+                {summary.workOrders && (
+                    <StatCard
+                        title="Work Orders"
+                        value={summary.workOrders.total}
+                        change="Total work orders"
+                        changeType="positive"
+                        icon={Wrench}
+                        gradient="bg-linear-to-br from-warning to-chart-3"
+                    />
+                )}
             </>
         );
     };
@@ -309,6 +362,20 @@ export default function DashboardPage() {
                                         </Link>
                                     </div>
                                 </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Work Orders Chart - Only show for shelter and admin roles */}
+                    {(user?.role === 'shelter' || user?.role === 'admin') && (
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                            <div className="lg:col-span-1">
+                                <WorkOrdersChart 
+                                    pending={workOrdersData.pending}
+                                    inProgress={workOrdersData.inProgress}
+                                    completed={workOrdersData.completed}
+                                    cancelled={workOrdersData.cancelled}
+                                />
                             </div>
                         </div>
                     )}

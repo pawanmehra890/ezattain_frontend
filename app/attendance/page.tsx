@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { getAttendanceRecords, syncAttendance, type AttendanceRecord, type GetAttendanceRecordsParams } from '@/lib/api/attendance';
 import { getAllBeds } from '@/lib/api/rooms';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
+import { getShelterLogo } from '@/lib/api/logos';
 import { setupPDFHeader } from '@/lib/utils/pdfHelpers';
 import Pagination from '@/components/Pagination';
 import Link from 'next/link';
@@ -135,6 +136,7 @@ export default function AttendancePage() {
   // State for shelter and bed filters
   const [shelters, setShelters] = useState<Shelter[]>([]);
   const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+  const [selectedShelterLogo, setSelectedShelterLogo] = useState<string | null>(null);
 
   // Fetch shelters on mount
   useEffect(() => {
@@ -158,6 +160,19 @@ export default function AttendancePage() {
               setShelters([userShelter]);
               // Auto-select the shelter
               setSelectedShelterId(user.shelterId);
+              // Fetch logo for shelter user
+              const fetchShelterLogo = async () => {
+                try {
+                  const logoResponse = await getShelterLogo(user.shelterId);
+                  if (logoResponse.data) {
+                    const logoUrl = logoResponse.data.logo || logoResponse.data.file || null;
+                    setSelectedShelterLogo(logoUrl);
+                  }
+                } catch (error) {
+                  console.error('Error fetching shelter logo:', error);
+                }
+              };
+              fetchShelterLogo();
             } else {
               // Fallback: try to match by name
               const shelterByName = sheltersData.find(
@@ -185,11 +200,12 @@ export default function AttendancePage() {
     fetchShelters();
   }, [user?.role, user?.name, user?.shelterId]);
 
-  // Fetch rooms when shelter is selected
+  // Fetch rooms and logo when shelter is selected
   useEffect(() => {
     const fetchRooms = async () => {
       if (!selectedShelterId) {
         setRooms([]);
+        setSelectedShelterLogo(null);
         return;
       }
 
@@ -217,8 +233,36 @@ export default function AttendancePage() {
       }
     };
 
+    const fetchShelterLogo = async () => {
+      if (!selectedShelterId) {
+        setSelectedShelterLogo(null);
+        return;
+      }
+
+      try {
+        const logoResponse = await getShelterLogo(selectedShelterId);
+        if (logoResponse.data) {
+          // Use logo URL if available, otherwise use base64 file
+          const logoUrl = logoResponse.data.logo || logoResponse.data.file || null;
+          setSelectedShelterLogo(logoUrl);
+        } else {
+          setSelectedShelterLogo(null);
+        }
+      } catch (error) {
+        console.error('Error fetching shelter logo:', error);
+        setSelectedShelterLogo(null);
+      }
+    };
+
     fetchRooms();
-  }, [selectedShelterId]);
+    // Only fetch logo for admin users (shelter users already have their logo)
+    if (user?.role === 'admin') {
+      fetchShelterLogo();
+    } else if (user?.role === 'shelter') {
+      // For shelter users, fetch their own logo
+      fetchShelterLogo();
+    }
+  }, [selectedShelterId, user?.role]);
 
   // Auto-sync on mount/refresh
   useEffect(() => {
@@ -842,6 +886,7 @@ export default function AttendancePage() {
         pageWidth,
         pageHeight,
         headerY: 15,
+        selectedShelterId: selectedShelterId || undefined, // Pass selected shelter ID for admin
       });
 
       // Report details section
@@ -984,7 +1029,19 @@ export default function AttendancePage() {
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Attendance Management</h1>
           <p className="text-gray-600 dark:text-gray-400">View and filter client attendance records</p>
         </div>
-
+        {selectedShelterLogo && (
+          <div className="flex items-center">
+            <img
+              src={selectedShelterLogo}
+              alt="Shelter Logo"
+              className="h-16 w-16 object-contain"
+              onError={(e) => {
+                // Hide image if it fails to load
+                e.currentTarget.style.display = 'none';
+              }}
+            />
+          </div>
+        )}
       </div>
 
       {error && (

@@ -225,3 +225,143 @@ export async function sendWorkOrderEmail(data: SendWorkOrderEmailRequest): Promi
     };
   }
 }
+
+// Work Order Email Settings Interfaces and Functions
+export interface WorkOrderEmail {
+  _id: string;
+  email: string;
+  isActive: boolean;
+  name?: string;
+  shelterId?: string | null | { _id: string; name: string; code?: string };
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CreateWorkOrderEmailRequest {
+  email: string;
+  isActive?: boolean;
+  name?: string;
+}
+
+export interface UpdateWorkOrderEmailRequest {
+  email?: string;
+  isActive?: boolean;
+  name?: string;
+}
+
+interface WorkOrderEmailApiResponse {
+  statusCode: number;
+  message: string;
+  data: WorkOrderEmail | WorkOrderEmail[];
+}
+
+export async function getWorkOrderEmails(): Promise<ApiResponse<WorkOrderEmail[]>> {
+  try {
+    const response = await axiosInstance.get<WorkOrderEmailApiResponse>(
+      getApiUrl(API_CONFIG.ENDPOINTS.WORK_ORDERS.EMAILS.BASE)
+    );
+
+    if (response.data.statusCode === 200 && response.data.data) {
+      const emails = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+      return { data: emails };
+    }
+
+    return {
+      error: response.data.message || 'Failed to fetch work order emails',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to fetch work order emails'),
+    };
+  }
+}
+
+export async function getWorkOrderEmailById(id: string): Promise<ApiResponse<WorkOrderEmail>> {
+  try {
+    const response = await axiosInstance.get<WorkOrderEmailApiResponse>(
+      getApiUrl(API_CONFIG.ENDPOINTS.WORK_ORDERS.EMAILS.BY_ID(id))
+    );
+
+    if (response.data.statusCode === 200 && response.data.data) {
+      const email = Array.isArray(response.data.data) ? response.data.data[0] : response.data.data;
+      return { data: email };
+    }
+
+    return {
+      error: response.data.message || 'Failed to fetch work order email',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to fetch work order email'),
+    };
+  }
+}
+
+export async function createWorkOrderEmail(data: CreateWorkOrderEmailRequest): Promise<ApiResponse<WorkOrderEmail>> {
+  try {
+    const response = await axiosInstance.post<WorkOrderEmailApiResponse>(
+      getApiUrl(API_CONFIG.ENDPOINTS.WORK_ORDERS.EMAILS.BASE),
+      data
+    );
+
+    if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+      const email = Array.isArray(response.data.data) ? response.data.data[0] : response.data.data;
+      return { data: email };
+    }
+
+    return {
+      error: response.data.message || 'Failed to create work order email',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to create work order email'),
+    };
+  }
+}
+
+export async function updateWorkOrderEmail(id: string, data: UpdateWorkOrderEmailRequest): Promise<ApiResponse<WorkOrderEmail>> {
+  try {
+    const response = await axiosInstance.put<WorkOrderEmailApiResponse>(
+      getApiUrl(API_CONFIG.ENDPOINTS.WORK_ORDERS.EMAILS.BY_ID(id)),
+      data
+    );
+
+    if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+      const email = Array.isArray(response.data.data) ? response.data.data[0] : response.data.data;
+      return { data: email };
+    }
+
+    return {
+      error: response.data.message || 'Failed to update work order email',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to update work order email'),
+    };
+  }
+}
+
+export async function deleteWorkOrderEmail(id: string): Promise<ApiResponse<{ success: boolean; message: string }>> {
+  try {
+    const response = await axiosInstance.delete<WorkOrderEmailApiResponse>(
+      getApiUrl(API_CONFIG.ENDPOINTS.WORK_ORDERS.EMAILS.BY_ID(id))
+    );
+
+    if (response.data.statusCode === 200 || response.data.statusCode === 204) {
+      return {
+        data: {
+          success: true,
+          message: response.data.message || 'Work order email deleted successfully',
+        },
+      };
+    }
+
+    return {
+      error: response.data.message || 'Failed to delete work order email',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to delete work order email'),
+    };
+  }
+}

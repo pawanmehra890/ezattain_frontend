@@ -11,7 +11,7 @@ interface OccupancyChartProps {
 export function OccupancyChart({ occupied = 0, available = 0, outOfOrder = 0 }: OccupancyChartProps) {
   const data = [
     { name: "Occupied", value: occupied, color: "hsl(217, 91%, 50%)" },
-    { name: "Available", value: available, color: "hsl(142, 76%, 36%)" },
+    { name: "Vacant", value: available, color: "hsl(142, 76%, 36%)" },
     { name: "Out of Order", value: outOfOrder, color: "hsl(0, 84%, 60%)" },
   ];
 
@@ -19,7 +19,7 @@ export function OccupancyChart({ occupied = 0, available = 0, outOfOrder = 0 }: 
   const total = occupied + available + outOfOrder;
 
   return (
-    <div className="bg-card rounded-xl p-6 shadow-sm border border-border">
+    <div className="bg-linear-to-br from-card to-secondary rounded-xl p-6 shadow-sm border border-border">
       <h3 className="text-lg font-semibold text-card-foreground mb-4">Bed Occupancy</h3>
       {total === 0 ? (
         <div className="h-64 flex items-center justify-center">

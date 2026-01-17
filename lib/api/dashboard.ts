@@ -43,6 +43,14 @@ export interface CheckInSummary {
   last7Days?: number;
 }
 
+export interface WorkOrderSummary {
+  total: number;
+  pending?: number;
+  inProgress?: number;
+  completed?: number;
+  cancelled?: number;
+}
+
 export interface MyClientsSummary {
   total: number;
   active: number;
@@ -58,6 +66,7 @@ export interface AdminDashboardSummary {
   rooms: RoomSummary;
   attendance: AttendanceSummary;
   checkIns: CheckInSummary;
+  workOrders?: WorkOrderSummary;
 }
 
 export interface AdminDashboardResponse {
@@ -73,6 +82,7 @@ export interface ShelterDashboardSummary {
   rooms: RoomSummary;
   attendance: AttendanceSummary;
   checkIns: CheckInSummary;
+  workOrders?: WorkOrderSummary;
 }
 
 export interface ShelterDashboardResponse {

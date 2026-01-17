@@ -27,7 +27,7 @@ export default function LogosPage() {
     }
   }, [isShelter, user?.shelterId]);
 
-  // Fetch shelters on mount (only for shelter users)
+  // Fetch shelters on mount (for admin and shelter users)
   useEffect(() => {
     const fetchShelters = async () => {
       try {
@@ -89,10 +89,10 @@ export default function LogosPage() {
       }
     };
 
-    if (isShelter) {
+    if (isAdmin || isShelter) {
       fetchShelters();
     }
-  }, [isShelter, user?.name, user?.shelterId]);
+  }, [isAdmin, isShelter, user?.name, user?.shelterId]);
 
   // Fetch logos on mount
   useEffect(() => {
@@ -101,7 +101,7 @@ export default function LogosPage() {
     } else if (isShelter) {
       // Fetch admin logo for shelter users
       fetchAdminLogo();
-
+      
       // Use shelterId from user object or selectedShelterId
       const shelterIdToUse = user?.shelterId || selectedShelterId;
       if (shelterIdToUse) {
@@ -116,6 +116,16 @@ export default function LogosPage() {
       }
     }
   }, [isAdmin, isShelter, selectedShelterId, shelters, user?.shelterId]);
+
+  // Fetch shelter logo when admin selects a shelter
+  useEffect(() => {
+    if (isAdmin && selectedShelterId) {
+      fetchShelterLogo(selectedShelterId);
+    } else if (isAdmin && !selectedShelterId) {
+      // Clear shelter logo when no shelter is selected
+      setShelterLogo(null);
+    }
+  }, [isAdmin, selectedShelterId]);
 
   const fetchAllLogos = async () => {
     setIsLoadingAdmin(true);
@@ -253,7 +263,11 @@ export default function LogosPage() {
       const shelterIdToUse = user?.shelterId || selectedShelterId;
 
       if (!shelterIdToUse) {
-        toast.error('Shelter ID is required. Please refresh the page or contact support.');
+        if (isAdmin) {
+          toast.error('Please select a shelter first');
+        } else {
+          toast.error('Shelter ID is required. Please refresh the page or contact support.');
+        }
         return;
       }
 
@@ -269,6 +283,10 @@ export default function LogosPage() {
           if (!selectedShelterId && shelterIdToUse) {
             setSelectedShelterId(shelterIdToUse);
           }
+          // Update the shelter in the list if it exists
+          setShelters(prev => prev.map(s => 
+            s._id === shelterIdToUse ? { ...s, logo: base64String } : s
+          ));
         }
       } catch (error) {
         toast.error('Failed to upload shelter logo');
@@ -287,7 +305,7 @@ export default function LogosPage() {
         </p>
       </div>
 
-      <div className={`grid gap-6 ${isAdmin ? 'grid-cols-1 max-w-2xl mx-auto' : 'grid-cols-1 md:grid-cols-2'}`}>
+      <div className={`grid gap-6 ${isAdmin ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1 md:grid-cols-2'}`}>
         {/* Admin Logo Section - For Admin and Shelter Users */}
         {(isAdmin || isShelter) && (
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
@@ -355,12 +373,36 @@ export default function LogosPage() {
           </div>
         )}
 
-        {/* Shelter Logo Section - Only for Shelter Users */}
-        {isShelter && (
+        {/* Shelter Logo Section - For Shelter Users and Admin */}
+        {(isShelter || isAdmin) && (
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
             <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
               Shelter Logo
             </h2>
+
+            {/* Shelter Dropdown for Admin */}
+            {isAdmin && (
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  Select Shelter <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={selectedShelterId}
+                  onChange={(e) => {
+                    setSelectedShelterId(e.target.value);
+                    setShelterLogo(null); // Clear logo when changing selection
+                  }}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                >
+                  <option value="">-- Select a shelter --</option>
+                  {shelters.map((shelter) => (
+                    <option key={shelter._id} value={shelter._id}>
+                      {shelter.name} {shelter.code ? `(${shelter.code})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {isLoadingShelter ? (
               <div className="flex items-center justify-center h-48">
@@ -414,7 +456,7 @@ export default function LogosPage() {
                 </label>
                 {!selectedShelterId && !user?.shelterId && (
                   <p className="mt-2 text-sm text-yellow-600 dark:text-yellow-400">
-                    Please wait while your shelter is being loaded...
+                    {isAdmin ? 'Please select a shelter first' : 'Please wait while your shelter is being loaded...'}
                   </p>
                 )}
                 {isUploadingShelter && (

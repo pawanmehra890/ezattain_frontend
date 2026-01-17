@@ -13,7 +13,7 @@ import {
   type UpdateEmployeePasswordRequest,
   type UpdateEmployeeRequest,
 } from '@/lib/api/employees';
-import { getShelters, type Shelter } from '@/lib/api/shelters';
+import { getShelters, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
 import { getDepartments as getDepartmentsApi, type Department as DepartmentApi } from '@/lib/api/departments';
 import { formatDateMDY } from '@/lib/utils/date';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
@@ -445,6 +445,25 @@ export default function EmployeesPage() {
       // Get user name from context
       const generatedByName = user?.name || 'Admin';
 
+      // Get company/shelter name for footer
+      let companyName = 'Company';
+      if (user?.role === 'shelter') {
+        try {
+          const shelterResponse = await getCurrentShelter();
+          if (shelterResponse.data?.name) {
+            companyName = shelterResponse.data.name;
+          }
+        } catch (error) {
+          console.error('Failed to fetch shelter name:', error);
+        }
+      } else if (user?.role === 'admin' && selectedShelterId) {
+        // Get selected shelter name from shelters array
+        const selectedShelter = shelters.find(s => s._id === selectedShelterId);
+        if (selectedShelter?.name) {
+          companyName = selectedShelter.name;
+        }
+      }
+
       // Setup PDF header with logos and shelter info
       const { yPos: headerYPos } = await setupPDFHeader({
         doc,
@@ -531,6 +550,20 @@ export default function EmployeesPage() {
           2: { cellWidth: 30, halign: 'left' }, // Phone
           3: { cellWidth: 40, halign: 'left' }, // Login Email
           4: { cellWidth: 35, halign: 'left' }, // Department
+        },
+        didDrawPage: (data) => {
+          // Add footer on every page
+          const footerText = `This PDF is printed by ${companyName}`;
+          doc.setFontSize(8);
+          doc.setFont('helvetica', 'normal');
+          doc.setTextColor(100, 100, 100); // Gray color
+          
+          // Position footer at bottom of page (with 10mm margin from bottom)
+          const footerY = pageHeight - 10;
+          const footerTextWidth = doc.getTextWidth(footerText);
+          const footerX = (pageWidth - footerTextWidth) / 2; // Center the footer
+          
+          doc.text(footerText, footerX, footerY);
         },
       });
 
