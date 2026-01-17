@@ -19,7 +19,7 @@ export function OccupancyChart({ occupied = 0, available = 0, outOfOrder = 0 }: 
   const total = occupied + available + outOfOrder;
 
   return (
-    <div className="bg-linear-to-br from-card to-secondary rounded-xl p-6 shadow-sm border border-border">
+    <div>
       <h3 className="text-lg font-semibold text-card-foreground mb-4">Bed Occupancy</h3>
       {total === 0 ? (
         <div className="h-64 flex items-center justify-center">

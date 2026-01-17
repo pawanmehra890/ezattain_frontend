@@ -26,7 +26,7 @@ export function WorkOrdersChart({
   const total = pending + inProgress + completed + cancelled;
 
   return (
-    <div className="bg-linear-to-br from-card to-secondary rounded-xl p-6 shadow-sm border border-border">
+    <div>
       <h3 className="text-lg font-semibold text-card-foreground mb-4">Work Orders</h3>
       {total === 0 ? (
         <div className="h-64 flex items-center justify-center">

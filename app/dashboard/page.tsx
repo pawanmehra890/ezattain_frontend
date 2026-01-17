@@ -325,8 +325,8 @@ export default function DashboardPage() {
                     {/* Bed Occupancy Chart - Only show for shelter and admin roles */}
                     {(user?.role === 'shelter' || user?.role === 'admin') && dashboardData && 'rooms' in dashboardData.summary && (
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                            <div className="lg:col-span-1">
-                                <OccupancyChart 
+                            <div className="lg:col-span-1 bg-green-300 rounded-xl p-6 shadow-sm border border-border">
+                                <OccupancyChart
                                     occupied={dashboardData.summary.rooms?.occupied || 0}
                                     available={dashboardData.summary.rooms?.available || 0}
                                     outOfOrder={dashboardData.summary.rooms?.outOfOrder || 0}
@@ -369,8 +369,8 @@ export default function DashboardPage() {
                     {/* Work Orders Chart - Only show for shelter and admin roles */}
                     {(user?.role === 'shelter' || user?.role === 'admin') && (
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                            <div className="lg:col-span-1">
-                                <WorkOrdersChart 
+                            <div className="lg:col-span-1  rounded-xl p-6 shadow-sm border border-border bg-blue-300">
+                                <WorkOrdersChart
                                     pending={workOrdersData.pending}
                                     inProgress={workOrdersData.inProgress}
                                     completed={workOrdersData.completed}
