@@ -551,21 +551,35 @@ export default function EmployeesPage() {
           3: { cellWidth: 40, halign: 'left' }, // Login Email
           4: { cellWidth: 35, halign: 'left' }, // Department
         },
-        didDrawPage: (data) => {
-          // Add footer on every page
-          const footerText = `This PDF is printed by ${companyName}`;
-          doc.setFontSize(8);
-          doc.setFont('helvetica', 'normal');
-          doc.setTextColor(100, 100, 100); // Gray color
-          
-          // Position footer at bottom of page (with 10mm margin from bottom)
-          const footerY = pageHeight - 10;
-          const footerTextWidth = doc.getTextWidth(footerText);
-          const footerX = (pageWidth - footerTextWidth) / 2; // Center the footer
-          
-          doc.text(footerText, footerX, footerY);
-        },
       });
+
+      // Add footer to all pages after table is drawn
+      const totalPages = doc.internal.getNumberOfPages();
+      const lightGrey = [180, 180, 180];
+      const footerY = pageHeight - 10;
+      const dateText = moment().format('MM/DD/YYYY');
+      const centerText = 'Computer generated Receipt';
+      
+      // Loop through all pages and add footer
+      for (let i = 1; i <= totalPages; i++) {
+        doc.setPage(i);
+        doc.setTextColor(lightGrey[0], lightGrey[1], lightGrey[2]);
+        doc.setFontSize(8);
+        doc.setFont('helvetica', 'normal');
+        
+        // Date on the left side
+        doc.text(dateText, 20, footerY);
+        
+        // Center: "Computer generated Receipt"
+        const centerTextWidth = doc.getTextWidth(centerText);
+        const centerX = (pageWidth - centerTextWidth) / 2;
+        doc.text(centerText, centerX, footerY);
+        
+        // Page number on the right side
+        const pageNumber = `Page ${i} of ${totalPages}`;
+        const pageNumberWidth = doc.getTextWidth(pageNumber);
+        doc.text(pageNumber, pageWidth - 20 - pageNumberWidth, footerY);
+      }
 
       // Save PDF
       const fileName = `employees-report-${moment().format('YYYY-MM-DD-HHmmss')}.pdf`;

@@ -11,16 +11,20 @@ import {
     createWorkOrderEmail,
     updateWorkOrderEmail,
     deleteWorkOrderEmail,
+    getWorkOrderCategories,
     type WorkOrderEmail,
     type CreateWorkOrderEmailRequest,
     type UpdateWorkOrderEmailRequest,
+    type WorkOrderCategory,
 } from '@/lib/api/workOrders';
 
 export default function WorkOrderEmailSettingsPage() {
     const { user } = useAuth();
     const router = useRouter();
     const [emails, setEmails] = useState<WorkOrderEmail[]>([]);
+    const [categories, setCategories] = useState<WorkOrderCategory[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [isLoadingCategories, setIsLoadingCategories] = useState(false);
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -42,11 +46,13 @@ export default function WorkOrderEmailSettingsPage() {
         email: '',
         name: '',
         isActive: false,
+        categoryId: undefined,
     });
 
     useEffect(() => {
         if (!isAdmin && isShelter) {
             fetchEmails();
+            fetchCategories();
         }
     }, [isAdmin, isShelter]);
 
@@ -66,13 +72,40 @@ export default function WorkOrderEmailSettingsPage() {
         }
     };
 
+    const fetchCategories = async () => {
+        setIsLoadingCategories(true);
+        try {
+            const response = await getWorkOrderCategories();
+            if (response.error) {
+                toast.error(response.error);
+                setCategories([]);
+            } else if (response.data) {
+                console.log('Categories fetched:', response.data);
+                setCategories(response.data);
+            } else {
+                setCategories([]);
+            }
+        } catch (err) {
+            console.error('Error fetching categories:', err);
+            toast.error(err instanceof Error ? err.message : 'Failed to fetch categories');
+            setCategories([]);
+        } finally {
+            setIsLoadingCategories(false);
+        }
+    };
+
 
     const handleOpenCreateModal = () => {
         setFormData({
             email: '',
             name: '',
             isActive: false,
+            categoryId: undefined,
         });
+        // Refresh categories when opening modal
+        if (categories.length === 0) {
+            fetchCategories();
+        }
         setIsCreateModalOpen(true);
     };
 
@@ -82,15 +115,18 @@ export default function WorkOrderEmailSettingsPage() {
             email: '',
             name: '',
             isActive: false,
+            categoryId: undefined,
         });
     };
 
     const handleOpenEditModal = (email: WorkOrderEmail) => {
         setSelectedEmail(email);
+        const categoryId = typeof email.categoryId === 'object' ? email.categoryId._id : email.categoryId;
         setFormData({
             email: email.email,
             name: email.name || '',
             isActive: email.isActive,
+            categoryId: categoryId || undefined,
         });
         setIsEditModalOpen(true);
     };
@@ -102,6 +138,7 @@ export default function WorkOrderEmailSettingsPage() {
             email: '',
             name: '',
             isActive: false,
+            categoryId: undefined,
         });
     };
 
@@ -134,6 +171,7 @@ export default function WorkOrderEmailSettingsPage() {
                     email: formData.email.trim(),
                     name: formData.name?.trim() || undefined,
                     isActive: formData.isActive,
+                    categoryId: formData.categoryId || undefined,
                 };
 
                 const response = await updateWorkOrderEmail(selectedEmail._id, updateData);
@@ -150,6 +188,7 @@ export default function WorkOrderEmailSettingsPage() {
                     email: formData.email.trim(),
                     name: formData.name?.trim() || undefined,
                     isActive: formData.isActive,
+                    categoryId: formData.categoryId || undefined,
                 };
 
                 const response = await createWorkOrderEmail(createData);
@@ -222,6 +261,19 @@ export default function WorkOrderEmailSettingsPage() {
         return false;
     });
 
+    // Helper to get category name
+    const getCategoryName = (email: WorkOrderEmail): string => {
+        if (email.category) return email.category;
+        if (typeof email.categoryId === 'object' && email.categoryId?.name) {
+            return email.categoryId.name;
+        }
+        if (typeof email.categoryId === 'string') {
+            const category = categories.find(c => c._id === email.categoryId);
+            return category?.name || '-';
+        }
+        return '-';
+    };
+
 
     return (
         <div>
@@ -255,8 +307,10 @@ export default function WorkOrderEmailSettingsPage() {
                     <table className="w-full">
                         <thead>
                             <tr>
+                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">S. No</th>
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Email</th>
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Name</th>
+                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Category</th>
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Status</th>
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Action</th>
                             </tr>
@@ -264,24 +318,30 @@ export default function WorkOrderEmailSettingsPage() {
                         <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                             {isLoading ? (
                                 <tr>
-                                    <td colSpan={4} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={6} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         Loading emails...
                                     </td>
                                 </tr>
                             ) : filteredEmails.length === 0 ? (
                                 <tr>
-                                    <td colSpan={4} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={6} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         No emails configured. Click "Add Email" to get started.
                                     </td>
                                 </tr>
                             ) : (
-                                filteredEmails.map((email) => (
+                                filteredEmails.map((email, index) => (
                                     <tr key={email._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            {index + 1}
+                                        </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
                                             {email.email}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {email.name || '-'}
+                                        </td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            {getCategoryName(email)}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm">
                                             <button
@@ -367,6 +427,36 @@ export default function WorkOrderEmailSettingsPage() {
                             placeholder="e.g., Maintenance Team"
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Category (Optional)
+                        </label>
+                        <select
+                            value={formData.categoryId || ''}
+                            onChange={(e) => setFormData({ ...formData, categoryId: e.target.value || undefined })}
+                            disabled={isLoadingCategories}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            <option value="">Select Category</option>
+                            {isLoadingCategories ? (
+                                <option disabled>Loading categories...</option>
+                            ) : categories.length === 0 ? (
+                                <option disabled>No categories available</option>
+                            ) : (
+                                categories.filter(cat => cat.isActive !== false).map((category) => (
+                                    <option key={category._id} value={category._id}>
+                                        {category.name}
+                                    </option>
+                                ))
+                            )}
+                        </select>
+                        {categories.length > 0 && (
+                            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                {categories.filter(cat => cat.isActive !== false).length} active categor{categories.filter(cat => cat.isActive !== false).length !== 1 ? 'ies' : 'y'} available
+                            </p>
+                        )}
                     </div>
 
                     <div className="flex items-center gap-2">

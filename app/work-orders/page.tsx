@@ -12,9 +12,13 @@ import {
     deleteWorkOrder,
     getWorkOrderById,
     sendWorkOrderEmail,
+    getWorkOrderCategories,
+    getWorkOrderEmailsByCategory,
     type WorkOrder,
     type CreateWorkOrderRequest,
     type UpdateWorkOrderRequest,
+    type WorkOrderCategory,
+    type WorkOrderEmail,
 } from '@/lib/api/workOrders';
 import { getRooms, type Room } from '@/lib/api/rooms';
 import { getRoomBeds, type BedUser } from '@/lib/api/checkInOut';
@@ -53,6 +57,14 @@ export default function WorkOrdersPage() {
     // Shelter filter state (for admin)
     const [shelters, setShelters] = useState<Shelter[]>([]);
     const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+
+    // Category and email states
+    const [categories, setCategories] = useState<WorkOrderCategory[]>([]);
+    const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
+    const [categoryEmails, setCategoryEmails] = useState<WorkOrderEmail[]>([]);
+    const [selectedEmails, setSelectedEmails] = useState<string[]>([]); // Array of email IDs
+    const [isLoadingCategories, setIsLoadingCategories] = useState(false);
+    const [isLoadingCategoryEmails, setIsLoadingCategoryEmails] = useState(false);
 
     const [formData, setFormData] = useState<CreateWorkOrderRequest>({
         email: user?.email || '',
@@ -121,16 +133,20 @@ export default function WorkOrdersPage() {
         fetchWorkOrders();
     }, [currentPage, selectedShelterId]);
 
-    // Fetch rooms when create modal opens
+    // Fetch rooms and categories when create modal opens
     useEffect(() => {
         if (isCreateModalOpen) {
             fetchRooms();
+            fetchCategories();
         } else {
             // Reset when modal closes
             setRooms([]);
             setBeds([]);
             setSelectedRoom('');
             setSelectedBed('');
+            setSelectedCategoryId('');
+            setCategoryEmails([]);
+            setSelectedEmails([]);
         }
     }, [isCreateModalOpen]);
 
@@ -162,6 +178,53 @@ export default function WorkOrdersPage() {
             setFormData(prev => ({ ...prev, bedNo: selectedBed }));
         }
     }, [selectedBed]);
+
+    // Fetch categories
+    const fetchCategories = async () => {
+        setIsLoadingCategories(true);
+        try {
+            const response = await getWorkOrderCategories();
+            if (response.error) {
+                toast.error(response.error);
+            } else if (response.data) {
+                setCategories(response.data);
+            }
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to fetch categories');
+        } finally {
+            setIsLoadingCategories(false);
+        }
+    };
+
+    // Fetch emails by category when category is selected
+    useEffect(() => {
+        if (selectedCategoryId) {
+            fetchEmailsByCategory(selectedCategoryId);
+            setSelectedEmails([]); // Reset selected emails when category changes
+        } else {
+            setCategoryEmails([]);
+            setSelectedEmails([]);
+        }
+    }, [selectedCategoryId]);
+
+    const fetchEmailsByCategory = async (categoryId: string) => {
+        setIsLoadingCategoryEmails(true);
+        try {
+            const response = await getWorkOrderEmailsByCategory(categoryId);
+            if (response.error) {
+                toast.error(response.error);
+                setCategoryEmails([]);
+            } else if (response.data) {
+                const activeEmails = response.data.filter(email => email.isActive);
+                setCategoryEmails(activeEmails);
+            }
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to fetch emails for category');
+            setCategoryEmails([]);
+        } finally {
+            setIsLoadingCategoryEmails(false);
+        }
+    };
 
     const fetchRooms = async () => {
         setIsLoadingRooms(true);
@@ -232,9 +295,30 @@ export default function WorkOrdersPage() {
             return;
         }
 
+        if (!selectedCategoryId) {
+            toast.error('Please select a category');
+            return;
+        }
+
+        if (selectedEmails.length === 0) {
+            toast.error('Please select at least one email');
+            return;
+        }
+
         setIsSubmitting(true);
         try {
-            const response = await createWorkOrder(formData);
+            // Get selected email addresses
+            const selectedEmailAddresses = categoryEmails
+                .filter(email => selectedEmails.includes(email._id))
+                .map(email => email.email);
+
+            const workOrderData = {
+                ...formData,
+                categoryId: selectedCategoryId,
+                emails: selectedEmailAddresses,
+            };
+
+            const response = await createWorkOrder(workOrderData);
             if (response.error) {
                 toast.error(response.error);
                 return;
@@ -369,6 +453,9 @@ export default function WorkOrdersPage() {
         setSelectedRoom('');
         setSelectedBed('');
         setBeds([]);
+        setSelectedCategoryId('');
+        setCategoryEmails([]);
+        setSelectedEmails([]);
     };
 
     const getPriorityColor = (priority: string) => {
@@ -582,7 +669,7 @@ export default function WorkOrdersPage() {
                             onClick={() => setIsCreateModalOpen(true)}
                             className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md transition-colors"
                         >
-                            Create Work Order
+                            New Work Order
                         </button>
                     )}
                 </div>
@@ -880,6 +967,79 @@ export default function WorkOrdersPage() {
                             <option value="high">High</option>
                             <option value="urgent">Urgent</option>
                         </select>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            Category <span className="text-red-500">*</span>
+                        </label>
+                        <select
+                            value={selectedCategoryId}
+                            onChange={(e) => setSelectedCategoryId(e.target.value)}
+                            disabled={isLoadingCategories}
+                            required
+                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            <option value="">Select Category</option>
+                            {categories.filter(cat => cat.isActive !== false).map((category) => (
+                                <option key={category._id} value={category._id}>
+                                    {category.name}
+                                </option>
+                            ))}
+                        </select>
+                        {isLoadingCategoryEmails && (
+                            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                Loading emails...
+                            </p>
+                        )}
+                        {selectedCategoryId && !isLoadingCategoryEmails && categoryEmails.length > 0 && (
+                            <div className="mt-3 p-3 bg-blue-50 dark:bg-blue-900/20 rounded-md border border-blue-200 dark:border-blue-800">
+                                <p className="text-sm font-medium text-blue-900 dark:text-blue-200 mb-3">
+                                    Select emails to notify ({categoryEmails.length} available):
+                                </p>
+                                <div className="space-y-2 max-h-48 overflow-y-auto">
+                                    {categoryEmails.map((email) => (
+                                        <label
+                                            key={email._id}
+                                            className="flex items-center gap-2 p-2 hover:bg-blue-100 dark:hover:bg-blue-900/30 rounded cursor-pointer"
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                checked={selectedEmails.includes(email._id)}
+                                                onChange={(e) => {
+                                                    if (e.target.checked) {
+                                                        setSelectedEmails([...selectedEmails, email._id]);
+                                                    } else {
+                                                        setSelectedEmails(selectedEmails.filter(id => id !== email._id));
+                                                    }
+                                                }}
+                                                className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                            />
+                                            <div className="flex-1">
+                                                <span className="text-sm text-gray-900 dark:text-white">
+                                                    {email.email}
+                                                </span>
+                                                {email.name && (
+                                                    <span className="text-xs text-gray-500 dark:text-gray-400 ml-2">
+                                                        ({email.name})
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </label>
+                                    ))}
+                                </div>
+                                {selectedEmails.length > 0 && (
+                                    <p className="mt-2 text-xs text-blue-700 dark:text-blue-300 font-medium">
+                                        {selectedEmails.length} email{selectedEmails.length !== 1 ? 's' : ''} selected
+                                    </p>
+                                )}
+                            </div>
+                        )}
+                        {selectedCategoryId && !isLoadingCategoryEmails && categoryEmails.length === 0 && (
+                            <p className="mt-1 text-xs text-red-500 dark:text-red-400">
+                                No active emails found for this category
+                            </p>
+                        )}
                     </div>
 
                     <div>

@@ -19,6 +19,7 @@ export const routes = {
     mealsReport: '/meals-report',
     workOrders: '/work-orders',
     workOrderEmailSettings: '/work-orders/email-settings',
+    workOrderCategories: '/work-orders/categories',
     complianceList: '/compliance-list',
     announcements: '/announcements',
     machines: '/machines',
@@ -164,6 +165,12 @@ export const navigationItems: NavItem[] = [
                 label: 'Work Orders',
                 path: routes.workOrders,
                 icon: 'list',
+            },
+            {
+                label: 'Categories',
+                path: routes.workOrderCategories,
+                icon: 'tag',
+                roles: ['shelter'],
             },
             {
                 label: 'Email Settings',

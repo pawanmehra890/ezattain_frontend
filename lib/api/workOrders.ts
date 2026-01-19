@@ -35,6 +35,8 @@ export interface CreateWorkOrderRequest {
   priorityLevel: 'low' | 'medium' | 'high' | 'urgent';
   requestDate: string;
   description?: string;
+  categoryId?: string;
+  emails?: string[]; // Array of email addresses to notify
 }
 
 export interface UpdateWorkOrderRequest {
@@ -232,6 +234,8 @@ export interface WorkOrderEmail {
   email: string;
   isActive: boolean;
   name?: string;
+  categoryId?: string | { _id: string; name: string };
+  category?: string;
   shelterId?: string | null | { _id: string; name: string; code?: string };
   createdAt?: string;
   updatedAt?: string;
@@ -241,18 +245,25 @@ export interface CreateWorkOrderEmailRequest {
   email: string;
   isActive?: boolean;
   name?: string;
+  categoryId?: string;
 }
 
 export interface UpdateWorkOrderEmailRequest {
   email?: string;
   isActive?: boolean;
   name?: string;
+  categoryId?: string;
 }
 
 interface WorkOrderEmailApiResponse {
   statusCode: number;
   message: string;
-  data: WorkOrderEmail | WorkOrderEmail[];
+  data: WorkOrderEmail | WorkOrderEmail[] | {
+    data: WorkOrderEmail[];
+    total: number;
+    active: number;
+    inactive: number;
+  };
 }
 
 export async function getWorkOrderEmails(): Promise<ApiResponse<WorkOrderEmail[]>> {
@@ -262,6 +273,13 @@ export async function getWorkOrderEmails(): Promise<ApiResponse<WorkOrderEmail[]
     );
 
     if (response.data.statusCode === 200 && response.data.data) {
+      // Handle nested structure: { data: [...], total, active, inactive }
+      if (typeof response.data.data === 'object' && !Array.isArray(response.data.data) && 'data' in response.data.data) {
+        const nestedData = response.data.data as { data: WorkOrderEmail[]; total: number; active: number; inactive: number };
+        const emails = Array.isArray(nestedData.data) ? nestedData.data : [nestedData.data];
+        return { data: emails };
+      }
+      // Handle direct array or single object
       const emails = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
       return { data: emails };
     }
@@ -283,7 +301,13 @@ export async function getWorkOrderEmailById(id: string): Promise<ApiResponse<Wor
     );
 
     if (response.data.statusCode === 200 && response.data.data) {
-      const email = Array.isArray(response.data.data) ? response.data.data[0] : response.data.data;
+      let email: WorkOrderEmail;
+      if (typeof response.data.data === 'object' && !Array.isArray(response.data.data) && 'data' in response.data.data) {
+        const nestedData = response.data.data as { data: WorkOrderEmail[]; total: number; active: number; inactive: number };
+        email = Array.isArray(nestedData.data) ? nestedData.data[0] : nestedData.data;
+      } else {
+        email = Array.isArray(response.data.data) ? response.data.data[0] : response.data.data as WorkOrderEmail;
+      }
       return { data: email };
     }
 
@@ -305,7 +329,13 @@ export async function createWorkOrderEmail(data: CreateWorkOrderEmailRequest): P
     );
 
     if (response.data.statusCode === 200 || response.data.statusCode === 201) {
-      const email = Array.isArray(response.data.data) ? response.data.data[0] : response.data.data;
+      let email: WorkOrderEmail;
+      if (typeof response.data.data === 'object' && !Array.isArray(response.data.data) && 'data' in response.data.data) {
+        const nestedData = response.data.data as { data: WorkOrderEmail[]; total: number; active: number; inactive: number };
+        email = Array.isArray(nestedData.data) ? nestedData.data[0] : nestedData.data;
+      } else {
+        email = Array.isArray(response.data.data) ? response.data.data[0] : response.data.data as WorkOrderEmail;
+      }
       return { data: email };
     }
 
@@ -327,7 +357,13 @@ export async function updateWorkOrderEmail(id: string, data: UpdateWorkOrderEmai
     );
 
     if (response.data.statusCode === 200 || response.data.statusCode === 201) {
-      const email = Array.isArray(response.data.data) ? response.data.data[0] : response.data.data;
+      let email: WorkOrderEmail;
+      if (typeof response.data.data === 'object' && !Array.isArray(response.data.data) && 'data' in response.data.data) {
+        const nestedData = response.data.data as { data: WorkOrderEmail[]; total: number; active: number; inactive: number };
+        email = Array.isArray(nestedData.data) ? nestedData.data[0] : nestedData.data;
+      } else {
+        email = Array.isArray(response.data.data) ? response.data.data[0] : response.data.data as WorkOrderEmail;
+      }
       return { data: email };
     }
 
@@ -362,6 +398,177 @@ export async function deleteWorkOrderEmail(id: string): Promise<ApiResponse<{ su
   } catch (error) {
     return {
       error: extractApiErrorMessage(error, 'Failed to delete work order email'),
+    };
+  }
+}
+
+export async function getWorkOrderEmailsByCategory(categoryId: string): Promise<ApiResponse<WorkOrderEmail[]>> {
+  try {
+    const response = await axiosInstance.get<WorkOrderEmailApiResponse>(
+      getApiUrl(`${API_CONFIG.ENDPOINTS.WORK_ORDERS.EMAILS.BASE}/category/${categoryId}`)
+    );
+
+    if (response.data.statusCode === 200 && response.data.data) {
+      // Handle nested structure: { data: [...], total, active, inactive }
+      if (typeof response.data.data === 'object' && !Array.isArray(response.data.data) && 'data' in response.data.data) {
+        const nestedData = response.data.data as { data: WorkOrderEmail[]; total: number; active: number; inactive: number };
+        const emails = Array.isArray(nestedData.data) ? nestedData.data : [nestedData.data];
+        return { data: emails };
+      }
+      // Handle direct array or single object
+      const emails = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+      return { data: emails };
+    }
+
+    return {
+      error: response.data.message || 'Failed to fetch work order emails by category',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to fetch work order emails by category'),
+    };
+  }
+}
+
+// Work Order Category Interfaces and Functions
+export interface WorkOrderCategory {
+  _id: string;
+  name: string;
+  description?: string;
+  isActive?: boolean;
+  shelterId?: string | null | { _id: string; name: string; code?: string };
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CreateWorkOrderCategoryRequest {
+  name: string;
+  description?: string;
+  isActive?: boolean;
+}
+
+export interface UpdateWorkOrderCategoryRequest {
+  name?: string;
+  description?: string;
+  isActive?: boolean;
+}
+
+interface WorkOrderCategoryApiResponse {
+  statusCode: number;
+  message: string;
+  data: WorkOrderCategory | WorkOrderCategory[] | {
+    data: WorkOrderCategory[];
+    total: number;
+    active: number;
+    inactive: number;
+  };
+}
+
+export async function getWorkOrderCategories(): Promise<ApiResponse<WorkOrderCategory[]>> {
+  try {
+    const response = await axiosInstance.get<WorkOrderCategoryApiResponse>(
+      getApiUrl(`${API_CONFIG.ENDPOINTS.WORK_ORDERS.BASE}/categories`)
+    );
+
+    if (response.data.statusCode === 200 && response.data.data) {
+      // Handle nested structure: { data: [...], total, active, inactive }
+      if (typeof response.data.data === 'object' && !Array.isArray(response.data.data) && 'data' in response.data.data) {
+        const nestedData = response.data.data as { data: WorkOrderCategory[]; total: number; active: number; inactive: number };
+        const categories = Array.isArray(nestedData.data) ? nestedData.data : [nestedData.data];
+        return { data: categories };
+      }
+      // Handle direct array or single object
+      const categories = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+      return { data: categories };
+    }
+
+    return {
+      error: response.data.message || 'Failed to fetch work order categories',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to fetch work order categories'),
+    };
+  }
+}
+
+export async function createWorkOrderCategory(data: CreateWorkOrderCategoryRequest): Promise<ApiResponse<WorkOrderCategory>> {
+  try {
+    const response = await axiosInstance.post<WorkOrderCategoryApiResponse>(
+      getApiUrl(`${API_CONFIG.ENDPOINTS.WORK_ORDERS.BASE}/categories`),
+      data
+    );
+
+    if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+      let category: WorkOrderCategory;
+      if (typeof response.data.data === 'object' && !Array.isArray(response.data.data) && 'data' in response.data.data) {
+        const nestedData = response.data.data as { data: WorkOrderCategory[]; total: number; active: number; inactive: number };
+        category = Array.isArray(nestedData.data) ? nestedData.data[0] : nestedData.data;
+      } else {
+        category = Array.isArray(response.data.data) ? response.data.data[0] : response.data.data as WorkOrderCategory;
+      }
+      return { data: category };
+    }
+
+    return {
+      error: response.data.message || 'Failed to create work order category',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to create work order category'),
+    };
+  }
+}
+
+export async function updateWorkOrderCategory(id: string, data: UpdateWorkOrderCategoryRequest): Promise<ApiResponse<WorkOrderCategory>> {
+  try {
+    const response = await axiosInstance.put<WorkOrderCategoryApiResponse>(
+      getApiUrl(`${API_CONFIG.ENDPOINTS.WORK_ORDERS.BASE}/categories/${id}`),
+      data
+    );
+
+    if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+      let category: WorkOrderCategory;
+      if (typeof response.data.data === 'object' && !Array.isArray(response.data.data) && 'data' in response.data.data) {
+        const nestedData = response.data.data as { data: WorkOrderCategory[]; total: number; active: number; inactive: number };
+        category = Array.isArray(nestedData.data) ? nestedData.data[0] : nestedData.data;
+      } else {
+        category = Array.isArray(response.data.data) ? response.data.data[0] : response.data.data as WorkOrderCategory;
+      }
+      return { data: category };
+    }
+
+    return {
+      error: response.data.message || 'Failed to update work order category',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to update work order category'),
+    };
+  }
+}
+
+export async function deleteWorkOrderCategory(id: string): Promise<ApiResponse<{ success: boolean; message: string }>> {
+  try {
+    const response = await axiosInstance.delete<WorkOrderCategoryApiResponse>(
+      getApiUrl(`${API_CONFIG.ENDPOINTS.WORK_ORDERS.BASE}/categories/${id}`)
+    );
+
+    if (response.data.statusCode === 200 || response.data.statusCode === 204) {
+      return {
+        data: {
+          success: true,
+          message: response.data.message || 'Work order category deleted successfully',
+        },
+      };
+    }
+
+    return {
+      error: response.data.message || 'Failed to delete work order category',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to delete work order category'),
     };
   }
 }
