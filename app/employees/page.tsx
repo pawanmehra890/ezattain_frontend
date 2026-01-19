@@ -554,7 +554,7 @@ export default function EmployeesPage() {
       });
 
       // Add footer to all pages after table is drawn
-      const totalPages = doc.internal.getNumberOfPages();
+      const totalPages = doc.internal.pages.length;
       const lightGrey = [180, 180, 180];
       const footerY = pageHeight - 10;
       const dateText = moment().format('MM/DD/YYYY');
