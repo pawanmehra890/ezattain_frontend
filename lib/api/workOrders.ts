@@ -23,6 +23,8 @@ export interface WorkOrder {
   shelterName?: string;
   createdAt?: string;
   updatedAt?: string;
+  history?: WorkOrderHistory[];
+  categoryId?: string | { _id: string; name: string };
 }
 
 export interface CreateWorkOrderRequest {
@@ -63,6 +65,29 @@ export interface WorkOrdersResponse {
   data: WorkOrder[];
 }
 
+// Work Order History
+export interface WorkOrderHistory {
+  _id: string;
+  workOrderId: string;
+  shelterId?: string | { _id: string; name: string; code?: string };
+  fromStatus?: 'pending' | 'in_progress' | 'completed' | 'cancelled';
+  toStatus?: 'pending' | 'in_progress' | 'completed' | 'cancelled';
+  changedAt: string;
+  note?: string;
+  // Work order details (added when extracting from work orders)
+  workOrderTitle?: string;
+  workOrderRoomNo?: string;
+  workOrderBedNo?: string;
+  workOrderPriority?: string;
+}
+
+export interface CreateWorkOrderHistoryRequest {
+  workOrderId: string;
+  fromStatus?: 'pending' | 'in_progress' | 'completed' | 'cancelled';
+  toStatus?: 'pending' | 'in_progress' | 'completed' | 'cancelled';
+  note?: string;
+}
+
 export interface ApiResponse<T> {
   data?: T;
   error?: string;
@@ -72,6 +97,12 @@ interface WorkOrdersApiResponse {
   statusCode: number;
   message: string;
   data: WorkOrdersResponse | WorkOrder;
+}
+
+interface WorkOrderHistoryApiResponse {
+  statusCode: number;
+  message: string;
+  data: WorkOrderHistory | WorkOrderHistory[];
 }
 
 export async function getWorkOrders(params?: GetWorkOrdersParams): Promise<ApiResponse<WorkOrdersResponse>> {
@@ -196,6 +227,137 @@ export async function deleteWorkOrder(id: string): Promise<ApiResponse<{ success
     };
   }
 }
+
+// Work Order History APIs
+export async function getWorkOrderHistory(
+  workOrderId: string
+): Promise<ApiResponse<WorkOrderHistory[]>> {
+  try {
+    const response = await axiosInstance.get<WorkOrderHistoryApiResponse>(
+      getApiUrl(API_CONFIG.ENDPOINTS.WORK_ORDERS.HISTORIES.BY_WORK_ORDER(workOrderId))
+    );
+
+    if (response.data.statusCode === 200 && response.data.data) {
+      const histories = Array.isArray(response.data.data)
+        ? response.data.data
+        : [response.data.data];
+      return { data: histories };
+    }
+
+    return {
+      error: response.data.message || 'Failed to fetch work order history',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to fetch work order history'),
+    };
+  }
+}
+
+export async function createWorkOrderHistory(
+  data: CreateWorkOrderHistoryRequest
+): Promise<ApiResponse<WorkOrderHistory>> {
+  try {
+    const response = await axiosInstance.post<WorkOrderHistoryApiResponse>(
+      getApiUrl(API_CONFIG.ENDPOINTS.WORK_ORDERS.HISTORIES.BASE),
+      data
+    );
+
+    if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+      const history = Array.isArray(response.data.data)
+        ? response.data.data[0]
+        : response.data.data;
+      return { data: history };
+    }
+
+    return {
+      error: response.data.message || 'Failed to create work order history',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to create work order history'),
+    };
+  }
+}
+
+// Get all work order history (across all work orders)
+export async function getAllWorkOrderHistory(): Promise<ApiResponse<WorkOrderHistory[]>> {
+  try {
+    const response = await axiosInstance.get<WorkOrderHistoryApiResponse>(
+      getApiUrl('/work-orders/history/all')
+    );
+
+    if (response.data.statusCode === 200 && response.data.data) {
+      // Handle triple-nested response structure: data.data.data
+      // The API returns work orders, and each work order has a history array
+      let histories: WorkOrderHistory[] = [];
+
+      // Check if it's triple-nested: response.data.data.data (array of work orders)
+      if (response.data.data && typeof response.data.data === 'object' && 'data' in response.data.data) {
+        const workOrders = (response.data.data as any).data;
+        if (Array.isArray(workOrders)) {
+          // Extract history from each work order and include work order details
+          workOrders.forEach((workOrder: any) => {
+            if (workOrder.history && Array.isArray(workOrder.history) && workOrder.history.length > 0) {
+              workOrder.history.forEach((historyEntry: any) => {
+                histories.push({
+                  ...historyEntry,
+                  workOrderTitle: workOrder.title,
+                  workOrderRoomNo: workOrder.roomNo,
+                  workOrderBedNo: workOrder.bedNo,
+                  workOrderPriority: workOrder.priorityLevel,
+                });
+              });
+            }
+          });
+        }
+      }
+      // Check if it's double-nested: response.data.data (array of work orders)
+      else if (Array.isArray(response.data.data)) {
+        // Extract history from each work order and include work order details
+        response.data.data.forEach((workOrder: any) => {
+          if (workOrder.history && Array.isArray(workOrder.history) && workOrder.history.length > 0) {
+            workOrder.history.forEach((historyEntry: any) => {
+              histories.push({
+                ...historyEntry,
+                workOrderTitle: workOrder.title,
+                workOrderRoomNo: workOrder.roomNo,
+                workOrderBedNo: workOrder.bedNo,
+                workOrderPriority: workOrder.priorityLevel,
+              });
+            });
+          }
+        });
+      }
+      // Single work order object
+      else if (response.data.data && typeof response.data.data === 'object') {
+        const workOrder = response.data.data as any;
+        if (workOrder.history && Array.isArray(workOrder.history) && workOrder.history.length > 0) {
+          workOrder.history.forEach((historyEntry: any) => {
+            histories.push({
+              ...historyEntry,
+              workOrderTitle: workOrder.title,
+              workOrderRoomNo: workOrder.roomNo,
+              workOrderBedNo: workOrder.bedNo,
+              workOrderPriority: workOrder.priorityLevel,
+            });
+          });
+        }
+      }
+
+      return { data: histories };
+    }
+
+    return {
+      error: response.data.message || 'Failed to fetch all work order history',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to fetch all work order history'),
+    };
+  }
+}
+
 
 export interface SendWorkOrderEmailRequest {
   workOrderId: string;

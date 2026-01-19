@@ -14,7 +14,7 @@ import {
   type UpdateEmployeeRequest,
 } from '@/lib/api/employees';
 import { getShelters, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
-import { getDepartments as getDepartmentsApi, type Department as DepartmentApi } from '@/lib/api/departments';
+import { getDepartments as getDepartmentsApi, syncDepartments, type Department as DepartmentApi } from '@/lib/api/departments';
 import { formatDateMDY } from '@/lib/utils/date';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 import { filterNumbersFromName } from '@/lib/utils/nameValidation';
@@ -102,12 +102,24 @@ export default function EmployeesPage() {
 
   // Fetch employees and shelters on mount
   useEffect(() => {
-    // Only fetch shelters if user is admin
-    if (user?.role === 'admin') {
-      fetchShelters();
-    }
-    fetchDepartments();
-    fetchEmployees();
+    // Sync departments first, then fetch data
+    const initializeData = async () => {
+      // Sync departments from live server to database
+      try {
+        await syncDepartments();
+      } catch (err) {
+        console.error('Failed to sync departments:', err);
+        // Continue even if sync fails
+      }
+      // Fetch data after sync - await to ensure departments are loaded before rendering
+      await fetchDepartments();
+      // Only fetch shelters if user is admin
+      if (user?.role === 'admin') {
+        fetchShelters();
+      }
+      fetchEmployees();
+    };
+    initializeData();
   }, [user?.role]);
 
   // Fetch employees when search query, shelter, or department changes (with debounce for search)

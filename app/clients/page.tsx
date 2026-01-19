@@ -19,7 +19,7 @@ import {
   type AddEmployeeRequest,
   type UpdateUserRequest,
 } from '@/lib/api/clients';
-import { getDepartments } from '@/lib/api/departments';
+import { getDepartments, syncDepartments } from '@/lib/api/departments';
 import { getShelters } from '@/lib/api/shelters';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 import { filterNumbersFromName } from '@/lib/utils/nameValidation';
@@ -151,9 +151,21 @@ export default function ClientsPage() {
 
   // Fetch clients, departments, and shelters on mount
   useEffect(() => {
-    fetchClients();
-    fetchDepartments();
-    fetchShelters();
+    // Sync departments first, then fetch clients and departments
+    const initializeData = async () => {
+      // Sync departments from live server to database
+      try {
+        await syncDepartments();
+      } catch (err) {
+        console.error('Failed to sync departments:', err);
+        // Continue even if sync fails
+      }
+      // Fetch data after sync - await to ensure departments are loaded before rendering
+      await fetchDepartments();
+      fetchClients();
+      fetchShelters();
+    };
+    initializeData();
   }, []);
 
   // Auto-search when searchQuery changes (with debounce effect)
@@ -1486,26 +1498,42 @@ export default function ClientsPage() {
             <input
               type="text"
               value={formData.caresId}
-              onChange={(e) => setFormData({ ...formData, caresId: e.target.value })}
+              maxLength={7}
+              onChange={(e) => {
+                // Only allow numbers and limit to 6 digits
+                const value = e.target.value.replace(/\D/g, '').slice(0, 6);
+                setFormData({ ...formData, caresId: value });
+              }}
               placeholder="Enter CARES ID"
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             />
           </div>
 
-          {/* Department ID - Read-only preview */}
+          {/* Department - dynamic dropdown (same behavior as Employees) */}
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Department ID
+              Department <span className="text-red-500">*</span>
             </label>
-            <input
-              type="text"
-              value="28581"
-              disabled
-              readOnly
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
-            />
+            <select
+              required
+              value={formData.departmentId}
+              onChange={(e) =>
+                setFormData({
+                  ...formData,
+                  departmentId: e.target.value,
+                })
+              }
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+            >
+              <option value="">Select department</option>
+              {departments.map((dept) => (
+                <option key={dept.id} value={dept.id}>
+                  {dept.name} ({dept.id})
+                </option>
+              ))}
+            </select>
             <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              Department ID 28581 will be used for this client
+              Choose the department for this client. This will be sent as Department ID in the request.
             </p>
           </div>
 

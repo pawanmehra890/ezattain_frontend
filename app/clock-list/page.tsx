@@ -130,7 +130,7 @@ export default function ClockListPage() {
                             const shelterByName = sheltersData.find(
                                 (shelter) => shelter.name.toLowerCase() === user.name.toLowerCase()
                             );
-                            
+
                             if (shelterByName) {
                                 setShelters([shelterByName]);
                                 setSelectedShelterId(shelterByName._id);
@@ -809,6 +809,34 @@ export default function ClockListPage() {
                         8: { cellWidth: 23, halign: 'center' }, // Mode
                     },
             });
+
+            // Add footer to all pages
+            const totalPages = doc.internal.pages.length - 1; // Subtract 1 because jsPDF counts from 1 but includes a blank page at index 0
+            const lightGrey = [180, 180, 180];
+            const footerY = pageHeight - 10;
+            const dateText = moment().format('MM/DD/YYYY');
+            const centerText = 'Computer generated Receipt';
+
+            // Loop through all pages and add footer
+            for (let i = 1; i <= totalPages; i++) {
+                doc.setPage(i);
+                doc.setTextColor(lightGrey[0], lightGrey[1], lightGrey[2]);
+                doc.setFontSize(8);
+                doc.setFont('helvetica', 'normal');
+
+                // Date on the left side
+                doc.text(dateText, 20, footerY);
+
+                // Center: "Computer generated Receipt"
+                const centerTextWidth = doc.getTextWidth(centerText);
+                const centerX = (pageWidth - centerTextWidth) / 2;
+                doc.text(centerText, centerX, footerY);
+
+                // Page number on the right side
+                const pageNumber = `Page ${i} of ${totalPages}`;
+                const pageNumberWidth = doc.getTextWidth(pageNumber);
+                doc.text(pageNumber, pageWidth - 20 - pageNumberWidth, footerY);
+            }
 
             // Generate filename
             const filename = `clock-list-report-${filters.startdate || 'all'}-to-${filters.enddate || 'all'}-${moment().format('YYYYMMDD-HHmmss')}.pdf`;

@@ -223,7 +223,7 @@ export const navigationItems: NavItem[] = [
                 label: 'Departments',
                 path: routes.departments,
                 icon: 'building',
-                roles: ['admin'],
+                roles: ['admin', 'shelter'],
             },
             {
                 label: 'Logos',
