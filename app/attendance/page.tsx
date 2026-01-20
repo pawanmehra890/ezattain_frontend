@@ -1007,6 +1007,35 @@ export default function AttendancePage() {
         },
       });
 
+      // Add Footer
+      const totalPages = doc.internal.pages.length;
+      const lightGrey = [180, 180, 180];
+      const footerY = doc.internal.pageSize.getHeight() - 10;
+      const dateText = moment().format('MM/DD/YYYY');
+      const centerText = 'Computer generated Receipt';
+      const pageWidthForFooter = doc.internal.pageSize.getWidth();
+
+      // Loop through all pages and add footer
+      for (let i = 1; i <= totalPages; i++) {
+        doc.setPage(i);
+        doc.setTextColor(lightGrey[0], lightGrey[1], lightGrey[2]);
+        doc.setFontSize(8);
+        doc.setFont('helvetica', 'normal');
+
+        // Date on the left side
+        doc.text(dateText, 20, footerY);
+
+        // Center: "Computer generated Receipt"
+        const centerTextWidth = doc.getTextWidth(centerText);
+        const centerX = (pageWidthForFooter - centerTextWidth) / 2;
+        doc.text(centerText, centerX, footerY);
+
+        // Page number on the right side
+        const pageNumber = `Page ${i} of ${totalPages}`;
+        const pageNumberWidth = doc.getTextWidth(pageNumber);
+        doc.text(pageNumber, pageWidthForFooter - 20 - pageNumberWidth, footerY);
+      }
+
       // Generate filename with date range
       const filename = `attendance-report-${filters.startdate || 'all'}-to-${filters.enddate || 'all'}-${moment().format('YYYYMMDD-HHmmss')}.pdf`;
 

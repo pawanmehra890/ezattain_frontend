@@ -26,7 +26,7 @@ import {
 import { getRooms, type Room } from '@/lib/api/rooms';
 import { getRoomBeds, type BedUser } from '@/lib/api/checkInOut';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
-import { setupPDFHeader } from '@/lib/utils/pdfHelpers';
+import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import moment from 'moment';
@@ -562,6 +562,7 @@ export default function WorkOrdersPage() {
                 pageWidth,
                 pageHeight,
                 headerY: 15,
+                selectedShelterId: selectedShelterId || undefined,
             });
 
             // Report details section
@@ -671,6 +672,9 @@ export default function WorkOrdersPage() {
                     ...(isAdmin && { 7: { cellWidth: 30, halign: 'left' } }), // Shelter (admin only)
                 },
             });
+
+            // Add Footer
+            addPDFFooter(doc);
 
             // Save PDF
             const fileName = `work-orders-report-${moment().format('YYYY-MM-DD-HHmmss')}.pdf`;

@@ -1,66 +1,117 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { getAnnouncements, createAnnouncement, deleteAnnouncement, Announcement } from '@/lib/api/announcements';
+import { getEmployees } from '@/lib/api/employees';
+import { getAllClients } from '@/lib/api/clients';
+import { toast } from 'react-hot-toast';
+import { useAuth } from '@/contexts/AuthContext';
+import { setupPDFHeader } from '@/lib/utils/pdfHelpers';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import moment from 'moment';
 
-interface Announcement {
+interface Recipient {
   id: string;
-  subject: string;
-  message: string;
-  recipients: string[];
-  sentDate: string;
-  status: 'sent' | 'draft' | 'scheduled';
+  name: string;
+  email: string;
+  type: 'client' | 'employee';
 }
 
-// Mock recipients list
-const mockRecipients = [
-  { id: '1', name: 'All Clients', email: 'clients@example.com', type: 'group' },
-  { id: '2', name: 'All Employees', email: 'employees@example.com', type: 'group' },
-  { id: '3', name: 'John Doe', email: 'john.doe@example.com', type: 'individual' },
-  { id: '4', name: 'Jane Smith', email: 'jane.smith@example.com', type: 'individual' },
-  { id: '5', name: 'Robert Johnson', email: 'robert.johnson@example.com', type: 'individual' },
-  { id: '6', name: 'Sarah Williams', email: 'sarah.williams@example.com', type: 'individual' },
-];
-
-// Mock sent announcements
-const initialAnnouncements: Announcement[] = [
-  {
-    id: '1',
-    subject: 'Weekly Meeting Reminder',
-    message: 'This is a reminder about our weekly meeting scheduled for Friday at 2 PM.',
-    recipients: ['All Employees'],
-    sentDate: '2024-01-20',
-    status: 'sent',
-  },
-  {
-    id: '2',
-    subject: 'Holiday Schedule Update',
-    message: 'Please note that the shelter will be closed on Monday for the holiday.',
-    recipients: ['All Clients', 'All Employees'],
-    sentDate: '2024-01-18',
-    status: 'sent',
-  },
-];
-
 export default function AnnouncementsPage() {
-  const [announcements, setAnnouncements] = useState<Announcement[]>(initialAnnouncements);
+  const { user } = useAuth();
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formData, setFormData] = useState({
     subject: '',
     message: '',
-    recipients: [] as string[],
-    sendImmediately: true,
-    scheduledDate: '',
-    scheduledTime: '',
+    selectedRecipients: [] as string[], // Array of emails
   });
+  const [sending, setSending] = useState(false);
+  const [recipientView, setRecipientView] = useState<'client' | 'employee'>('client');
+
+  // Pagination state
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: 10,
+    total: 0,
+    totalPages: 1,
+  });
+
+  // Date filter states
+  const [startDate, setStartDate] = useState<string>('');
+  const [endDate, setEndDate] = useState<string>('');
+
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      // Fetch Announcements
+      const announcementsResponse = await getAnnouncements({
+        page: pagination.page,
+        limit: pagination.limit,
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+      });
+      if (announcementsResponse.data) {
+        setAnnouncements(announcementsResponse.data.data);
+        setPagination(announcementsResponse.data.pagination);
+      }
+
+      // Fetch Potential Recipients (Employees and Clients)
+      const [employeesRes, clientsRes] = await Promise.all([
+        getEmployees(),
+        getAllClients()
+      ]);
+
+      const loadedRecipients: Recipient[] = [];
+
+      if (employeesRes.data && Array.isArray(employeesRes.data.data)) {
+        employeesRes.data.data.forEach((emp) => {
+          if (emp.email) {
+            loadedRecipients.push({
+              id: emp._id,
+              name: emp.fullName || emp.email, // Fallback to email if name is missing
+              email: emp.email,
+              type: 'employee',
+            });
+          }
+        });
+      }
+
+      if (clientsRes.data) {
+        clientsRes.data.forEach((client) => {
+          if (client.email) {
+            loadedRecipients.push({
+              id: client._id || client.email, // Use email as fallback ID if _id missing
+              name: `${client.firstName} ${client.lastName}`.trim() || client.email,
+              email: client.email,
+              type: 'client',
+            });
+          }
+        });
+      }
+
+      setRecipients(loadedRecipients);
+
+    } catch (error) {
+      console.error('Failed to fetch data', error);
+      toast.error('Failed to load data');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, [pagination.page, startDate, endDate]);
 
   const handleOpenModal = () => {
     setFormData({
       subject: '',
       message: '',
-      recipients: [],
-      sendImmediately: true,
-      scheduledDate: '',
-      scheduledTime: '',
+      selectedRecipients: [],
     });
     setIsModalOpen(true);
   };
@@ -70,69 +121,199 @@ export default function AnnouncementsPage() {
     setFormData({
       subject: '',
       message: '',
-      recipients: [],
-      sendImmediately: true,
-      scheduledDate: '',
-      scheduledTime: '',
+      selectedRecipients: [],
     });
   };
 
-  const handleRecipientToggle = (recipientId: string) => {
+  const handleRecipientToggle = (email: string) => {
     setFormData((prev) => ({
       ...prev,
-      recipients: prev.recipients.includes(recipientId)
-        ? prev.recipients.filter((id) => id !== recipientId)
-        : [...prev.recipients, recipientId],
+      selectedRecipients: prev.selectedRecipients.includes(email)
+        ? prev.selectedRecipients.filter((e) => e !== email)
+        : [...prev.selectedRecipients, email],
     }));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    const recipientNames = formData.recipients.map(
-      (id) => mockRecipients.find((r) => r.id === id)?.name || ''
-    );
+  const handleSelectAll = (type: 'client' | 'employee' | 'all') => {
+    let emailsToSelect: string[] = [];
 
-    const newAnnouncement: Announcement = {
-      id: Date.now().toString(),
-      subject: formData.subject,
-      message: formData.message,
-      recipients: recipientNames,
-      sentDate: formData.sendImmediately
-        ? new Date().toISOString().split('T')[0]
-        : formData.scheduledDate,
-      status: formData.sendImmediately ? 'sent' : 'scheduled',
-    };
+    if (type === 'all') {
+      emailsToSelect = recipients.map(r => r.email);
+    } else {
+      emailsToSelect = recipients.filter(r => r.type === type).map(r => r.email);
+    }
 
-    setAnnouncements([newAnnouncement, ...announcements]);
-    
-    // In a real app, this would send the email via API
-    console.log('Sending announcement:', {
-      ...formData,
-      recipientEmails: formData.recipients.map(
-        (id) => mockRecipients.find((r) => r.id === id)?.email || ''
-      ),
-    });
+    // If all of this type are already selected, deselect them. Otherwise, select them.
+    const allSelected = emailsToSelect.every(email => formData.selectedRecipients.includes(email));
 
-    alert(
-      formData.sendImmediately
-        ? 'Announcement sent successfully!'
-        : 'Announcement scheduled successfully!'
-    );
-    
-    handleCloseModal();
+    setFormData(prev => ({
+      ...prev,
+      selectedRecipients: allSelected
+        ? prev.selectedRecipients.filter(email => !emailsToSelect.includes(email))
+        : [...new Set([...prev.selectedRecipients, ...emailsToSelect])]
+    }));
   };
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'sent':
-        return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200';
-      case 'draft':
-        return 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200';
-      case 'scheduled':
-        return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200';
-      default:
-        return 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300';
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (formData.selectedRecipients.length === 0) {
+      toast.error('Please select at least one recipient');
+      return;
+    }
+
+    setSending(true);
+
+    try {
+      const response = await createAnnouncement({
+        subject: formData.subject,
+        message: formData.message,
+        emails: formData.selectedRecipients,
+      });
+
+      if (response.error) {
+        toast.error(response.error);
+      } else {
+        toast.success('Announcement sent successfully!');
+        handleCloseModal();
+        fetchData(); // Refresh list
+      }
+    } catch (error) {
+      toast.error('An error occurred while sending the announcement.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!confirm('Are you sure you want to delete this announcement?')) return;
+
+    try {
+      const response = await deleteAnnouncement(id);
+      if (response.data?.success) {
+        toast.success('Announcement deleted');
+        fetchData();
+      } else {
+        toast.error(response.error || 'Failed to delete');
+      }
+    } catch (error) {
+      toast.error('Failed to delete announcement');
+    }
+  };
+
+  const formatDate = (dateString: string) => {
+    return moment(dateString).format('MM-DD-YYYY HH:mm');
+  };
+
+  const handleExportPDF = async () => {
+    try {
+      setLoading(true);
+      toast.loading('Generating PDF...', { id: 'pdf-export' });
+
+      if (announcements.length === 0) {
+        toast.error('No announcements to export', { id: 'pdf-export' });
+        setLoading(false);
+        return;
+      }
+
+      const doc = new jsPDF('portrait', 'mm', 'a4');
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+
+      const generatedByName = user?.name || 'Admin';
+
+      const { yPos: headerYPos } = await setupPDFHeader({
+        doc,
+        user,
+        reportTitle: 'Announcements Report',
+        pageWidth,
+        pageHeight,
+        headerY: 15,
+      });
+
+      let yPos = headerYPos;
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'normal');
+
+      doc.text(`Report type: Announcements Report`, 20, yPos);
+      yPos += 6;
+
+      if (startDate || endDate) {
+        doc.text(`Date Range: ${startDate || 'Start'} to ${endDate || 'Present'}`, 20, yPos);
+        yPos += 6;
+      }
+
+      doc.text(`Total Records: ${announcements.length}`, 20, yPos);
+
+      const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
+      const generatedTextWidth = doc.getTextWidth(generatedText);
+      doc.text(generatedText, pageWidth - 20 - generatedTextWidth, yPos);
+      yPos += 10;
+
+      doc.text(`Generated by: ${generatedByName}`, 20, yPos);
+      yPos += 10;
+
+      const tableData = announcements.map((announcement, index) => {
+        const createdBy = typeof announcement.createdBy === 'object' ? announcement.createdBy.name : 'System';
+        const recipientCount = announcement.emails.length.toString();
+
+        return [
+          index + 1,
+          announcement.subject,
+          announcement.message,
+          recipientCount,
+          createdBy,
+          formatDate(announcement.createdAt)
+        ];
+      });
+
+      const headers = ['S. No', 'Subject', 'Message', 'Recipients', 'Created By', 'Date'];
+
+      autoTable(doc, {
+        startY: yPos,
+        head: [headers],
+        body: tableData,
+        theme: 'grid',
+        headStyles: {
+          fillColor: [12, 95, 242],
+          textColor: [255, 255, 255],
+          fontStyle: 'bold',
+          fontSize: 9,
+          lineColor: [229, 231, 235],
+          lineWidth: 0.5,
+          cellPadding: 3
+        },
+        bodyStyles: {
+          fillColor: [255, 255, 255],
+          textColor: [75, 85, 99],
+          fontSize: 9,
+          lineColor: [229, 231, 235],
+          lineWidth: 0.5,
+          cellPadding: 3
+        },
+        styles: {
+          overflow: 'linebreak'
+        },
+        columnStyles: {
+          0: { cellWidth: 15, halign: 'center' },
+          1: { cellWidth: 40, halign: 'left' },
+          2: { cellWidth: 60, halign: 'left' },
+          3: { cellWidth: 20, halign: 'center' },
+          4: { cellWidth: 25, halign: 'left' },
+          5: { cellWidth: 30, halign: 'left' }
+        },
+        margin: { left: 10, right: 10 }
+      });
+
+      const fileName = `announcements-report-${moment().format('YYYY-MM-DD-HHmmss')}.pdf`;
+      doc.save(fileName);
+
+      toast.success('PDF exported successfully!', { id: 'pdf-export' });
+    } catch (error) {
+      console.error('Error exporting PDF:', error);
+      toast.error('Failed to export PDF', { id: 'pdf-export' });
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -144,75 +325,184 @@ export default function AnnouncementsPage() {
             <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Announcements</h1>
             <p className="text-gray-600 dark:text-gray-400">Create and send announcements via email</p>
           </div>
-          <button
-            onClick={handleOpenModal}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
-          >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            Create Announcement
-          </button>
+          <div className="flex gap-3">
+            <button
+              onClick={handleExportPDF}
+              disabled={loading || announcements.length === 0}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              Export PDF
+            </button>
+            <button
+              onClick={handleOpenModal}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+              Create Announcement
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Announcements List */}
-      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
-        <div className="p-6">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Recent Announcements</h2>
-          <div className="space-y-4">
-            {announcements.length === 0 ? (
-              <p className="text-gray-500 dark:text-gray-400 text-center py-8">
-                No announcements yet. Create your first announcement!
-              </p>
-            ) : (
-              announcements.map((announcement) => (
-                <div
-                  key={announcement.id}
-                  className="border border-gray-200 dark:border-gray-700 rounded-lg p-4 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-                >
-                  <div className="flex items-start justify-between mb-2">
-                    <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-                      {announcement.subject}
-                    </h3>
-                    <span
-                      className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(
-                        announcement.status
-                      )}`}
-                    >
-                      {announcement.status}
-                    </span>
-                  </div>
-                  <p className="text-gray-600 dark:text-gray-400 mb-3">{announcement.message}</p>
-                  <div className="flex items-center justify-between text-sm text-gray-500 dark:text-gray-400">
-                    <div className="flex items-center gap-2">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M17 8h2a2 2 0 012 2v6a2 2 0 01-2 2h-2v4l-4-4H9a1.994 1.994 0 01-1.414-.586m0 0L11 14h4a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2v4l.586-.586z"
-                        />
-                      </svg>
-                      <span>To: {announcement.recipients.join(', ')}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
-                        />
-                      </svg>
-                      <span>Sent: {announcement.sentDate}</span>
-                    </div>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
+      <div className="mb-4 flex gap-4 flex-wrap">
+        <div className="flex gap-2 items-center">
+          <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+            Start Date:
+          </label>
+          <input
+            type="date"
+            value={startDate}
+            onChange={(e) => {
+              setStartDate(e.target.value);
+              setPagination(prev => ({ ...prev, page: 1 })); // Reset to first page
+            }}
+            className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+          />
         </div>
+
+        <div className="flex gap-2 items-center">
+          <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+            End Date:
+          </label>
+          <input
+            type="date"
+            value={endDate}
+            onChange={(e) => {
+              setEndDate(e.target.value);
+              setPagination(prev => ({ ...prev, page: 1 })); // Reset to first page
+            }}
+            className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+          />
+        </div>
+
+        {(startDate || endDate) && (
+          <button
+            onClick={() => {
+              setStartDate('');
+              setEndDate('');
+              setPagination(prev => ({ ...prev, page: 1 }));
+            }}
+            className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded-md transition-colors"
+          >
+            Clear Dates
+          </button>
+        )}
+      </div>
+
+      {/* Announcements Table */}
+      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
+        {loading ? (
+          <div className="text-center py-8 text-gray-500">Loading announcements...</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+              <thead className="bg-gray-50 dark:bg-gray-700">
+                <tr>
+                  <th scope="col" className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-300   tracking-wider">
+                    S. No
+                  </th>
+                  <th scope="col" className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-300   tracking-wider">
+                    Subject
+                  </th>
+                  <th scope="col" className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-300   tracking-wider">
+                    Message
+                  </th>
+                  <th scope="col" className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-300   tracking-wider">
+                    Recipients
+                  </th>
+                  <th scope="col" className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-300   tracking-wider">
+                    Created By
+                  </th>
+                  <th scope="col" className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-300   tracking-wider">
+                    Date
+                  </th>
+                  <th scope="col" className="px-6 py-3 text-right text-xs font-bold text-gray-500 dark:text-gray-300   tracking-wider">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                {announcements.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-6 py-4 text-center text-sm text-gray-500 dark:text-gray-400">
+                      No announcements yet.
+                    </td>
+                  </tr>
+                ) : (
+                  announcements.map((announcement, index) => (
+                    <tr key={announcement._id} className="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                        {(pagination.page - 1) * pagination.limit + index + 1}
+                      </td>
+                      <td className="px-6 py-4 text-sm font-bold text-gray-900 dark:text-white">
+                        {announcement.subject}
+                      </td>
+                      <td className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400 max-w-xs truncate" title={announcement.message}>
+                        {announcement.message}
+                      </td>
+                      <td className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200" title={announcement.emails.join(', ')}>
+                          {announcement.emails.length} recipient(s)
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                        {typeof announcement.createdBy === 'object' ? announcement.createdBy.name : 'System'}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                        {formatDate(announcement.createdAt)}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-bold">
+                        <button
+                          onClick={() => handleDelete(announcement._id)}
+                          className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 transition-colors"
+                          title="Delete Announcement"
+                        >
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                          </svg>
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* Pagination Controls */}
+        {pagination.totalPages > 1 && (
+          <div className="bg-white dark:bg-gray-800 px-4 py-3 border-t border-gray-200 dark:border-gray-700 flex items-center justify-between sm:px-6">
+            <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
+              <div>
+                <p className="text-sm text-gray-700 dark:text-gray-300">
+                  Showing <span className="font-bold">{(pagination.page - 1) * pagination.limit + 1}</span> to <span className="font-medium">{Math.min(pagination.page * pagination.limit, pagination.total)}</span> of <span className="font-medium">{pagination.total}</span> results
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setPagination(prev => ({ ...prev, page: prev.page - 1 }))}
+                  disabled={pagination.page === 1}
+                  className="relative inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 disabled:opacity-50"
+                >
+                  Previous
+                </button>
+                <button
+                  onClick={() => setPagination(prev => ({ ...prev, page: prev.page + 1 }))}
+                  disabled={pagination.page === pagination.totalPages}
+                  className="relative inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 disabled:opacity-50"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Create Announcement Modal */}
@@ -281,81 +571,70 @@ export default function AnnouncementsPage() {
                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                       Recipients
                     </label>
+
+                    <div className="flex gap-4 mb-2">
+                      <select
+                        value={recipientView}
+                        onChange={(e) => setRecipientView(e.target.value as 'client' | 'employee')}
+                        className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                      >
+                        <option value="client">Clients</option>
+                        <option value="employee">Employees</option>
+                      </select>
+
+                      <label className="flex items-center gap-2 cursor-pointer bg-gray-50 dark:bg-gray-700 px-3 py-2 rounded-md border border-gray-200 dark:border-gray-600">
+                        <input
+                          type="checkbox"
+                          checked={
+                            recipients.filter(r => r.type === recipientView).length > 0 &&
+                            recipients
+                              .filter(r => r.type === recipientView)
+                              .every(r => formData.selectedRecipients.includes(r.email))
+                          }
+                          onChange={() => handleSelectAll(recipientView)}
+                          className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                        />
+                        <span className="text-sm text-gray-700 dark:text-gray-300">Select All {recipientView === 'client' ? 'Clients' : 'Employees'}</span>
+                      </label>
+                    </div>
+
                     <div className="border border-gray-300 dark:border-gray-600 rounded-md p-3 max-h-48 overflow-y-auto bg-gray-50 dark:bg-gray-700">
                       <div className="space-y-2">
-                        {mockRecipients.map((recipient) => (
-                          <label
-                            key={recipient.id}
-                            className="flex items-center gap-3 p-2 hover:bg-gray-100 dark:hover:bg-gray-600 rounded cursor-pointer"
-                          >
-                            <input
-                              type="checkbox"
-                              checked={formData.recipients.includes(recipient.id)}
-                              onChange={() => handleRecipientToggle(recipient.id)}
-                              className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-                            />
-                            <div>
-                              <span className="text-sm font-medium text-gray-900 dark:text-white">
-                                {recipient.name}
-                              </span>
-                              <span className="text-xs text-gray-500 dark:text-gray-400 ml-2">
-                                ({recipient.email})
-                              </span>
-                            </div>
-                          </label>
-                        ))}
+                        {recipients
+                          .filter(recipient => recipient.type === recipientView)
+                          .map((recipient) => (
+                            <label
+                              key={`${recipient.type}-${recipient.id}`}
+                              className="flex items-center gap-3 p-2 hover:bg-gray-100 dark:hover:bg-gray-600 rounded cursor-pointer"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={formData.selectedRecipients.includes(recipient.email)}
+                                onChange={() => handleRecipientToggle(recipient.email)}
+                                className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                              />
+                              <div>
+                                <span className="text-sm font-medium text-gray-900 dark:text-white">
+                                  {recipient.name}
+                                </span>
+                                <span className="text-xs text-gray-500 dark:text-gray-400 ml-2">
+                                  ({recipient.email})
+                                </span>
+                              </div>
+                            </label>
+                          ))}
+
+                        {recipients.filter(r => r.type === recipientView).length === 0 && (
+                          <p className="text-center text-gray-500 text-sm py-2">
+                            No {recipientView}s found.
+                          </p>
+                        )}
                       </div>
                     </div>
+                    <p className="text-xs text-gray-500 mt-1">
+                      Selected: {formData.selectedRecipients.length}
+                    </p>
                   </div>
-
-                  <div>
-                    <label className="flex items-center gap-3">
-                      <input
-                        type="checkbox"
-                        checked={formData.sendImmediately}
-                        onChange={(e) =>
-                          setFormData({ ...formData, sendImmediately: e.target.checked })
-                        }
-                        className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-                      />
-                      <span className="text-sm text-gray-700 dark:text-gray-300">
-                        Send immediately
-                      </span>
-                    </label>
-                  </div>
-
-                  {!formData.sendImmediately && (
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                          Scheduled Date
-                        </label>
-                        <input
-                          type="date"
-                          required={!formData.sendImmediately}
-                          value={formData.scheduledDate}
-                          onChange={(e) =>
-                            setFormData({ ...formData, scheduledDate: e.target.value })
-                          }
-                          className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                          Scheduled Time
-                        </label>
-                        <input
-                          type="time"
-                          required={!formData.sendImmediately}
-                          value={formData.scheduledTime}
-                          onChange={(e) =>
-                            setFormData({ ...formData, scheduledTime: e.target.value })
-                          }
-                          className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                      </div>
-                    </div>
-                  )}
 
                   <div className="flex justify-end gap-3 pt-4">
                     <button
@@ -367,9 +646,16 @@ export default function AnnouncementsPage() {
                     </button>
                     <button
                       type="submit"
-                      className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+                      disabled={sending}
+                      className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                     >
-                      {formData.sendImmediately ? 'Send Announcement' : 'Schedule Announcement'}
+                      {sending && (
+                        <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                      )}
+                      Send Announcement
                     </button>
                   </div>
                 </form>
@@ -381,4 +667,5 @@ export default function AnnouncementsPage() {
     </div>
   );
 }
+
 

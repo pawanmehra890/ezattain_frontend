@@ -12,7 +12,7 @@ export const API_CONFIG = {
       BASE: '/users',
       ADD: '/users/add',
       UPDATE: '/users/update',
-      REMOVE: '/clients/remove',
+      REMOVE: '/users/remove',
       UPLOAD_EXCEL: '/users/bulk-upload',
       BY_ID: (id: string) => `/clients/${id}`,
       SYNC: '/users/sync-now',
@@ -84,6 +84,7 @@ export const API_CONFIG = {
     },
     DASHBOARD: {
       BASE: '/dashboard',
+      OCCUPANCY: '/dashboard/occupancy',
     },
     LOGOS: {
       ADMIN: '/logo/admin',
@@ -102,6 +103,10 @@ export const API_CONFIG = {
         BASE: '/work-orders/histories',
         BY_WORK_ORDER: (id: string) => `/work-orders/${id}/histories`,
       },
+    },
+    ANNOUNCEMENTS: {
+      BASE: '/announcements',
+      BY_ID: (id: string) => `/announcements/${id}`,
     },
   },
 } as const;

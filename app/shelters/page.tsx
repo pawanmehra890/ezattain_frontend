@@ -12,6 +12,7 @@ import Modal from '@/components/Modal';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
 import { navigationItems } from '@/lib/routes';
+import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import moment from 'moment';
@@ -608,6 +609,9 @@ export default function SheltersPage() {
                     7: { cellWidth: 35 }, // Email Login
                 },
             });
+
+            // Add Footer
+            addPDFFooter(doc);
 
             // Save PDF
             const fileName = `shelters-report-${moment().format('YYYY-MM-DD-HHmmss')}.pdf`;

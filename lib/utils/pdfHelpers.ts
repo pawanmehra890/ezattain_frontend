@@ -2,6 +2,7 @@ import jsPDF from 'jspdf';
 import { getAdminLogo, getShelterLogo } from '@/lib/api/logos';
 import { getCurrentShelter } from '@/lib/api/shelters';
 import { formatPhoneNumber } from './phone';
+import moment from 'moment';
 
 export interface PDFHeaderOptions {
   doc: jsPDF;
@@ -47,7 +48,7 @@ const convertImageUrlToBase64 = async (imageUrl: string): Promise<string | null>
  */
 export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHeaderResult> {
   const { doc, user, reportTitle, pageWidth, pageHeight, headerY = 15, selectedShelterId } = options;
-  
+
   let adminLogoBase64: string | null = null;
   let shelterLogoBase64: string | null = null;
   let currentShelter: any = null;
@@ -71,7 +72,7 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
   if (user?.role === 'shelter' || (user?.role === 'admin' && selectedShelterId)) {
     try {
       const shelterIdToUse = user?.role === 'shelter' ? user?.shelterId : selectedShelterId;
-      
+
       if (user?.role === 'shelter') {
         // For shelter users, get current shelter details
         const shelterResponse = await getCurrentShelter();
@@ -146,7 +147,7 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
     const shelterName = currentShelter.name || '';
     const dhsId = currentShelter.dhsid || '';
     const shelterTitle = dhsId ? `${shelterName} (${dhsId})` : shelterName;
-    
+
     doc.setFontSize(14);
     doc.setFont('helvetica', 'bold');
     const titleWidth = doc.getTextWidth(shelterTitle);
@@ -163,7 +164,7 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
     if (currentShelter.state) addressParts.push(currentShelter.state);
     if (currentShelter.zipCode) addressParts.push(currentShelter.zipCode);
     const addressLine = addressParts.join(', ');
-    
+
     if (addressLine) {
       const addressWidth = doc.getTextWidth(addressLine);
       const addressX = (pageWidth - addressWidth) / 2;
@@ -204,3 +205,36 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
     currentShelter,
   };
 }
+
+/**
+ * Add standardized footer to PDF
+ */
+export const addPDFFooter = (doc: jsPDF) => {
+  const totalPages = doc.internal.pages.length - 1;
+  const footerY = doc.internal.pageSize.getHeight() - 10;
+  const dateText = moment().format('MM/DD/YYYY');
+  const centerText = 'Computer generated Receipt';
+  const pageWidth = doc.internal.pageSize.getWidth();
+
+  // Loop through all pages and add footer
+  for (let i = 1; i <= totalPages; i++) {
+    doc.setPage(i);
+    // Set text color to light grey [180, 180, 180]
+    doc.setTextColor(180, 180, 180);
+    doc.setFontSize(8);
+    doc.setFont('helvetica', 'normal');
+
+    // Date on the left side
+    doc.text(dateText, 20, footerY);
+
+    // Center: "Computer generated Receipt"
+    const centerTextWidth = doc.getTextWidth(centerText);
+    const centerX = (pageWidth - centerTextWidth) / 2;
+    doc.text(centerText, centerX, footerY);
+
+    // Page number on the right side
+    const pageNumber = `Page ${i} of ${totalPages}`;
+    const pageNumberWidth = doc.getTextWidth(pageNumber);
+    doc.text(pageNumber, pageWidth - 20 - pageNumberWidth, footerY);
+  }
+};

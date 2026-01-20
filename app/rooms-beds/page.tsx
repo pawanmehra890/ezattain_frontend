@@ -11,7 +11,7 @@ import { getShelters, type Shelter } from '@/lib/api/shelters';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
-import { setupPDFHeader } from '@/lib/utils/pdfHelpers';
+import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import moment from 'moment';
@@ -674,6 +674,7 @@ export default function RoomsBedsPage() {
         pageWidth,
         pageHeight,
         headerY: 15,
+        selectedShelterId: selectedShelterId || undefined,
       });
 
       // Report details section
@@ -791,6 +792,9 @@ export default function RoomsBedsPage() {
 
       // Generate filename with timestamp
       const filename = `rooms-beds-report-${moment().format('YYYYMMDD-HHmmss')}.pdf`;
+
+      // Add Footer
+      addPDFFooter(doc);
 
       // Save PDF
       doc.save(filename);

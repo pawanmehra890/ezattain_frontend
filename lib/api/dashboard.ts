@@ -146,3 +146,84 @@ export async function getDashboard(): Promise<ApiResponse<DashboardResponse>> {
   }
 }
 
+// Occupancy Report Interfaces
+// Occupancy Report Interfaces
+export interface OccupancyStats {
+  totalCapacity: number;
+  currentlyOccupied: number;
+  availableBeds: number;
+  outOfOrderBeds: number;
+  vacantBeds: number;
+  occupancyRate: number;
+}
+
+export interface ShelterBreakdown {
+  _id: string;
+  shelterId: string;
+  name: string;
+  totalCapacity: number;
+  occupied: number;
+  outOfOrder: number;
+  vacant: number;
+  available: number;
+  occupancyRate: number;
+}
+
+export interface BedStatus {
+  bedNumber: string;
+  status: string;
+}
+
+export interface RoomBreakdown {
+  _id: string;
+  roomNumber: string;
+  floor: number;
+  shelterId: string;
+  shelterName: string;
+  totalBeds: number;
+  occupiedBeds: number;
+  outOfOrderBeds: number;
+  vacantBeds: number;
+  beds: BedStatus[];
+}
+
+export interface OccupancyTrend {
+  month: string;
+  occupancyRate: number;
+}
+
+export interface OccupancyReportData {
+  period: string;
+  stats: OccupancyStats;
+  breakdown: {
+    byShelter: ShelterBreakdown[];
+    byRoom: RoomBreakdown[];
+  };
+  trend: OccupancyTrend[];
+}
+
+/**
+ * Get occupancy report data
+ */
+export async function getOccupancyReport(period: string = 'month'): Promise<ApiResponse<OccupancyReportData>> {
+  try {
+    const response = await axiosInstance.get<{ statusCode: number; message: string; data: OccupancyReportData }>(
+      getApiUrl(API_CONFIG.ENDPOINTS.DASHBOARD.OCCUPANCY),
+      { params: { period } }
+    );
+
+    if (response.data.statusCode === 200 && response.data.data) {
+      return { data: response.data.data };
+    }
+
+    return {
+      error: response.data.message || 'No occupancy data received',
+    };
+  } catch (error) {
+    const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+    return {
+      error: extractApiErrorMessage(axiosError) || 'Failed to fetch occupancy report',
+    };
+  }
+}
+

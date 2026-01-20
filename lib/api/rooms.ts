@@ -527,14 +527,17 @@ export async function getRoomsWithAssignments(): Promise<ApiResponse<RoomsWithAs
 /**
  * Get complete rooms data with summary
  */
-export async function getCompleteRoomsData(): Promise<ApiResponse<CompleteRoomsData>> {
+export async function getCompleteRoomsData(shelterId?: string): Promise<ApiResponse<CompleteRoomsData>> {
   try {
+    const url = getApiUrl(API_CONFIG.ENDPOINTS.ROOMS.COMPLETE_DATA);
+    const config = shelterId ? { params: { shelterId } } : {};
+
     const response = await axiosInstance.get<{
       statusCode: number;
       message: string;
       data?: CompleteRoomsData;
       error?: string;
-    }>(API_CONFIG.ENDPOINTS.ROOMS.COMPLETE_DATA);
+    }>(url, config);
 
     // Handle success response
     if (response.data.statusCode === 200 && response.data.data) {

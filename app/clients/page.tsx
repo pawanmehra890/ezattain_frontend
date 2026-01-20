@@ -23,7 +23,7 @@ import { getDepartments, syncDepartments } from '@/lib/api/departments';
 import { getShelters } from '@/lib/api/shelters';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 import { filterNumbersFromName } from '@/lib/utils/nameValidation';
-import { setupPDFHeader } from '@/lib/utils/pdfHelpers';
+import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import moment from 'moment';
@@ -761,8 +761,11 @@ export default function ClientsPage() {
         throw new Error('Invalid Enroll ID');
       }
 
-      // Pass as array: [enrollId] for single deletion
-      const response = await removeEmployee([enrollId]);
+      // Prepare clientIds array with MongoDB _id
+      const clientIds = clientToDelete._id ? [clientToDelete._id] : undefined;
+
+      // Pass both enrollId array and clientIds array (MongoDB _id)
+      const response = await removeEmployee([enrollId], clientIds);
 
       if (response.error) {
         console.error('Delete API error:', response.error);
@@ -952,6 +955,9 @@ export default function ClientsPage() {
 
       // Generate filename with timestamp
       const filename = `clients-report-${moment().format('YYYYMMDD-HHmmss')}.pdf`;
+
+      // Add Footer
+      addPDFFooter(doc);
 
       // Save PDF
       doc.save(filename);

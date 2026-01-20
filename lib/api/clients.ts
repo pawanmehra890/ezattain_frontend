@@ -603,9 +603,9 @@ export async function removeEmployee(
         };
 
         // Add clientIds if provided
-        if (clientIds && clientIds.length > 0) {
-            requestBody.clientIds = clientIds;
-        }
+        // if (clientIds && clientIds.length > 0) {
+        //     requestBody.clientIds = clientIds;
+        // }
 
         const response = await axiosInstance.post<{
             statusCode?: number;
