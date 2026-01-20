@@ -1,23 +1,134 @@
 "use client";
 
 import { Download, Users, UserCheck, UserX, Clock, TrendingUp } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useAuth } from "@/contexts/AuthContext";
+import { getShelters, type Shelter } from "@/lib/api/shelters";
+
+interface ReportData {
+  data: {
+    stats: {
+      totalClients: number;
+      totalClientsChange: number;
+      currentlyCheckedIn: number;
+      checkedInChange: number;
+      checkedOutThisPeriod: number;
+      checkedOutChange: number;
+    };
+    distribution: {
+      checkedIn: { count: number; percent: number };
+      checkedOut: { count: number; percent: number };
+      pending: { count: number; percent: number };
+    };
+  }
+}
 
 const ClientsReport = () => {
+  const { user, isLoading: authLoading } = useAuth();
   const [selectedPeriod, setSelectedPeriod] = useState("month");
   const [selectedShelter, setSelectedShelter] = useState("all");
+  const [shelters, setShelters] = useState<Shelter[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [data, setData] = useState<ReportData | null>(null);
+
+  useEffect(() => {
+    const fetchShelters = async () => {
+      if (user?.role === 'admin') {
+        const response = await getShelters();
+        if (response.data && Array.isArray(response.data.data)) {
+          setShelters(response.data.data);
+        }
+      }
+    };
+
+    if (!authLoading) {
+      fetchShelters();
+    }
+  }, [user, authLoading]);
+
+  useEffect(() => {
+    if (authLoading) return;
+
+    if (user?.role !== 'admin' && user?.shelterId) {
+      setSelectedShelter(user.shelterId);
+    }
+  }, [user, authLoading]);
+
+  useEffect(() => {
+    const fetchData = async () => {
+      if (authLoading) return;
+
+      setLoading(true);
+      setError(null);
+      try {
+        const token = localStorage.getItem('access_token');
+        const headers: HeadersInit = {
+          'Content-Type': 'application/json',
+        };
+
+        if (token) {
+          headers['Authorization'] = `Bearer ${token}`;
+        }
+
+        let url = `http://localhost:3003/api/dashboard/clients-report?period=${selectedPeriod}`;
+        if (selectedShelter && selectedShelter !== 'all') {
+          url += `&shelterId=${selectedShelter}`;
+        }
+
+        const response = await fetch(url, { headers });
+        if (!response.ok) {
+          throw new Error("Failed to fetch data");
+        }
+        const result = await response.json();
+        setData(result);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "An error occurred");
+        console.error("Error fetching client report:", err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchData();
+  }, [selectedPeriod, selectedShelter, authLoading]);
+  console.log(data?.data?.stats?.currentlyCheckedIn, 'data?.stats?.currentlyCheckedIn')
 
   const stats = [
-    { label: "Total Clients", value: "156", icon: Users, color: "bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400", change: "+12" },
-    { label: "Currently Checked In", value: "89", icon: UserCheck, color: "bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400", change: "+5" },
-    { label: "Checked Out This Month", value: "34", icon: UserX, color: "bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400", change: "+8" },
-    { label: "Avg. Stay Duration", value: "14 days", icon: Clock, color: "bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400", change: "+2" },
+    {
+      label: "Total Clients",
+      value: data?.data?.stats?.totalClients.toString() || "0",
+      icon: Users,
+      color: "bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400",
+      change: data?.data?.stats ? `+${data.data.stats.totalClientsChange}` : "0"
+    },
+    {
+      label: "Currently Checked In",
+      value: data?.data?.stats?.currentlyCheckedIn.toString() || "0",
+      icon: UserCheck,
+      color: "bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400",
+      change: data?.data?.stats ? `+${data.data.stats.checkedInChange}` : "0"
+    },
+    {
+      label: "Checked Out This Period",
+      value: data?.data?.stats?.checkedOutThisPeriod.toString() || "0",
+      icon: UserX,
+      color: "bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400",
+      change: data?.data?.stats ? `+${data.data.stats.checkedOutChange}` : "0"
+    },
+    // {
+    //   label: "Avg. Stay Duration",
+    //   value: "14 days",
+    //   icon: Clock,
+    //   color: "bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400",
+    //   change: "+2"
+    // },
   ];
 
   const clientsByStatus = [
-    { status: "Checked In", count: 89, percentage: 57 },
-    { status: "Checked Out", count: 34, percentage: 22 },
-    { status: "Pending", count: 33, percentage: 21 },
+    { status: "Checked In", count: data?.data?.distribution?.checkedIn?.count || 0, percentage: data?.data?.distribution?.checkedIn?.percent || 0 },
+    { status: "Checked Out", count: data?.data?.distribution?.checkedOut?.count || 0, percentage: data?.data?.distribution?.checkedOut?.percent || 0 },
+    { status: "Pending", count: data?.data?.distribution?.pending?.count || 0, percentage: data?.data?.distribution?.pending?.percent || 0 },
   ];
 
   const recentActivity = [
@@ -35,6 +146,22 @@ const ClientsReport = () => {
     { range: "30+ days", count: 14 },
   ];
 
+  if (loading && !data) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+      </div>
+    );
+  }
+
+  if (error && !data) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px] text-red-500">
+        <p>Error: {error}</p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -43,16 +170,20 @@ const ClientsReport = () => {
           <p className="text-gray-500 dark:text-gray-400 mt-1">Client analytics and activity overview</p>
         </div>
         <div className="flex items-center gap-3">
-          <select
-            value={selectedShelter}
-            onChange={(e) => setSelectedShelter(e.target.value)}
-            className="bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 w-40"
-          >
-            <option value="all">All Shelters</option>
-            <option value="downtown">Downtown Shelter</option>
-            <option value="eastside">Eastside Haven</option>
-            <option value="community">Community Care</option>
-          </select>
+          {user?.role === 'admin' && (
+            <select
+              value={selectedShelter}
+              onChange={(e) => setSelectedShelter(e.target.value)}
+              className="bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 w-40"
+            >
+              <option value="all">All Shelters</option>
+              {shelters.map((shelter) => (
+                <option key={shelter._id} value={shelter._id}>
+                  {shelter.name}
+                </option>
+              ))}
+            </select>
+          )}
 
           <select
             value={selectedPeriod}
@@ -65,10 +196,10 @@ const ClientsReport = () => {
             <option value="year">Year</option>
           </select>
 
-          <button className="flex items-center gap-2 px-4 py-2 border border-blue-600 text-blue-600 rounded-lg hover:bg-blue-50 dark:border-blue-500 dark:text-blue-500 dark:hover:bg-gray-800 transition-colors">
+          {/* <button className="flex items-center gap-2 px-4 py-2 border border-blue-600 text-blue-600 rounded-lg hover:bg-blue-50 dark:border-blue-500 dark:text-blue-500 dark:hover:bg-gray-800 transition-colors">
             <Download className="w-4 h-4" />
             Export
-          </button>
+          </button> */}
         </div>
       </div>
 
@@ -82,7 +213,6 @@ const ClientsReport = () => {
                 <p className="text-2xl font-bold mt-1 text-gray-900 dark:text-white">{stat.value}</p>
                 <p className="text-sm text-green-600 mt-1 flex items-center gap-1">
                   <TrendingUp className="w-3 h-3" />
-                  {stat.change} this month
                 </p>
               </div>
               <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${stat.color}`}>
@@ -119,32 +249,12 @@ const ClientsReport = () => {
           </div>
         </div>
 
-        {/* Stay Duration */}
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700">
-          <div className="p-6 border-b border-gray-200 dark:border-gray-700">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Stay Duration Distribution</h3>
-          </div>
-          <div className="p-6">
-            <div className="flex items-end justify-between h-40 gap-4">
-              {stayDurationData.map((item) => (
-                <div key={item.range} className="flex flex-col items-center flex-1">
-                  <span className="text-sm font-medium mb-2 text-gray-900 dark:text-white">{item.count}</span>
-                  <div className="w-full bg-gray-100 dark:bg-gray-700 rounded-t-lg relative" style={{ height: "100%" }}>
-                    <div
-                      className="absolute bottom-0 left-0 right-0 bg-blue-600 rounded-t-lg transition-all"
-                      style={{ height: `${(item.count / 35) * 100}%` }}
-                    />
-                  </div>
-                  <span className="text-xs text-gray-500 dark:text-gray-400 mt-2 text-center">{item.range}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+        {/* Stay Duration - Mock Data for now as API doesn't return it yet */}
+
       </div>
 
-      {/* Recent Activity */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700">
+      {/* Recent Activity - Mock Data for now */}
+      {/* <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700">
         <div className="p-6 border-b border-gray-200 dark:border-gray-700">
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Recent Client Activity</h3>
         </div>
@@ -176,7 +286,7 @@ const ClientsReport = () => {
             ))}
           </div>
         </div>
-      </div>
+      </div> */}
     </div>
   );
 };
