@@ -152,69 +152,113 @@ export default function ClockListPage() {
         fetchShelters();
     }, [user?.role, user?.name, user?.shelterId]);
 
-    // Fetch rooms and logo when shelter is selected
     useEffect(() => {
         const fetchRooms = async () => {
-            if (!selectedShelterId) {
-                setRooms([]);
-                setSelectedShelterLogo(null);
+            if (!user?.shelterId) {
+                setPunchRooms([]);
+                setIsLoadingPunchRooms(false);
                 return;
             }
 
-            setIsLoadingRooms(true);
+            setIsLoadingPunchRooms(true);
             try {
-                const response = await getAllBeds(selectedShelterId);
+                const response = await getAllBeds(user.shelterId);
                 if (response.error) {
                     console.error('Failed to fetch rooms:', response.error);
-                } else if (response.data) {
-                    // Extract unique room numbers
-                    const roomNumbers: string[] = [];
+                    setPunchRooms([]);
+                } else if (response.data && response.data.bedrooms) {
+                    // Extract unique rooms from bedrooms
+                    const roomMap = new Map<string, Room>();
                     response.data.bedrooms.forEach((bedroom) => {
-                        if (bedroom.roomNumber && !roomNumbers.includes(bedroom.roomNumber)) {
-                            roomNumbers.push(bedroom.roomNumber);
+                        if (bedroom.roomNumber && !roomMap.has(bedroom.roomNumber)) {
+                            roomMap.set(bedroom.roomNumber, {
+                                _id: bedroom.roomId,
+                                roomNumber: bedroom.roomNumber,
+                                floor: bedroom.floor,
+                                beds: [],
+                            });
                         }
                     });
-                    // Sort room numbers
-                    roomNumbers.sort();
-                    setRooms(roomNumbers);
+                    // Convert map to array and sort by room number
+                    const sortedRooms = Array.from(roomMap.values()).sort((a, b) => {
+                        return a.roomNumber.localeCompare(b.roomNumber, undefined, { numeric: true, sensitivity: 'base' });
+                    });
+                    setPunchRooms(sortedRooms);
                 }
             } catch (error) {
                 console.error('Error fetching rooms:', error);
+                setPunchRooms([]);
             } finally {
-                setIsLoadingRooms(false);
-            }
-        };
-
-        const fetchShelterLogo = async () => {
-            if (!selectedShelterId) {
-                setSelectedShelterLogo(null);
-                return;
-            }
-
-            try {
-                const logoResponse = await getShelterLogo(selectedShelterId);
-                if (logoResponse.data) {
-                    // Use logo URL if available, otherwise use base64 file
-                    const logoUrl = logoResponse.data.logo || logoResponse.data.file || null;
-                    setSelectedShelterLogo(logoUrl);
-                } else {
-                    setSelectedShelterLogo(null);
-                }
-            } catch (error) {
-                console.error('Error fetching shelter logo:', error);
-                setSelectedShelterLogo(null);
+                setIsLoadingPunchRooms(false);
             }
         };
 
         fetchRooms();
-        // Only fetch logo for admin users (shelter users already have their logo)
-        if (user?.role === 'admin') {
-            fetchShelterLogo();
-        } else if (user?.role === 'shelter') {
-            // For shelter users, fetch their own logo
-            fetchShelterLogo();
-        }
-    }, [selectedShelterId, user?.role]);
+    }, [user?.shelterId, user?.role]);
+
+    // Fetch rooms and logo when shelter is selected
+    // useEffect(() => {
+    //     const fetchRooms = async () => {
+    //         if (!selectedShelterId) {
+    //             setRooms([]);
+    //             setSelectedShelterLogo(null);
+    //             return;
+    //         }
+
+    //         setIsLoadingRooms(true);
+    //         try {
+    //             const response = await getAllBeds(selectedShelterId);
+    //             if (response.error) {
+    //                 console.error('Failed to fetch rooms:', response.error);
+    //             } else if (response.data) {
+    //                 // Extract unique room numbers
+    //                 const roomNumbers: string[] = [];
+    //                 response.data.bedrooms.forEach((bedroom) => {
+    //                     if (bedroom.roomNumber && !roomNumbers.includes(bedroom.roomNumber)) {
+    //                         roomNumbers.push(bedroom.roomNumber);
+    //                     }
+    //                 });
+    //                 // Sort room numbers
+    //                 roomNumbers.sort();
+    //                 setRooms(roomNumbers);
+    //             }
+    //         } catch (error) {
+    //             console.error('Error fetching rooms:', error);
+    //         } finally {
+    //             setIsLoadingRooms(false);
+    //         }
+    //     };
+
+    //     const fetchShelterLogo = async () => {
+    //         if (!selectedShelterId) {
+    //             setSelectedShelterLogo(null);
+    //             return;
+    //         }
+
+    //         try {
+    //             const logoResponse = await getShelterLogo(selectedShelterId);
+    //             if (logoResponse.data) {
+    //                 // Use logo URL if available, otherwise use base64 file
+    //                 const logoUrl = logoResponse.data.logo || logoResponse.data.file || null;
+    //                 setSelectedShelterLogo(logoUrl);
+    //             } else {
+    //                 setSelectedShelterLogo(null);
+    //             }
+    //         } catch (error) {
+    //             console.error('Error fetching shelter logo:', error);
+    //             setSelectedShelterLogo(null);
+    //         }
+    //     };
+
+    //     fetchRooms();
+    //     // Only fetch logo for admin users (shelter users already have their logo)
+    //     if (user?.role === 'admin') {
+    //         fetchShelterLogo();
+    //     } else if (user?.role === 'shelter') {
+    //         // For shelter users, fetch their own logo
+    //         fetchShelterLogo();
+    //     }
+    // }, [selectedShelterId, user?.role]);
 
     // Fetch records on mount
     useEffect(() => {
@@ -420,6 +464,47 @@ export default function ClockListPage() {
         return `${year}-${month}-${day}`;
     };
 
+    // Fetch rooms for punch modal
+    const fetchPunchRooms = async () => {
+        if (!user?.shelterId) {
+            setPunchRooms([]);
+            setIsLoadingPunchRooms(false);
+            return;
+        }
+
+        setIsLoadingPunchRooms(true);
+        try {
+            const response = await getAllBeds(user.shelterId);
+            if (response.error) {
+                console.error('Failed to fetch rooms:', response.error);
+                setPunchRooms([]);
+            } else if (response.data && response.data.bedrooms) {
+                // Extract unique rooms from bedrooms
+                const roomMap = new Map<string, Room>();
+                response.data.bedrooms.forEach((bedroom) => {
+                    if (bedroom.roomNumber && !roomMap.has(bedroom.roomNumber)) {
+                        roomMap.set(bedroom.roomNumber, {
+                            _id: bedroom.roomId,
+                            roomNumber: bedroom.roomNumber,
+                            floor: bedroom.floor,
+                            beds: [],
+                        });
+                    }
+                });
+                // Convert map to array and sort by room number
+                const sortedRooms = Array.from(roomMap.values()).sort((a, b) => {
+                    return a.roomNumber.localeCompare(b.roomNumber, undefined, { numeric: true, sensitivity: 'base' });
+                });
+                setPunchRooms(sortedRooms);
+            }
+        } catch (error) {
+            console.error('Error fetching rooms:', error);
+            setPunchRooms([]);
+        } finally {
+            setIsLoadingPunchRooms(false);
+        }
+    };
+
     // Open Add Manual Punch Modal
     const handleOpenAddPunchModal = () => {
         setIsAddPunchModalOpen(true);
@@ -441,23 +526,6 @@ export default function ClockListPage() {
         setPunchBedUserDetails(null);
         setPunchRoomSearch('');
         setPunchBedSearch('');
-    };
-
-    // Fetch rooms for punch modal
-    const fetchPunchRooms = async () => {
-        setIsLoadingPunchRooms(true);
-        try {
-            const response = await getRooms();
-            if (response.error) {
-                toast.error(response.error);
-            } else if (response.data) {
-                setPunchRooms(response.data);
-            }
-        } catch (error) {
-            toast.error('Failed to fetch rooms');
-        } finally {
-            setIsLoadingPunchRooms(false);
-        }
     };
 
     // Fetch beds for selected room in punch modal

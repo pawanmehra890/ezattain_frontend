@@ -56,6 +56,8 @@ export interface GetWorkOrdersParams {
   page?: number;
   limit?: number;
   shelterId?: string;
+  startDate?: string;
+  endDate?: string;
 }
 
 export interface WorkOrdersResponse {
@@ -111,6 +113,8 @@ export async function getWorkOrders(params?: GetWorkOrdersParams): Promise<ApiRe
     if (params?.page) queryParams.append('page', params.page.toString());
     if (params?.limit) queryParams.append('limit', params.limit.toString());
     if (params?.shelterId) queryParams.append('shelterId', params.shelterId);
+    if (params?.startDate) queryParams.append('startDate', params.startDate);
+    if (params?.endDate) queryParams.append('endDate', params.endDate);
 
     const url = `${getApiUrl(API_CONFIG.ENDPOINTS.WORK_ORDERS.BASE)}${queryParams.toString() ? `?${queryParams.toString()}` : ''}`;
     const response = await axiosInstance.get<WorkOrdersApiResponse>(url);

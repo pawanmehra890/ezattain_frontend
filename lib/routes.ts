@@ -134,28 +134,28 @@ export const navigationItems: NavItem[] = [
         icon: 'clipboard-check',
         roles: ['admin', 'shelter', 'staff'], // All roles can see manual punch
     },
-    {
-        label: 'Meals',
-        path: '#',
-        icon: 'utensils',
-        children: [
-            {
-                label: 'Meals Roster',
-                path: routes.mealsRoster,
-                icon: 'calendar',
-            },
-            {
-                label: 'Meals Tracking',
-                path: routes.mealsTracking,
-                icon: 'activity',
-            },
-            {
-                label: 'Meals Report',
-                path: routes.mealsReport,
-                icon: 'file-text',
-            },
-        ],
-    },
+    // {
+    //     label: 'Meals',
+    //     path: '#',
+    //     icon: 'utensils',
+    //     children: [
+    //         {
+    //             label: 'Meals Roster',
+    //             path: routes.mealsRoster,
+    //             icon: 'calendar',
+    //         },
+    //         {
+    //             label: 'Meals Tracking',
+    //             path: routes.mealsTracking,
+    //             icon: 'activity',
+    //         },
+    //         {
+    //             label: 'Meals Report',
+    //             path: routes.mealsReport,
+    //             icon: 'file-text',
+    //         },
+    //     ],
+    // },
     {
         label: 'Work Orders',
         path: '#',
@@ -191,11 +191,11 @@ export const navigationItems: NavItem[] = [
         icon: 'cpu',
         roles: ['admin', 'shelter', 'staff'], // All roles can view devices, but only shelter can manage
     },
-    {
-        label: 'Stock Management',
-        path: routes.stockManagement,
-        icon: 'package',
-    },
+    // {
+    //     label: 'Stock Management',
+    //     path: routes.stockManagement,
+    //     icon: 'package',
+    // },
     {
         label: 'Announcements',
         path: routes.announcements,

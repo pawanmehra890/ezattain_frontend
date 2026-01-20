@@ -62,6 +62,10 @@ export default function WorkOrdersPage() {
     const [shelters, setShelters] = useState<Shelter[]>([]);
     const [selectedShelterId, setSelectedShelterId] = useState<string>('');
 
+    // Date filter states
+    const [startDate, setStartDate] = useState<string>('');
+    const [endDate, setEndDate] = useState<string>('');
+
     // Category and email states
     const [categories, setCategories] = useState<WorkOrderCategory[]>([]);
     const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
@@ -138,7 +142,7 @@ export default function WorkOrdersPage() {
 
     useEffect(() => {
         fetchWorkOrders();
-    }, [currentPage, selectedShelterId]);
+    }, [currentPage, selectedShelterId, startDate, endDate]);
 
     // Fetch rooms and categories when create modal opens
     useEffect(() => {
@@ -273,12 +277,18 @@ export default function WorkOrdersPage() {
     const fetchWorkOrders = async () => {
         setIsLoading(true);
         try {
-            const params: { page: number; limit: number; shelterId?: string } = {
+            const params: { page: number; limit: number; shelterId?: string; startDate?: string; endDate?: string } = {
                 page: currentPage,
                 limit,
             };
             if (isAdmin && selectedShelterId) {
                 params.shelterId = selectedShelterId;
+            }
+            if (startDate) {
+                params.startDate = startDate;
+            }
+            if (endDate) {
+                params.endDate = endDate;
             }
             const response = await getWorkOrders(params);
             if (response.error) {
@@ -710,7 +720,7 @@ export default function WorkOrdersPage() {
                 </div>
             </div>
 
-            <div className="mb-4 flex gap-4">
+            <div className="mb-4 flex gap-4 flex-wrap">
 
                 {isAdmin && (
                     <select
@@ -728,6 +738,49 @@ export default function WorkOrdersPage() {
                             </option>
                         ))}
                     </select>
+                )}
+
+                <div className="flex gap-2 items-center">
+                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                        Start Date:
+                    </label>
+                    <input
+                        type="date"
+                        value={startDate}
+                        onChange={(e) => {
+                            setStartDate(e.target.value);
+                            setCurrentPage(1); // Reset to first page when filter changes
+                        }}
+                        className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                    />
+                </div>
+
+                <div className="flex gap-2 items-center">
+                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                        End Date:
+                    </label>
+                    <input
+                        type="date"
+                        value={endDate}
+                        onChange={(e) => {
+                            setEndDate(e.target.value);
+                            setCurrentPage(1); // Reset to first page when filter changes
+                        }}
+                        className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                    />
+                </div>
+
+                {(startDate || endDate) && (
+                    <button
+                        onClick={() => {
+                            setStartDate('');
+                            setEndDate('');
+                            setCurrentPage(1);
+                        }}
+                        className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded-md transition-colors"
+                    >
+                        Clear Dates
+                    </button>
                 )}
             </div>
 
