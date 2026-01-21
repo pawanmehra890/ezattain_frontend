@@ -143,7 +143,7 @@ export async function getDevices(shelterId?: string): Promise<ApiResponse<Device
     try {
         // Build query parameters using URLSearchParams
         const queryParams = new URLSearchParams();
-        
+
         if (shelterId) {
             queryParams.append('shelterId', shelterId);
         }
@@ -192,7 +192,7 @@ export async function getDeviceStatus(series: string): Promise<ApiResponse<Devic
         const axiosError = error as AxiosError<{ message?: string; error?: string }>;
         return {
             error:
-                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
                 axiosError.response?.data?.error ||
                 axiosError.message ||
                 'Failed to fetch device status',

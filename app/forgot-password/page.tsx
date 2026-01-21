@@ -190,10 +190,10 @@ export default function ForgotPasswordPage() {
     };
 
     return (
-        <div className="min-h-screen relative flex items-center justify-center p-4 overflow-auto scrollbar-thin">
+        <div className="min-h-screen relative flex items-center justify-center p-4 overflow-auto scrollbar-thin" style={{ backgroundImage: 'url(/login-bg.jpg)', backgroundSize: 'cover', backgroundPosition: 'center' }}>
             {/* Background with gradient overlay */}
-            <div className="absolute inset-0 bg-linear-to-br from-primary/80 via-primary/70 to-chart-4/80" />
 
+            <div className="absolute inset-0 bg-linear-to-br from-primary/80 via-primary/70 to-chart-4/80" />
             {/* Content */}
             <div className="relative z-10 w-full max-w-md shadow-2xl border-0 bg-card/95 backdrop-blur-md rounded-lg animate-fade-in-scale">
                 <div className="text-center pb-2 pt-8 px-8">

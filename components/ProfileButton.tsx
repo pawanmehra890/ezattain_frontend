@@ -86,23 +86,34 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
       <button
         ref={buttonRef}
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center justify-center w-10 h-10 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 transition-all focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 shadow-sm"
+        className="flex items-center gap-3 px-2 py-1.5 rounded-lg text-left transition-colors hover:bg-gray-100 dark:hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
         aria-label="Profile menu"
         aria-expanded={isOpen}
       >
-        {isLoadingLogo ? (
-          <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary-foreground"></div>
-        ) : userLogo ? (
-          <img
-            src={userLogo}
-            alt="Profile"
-            className="w-full h-full rounded-full object-cover"
-          />
-        ) : (
-          <span className="text-sm font-semibold">
-            {getUserInitials()}
-          </span>
-        )}
+        <div className="flex items-center justify-center w-10 h-10 rounded-full bg-primary text-primary-foreground shadow-sm">
+          {isLoadingLogo ? (
+            <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary-foreground"></div>
+          ) : userLogo ? (
+            <img
+              src={userLogo}
+              alt="Profile"
+              className="w-full h-full rounded-full object-cover"
+            />
+          ) : (
+            <span className="text-sm font-semibold">
+              {getUserInitials()}
+            </span>
+          )}
+        </div>
+
+        <div className="hidden md:block">
+          <p className="text-sm font-medium text-gray-700 dark:text-gray-200">
+            {user?.name || 'Admin User'}
+          </p>
+          <p className="text-xs text-gray-400">
+            {getRoleDisplay()}
+          </p>
+        </div>
       </button>
 
       {/* Popover Menu */}
@@ -147,7 +158,7 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
               <User className="w-5 h-5 text-muted-foreground" />
               <span>My Profile</span>
             </button>
-            
+
             <button
               onClick={handleLogout}
               className="w-full flex items-center gap-3 px-4 py-3 text-sm text-destructive hover:bg-destructive/10 transition-colors"

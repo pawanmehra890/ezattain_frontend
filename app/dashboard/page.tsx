@@ -107,7 +107,7 @@ export default function DashboardPage() {
                     change={`${summary.shelters.active} active`}
                     changeType="positive"
                     icon={Building2}
-                    gradient="bg-linear-to-br from-primary to-chart-1"
+                    gradient="bg-linear-to-br from-blue-500 to-indigo-600"
                 />
                 <StatCard
                     title="Total Employees"
@@ -115,7 +115,7 @@ export default function DashboardPage() {
                     change={`${summary.employees.active} active`}
                     changeType="positive"
                     icon={Users}
-                    gradient="bg-linear-to-br from-chart-4 to-accent"
+                    gradient="bg-linear-to-br from-emerald-500 to-teal-600"
                 />
                 <StatCard
                     title="Total Clients"
@@ -123,28 +123,28 @@ export default function DashboardPage() {
                     change={`${summary.clients.active} active`}
                     changeType="positive"
                     icon={UserPlus}
-                    gradient="bg-linear-to-br from-success to-chart-2"
+                    gradient="bg-linear-to-br from-orange-500 to-red-500"
                 />
                 <StatCard
                     title="Total Devices"
                     value={summary.devices.total}
                     change="All devices"
                     icon={Smartphone}
-                    gradient="bg-linear-to-br from-warning to-chart-3"
+                    gradient="bg-linear-to-br from-purple-500 to-pink-500"
                 />
                 <StatCard
                     title="Total Rooms"
                     value={summary.rooms.total}
                     change={`${summary.rooms.totalBeds} total beds`}
                     icon={BedDouble}
-                    gradient="bg-linear-to-br from-primary to-chart-1"
+                    gradient="bg-linear-to-br from-cyan-500 to-blue-500"
                 />
                 <StatCard
                     title="Total Attendance"
                     value={summary.attendance.total.toLocaleString()}
                     change={`${summary.attendance.today} today, ${summary.attendance.last7Days} last 7 days`}
                     icon={CalendarDays}
-                    gradient="bg-linear-to-br from-chart-4 to-accent"
+                    gradient="bg-linear-to-br from-rose-500 to-orange-400"
                 />
                 <StatCard
                     title="Total Check-Ins"
@@ -152,7 +152,7 @@ export default function DashboardPage() {
                     change={`${summary.checkIns.today || 0} today`}
                     changeType="positive"
                     icon={LogIn}
-                    gradient="bg-linear-to-br from-success to-chart-2"
+                    gradient="bg-linear-to-br from-violet-500 to-fuchsia-500"
                 />
                 {summary.workOrders && (
                     <StatCard
@@ -161,7 +161,7 @@ export default function DashboardPage() {
                         change="Total work orders"
                         changeType="positive"
                         icon={Wrench}
-                        gradient="bg-linear-to-br from-warning to-chart-3"
+                        gradient="bg-linear-to-br from-amber-500 to-yellow-600"
                     />
                 )}
             </>
@@ -178,7 +178,7 @@ export default function DashboardPage() {
                     change={`${summary.employees.active} active`}
                     changeType="positive"
                     icon={Users}
-                    gradient="bg-linear-to-br from-chart-4 to-accent"
+                    gradient="bg-linear-to-br from-blue-500 to-indigo-600"
                 />
                 <StatCard
                     title="Total Clients"
@@ -186,21 +186,21 @@ export default function DashboardPage() {
                     change={`${summary.clients.active} active`}
                     changeType="positive"
                     icon={UserPlus}
-                    gradient="bg-linear-to-br from-success to-chart-2"
+                    gradient="bg-linear-to-br from-emerald-500 to-teal-600"
                 />
                 <StatCard
                     title="Total Devices"
                     value={summary.devices.total}
                     change="All devices"
                     icon={Smartphone}
-                    gradient="bg-linear-to-br from-warning to-chart-3"
+                    gradient="bg-linear-to-br from-orange-500 to-red-500"
                 />
                 <StatCard
                     title="Total Rooms"
                     value={summary.rooms.total}
                     change={`${summary.rooms.totalBeds} total beds`}
                     icon={BedDouble}
-                    gradient="bg-linear-to-br from-primary to-chart-1"
+                    gradient="bg-linear-to-br from-purple-500 to-pink-500"
                 />
                 <StatCard
                     title="Occupied Beds"
@@ -208,14 +208,14 @@ export default function DashboardPage() {
                     change={`${summary.rooms.available || 0} vacant`}
                     changeType="positive"
                     icon={UserCheck}
-                    gradient="bg-linear-to-br from-success to-chart-2"
+                    gradient="bg-linear-to-br from-cyan-500 to-blue-500"
                 />
                 <StatCard
                     title="Total Attendance"
                     value={summary.attendance.total.toLocaleString()}
                     change={`${summary.attendance.today} today`}
                     icon={CalendarDays}
-                    gradient="bg-linear-to-br from-chart-4 to-accent"
+                    gradient="bg-linear-to-br from-rose-500 to-orange-400"
                 />
                 <StatCard
                     title="Total Check-Ins"
@@ -223,7 +223,7 @@ export default function DashboardPage() {
                     change={`${summary.checkIns.today || 0} today`}
                     changeType="positive"
                     icon={LogIn}
-                    gradient="bg-linear-to-br from-success to-chart-2"
+                    gradient="bg-linear-to-br from-violet-500 to-fuchsia-500"
                 />
                 {summary.workOrders && (
                     <StatCard
@@ -232,7 +232,7 @@ export default function DashboardPage() {
                         change="Total work orders"
                         changeType="positive"
                         icon={Wrench}
-                        gradient="bg-linear-to-br from-warning to-chart-3"
+                        gradient="bg-linear-to-br from-amber-500 to-yellow-600"
                     />
                 )}
             </>
@@ -249,14 +249,14 @@ export default function DashboardPage() {
                     change={`${summary.myClients.active} active, +${summary.myClients.addedLast7Days} last 7 days`}
                     changeType="positive"
                     icon={UserPlus}
-                    gradient="bg-linear-to-br from-chart-4 to-accent"
+                    gradient="bg-linear-to-br from-blue-500 to-indigo-600"
                 />
                 <StatCard
                     title="Total Attendance"
                     value={summary.attendance.total.toLocaleString()}
                     change={`${summary.attendance.today} today`}
                     icon={CalendarDays}
-                    gradient="bg-linear-to-br from-primary to-chart-1"
+                    gradient="bg-linear-to-br from-emerald-500 to-teal-600"
                 />
                 <StatCard
                     title="Total Check-Ins"
@@ -264,7 +264,7 @@ export default function DashboardPage() {
                     change="All time check-ins"
                     changeType="positive"
                     icon={LogIn}
-                    gradient="bg-linear-to-br from-success to-chart-2"
+                    gradient="bg-linear-to-br from-orange-500 to-red-500"
                 />
             </>
         );
@@ -332,53 +332,55 @@ export default function DashboardPage() {
                                     outOfOrder={dashboardData.summary.rooms?.outOfOrder || 0}
                                 />
                             </div>
-                            <div className="lg:col-span-1">
-                                <div className="bg-linear-to-br from-card to-secondary rounded-xl p-6 shadow-sm border border-border">
-                                    <h3 className="text-lg font-semibold text-card-foreground mb-4">Quick Actions</h3>
-                                    <div className="grid grid-cols-2 gap-3">
-                                        <Link
-                                            href={routes.checkIn}
-                                            className="p-4 rounded-lg bg-linear-to-br from-primary/20 to-primary/10 hover:from-primary/30 hover:to-primary/20 text-primary text-sm font-medium transition-all text-center border border-primary/20"
-                                        >
-                                            Check In Client
-                                        </Link>
-                                        <Link
-                                            href={routes.checkOut}
-                                            className="p-4 rounded-lg bg-linear-to-br from-success/20 to-success/10 hover:from-success/30 hover:to-success/20 text-success text-sm font-medium transition-all text-center border border-success/20"
-                                        >
-                                            Check Out Client
-                                        </Link>
-                                        <Link
-                                            href={routes.workOrders}
-                                            className="p-4 rounded-lg bg-linear-to-br from-warning/20 to-warning/10 hover:from-warning/30 hover:to-warning/20 text-warning text-sm font-medium transition-all text-center border border-warning/20"
-                                        >
-                                            New Work Order
-                                        </Link>
-                                        <Link
-                                            href={routes.clients}
-                                            className="p-4 rounded-lg bg-linear-to-br from-chart-4/20 to-chart-4/10 hover:from-chart-4/30 hover:to-chart-4/20 text-chart-4 text-sm font-medium transition-all text-center border border-chart-4/20"
-                                        >
-                                            Add Client
-                                        </Link>
+                            <div className='lg:col-span-1'>
+                                {(user?.role === 'shelter' || user?.role === 'admin') && (
+                                    <div className="">
+                                        <div className="lg:col-span-1  rounded-xl p-6 shadow-sm border border-border bg-blue-300">
+                                            <WorkOrdersChart
+                                                pending={workOrdersData.pending}
+                                                inProgress={workOrdersData.inProgress}
+                                                completed={workOrdersData.completed}
+                                                cancelled={workOrdersData.cancelled}
+                                            />
+                                        </div>
                                     </div>
-                                </div>
+                                )}
                             </div>
                         </div>
                     )}
-
+                    <div className="lg:col-span-1">
+                        <div className="bg-linear-to-br from-card to-secondary rounded-xl p-6 shadow-sm border border-border">
+                            <h3 className="text-lg font-semibold text-card-foreground mb-4">Quick Actions</h3>
+                            <div className="grid grid-cols-2 gap-3">
+                                <Link
+                                    href={routes.checkIn}
+                                    className="p-4 rounded-lg bg-linear-to-br from-primary/20 to-primary/10 hover:from-primary/30 hover:to-primary/20 text-primary text-sm font-medium transition-all text-center border border-primary/20"
+                                >
+                                    Check In Client
+                                </Link>
+                                <Link
+                                    href={routes.checkOut}
+                                    className="p-4 rounded-lg bg-linear-to-br from-success/20 to-success/10 hover:from-success/30 hover:to-success/20 text-success text-sm font-medium transition-all text-center border border-success/20"
+                                >
+                                    Check Out Client
+                                </Link>
+                                <Link
+                                    href={routes.workOrders}
+                                    className="p-4 rounded-lg bg-linear-to-br from-warning/20 to-warning/10 hover:from-warning/30 hover:to-warning/20 text-warning text-sm font-medium transition-all text-center border border-warning/20"
+                                >
+                                    New Work Order
+                                </Link>
+                                <Link
+                                    href={routes.clients}
+                                    className="p-4 rounded-lg bg-linear-to-br from-chart-4/20 to-chart-4/10 hover:from-chart-4/30 hover:to-chart-4/20 text-chart-4 text-sm font-medium transition-all text-center border border-chart-4/20"
+                                >
+                                    Add Client
+                                </Link>
+                            </div>
+                        </div>
+                    </div>
                     {/* Work Orders Chart - Only show for shelter and admin roles */}
-                    {(user?.role === 'shelter' || user?.role === 'admin') && (
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                            <div className="lg:col-span-1  rounded-xl p-6 shadow-sm border border-border bg-blue-300">
-                                <WorkOrdersChart
-                                    pending={workOrdersData.pending}
-                                    inProgress={workOrdersData.inProgress}
-                                    completed={workOrdersData.completed}
-                                    cancelled={workOrdersData.cancelled}
-                                />
-                            </div>
-                        </div>
-                    )}
+
                 </>
             )}
         </div>

@@ -61,7 +61,7 @@ export function isRateLimitError(error: unknown): boolean {
     const axiosError = error as AxiosError<ApiErrorResponse>;
     return (
         axiosError.response?.data?.statusCode === 400 &&
-        axiosError.response?.data?.message === 'Too many requests'
+        axiosError.response?.data?.error === 'Too many requests'
     );
 }
 
