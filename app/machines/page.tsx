@@ -384,7 +384,7 @@ export default function MachinesPage() {
                                     S.No.
                                 </th>
                                 <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                    Series
+                                    Serial No.
                                 </th>
                                 <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                     Name

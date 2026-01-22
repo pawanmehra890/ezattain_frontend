@@ -4,6 +4,7 @@ import { createContext, useContext, useState, useEffect, ReactNode } from 'react
 import type { AxiosError } from 'axios';
 import { API_CONFIG } from '@/lib/config';
 import axiosInstance from '@/lib/api/interceptor';
+import { getShelterLogo } from '@/lib/api/logos';
 import type { LoginRequest, LoginResponse, AuthUser } from '@/types/auth';
 
 interface AuthContextType {
@@ -43,6 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                         localStorage.removeItem('isAuthenticated');
                         localStorage.removeItem('user');
                         localStorage.removeItem('access_token');
+                        localStorage.removeItem('shelter_logo');
                     }
                 }
             } catch (error) {
@@ -100,6 +102,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     localStorage.setItem('isAuthenticated', 'true');
                     localStorage.setItem('user', JSON.stringify(userData));
                     localStorage.setItem('access_token', access_token);
+                    
+                    // Store shelter logo if it exists in the response and user is a shelter user
+                    if (apiUser.role === 'shelter') {
+                        if ((apiUser as any).logo) {
+                            const logo = (apiUser as any).logo;
+                            // If it's already base64, store it directly, otherwise convert
+                            if (typeof logo === 'string' && (logo.startsWith('data:') || logo.startsWith('http'))) {
+                                localStorage.setItem('shelter_logo', logo);
+                            }
+                        } else if (apiUser.shelterId) {
+                            // If logo not in response, fetch it
+                            getShelterLogo(apiUser.shelterId).then((response) => {
+                                if (response.data) {
+                                    const logo = response.data.logo || response.data.file;
+                                    if (logo) {
+                                        localStorage.setItem('shelter_logo', logo);
+                                    }
+                                }
+                            }).catch((error) => {
+                                console.error('Failed to fetch shelter logo:', error);
+                            });
+                        }
+                    }
                 }
 
                 return true;
@@ -130,6 +155,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             localStorage.removeItem('isAuthenticated');
             localStorage.removeItem('user');
             localStorage.removeItem('access_token');
+            localStorage.removeItem('shelter_logo');
         }
     };
 

@@ -62,7 +62,7 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
     if (!user?.role) return '';
     const roleMap: Record<string, string> = {
       admin: 'Super Admin',
-      shelter: 'Shelter Admin',
+      shelter: 'Ezattain Admin',
       staff: 'Staff Member',
       employee: 'Employee',
     };

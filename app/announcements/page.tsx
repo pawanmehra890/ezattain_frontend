@@ -6,7 +6,7 @@ import { getEmployees } from '@/lib/api/employees';
 import { getAllClients } from '@/lib/api/clients';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '@/contexts/AuthContext';
-import { setupPDFHeader } from '@/lib/utils/pdfHelpers';
+import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import moment from 'moment';
@@ -160,6 +160,17 @@ export default function AnnouncementsPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    // Validate all required fields
+    if (!formData.subject.trim()) {
+      toast.error('Subject is required');
+      return;
+    }
+
+    if (!formData.message.trim()) {
+      toast.error('Message is required');
+      return;
+    }
+
     if (formData.selectedRecipients.length === 0) {
       toast.error('Please select at least one recipient');
       return;
@@ -232,7 +243,7 @@ export default function AnnouncementsPage() {
 
       const generatedByName = user?.name || 'Admin';
 
-      const { yPos: headerYPos } = await setupPDFHeader({
+      const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
         doc,
         user,
         reportTitle: 'Announcements Report',
@@ -240,6 +251,11 @@ export default function AnnouncementsPage() {
         pageHeight,
         headerY: 15,
       });
+
+      // Get organization name for footer
+      const organizationName = user?.role === 'admin'
+        ? 'Ezattain'
+        : (currentShelter?.name || 'Ezattain');
 
       let yPos = headerYPos;
       doc.setFontSize(10);
@@ -313,6 +329,12 @@ export default function AnnouncementsPage() {
           5: { cellWidth: 30, halign: 'left' }
         },
         margin: { left: 10, right: 10 }
+      });
+
+      // Add Footer
+      addPDFFooter(doc, {
+        organizationName,
+        reportType: 'Announcements Report',
       });
 
       const fileName = `announcements-report-${moment().format('YYYY-MM-DD-HHmmss')}.pdf`;
@@ -563,7 +585,7 @@ export default function AnnouncementsPage() {
                 <form onSubmit={handleSubmit} className="space-y-4 mt-6">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      Subject
+                      Subject <span className="text-red-500">*</span>
                     </label>
                     <input
                       type="text"
@@ -577,7 +599,7 @@ export default function AnnouncementsPage() {
 
                   <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      Message
+                      Message <span className="text-red-500">*</span>
                     </label>
                     <textarea
                       required
@@ -591,7 +613,7 @@ export default function AnnouncementsPage() {
 
                   <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      Recipients
+                      Recipients <span className="text-red-500">*</span>
                     </label>
 
                     <div className="flex gap-4 mb-2">

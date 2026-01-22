@@ -667,7 +667,7 @@ export default function RoomsBedsPage() {
       const generatedByName = user?.name || 'Admin';
 
       // Setup PDF header with logos and shelter info
-      const { yPos: headerYPos } = await setupPDFHeader({
+      const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
         doc,
         user,
         reportTitle: 'Rooms & Beds Report',
@@ -676,6 +676,11 @@ export default function RoomsBedsPage() {
         headerY: 15,
         selectedShelterId: selectedShelterId || undefined,
       });
+      
+      // Get organization name for footer
+      const organizationName = user?.role === 'admin' 
+        ? 'Ezattain' 
+        : (currentShelter?.name || 'Ezattain');
 
       // Report details section
       let yPos = headerYPos;
@@ -794,7 +799,10 @@ export default function RoomsBedsPage() {
       const filename = `rooms-beds-report-${moment().format('YYYYMMDD-HHmmss')}.pdf`;
 
       // Add Footer
-      addPDFFooter(doc);
+      addPDFFooter(doc, {
+        organizationName,
+        reportType: 'Rooms & Beds Report',
+      });
 
       // Save PDF
       doc.save(filename);

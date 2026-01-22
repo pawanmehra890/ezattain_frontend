@@ -811,7 +811,7 @@ export default function ClientsPage() {
       const generatedByName = user?.name || 'Admin';
 
       // Setup PDF header with logos and shelter info
-      const { yPos: headerYPos } = await setupPDFHeader({
+      const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
         doc,
         user,
         reportTitle: 'Clients Report',
@@ -819,6 +819,11 @@ export default function ClientsPage() {
         pageHeight,
         headerY: 15,
       });
+
+      // Get organization name for footer
+      const organizationName = user?.role === 'admin'
+        ? 'Ezattain'
+        : (currentShelter?.name || 'Ezattain');
 
       // Report details section
       let yPos = headerYPos;
@@ -957,7 +962,10 @@ export default function ClientsPage() {
       const filename = `clients-report-${moment().format('YYYYMMDD-HHmmss')}.pdf`;
 
       // Add Footer
-      addPDFFooter(doc);
+      addPDFFooter(doc, {
+        organizationName,
+        reportType: 'Clients Report',
+      });
 
       // Save PDF
       doc.save(filename);
@@ -1507,7 +1515,7 @@ export default function ClientsPage() {
               maxLength={7}
               onChange={(e) => {
                 // Only allow numbers and limit to 6 digits
-                const value = e.target.value.replace(/\D/g, '').slice(0, 6);
+                const value = e.target.value.replace(/\D/g, '').slice(0, 7);
                 setFormData({ ...formData, caresId: value });
               }}
               placeholder="Enter CARES ID"

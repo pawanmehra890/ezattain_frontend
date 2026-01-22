@@ -6,7 +6,7 @@ import { getAllBeds, getRooms, type Room } from '@/lib/api/rooms';
 import { getRoomBeds, getBedUser, checkIn, checkOut, type BedUser } from '@/lib/api/checkInOut';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
 import { getShelterLogo } from '@/lib/api/logos';
-import { setupPDFHeader } from '@/lib/utils/pdfHelpers';
+import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import Pagination from '@/components/Pagination';
 import Modal from '@/components/Modal';
 import ConfirmationModal from '@/components/ConfirmationModal';
@@ -724,7 +724,7 @@ export default function ClockListPage() {
             const endDateFormatted = formatDateForDisplay(filters.enddate);
 
             // Setup PDF header with logos and shelter info
-            const { yPos: headerYPos } = await setupPDFHeader({
+            const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
                 doc,
                 user,
                 reportTitle: 'Manual Punch Report',
@@ -733,6 +733,11 @@ export default function ClockListPage() {
                 headerY: 15,
                 selectedShelterId: selectedShelterId || undefined, // Pass selected shelter ID for admin
             });
+            
+            // Get organization name for footer
+            const organizationName = user?.role === 'admin' 
+                ? 'Ezattain' 
+                : (currentShelter?.name || selectedShelter?.name || 'Ezattain');
 
             // Report details section
             let yPos = headerYPos;
@@ -878,33 +883,11 @@ export default function ClockListPage() {
                     },
             });
 
-            // Add footer to all pages
-            const totalPages = doc.internal.pages.length - 1; // Subtract 1 because jsPDF counts from 1 but includes a blank page at index 0
-            const lightGrey = [180, 180, 180];
-            const footerY = pageHeight - 10;
-            const dateText = moment().format('MM/DD/YYYY');
-            const centerText = 'Computer generated Receipt';
-
-            // Loop through all pages and add footer
-            for (let i = 1; i <= totalPages; i++) {
-                doc.setPage(i);
-                doc.setTextColor(lightGrey[0], lightGrey[1], lightGrey[2]);
-                doc.setFontSize(8);
-                doc.setFont('helvetica', 'normal');
-
-                // Date on the left side
-                doc.text(dateText, 20, footerY);
-
-                // Center: "Computer generated Receipt"
-                const centerTextWidth = doc.getTextWidth(centerText);
-                const centerX = (pageWidth - centerTextWidth) / 2;
-                doc.text(centerText, centerX, footerY);
-
-                // Page number on the right side
-                const pageNumber = `Page ${i} of ${totalPages}`;
-                const pageNumberWidth = doc.getTextWidth(pageNumber);
-                doc.text(pageNumber, pageWidth - 20 - pageNumberWidth, footerY);
-            }
+            // Add Footer
+            addPDFFooter(doc, {
+                organizationName,
+                reportType: 'Manual Punch Report',
+            });
 
             // Generate filename
             const filename = `clock-list-report-${filters.startdate || 'all'}-to-${filters.enddate || 'all'}-${moment().format('YYYYMMDD-HHmmss')}.pdf`;
