@@ -5,7 +5,7 @@ import { getAttendanceRecords, syncAttendance, type AttendanceRecord, type GetAt
 import { getAllBeds } from '@/lib/api/rooms';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
 import { getShelterLogo } from '@/lib/api/logos';
-import { setupPDFHeader } from '@/lib/utils/pdfHelpers';
+import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import Pagination from '@/components/Pagination';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
@@ -879,7 +879,7 @@ export default function AttendancePage() {
       const endDateFormatted = formatDateForDisplay(filters.enddate);
 
       // Setup PDF header with logos and shelter info
-      const { yPos: headerYPos } = await setupPDFHeader({
+      const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
         doc,
         user,
         reportTitle: 'Attendance Report',
@@ -888,6 +888,11 @@ export default function AttendancePage() {
         headerY: 15,
         selectedShelterId: selectedShelterId || undefined, // Pass selected shelter ID for admin
       });
+
+      // Get organization name for footer
+      const organizationName = user?.role === 'admin'
+        ? 'Ezattain'
+        : (currentShelter?.name || selectedShelter?.name || 'Ezattain');
 
       // Report details section
       let yPos = headerYPos;
@@ -1007,34 +1012,12 @@ export default function AttendancePage() {
         },
       });
 
-      // Add Footer
-      const totalPages = doc.internal.pages.length;
-      const lightGrey = [180, 180, 180];
-      const footerY = doc.internal.pageSize.getHeight() - 10;
-      const dateText = moment().format('MM/DD/YYYY');
-      const centerText = 'Computer generated Receipt';
-      const pageWidthForFooter = doc.internal.pageSize.getWidth();
-
-      // Loop through all pages and add footer
-      for (let i = 1; i <= totalPages; i++) {
-        doc.setPage(i);
-        doc.setTextColor(lightGrey[0], lightGrey[1], lightGrey[2]);
-        doc.setFontSize(8);
-        doc.setFont('helvetica', 'normal');
-
-        // Date on the left side
-        doc.text(dateText, 20, footerY);
-
-        // Center: "Computer generated Receipt"
-        const centerTextWidth = doc.getTextWidth(centerText);
-        const centerX = (pageWidthForFooter - centerTextWidth) / 2;
-        doc.text(centerText, centerX, footerY);
-
-        // Page number on the right side
-        const pageNumber = `Page ${i} of ${totalPages}`;
-        const pageNumberWidth = doc.getTextWidth(pageNumber);
-        doc.text(pageNumber, pageWidthForFooter - 20 - pageNumberWidth, footerY);
-      }
+      // Add Footer with column format
+      addPDFFooter(doc, {
+        organizationName,
+        reportType: 'Attendance Report',
+        format: 'column',
+      });
 
       // Generate filename with date range
       const filename = `attendance-report-${filters.startdate || 'all'}-to-${filters.enddate || 'all'}-${moment().format('YYYYMMDD-HHmmss')}.pdf`;

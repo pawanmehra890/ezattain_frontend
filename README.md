@@ -1,4 +1,4 @@
-# ShelterAdmin Management System
+# Ezattain Management System
 
 A modern, responsive admin panel for managing shelter operations built with Next.js 16 and TypeScript.
 

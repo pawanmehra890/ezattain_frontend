@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { getShelters, createShelter, updateShelterCredentials, deleteShelter, type Shelter, type CreateShelterRequest } from '@/lib/api/shelters';
+import { getOrganisations, type Organisation } from '@/lib/api/organisations';
 import { formatDateMDY } from '@/lib/utils/date';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
@@ -42,7 +43,9 @@ export default function SheltersPage() {
         zipCode: '',
         billingEmail: '',
         isActive: true,
+        organisationId: '',
     });
+    const [organisations, setOrganisations] = useState<Organisation[]>([]);
     const [credentialsData, setCredentialsData] = useState({
         email: '',
         password: '',
@@ -79,10 +82,24 @@ export default function SheltersPage() {
         return [...base, ...children];
     });
 
-    // Fetch shelters on mount
+    // Fetch shelters and organisations on mount
     useEffect(() => {
         fetchShelters();
+        fetchOrganisations();
     }, []);
+
+    const fetchOrganisations = async () => {
+        try {
+            const response = await getOrganisations();
+            if (response.error) {
+                console.error('Failed to fetch organisations:', response.error);
+            } else if (response.data?.data) {
+                setOrganisations(response.data.data);
+            }
+        } catch (error) {
+            console.error('Error fetching organisations:', error);
+        }
+    };
 
     const fetchShelters = async () => {
         setIsLoading(true);
@@ -147,10 +164,13 @@ export default function SheltersPage() {
             zipCode: '',
             billingEmail: '',
             isActive: true,
+            organisationId: '',
         });
     };
 
     const handleOpenEditModal = (shelter: Shelter) => {
+        // Extract organisationId from shelter if it exists
+        const organisationId = (shelter as any).organisationId || '';
         // Open same modal in "edit" mode with existing shelter data
         setEditingShelterId(shelter._id);
         setFormData({
@@ -369,6 +389,7 @@ export default function SheltersPage() {
                 zipCode: formData.zipCode.trim(), // Required field
                 ...(formData.billingEmail && formData.billingEmail.trim() && { billingEmail: formData.billingEmail.trim() }),
                 isActive: formData.isActive ?? true,
+                ...(formData.organisationId && formData.organisationId.trim() && { organisationId: formData.organisationId }),
             };
 
             // Debug: Log the phone number being sent
@@ -611,7 +632,11 @@ export default function SheltersPage() {
             });
 
             // Add Footer
-            addPDFFooter(doc);
+            // For shelters report, always use Ezattain as organization name
+            addPDFFooter(doc, {
+                organizationName: 'Ezattain',
+                reportType: 'Shelters Report',
+            });
 
             // Save PDF
             const fileName = `shelters-report-${moment().format('YYYY-MM-DD-HHmmss')}.pdf`;
@@ -1078,6 +1103,25 @@ export default function SheltersPage() {
                         {formData.billingEmail && formData.billingEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.billingEmail.trim()) && (
                             <p className="mt-1 text-xs text-red-500">Please enter a valid email address</p>
                         )}
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Organisation
+                        </label>
+                        <select
+                            value={formData.organisationId || ''}
+                            onChange={(e) => setFormData({ ...formData, organisationId: e.target.value })}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        >
+                            
+                            <option value="">-- Select an organisation  --</option>
+                            {organisations.map((org) => (
+                                <option key={org._id} value={org._id}>
+                                    {org.name} {org.country ? `(${org.country}${org.state ? `, ${org.state}` : ''})` : ''}
+                                </option>
+                            ))}
+                        </select>
                     </div>
 
                     <div>

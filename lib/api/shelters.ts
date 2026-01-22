@@ -41,6 +41,7 @@ export interface CreateShelterRequest {
     token?: string;
     customerId?: string | number;
     id?: string; // For update operations
+    organisationId?: string; // Organisation ID for linking shelter to organisation
 }
 
 export interface UpdateShelterCredentialsRequest {

@@ -16,8 +16,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ShelterAdmin - Management System",
-  description: "Shelter management system for admin operations",
+  title: "Ezattain - Management System",
+  description: "Ezattain management system for admin operations",
 };
 
 export default function RootLayout({

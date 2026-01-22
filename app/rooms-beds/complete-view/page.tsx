@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { getCompleteRoomsData, type CompleteRoomsData, type CompleteRoom, type CompleteRoomBed, type AssignmentHistoryEntry } from '@/lib/api/rooms';
-import { setupPDFHeader } from '@/lib/utils/pdfHelpers';
+import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import { useAuth } from '@/contexts/AuthContext';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
 import moment from 'moment';
@@ -173,7 +173,7 @@ export default function CompleteRoomsViewPage() {
             const generatedByName = user?.name || 'Admin';
 
             // Setup PDF header with logos and shelter info
-            const { yPos: headerYPos } = await setupPDFHeader({
+            const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
                 doc,
                 user,
                 reportTitle: 'Complete Rooms & Beds Report',
@@ -181,6 +181,11 @@ export default function CompleteRoomsViewPage() {
                 pageHeight,
                 headerY: 15,
             });
+            
+            // Get organization name for footer
+            const organizationName = user?.role === 'admin' 
+                ? 'Ezattain' 
+                : (currentShelter?.name || 'Ezattain');
 
             // Report details section
             let yPos = headerYPos;
@@ -298,6 +303,12 @@ export default function CompleteRoomsViewPage() {
                     5: { cellWidth: 25, halign: 'center' }, // Status
                     6: { cellWidth: 35, halign: 'left' }, // Assigned At
                 },
+            });
+
+            // Add Footer
+            addPDFFooter(doc, {
+                organizationName,
+                reportType: 'Complete Rooms & Beds Report',
             });
 
             // Generate filename

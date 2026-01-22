@@ -246,7 +246,7 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
                             <Icon name="building" className="w-6 h-6" />
                         </div>
                         <div>
-                            <h1 className="text-xl font-bold">ShelterAdmin</h1>
+                            <h1 className="text-xl font-bold">Ezattain</h1>
                             <p className="text-xs text-gray-400">Management System</p>
                         </div>
                     </div>

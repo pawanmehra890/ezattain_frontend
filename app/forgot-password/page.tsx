@@ -433,7 +433,7 @@ export default function ForgotPasswordPage() {
 
             {/* Footer */}
             <div className="absolute bottom-4 left-4 right-4 text-center text-primary-foreground/80 text-sm z-10">
-                © 2024 Shelter Management System. All rights reserved.
+                © 2024 Ezattain Management System. All rights reserved.
             </div>
         </div>
     );

@@ -71,11 +71,14 @@ export default function ProfilePage() {
             try {
                 if (user.role === 'shelter') {
                     const profile = await getShelterProfile();
+                    // Format phone number for display
+                    const phoneValue = profile.phone || '';
+                    const formattedPhone = phoneValue ? formatPhoneNumber(phoneValue) : '';
                     setShelterData({
                         name: profile.name || '',
                         address: profile.address || '',
                         city: profile.city || '',
-                        phone: profile.phone || '',
+                        phone: formattedPhone,
                         state: profile.state || '',
                         zipCode: profile.zipCode || '',
                         email: profile.email || '',
@@ -86,10 +89,13 @@ export default function ProfilePage() {
                     });
                 } else if (user.role === 'staff') {
                     const profile = await getEmployeeProfile();
+                    // Format phone number for display
+                    const phoneValue = profile.phone || '';
+                    const formattedPhone = phoneValue ? formatPhoneNumber(phoneValue) : '';
                     setEmployeeData({
                         fullName: profile.fullName || '',
                         email: profile.email || '',
-                        phone: profile.phone || '',
+                        phone: formattedPhone,
                         department: profile.department || '',
                         sex: profile.sex ?? 0,
                     });
@@ -463,7 +469,13 @@ export default function ProfilePage() {
                                     <input
                                         type="text"
                                         value={shelterData.zipCode}
-                                        onChange={(e) => setShelterData({ ...shelterData, zipCode: e.target.value })}
+                                        onChange={(e) => {
+                                            // Only allow numbers and limit to 5 digits
+                                            const value = e.target.value.replace(/\D/g, '').slice(0, 5);
+                                            setShelterData({ ...shelterData, zipCode: value });
+                                        }}
+
+
                                         className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                     />
                                 </div>
@@ -489,6 +501,12 @@ export default function ProfilePage() {
                                         className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                     />
                                 </div> */}
+                                {/* maxLength={7}
+                                onChange={(e) => {
+                                    // Only allow numbers and limit to 6 digits
+                                    const value = e.target.value.replace(/\D/g, '').slice(0, 7);
+                                    setFormData({ ...formData, caresId: value });
+                                }} */}
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                                         DHS ID
@@ -496,7 +514,12 @@ export default function ProfilePage() {
                                     <input
                                         type="text"
                                         value={shelterData.dhsid}
-                                        onChange={(e) => setShelterData({ ...shelterData, dhsid: e.target.value })}
+
+                                        onChange={(e) => {
+                                            // Only allow numbers and limit to 6 digits
+                                            const value = e.target.value.slice(0, 7);
+                                            setShelterData({ ...shelterData, dhsid: value });
+                                        }}
                                         className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                     />
                                 </div>

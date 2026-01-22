@@ -5,7 +5,7 @@ import { useState, useEffect } from "react";
 import { getCompleteRoomsData, type CompleteRoomsData, type CompleteRoom, type CompleteRoomBed, type AssignmentHistoryEntry } from '@/lib/api/rooms';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
 import { useAuth } from '@/contexts/AuthContext';
-import { setupPDFHeader } from '@/lib/utils/pdfHelpers';
+import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import toast from 'react-hot-toast';
 import moment from 'moment';
 import jsPDF from 'jspdf';
@@ -112,7 +112,7 @@ const BedsReport = () => {
             const generatedByName = user?.name || 'Admin';
 
             // Setup PDF header
-            const { yPos: headerYPos } = await setupPDFHeader({
+            const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
                 doc,
                 user,
                 reportTitle: 'Complete Rooms & Beds Report',
@@ -121,6 +121,11 @@ const BedsReport = () => {
                 headerY: 15,
                 selectedShelterId: selectedShelter !== 'all' ? selectedShelter : undefined,
             });
+            
+            // Get organization name for footer
+            const organizationName = user?.role === 'admin' 
+                ? 'Ezattain' 
+                : (currentShelter?.name || 'Ezattain');
 
             let yPos = headerYPos;
             doc.setFontSize(10);
@@ -222,6 +227,12 @@ const BedsReport = () => {
                     5: { cellWidth: 25, halign: 'center' },
                     6: { cellWidth: 35, halign: 'left' },
                 },
+            });
+
+            // Add Footer
+            addPDFFooter(doc, {
+                organizationName,
+                reportType: 'Complete Rooms & Beds Report',
             });
 
             doc.save(`beds-report-${moment().format('YYYYMMDD-HHmmss')}.pdf`);

@@ -555,7 +555,7 @@ export default function WorkOrdersPage() {
             const generatedByName = user?.name || 'Admin';
 
             // Setup PDF header with logos and shelter info
-            const { yPos: headerYPos } = await setupPDFHeader({
+            const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
                 doc,
                 user,
                 reportTitle: 'Work Orders Report',
@@ -564,6 +564,11 @@ export default function WorkOrdersPage() {
                 headerY: 15,
                 selectedShelterId: selectedShelterId || undefined,
             });
+
+            // Get organization name for footer
+            const organizationName = user?.role === 'admin'
+                ? 'Ezattain'
+                : (currentShelter?.name || 'Ezattain');
 
             // Report details section
             let yPos = headerYPos;
@@ -613,7 +618,7 @@ export default function WorkOrdersPage() {
             });
 
             // Define column headers
-            const headers = ['S. No', 'Work Title', 'Requester', 'Location', 'Priority', 'Status', 'Request Date'];
+            const headers = ['S. No', 'Work Order Title', 'Requester', 'Location', 'Priority', 'Status', 'Request Date'];
             if (isAdmin) {
                 headers.push('Shelter');
             }
@@ -674,7 +679,10 @@ export default function WorkOrdersPage() {
             });
 
             // Add Footer
-            addPDFFooter(doc);
+            addPDFFooter(doc, {
+                organizationName,
+                reportType: 'Work Orders Report',
+            });
 
             // Save PDF
             const fileName = `work-orders-report-${moment().format('YYYY-MM-DD-HHmmss')}.pdf`;
@@ -803,7 +811,7 @@ export default function WorkOrdersPage() {
                                         S. No
                                     </th>
                                     <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
-                                        Work       Title
+                                        Work  Order    Title
                                     </th>
                                     <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
                                         Requester
@@ -1003,18 +1011,7 @@ export default function WorkOrdersPage() {
                         />
                     </div>
 
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                            Work       Title <span className="text-red-500">*</span>
-                        </label>
-                        <input
-                            type="text"
-                            value={formData.title}
-                            onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                            required
-                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                    </div>
+
 
                     <div className="grid grid-cols-3 gap-4">
                         <div>
@@ -1077,7 +1074,7 @@ export default function WorkOrdersPage() {
                             <option value="low">Low</option>
                             <option value="medium">Medium</option>
                             <option value="high">High</option>
-                            <option value="urgent">Urgent</option>
+
                         </select>
                     </div>
 
@@ -1166,6 +1163,18 @@ export default function WorkOrdersPage() {
                             className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                     </div>
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            Work    Order Title <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                            type="text"
+                            value={formData.title}
+                            onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                            required
+                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                    </div>
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
@@ -1233,7 +1242,6 @@ export default function WorkOrdersPage() {
                             <option value="low">Low</option>
                             <option value="medium">Medium</option>
                             <option value="high">High</option>
-                            <option value="urgent">Urgent</option>
                         </select>
                     </div>
 
@@ -1271,7 +1279,7 @@ export default function WorkOrdersPage() {
                         />
                     </div>
 
-                    <div className="flex items-center">
+                    <div className="flex items-center hidden">
                         <input
                             type="checkbox"
                             checked={editFormData.completedWorkInspected}

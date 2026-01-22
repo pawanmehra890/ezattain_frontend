@@ -73,7 +73,7 @@ export default function LoginPage() {
                         </svg>
                     </div>
                     <h1 className="text-2xl font-bold bg-linear-to-r from-primary to-chart-4 bg-clip-text text-transparent">
-                        Shelter Management
+                        Ezattain Management
                     </h1>
                     <p className="text-muted-foreground mt-1">
                         Sign in to access your dashboard
@@ -179,7 +179,7 @@ export default function LoginPage() {
 
             {/* Decorative footer */}
             <div className="absolute bottom-4 left-4 right-4 text-center text-primary-foreground/80 text-sm z-10">
-                © 2024 Shelter Management System. All rights reserved.
+                © 2024 Ezattain Management System. All rights reserved.
             </div>
         </div>
     );

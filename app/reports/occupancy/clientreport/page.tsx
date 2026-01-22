@@ -71,7 +71,10 @@ const ClientsReport = () => {
           headers['Authorization'] = `Bearer ${token}`;
         }
 
+
             let url = `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/dashboard/clients-report?period=${selectedPeriod}`;
+
+
 
         if (selectedShelter && selectedShelter !== 'all') {
           url += `&shelterId=${selectedShelter}`;

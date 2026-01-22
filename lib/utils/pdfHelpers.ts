@@ -12,6 +12,8 @@ export interface PDFHeaderOptions {
   pageHeight: number;
   headerY?: number;
   selectedShelterId?: string; // Optional: for admin users to select a specific shelter
+  hideAdminLogo?: boolean; // Optional: hide admin logo (for employees PDF when admin)
+  useShelterLogoOnLeft?: boolean; // Optional: use shelter logo on left instead of admin logo (for employees PDF when shelter user)
 }
 
 export interface PDFHeaderResult {
@@ -47,24 +49,47 @@ const convertImageUrlToBase64 = async (imageUrl: string): Promise<string | null>
  * Setup PDF header with logos and shelter information
  */
 export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHeaderResult> {
-  const { doc, user, reportTitle, pageWidth, pageHeight, headerY = 15, selectedShelterId } = options;
+  const { doc, user, reportTitle, pageWidth, pageHeight, headerY = 15, selectedShelterId, hideAdminLogo = false, useShelterLogoOnLeft = false } = options;
 
   let adminLogoBase64: string | null = null;
   let shelterLogoBase64: string | null = null;
   let currentShelter: any = null;
 
-  try {
-    // Always fetch admin logo for left side
-    const adminLogoResponse = await getAdminLogo();
-    if (adminLogoResponse.data) {
-      if (adminLogoResponse.data.logo) {
-        adminLogoBase64 = await convertImageUrlToBase64(adminLogoResponse.data.logo);
-      } else if (adminLogoResponse.data.file) {
-        adminLogoBase64 = adminLogoResponse.data.file;
+  // For employees PDF: if shelter user, get logo from localStorage for LEFT side
+  let leftSideLogoBase64: string | null = null;
+  if (useShelterLogoOnLeft && user?.role === 'shelter') {
+    // Get shelter logo from localStorage for LEFT side
+    if (typeof window !== 'undefined') {
+      const storedLogo = localStorage.getItem('shelter_logo');
+      if (storedLogo) {
+        // If it's already a base64 data URL, use it directly
+        if (storedLogo.startsWith('data:')) {
+          leftSideLogoBase64 = storedLogo;
+        } else if (storedLogo.startsWith('http')) {
+          // If it's a URL, convert to base64
+          leftSideLogoBase64 = await convertImageUrlToBase64(storedLogo);
+        } else {
+          // Assume it's base64 without data: prefix, add it
+          leftSideLogoBase64 = storedLogo.startsWith('/9j/') || storedLogo.startsWith('iVBORw0KG') 
+            ? `data:image/png;base64,${storedLogo}` 
+            : storedLogo;
+        }
       }
     }
-  } catch (error) {
-    console.error('Failed to fetch admin logo:', error);
+  } else if (!hideAdminLogo) {
+    // Fetch admin logo for left side (unless hidden)
+    try {
+      const adminLogoResponse = await getAdminLogo();
+      if (adminLogoResponse.data) {
+        if (adminLogoResponse.data.logo) {
+          adminLogoBase64 = await convertImageUrlToBase64(adminLogoResponse.data.logo);
+        } else if (adminLogoResponse.data.file) {
+          adminLogoBase64 = adminLogoResponse.data.file;
+        }
+      }
+    } catch (error) {
+      console.error('Failed to fetch admin logo:', error);
+    }
   }
 
   // If shelter user, fetch shelter details and logo
@@ -78,7 +103,7 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
         const shelterResponse = await getCurrentShelter();
         if (shelterResponse.data) {
           currentShelter = shelterResponse.data;
-          // Fetch shelter logo
+          // Always fetch shelter logo from API for RIGHT side
           if (currentShelter.logo) {
             shelterLogoBase64 = await convertImageUrlToBase64(currentShelter.logo);
           } else {
@@ -107,14 +132,36 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
       console.error('Failed to fetch shelter details:', error);
     }
   }
+  
+  // For shelter users using logo on left (employees PDF), also get shelter details for footer
+  if (useShelterLogoOnLeft && user?.role === 'shelter' && !currentShelter) {
+    try {
+      const shelterResponse = await getCurrentShelter();
+      if (shelterResponse.data) {
+        currentShelter = shelterResponse.data;
+      }
+    } catch (error) {
+      console.error('Failed to fetch shelter details:', error);
+    }
+  }
 
   const leftLogoX = 20;
   const rightLogoX = pageWidth - 20;
   const logoSize = 24; // Increased from 16 to 24 for larger logos
   let yPos = headerY;
 
-  // Add admin logo on the left side if available
-  if (adminLogoBase64) {
+  // For employees PDF with shelter user: show shelter logo on left from localStorage
+  if (useShelterLogoOnLeft && leftSideLogoBase64) {
+    try {
+      doc.addImage(leftSideLogoBase64, 'PNG', leftLogoX, yPos - logoSize / 2, logoSize, logoSize);
+    } catch (error) {
+      console.error('Failed to add shelter logo to PDF:', error);
+      doc.setDrawColor(200, 200, 200);
+      doc.setLineWidth(0.5);
+      doc.circle(leftLogoX + logoSize / 2, yPos, logoSize / 2, 'S');
+    }
+  } else if (!hideAdminLogo && adminLogoBase64) {
+    // Add admin logo on the left side if available (and not hidden)
     try {
       doc.addImage(adminLogoBase64, 'PNG', leftLogoX, yPos - logoSize / 2, logoSize, logoSize);
     } catch (error) {
@@ -123,13 +170,15 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
       doc.setLineWidth(0.5);
       doc.circle(leftLogoX + logoSize / 2, yPos, logoSize / 2, 'S');
     }
-  } else {
+  } else if (!hideAdminLogo && !useShelterLogoOnLeft) {
+    // Show placeholder circle if no logo and not hidden
     doc.setDrawColor(200, 200, 200);
     doc.setLineWidth(0.5);
     doc.circle(leftLogoX + logoSize / 2, yPos, logoSize / 2, 'S');
   }
 
   // Add shelter logo on the right side if shelter user or admin with selected shelter
+  // Always show on right side (even if also showing on left for employees PDF)
   if ((user?.role === 'shelter' || (user?.role === 'admin' && selectedShelterId)) && shelterLogoBase64) {
     try {
       doc.addImage(shelterLogoBase64, 'PNG', rightLogoX - logoSize, yPos - logoSize / 2, logoSize, logoSize);
@@ -209,12 +258,22 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
 /**
  * Add standardized footer to PDF
  */
-export const addPDFFooter = (doc: jsPDF) => {
+export interface PDFFooterOptions {
+  organizationName: string; // "Ezattain" for admin, shelter name for shelter users
+  reportType: string; // e.g., "Attendance Report", "Clients Report", etc.
+  format?: 'horizontal' | 'column'; // Footer format: horizontal (default) or column (stacked vertically)
+}
+
+export const addPDFFooter = (doc: jsPDF, options: PDFFooterOptions) => {
+  const { organizationName, reportType, format = '' } = options;
   const totalPages = doc.internal.pages.length - 1;
-  const footerY = doc.internal.pageSize.getHeight() - 10;
-  const dateText = moment().format('MM/DD/YYYY');
-  const centerText = 'Computer generated Receipt';
   const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+
+  // Date and time
+  const dateText = moment().format('MM/DD/YYYY');
+  const timeText = moment().format('HH:mm:ss');
+  const dateTimeText = `${dateText} ${timeText}`;
 
   // Loop through all pages and add footer
   for (let i = 1; i <= totalPages; i++) {
@@ -224,17 +283,54 @@ export const addPDFFooter = (doc: jsPDF) => {
     doc.setFontSize(8);
     doc.setFont('helvetica', 'normal');
 
-    // Date on the left side
-    doc.text(dateText, 20, footerY);
+    if (format === 'column') {
+      // Column format: Date/time on left, stacked center text, page number on right
+      const footerY = pageHeight - 15;
+      const lineHeight = 4;
 
-    // Center: "Computer generated Receipt"
-    const centerTextWidth = doc.getTextWidth(centerText);
-    const centerX = (pageWidth - centerTextWidth) / 2;
-    doc.text(centerText, centerX, footerY);
+      // Date and time on left side
+      doc.text(dateTimeText, 20, footerY);
 
-    // Page number on the right side
-    const pageNumber = `Page ${i} of ${totalPages}`;
-    const pageNumberWidth = doc.getTextWidth(pageNumber);
-    doc.text(pageNumber, pageWidth - 20 - pageNumberWidth, footerY);
+      // Center text stacked vertically - each line individually center aligned
+      const centerTexts = [
+        organizationName,
+        reportType,
+        'Computer Generated Report'
+      ];
+
+      // Draw center texts vertically - each line center aligned individually
+      centerTexts.forEach((text, index) => {
+        const textWidth = doc.getTextWidth(text);
+        const centerX = (pageWidth - textWidth) / 2;
+        doc.text(text, centerX, footerY + (index * lineHeight));
+      });
+
+      // Page number on right side
+      const pageNumber = `Page ${i} of ${totalPages}`;
+      const pageNumberWidth = doc.getTextWidth(pageNumber);
+      doc.text(pageNumber, pageWidth - 20 - pageNumberWidth, footerY);
+    } else {
+      // Horizontal format (default): Date on left, text in center, time on right
+      const footerLine1 = `${organizationName} | ${reportType} | Computer Generated Report`;
+
+      // First line: Date on left, organization name | report type | Computer Generated Report in center
+      const footerY1 = pageHeight - 15;
+      doc.text(dateText, 20, footerY1);
+
+      // Center text
+      const centerTextWidth = doc.getTextWidth(footerLine1);
+      const centerX = (pageWidth - centerTextWidth) / 2;
+      doc.text(footerLine1, centerX, footerY1);
+
+      // Time on right side
+      const timeTextWidth = doc.getTextWidth(timeText);
+      doc.text(timeText, pageWidth - 20 - timeTextWidth, footerY1);
+
+      // Second line: Page number on right
+      const footerY2 = pageHeight - 10;
+      const pageNumber = `Page ${i} of ${totalPages}`;
+      const pageNumberWidth = doc.getTextWidth(pageNumber);
+      doc.text(pageNumber, pageWidth - 20 - pageNumberWidth, footerY2);
+    }
   }
 };

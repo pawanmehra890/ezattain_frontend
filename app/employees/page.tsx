@@ -19,7 +19,7 @@ import { formatDateMDY } from '@/lib/utils/date';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 import { filterNumbersFromName } from '@/lib/utils/nameValidation';
 import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
-import { setupPDFHeader } from '@/lib/utils/pdfHelpers';
+import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import Modal from '@/components/Modal';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
@@ -73,6 +73,7 @@ export default function EmployeesPage() {
     password: '',
   });
   const [departments, setDepartments] = useState<DepartmentApi[]>([]);
+  const [isInitializing, setIsInitializing] = useState(true);
 
   // Design-only: per-employee route visibility (UI only for now)
   const [isPermissionsModalOpen, setIsPermissionsModalOpen] = useState(false);
@@ -104,6 +105,7 @@ export default function EmployeesPage() {
   useEffect(() => {
     // Sync departments first, then fetch data
     const initializeData = async () => {
+      setIsInitializing(true);
       // Sync departments from live server to database
       try {
         await syncDepartments();
@@ -115,15 +117,20 @@ export default function EmployeesPage() {
       await fetchDepartments();
       // Only fetch shelters if user is admin
       if (user?.role === 'admin') {
-        fetchShelters();
+        await fetchShelters();
       }
-      fetchEmployees();
+      // Fetch employees once after all initialization is complete
+      await fetchEmployees();
+      setIsInitializing(false);
     };
     initializeData();
   }, [user?.role]);
 
   // Fetch employees when search query, shelter, or department changes (with debounce for search)
+  // Only run after initialization is complete
   useEffect(() => {
+    if (isInitializing) return; // Don't run during initialization
+    
     const timeoutId = setTimeout(() => {
       fetchEmployees({
         shelterId: selectedShelterId || undefined,
@@ -133,7 +140,7 @@ export default function EmployeesPage() {
     }, searchQuery ? 500 : 0); // 500ms debounce only for search, immediate for filters
 
     return () => clearTimeout(timeoutId);
-  }, [searchQuery, selectedShelterId, selectedDepartmentId]);
+  }, [searchQuery, selectedShelterId, selectedDepartmentId, isInitializing]);
 
   const fetchEmployees = async (filters?: { shelterId?: string; departmentId?: string | number; search?: string }) => {
     setIsLoading(true);
@@ -477,14 +484,24 @@ export default function EmployeesPage() {
       }
 
       // Setup PDF header with logos and shelter info
-      const { yPos: headerYPos } = await setupPDFHeader({
+      // For shelter users: use shelter logo on left from localStorage
+      // For admin: don't show admin logo, but show shelter logo on right if shelter selected
+      const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
         doc,
         user,
         reportTitle: 'Employees Report',
         pageWidth,
         pageHeight,
         headerY: 15,
+        hideAdminLogo: true, // Always hide admin logo for employees PDF
+        useShelterLogoOnLeft: user?.role === 'shelter', // Use shelter logo on left for shelter users
+        selectedShelterId: user?.role === 'admin' ? (selectedShelterId || undefined) : undefined, // Pass selected shelter for admin
       });
+
+      // Get organization name for footer
+      const organizationName = user?.role === 'admin'
+        ? 'Ezattain'
+        : (currentShelter?.name || companyName || 'Ezattain');
 
       // Report details section
       let yPos = headerYPos;
@@ -566,32 +583,12 @@ export default function EmployeesPage() {
       });
 
 
-      const totalPages = doc.internal.pages.length;
-      const lightGrey = [180, 180, 180];
-      const footerY = pageHeight - 10;
-      const dateText = moment().format('MM/DD/YYYY');
-      const centerText = 'Computer generated Receipt';
-
-      // Loop through all pages and add footer
-      for (let i = 1; i <= totalPages; i++) {
-        doc.setPage(i);
-        doc.setTextColor(lightGrey[0], lightGrey[1], lightGrey[2]);
-        doc.setFontSize(8);
-        doc.setFont('helvetica', 'normal');
-
-        // Date on the left side
-        doc.text(dateText, 20, footerY);
-
-        // Center: "Computer generated Receipt"
-        const centerTextWidth = doc.getTextWidth(centerText);
-        const centerX = (pageWidth - centerTextWidth) / 2;
-        doc.text(centerText, centerX, footerY);
-
-        // Page number on the right side
-        const pageNumber = `Page ${i} of ${totalPages}`;
-        const pageNumberWidth = doc.getTextWidth(pageNumber);
-        doc.text(pageNumber, pageWidth - 20 - pageNumberWidth, footerY);
-      }
+      // Add Footer with column format
+      addPDFFooter(doc, {
+        organizationName,
+        reportType: 'Employees Report',
+        format: 'column',
+      });
       // Save PDF
       const fileName = `employees-report-${moment().format('YYYY-MM-DD-HHmmss')}.pdf`;
       doc.save(fileName);
