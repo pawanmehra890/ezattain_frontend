@@ -31,7 +31,7 @@ export default function RoomsBedsPage() {
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
   const [bedStatusData, setBedStatusData] = useState({
     bedNumber: '',
-    status: 'vacant' as 'vacant' | 'out of order',
+    status: 'vacant' as 'vacant' | 'out of order' | 'occupied',
   });
   const [isUpdatingBedStatus, setIsUpdatingBedStatus] = useState(false);
   const [isDeleteRoomModalOpen, setIsDeleteRoomModalOpen] = useState(false);
@@ -76,8 +76,8 @@ export default function RoomsBedsPage() {
         }
       };
       fetchShelters();
-    } else if (user?.role === 'shelter' && user?.shelterId) {
-      // For shelter users, set their shelter ID
+    } else if ((user?.role === 'shelter' || user?.role === 'staff') && user?.shelterId) {
+      // For shelter and staff users, set their shelter ID
       setSelectedShelterId(user.shelterId);
     }
   }, [user?.role, user?.shelterId]);
@@ -95,7 +95,7 @@ export default function RoomsBedsPage() {
       // Add shelter filter
       if (selectedShelterId) {
         filters.shelterId = selectedShelterId;
-      } else if (user?.role === 'shelter' && user?.shelterId) {
+      } else if ((user?.role === 'shelter' || user?.role === 'staff') && user?.shelterId) {
         filters.shelterId = user.shelterId;
       }
 
@@ -301,7 +301,7 @@ export default function RoomsBedsPage() {
     const bedStatus = bed.status || (bed.isActive ? 'vacant' : 'out of order');
     setBedStatusData({
       bedNumber: bed.bedNumber,
-      status: bedStatus === 'vacant' ? 'vacant' : 'out of order',
+      status: bedStatus === 'occupied' ? 'occupied' : bedStatus === 'vacant' ? 'vacant' : 'out of order',
     });
     setIsBedStatusModalOpen(true);
   };
@@ -312,7 +312,7 @@ export default function RoomsBedsPage() {
     setSelectedRoom(null);
     setBedStatusData({
       bedNumber: '',
-      status: 'vacant',
+      status: 'vacant' as 'vacant' | 'out of order' | 'occupied',
     });
   };
 
@@ -540,6 +540,8 @@ export default function RoomsBedsPage() {
     }
   };
 
+  const Staff = user?.role === 'staff';
+
   // Handle file upload
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -676,10 +678,10 @@ export default function RoomsBedsPage() {
         headerY: 15,
         selectedShelterId: selectedShelterId || undefined,
       });
-      
+
       // Get organization name for footer
-      const organizationName = user?.role === 'admin' 
-        ? 'Ezattain' 
+      const organizationName = user?.role === 'admin'
+        ? 'Ezattain'
         : (currentShelter?.name || 'Ezattain');
 
       // Report details section
@@ -1002,6 +1004,7 @@ export default function RoomsBedsPage() {
                           Shelter
                         </th>
                       )}
+
                       {user?.role !== 'admin' && (
                         <th className="px-4 py-2 text-left text-xs font-bold tracking-wider whitespace-nowrap">
                           Action
@@ -1063,6 +1066,7 @@ export default function RoomsBedsPage() {
                               {permissions.canManageRooms && (
                                 <div className="flex items-center gap-2">
                                   {bed.assignedUserId || bed.status === 'occupied' ? (
+
                                     <button
                                       onClick={() => handleUnassignBedClick(room, bed)}
                                       className="text-orange-600 dark:text-orange-400 hover:text-orange-800 dark:hover:text-orange-600"
@@ -1114,20 +1118,22 @@ export default function RoomsBedsPage() {
                                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                                     </svg>
                                   </button>
-                                  <button
-                                    onClick={() => handleDeleteBedClick(room, bed)}
-                                    className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600"
-                                    title="Delete Bed"
-                                  >
-                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                      <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth={2}
-                                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                                      />
-                                    </svg>
-                                  </button>
+                                  {user?.role !== 'staff' && (
+                                    <button
+                                      onClick={() => handleDeleteBedClick(room, bed)}
+                                      className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600"
+                                      title="Delete Bed"
+                                    >
+                                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                          strokeWidth={2}
+                                          d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                                        />
+                                      </svg>
+                                    </button>
+                                  )}
                                 </div>
                               )}
                             </td>
@@ -1345,7 +1351,7 @@ export default function RoomsBedsPage() {
             </label>
             <select
               value={bedStatusData.status}
-              onChange={(e) => setBedStatusData({ ...bedStatusData, status: e.target.value as 'vacant' | 'out of order' })}
+              onChange={(e) => setBedStatusData({ ...bedStatusData, status: e.target.value as 'vacant' | 'out of order' | 'occupied' })}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               required
             >

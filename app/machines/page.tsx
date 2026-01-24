@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
-import { addDevice, getDevices, getDeviceStatus, updateDevice, type AddDeviceRequest, type UpdateDeviceRequest, type Device, getDeviceTypeLabel } from '@/lib/api/machines';
+import { addDevice, getDevices, getDeviceStatus, updateDevice, deleteDevice, requestDeviceDeletion, type AddDeviceRequest, type UpdateDeviceRequest, type Device, getDeviceTypeLabel } from '@/lib/api/machines';
+import ConfirmationModal from '@/components/ConfirmationModal';
 import { getDepartments, syncDepartments } from '@/lib/api/departments';
 import { getShelters } from '@/lib/api/shelters';
 import Modal from '@/components/Modal';
@@ -51,6 +52,11 @@ export default function MachinesPage() {
         location: '',
         shelterId: '',
     });
+
+    // Delete states
+    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+    const [deviceToDelete, setDeviceToDelete] = useState<Device | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
 
     // Fetch departments, shelters and devices on mount (with auto-sync for departments)
     useEffect(() => {
@@ -320,6 +326,58 @@ export default function MachinesPage() {
             : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200';
     };
 
+    // Handle delete device click
+    const handleDeleteClick = (device: Device) => {
+        setDeviceToDelete(device);
+        setIsDeleteModalOpen(true);
+    };
+
+    // Handle delete confirmation
+    const handleDeleteConfirm = async () => {
+        if (!deviceToDelete) return;
+
+        setIsDeleting(true);
+        try {
+            if (user?.role === 'admin') {
+                // Admin can directly delete
+                const response = await deleteDevice(deviceToDelete.series);
+                if (response.error) {
+                    toast.error(response.error);
+                } else {
+                    toast.success('Device deleted successfully!');
+                    setIsDeleteModalOpen(false);
+                    setDeviceToDelete(null);
+                    await fetchDevices();
+                }
+            } else if (user?.role === 'shelter') {
+                // Shelter sends delete request to admin
+                const response = await requestDeviceDeletion(deviceToDelete.series);
+                if (response.error) {
+                    toast.error(response.error);
+                } else {
+                    toast.success('Delete request sent successfully! An email has been sent to the admin for review.', { duration: 5000 });
+                    setIsDeleteModalOpen(false);
+                    setDeviceToDelete(null);
+                }
+            }
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to process delete request');
+        } finally {
+            setIsDeleting(false);
+        }
+    };
+
+    // Get delete modal message based on role
+    const getDeleteModalMessage = () => {
+        if (!deviceToDelete) return '';
+
+        if (user?.role === 'admin') {
+            return `Are you sure you want to permanently delete device "${deviceToDelete.name}" (Serial: ${deviceToDelete.series})? This action cannot be undone.`;
+        } else {
+            return `Are you sure you want to request deletion of device "${deviceToDelete.name}" (Serial: ${deviceToDelete.series})? An email with all device details will be sent to the admin for review and approval.`;
+        }
+    };
+
     return (
         <div>
             <div className="mb-6">
@@ -505,7 +563,7 @@ export default function MachinesPage() {
                                                 {device.updatedAt ? formatDateMDY(device.updatedAt) : '-'}
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                                                <div className="flex flex-col items-start gap-2">
+                                                <div className="flex flex-row items-start gap-2">
                                                     {(permissions.canManageDevices || user?.role === 'admin') && (
                                                         <button
                                                             onClick={() => handleCheckStatus(device.series)}
@@ -541,6 +599,18 @@ export default function MachinesPage() {
                                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                                                             </svg>
                                                             Update
+                                                        </button>
+                                                    )}
+                                                    {(user?.role === 'admin' || user?.role === 'shelter') && (
+                                                        <button
+                                                            onClick={() => handleDeleteClick(device)}
+                                                            className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-md transition-colors"
+                                                            title={user?.role === 'admin' ? 'Delete Device' : 'Request Delete'}
+                                                        >
+                                                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                                            </svg>
+                                                            {user?.role === 'admin' ? 'Delete' : 'Request Delete'}
                                                         </button>
                                                     )}
                                                 </div>
@@ -742,6 +812,22 @@ export default function MachinesPage() {
                     </div>
                 </form>
             </Modal>
+
+            {/* Delete Device Confirmation Modal */}
+            <ConfirmationModal
+                isOpen={isDeleteModalOpen}
+                onClose={() => {
+                    setIsDeleteModalOpen(false);
+                    setDeviceToDelete(null);
+                }}
+                onConfirm={handleDeleteConfirm}
+                title={user?.role === 'admin' ? 'Delete Device' : 'Request Device Deletion'}
+                message={getDeleteModalMessage()}
+                confirmText={user?.role === 'admin' ? 'Delete' : 'Send Request'}
+                cancelText="Cancel"
+                confirmButtonColor="red"
+                isLoading={isDeleting}
+            />
 
             {/* Update Device Modal */}
             <Modal

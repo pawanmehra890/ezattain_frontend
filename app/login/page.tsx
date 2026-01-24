@@ -66,18 +66,9 @@ export default function LoginPage() {
 
             {/* Login Card */}
             <div className="relative z-10 w-full max-w-md shadow-2xl border-0 bg-card/95 backdrop-blur-md rounded-lg animate-fade-in-scale">
-                <div className="text-center pb-2 pt-8 px-8">
-                    <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-linear-to-br from-primary to-chart-4 shadow-lg animate-fade-in">
-                        <svg className="h-8 w-8 text-primary-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-                        </svg>
-                    </div>
-                    <h1 className="text-2xl font-bold bg-linear-to-r from-primary to-chart-4 bg-clip-text text-transparent">
-                        Ezattain Management
-                    </h1>
-                    <p className="text-muted-foreground mt-1">
-                        Sign in to access your dashboard
-                    </p>
+                <div className="text-center pb-2 pt-8 px-8 w-[250px] mx-auto">
+                    <img src={'./logo.png'} alt="Shelter Logo" className=" " />
+
                 </div>
 
                 <div className="pt-4 px-8 pb-8">
