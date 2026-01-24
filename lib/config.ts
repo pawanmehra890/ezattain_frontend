@@ -22,6 +22,8 @@ export const API_CONFIG = {
       ADD: '/devices/add',
       UPDATE: (series: string) => `/devices/update/${series}`,
       STATUS: (series: string) => `/devices/status?series=${series}`,
+      DELETE: (series: string) => `/devices/${series}`,
+      DELETE_REQUEST: (series: string) => `/devices/${series}/delete-request`,
     },
     ATTENDANCE: {
       BASE: '/attendance',

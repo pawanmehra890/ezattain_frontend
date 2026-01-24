@@ -102,6 +102,7 @@ export default function WorkOrdersPage() {
 
     const isShelter = user?.role === 'shelter';
     const isAdmin = user?.role === 'admin';
+    const Staff = user?.role === 'staff';
 
     // Helper function to get shelter name
     const getShelterName = (order: WorkOrder): string => {
@@ -721,7 +722,7 @@ export default function WorkOrdersPage() {
                         </svg>
                         Export PDF
                     </button>
-                    {isShelter && (
+                    {(isShelter || Staff) && (
                         <button
                             onClick={() => setIsCreateModalOpen(true)}
                             className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md transition-colors"

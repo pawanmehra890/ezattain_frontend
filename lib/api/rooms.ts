@@ -133,7 +133,7 @@ export interface CreateRoomWithBedsRequest {
 
 export interface UpdateBedStatusRequest {
   bedNumber: string;
-  status: 'vacant' | 'out of order';
+  status: 'vacant' | 'out of order' | 'occupied';
 }
 
 export interface ApiResponse<T> {

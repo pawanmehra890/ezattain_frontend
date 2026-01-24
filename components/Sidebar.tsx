@@ -1,14 +1,16 @@
 'use client';
 
-import { useState, ReactElement, useMemo } from 'react';
+import { useState, ReactElement, useMemo, useRef, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { navigationItems, getFilteredNavigationItems } from '@/lib/routes';
 import { routes } from '@/lib/routes';
+import { useRouter, usePathname } from 'next/navigation';
+
 
 // Icon components
 const Icon = ({ name, className }: { name: string; className?: string }) => {
+
     const iconClass = `w-5 h-5 ${className || ''}`;
 
     const icons: Record<string, ReactElement> = {
@@ -152,6 +154,7 @@ interface NavItemProps {
 }
 
 function NavItemComponent({ item, pathname, isOpen, onToggle }: NavItemProps) {
+
     const hasChildren = item.children && item.children.length > 0;
     const isActive = pathname === item.path || (hasChildren && item.children?.some(child => pathname === child.path));
     const isExpanded = isOpen;
@@ -212,8 +215,13 @@ function NavItemComponent({ item, pathname, isOpen, onToggle }: NavItemProps) {
 
 export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
     const pathname = usePathname();
-    const { user, logout } = useAuth();
+    const router = useRouter();
+    const { user, logout, isAuthenticated } = useAuth();
     const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
+    const hasRedirected = useRef<boolean>(false);
+    const idleTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+    const IDLE_TIMEOUT = 10 * 60 * 1000 // 2 seconds idle timeout
 
     // Filter navigation items based on user role
     const filteredNavigationItems = useMemo(() => {
@@ -223,6 +231,65 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
     const toggleItem = (label: string) => {
         setExpandedItems(prev => ({ ...prev, [label]: !prev[label] }));
     };
+
+    // 🔹 Reset idle timer - called on user activity
+    const resetIdleTimer = () => {
+        if (idleTimerRef.current) {
+            clearTimeout(idleTimerRef.current);
+        }
+
+        // Only set timer if user is authenticated
+        if (isAuthenticated) {
+            idleTimerRef.current = setTimeout(() => {
+                logout();
+                router.replace(routes.login);
+            }, IDLE_TIMEOUT);
+        }
+    };
+
+    // 🔹 Idle session listener - logout after inactivity
+    useEffect(() => {
+        if (!isAuthenticated) return;
+
+        const events: (keyof WindowEventMap)[] = [
+            'mousemove',
+            'mousedown',
+            'keydown',
+            'scroll',
+            'touchstart',
+            'click',
+        ];
+
+        events.forEach(event =>
+            window.addEventListener(event, resetIdleTimer)
+        );
+
+        resetIdleTimer(); // Start timer
+
+        return () => {
+            if (idleTimerRef.current) {
+                clearTimeout(idleTimerRef.current);
+            }
+            events.forEach(event =>
+                window.removeEventListener(event, resetIdleTimer)
+            );
+        };
+    }, [isAuthenticated]);
+
+    // 🔹 Initial route redirect - only run once when pathname is '/'
+    useEffect(() => {
+        if (hasRedirected.current) return;
+
+        if (pathname === '/') {
+            hasRedirected.current = true;
+
+            if (isAuthenticated) {
+                router.replace(routes.dashboard);
+            } else {
+                router.replace(routes.login);
+            }
+        }
+    }, [isAuthenticated, pathname, router]);
 
     return (
         <>
@@ -240,14 +307,13 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
                     } w-64 flex flex-col`}
             >
                 {/* Header */}
-                <div className="p-6 border-b border-gray-700">
-                    <div className="flex items-center gap-3 mb-2">
-                        <div className="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center">
-                            <Icon name="building" className="w-6 h-6" />
-                        </div>
-                        <div>
-                            <h1 className="text-xl font-bold">Ezattain</h1>
-                            <p className="text-xs text-gray-400">Management System</p>
+                <div className=" border-b border-gray-700">
+                    <div className="">
+
+                        <div className='py-[20px] px-[20px] w-[200px]'>
+                            <img src={'./logo.png'} alt="Shelter Logo" className=" " />
+                            {/* <h1 className="text-xl font-bold">Ezattain</h1>
+                            <p className="text-xs text-gray-400">Management System</p> */}
                         </div>
                     </div>
                 </div>

@@ -78,9 +78,9 @@ export function getPermissions(user: AuthUser | null): Permissions {
     canViewClockList: role === 'admin' || role === 'shelter' || role === 'staff', // All can view clock list
 
     // Room & Bed permissions
-    canAddRoom: role === 'shelter', // Only shelter can add rooms
+    canAddRoom: role === 'shelter' || role === 'staff', // Shelter and staff can add rooms
     canViewRooms: role === 'admin' || role === 'shelter' || role === 'staff', // All can view rooms
-    canManageRooms: role === 'shelter', // Only shelter can manage (edit, delete, assign) rooms
+    canManageRooms: role === 'shelter' || role === 'staff', // Shelter and staff can manage (edit, delete, assign) rooms
   };
 }
 

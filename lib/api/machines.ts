@@ -241,6 +241,64 @@ export async function updateDevice(series: string, deviceData: UpdateDeviceReque
 }
 
 /**
+ * Delete device (Admin only) - permanently removes the device
+ */
+export async function deleteDevice(series: string): Promise<ApiResponse<DeviceApiResponse>> {
+    try {
+        const response = await axiosInstance.delete<DeviceApiResponse>(
+            getApiUrl(API_CONFIG.ENDPOINTS.DEVICES.DELETE(series))
+        );
+
+        // Accept both 200 and 201 as success status codes
+        if (response.data.statusCode !== 200 && response.data.statusCode !== 201) {
+            return {
+                error: response.data.message || 'Failed to delete device',
+            };
+        }
+
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to delete device',
+        };
+    }
+}
+
+/**
+ * Request device deletion (Shelter only) - sends email to admin for review
+ */
+export async function requestDeviceDeletion(series: string): Promise<ApiResponse<DeviceApiResponse>> {
+    try {
+        const response = await axiosInstance.post<DeviceApiResponse>(
+            getApiUrl(API_CONFIG.ENDPOINTS.DEVICES.DELETE_REQUEST(series))
+        );
+
+        // Accept both 200 and 201 as success status codes
+        if (response.data.statusCode !== 200 && response.data.statusCode !== 201) {
+            return {
+                error: response.data.message || 'Failed to send delete request',
+            };
+        }
+
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to send delete request',
+        };
+    }
+}
+
+/**
  * Get device type label
  */
 export function getDeviceTypeLabel(type: number): string {
