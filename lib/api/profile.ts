@@ -4,6 +4,7 @@ import axiosInstance from './interceptor';
 
 // Admin Profile APIs
 export interface UpdateAdminPasswordRequest {
+  currentPassword: string;
   password: string;
 }
 
@@ -17,12 +18,13 @@ export interface AdminProfileResponse {
  * Update admin password
  */
 export async function updateAdminPassword(
+  currentPassword: string,
   password: string
 ): Promise<AdminProfileResponse> {
   try {
     const response = await axiosInstance.patch<AdminProfileResponse>(
       `${API_BASE_URL}/auth/admin/password`,
-      { password }
+      { currentPassword, password }
     );
     return response.data;
   } catch (error) {
@@ -70,6 +72,7 @@ export interface UpdateShelterProfileRequest {
   token?: string;
   customerId?: string | number;
   dhsid?: string;
+  currentPassword?: string;
   password?: string;
   profileLogo?: string; // Base64 encoded profile image
   fromEmail?: string; // Email for email settings
@@ -145,6 +148,7 @@ export interface UpdateEmployeeProfileRequest {
   department?: string;
   sex?: number; // 0 or 1
   status?: string;
+  currentPassword?: string;
   password?: string;
 }
 

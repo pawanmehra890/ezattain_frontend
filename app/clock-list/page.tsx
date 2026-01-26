@@ -724,6 +724,8 @@ export default function ClockListPage() {
             const endDateFormatted = formatDateForDisplay(filters.enddate);
 
             // Setup PDF header with logos and shelter info
+            // For shelter users: use shelter logo on left from localStorage
+            // For admin: don't show admin logo, but show shelter logo on right if shelter selected
             const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
                 doc,
                 user,
@@ -731,6 +733,8 @@ export default function ClockListPage() {
                 pageWidth,
                 pageHeight,
                 headerY: 15,
+                hideAdminLogo: true, // Always hide admin logo for clock-list PDF
+                useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee', // Use shelter logo on left for shelter/employee users
                 selectedShelterId: selectedShelterId || undefined, // Pass selected shelter ID for admin
             });
             
@@ -883,10 +887,11 @@ export default function ClockListPage() {
                     },
             });
 
-            // Add Footer
+            // Add Footer with column format
             addPDFFooter(doc, {
                 organizationName,
                 reportType: 'Manual Punch Report',
+                format: 'column',
             });
 
             // Generate filename

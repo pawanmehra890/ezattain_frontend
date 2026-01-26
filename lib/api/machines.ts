@@ -118,20 +118,24 @@ export async function addDevice(deviceData: AddDeviceRequest): Promise<ApiRespon
 
         // Accept both 200 and 201 as success status codes
         if (response.data.statusCode !== 200 && response.data.statusCode !== 201) {
+            // Prioritize error field over message field for more specific error messages
+            const errorMessage = (response.data as any).error || response.data.message || 'Failed to add device';
             return {
-                error: response.data.message || 'Failed to add device',
+                error: errorMessage,
             };
         }
 
         return { data: response.data };
     } catch (error) {
-        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        const axiosError = error as AxiosError<{ message?: string; error?: string; statusCode?: number }>;
+        // Prioritize error field over message field for more specific error messages
+        const errorMessage = 
+            axiosError.response?.data?.error ||
+            axiosError.response?.data?.message ||
+            axiosError.message ||
+            'Failed to add device';
         return {
-            error:
-                axiosError.response?.data?.message ||
-                axiosError.response?.data?.error ||
-                axiosError.message ||
-                'Failed to add device',
+            error: errorMessage,
         };
     }
 }

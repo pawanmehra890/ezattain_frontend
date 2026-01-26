@@ -148,8 +148,8 @@ export default function AttendancePage() {
         } else if (response.data?.data) {
           const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
 
-          // If user is a shelter, filter to only show their shelter and auto-select it
-          if (user?.role === 'shelter' && user?.shelterId) {
+          // If user is a shelter or employee, filter to only show their shelter and auto-select it
+          if ((user?.role === 'shelter' || user?.role === 'employee') && user?.shelterId) {
             // Find shelter by ID from user data
             const userShelter = sheltersData.find(
               (shelter) => shelter._id === user.shelterId
@@ -160,7 +160,7 @@ export default function AttendancePage() {
               setShelters([userShelter]);
               // Auto-select the shelter
               setSelectedShelterId(user.shelterId);
-              // Fetch logo for shelter user
+              // Fetch logo for shelter/employee user
               const fetchShelterLogo = async () => {
                 try {
                   const logoResponse = await getShelterLogo(user.shelterId);
@@ -255,11 +255,11 @@ export default function AttendancePage() {
     };
 
     fetchRooms();
-    // Only fetch logo for admin users (shelter users already have their logo)
+    // Only fetch logo for admin users (shelter/employee users already have their logo)
     if (user?.role === 'admin') {
       fetchShelterLogo();
-    } else if (user?.role === 'shelter') {
-      // For shelter users, fetch their own logo
+    } else if (user?.role === 'shelter' || user?.role === 'employee') {
+      // For shelter/employee users, fetch their own logo
       fetchShelterLogo();
     }
   }, [selectedShelterId, user?.role]);
@@ -267,8 +267,8 @@ export default function AttendancePage() {
   // Auto-sync on mount/refresh
   useEffect(() => {
     autoSyncAndScheduleFetch();
-    // For shelter users, wait for shelter to be selected before fetching
-    if (user?.role === 'shelter') {
+    // For shelter/employee users, wait for shelter to be selected before fetching
+    if (user?.role === 'shelter' || user?.role === 'employee') {
       // Wait a bit for shelter selection to complete
       const timer = setTimeout(() => {
         fetchRecords();
@@ -879,6 +879,8 @@ export default function AttendancePage() {
       const endDateFormatted = formatDateForDisplay(filters.enddate);
 
       // Setup PDF header with logos and shelter info
+      // For shelter users: use shelter logo on left from localStorage
+      // For admin: don't show admin logo, but show shelter logo on right if shelter selected
       const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
         doc,
         user,
@@ -886,6 +888,8 @@ export default function AttendancePage() {
         pageWidth,
         pageHeight,
         headerY: 15,
+        hideAdminLogo: true, // Always hide admin logo for attendance PDF
+        useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee', // Use shelter logo on left for shelter/employee users
         selectedShelterId: selectedShelterId || undefined, // Pass selected shelter ID for admin
       });
 
@@ -1077,11 +1081,11 @@ export default function AttendancePage() {
                   setSelectedShelterId(e.target.value);
                   setRooms([]);
                 }}
-                disabled={user?.role === 'shelter'}
+                disabled={user?.role === 'shelter' || user?.role === 'employee'}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                {user?.role === 'shelter' ? (
-                  // For shelter users, only show their shelter (no "Select" option)
+                {user?.role === 'shelter' || user?.role === 'employee' ? (
+                  // For shelter/employee users, only show their shelter (no "Select" option)
                   shelters.length > 0 ? (
                     shelters.map((shelter) => (
                       <option key={shelter._id} value={shelter._id}>

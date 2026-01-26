@@ -191,7 +191,7 @@ export const navigationItems: NavItem[] = [
         label: 'Devices',
         path: routes.machines,
         icon: 'cpu',
-        roles: ['admin', 'shelter', 'staff'], // All roles can view devices, but only shelter can manage
+        roles: ['admin', 'shelter'], // All roles can view devices, but only shelter can manage
     },
     // {
     //     label: 'Stock Management',

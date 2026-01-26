@@ -243,6 +243,9 @@ export default function AnnouncementsPage() {
 
       const generatedByName = user?.name || 'Admin';
 
+      // Setup PDF header with logos and shelter info
+      // For shelter users: use shelter logo on left from localStorage
+      // For admin: don't show admin logo, but show shelter logo on right if shelter selected
       const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
         doc,
         user,
@@ -250,6 +253,8 @@ export default function AnnouncementsPage() {
         pageWidth,
         pageHeight,
         headerY: 15,
+        hideAdminLogo: true, // Always hide admin logo for announcements PDF
+        useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee', // Use shelter logo on left for shelter/employee users
       });
 
       // Get organization name for footer
@@ -331,10 +336,11 @@ export default function AnnouncementsPage() {
         margin: { left: 10, right: 10 }
       });
 
-      // Add Footer
+      // Add Footer with column format
       addPDFFooter(doc, {
         organizationName,
         reportType: 'Announcements Report',
+        format: 'column',
       });
 
       const fileName = `announcements-report-${moment().format('YYYY-MM-DD-HHmmss')}.pdf`;
