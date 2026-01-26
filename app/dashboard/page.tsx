@@ -24,6 +24,7 @@ import {
     Wrench,
 } from 'lucide-react';
 
+
 export default function DashboardPage() {
     const { user } = useAuth();
     const [lastUpdated, setLastUpdated] = useState('');
@@ -96,6 +97,9 @@ export default function DashboardPage() {
             setIsLoading(false);
         }
     };
+
+
+
 
     const renderAdminDashboard = (data: AdminDashboardResponse) => {
         const { summary } = data;
@@ -225,10 +229,10 @@ export default function DashboardPage() {
                     icon={LogIn}
                     gradient="bg-linear-to-br from-violet-500 to-fuchsia-500"
                 />
-                {summary.workOrders && (
+                {summary?.workOrders && (
                     <StatCard
                         title="Work Orders"
-                        value={summary.workOrders.total}
+                        value={summary.workOrders.total || 0}
                         change="Total work orders"
                         changeType="positive"
                         icon={Wrench}
@@ -289,6 +293,22 @@ export default function DashboardPage() {
                     icon={LogIn}
                     gradient="bg-linear-to-br from-violet-500 to-fuchsia-500"
                 />
+                {
+                    console.log(summary.workOrders, 'dhhd')
+                }
+
+                {/* <>
+                    <StatCard
+                        title="Work Orders"
+                        value={summary.workOrders?.total || 0}
+                        change="Total work orders"
+                        changeType="positive"
+                        icon={Wrench}
+                        gradient="bg-linear-to-br from-amber-500 to-yellow-600"
+                    />
+                </> */}
+
+
             </>
         );
     };
@@ -380,13 +400,14 @@ export default function DashboardPage() {
                                     href={routes.checkIn}
                                     className="p-4 rounded-lg bg-linear-to-br from-primary/20 to-primary/10 hover:from-primary/30 hover:to-primary/20 text-primary text-sm font-medium transition-all text-center border border-primary/20"
                                 >
-                                    Check In Client
+                                    Manual Punch In
                                 </Link>
                                 <Link
                                     href={routes.checkOut}
                                     className="p-4 rounded-lg bg-linear-to-br from-success/20 to-success/10 hover:from-success/30 hover:to-success/20 text-success text-sm font-medium transition-all text-center border border-success/20"
                                 >
-                                    Check Out Client
+                                    Manual Punch Out
+
                                 </Link>
                                 <Link
                                     href={routes.workOrders}

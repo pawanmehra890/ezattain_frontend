@@ -96,6 +96,7 @@ export interface EmployeeDashboardSummary {
   myClients: MyClientsSummary;
   attendance: AttendanceSummary;
   checkIns: CheckInSummary;
+  wordorder: WorkOrderSummary;
 }
 
 export interface EmployeeDashboardResponse {

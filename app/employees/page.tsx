@@ -189,8 +189,14 @@ export default function EmployeesPage() {
         return;
       }
       const departmentsData = response.data?.data;
-      if (departmentsData) {
-        setDepartments(departmentsData);
+      if (departmentsData && Array.isArray(departmentsData)) {
+        // Filter to show only sub-departments (those WITH a parentId)
+        // This excludes the root/parent department
+        const subDepartments = departmentsData
+          .filter((dept: any) => dept.parentId)
+          .map((dept: any) => ({ ...dept, id: dept.id, name: dept.name })); // ensure consistent shape
+
+        setDepartments(subDepartments);
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to fetch departments');

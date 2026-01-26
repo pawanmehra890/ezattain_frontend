@@ -929,6 +929,7 @@ export default function ProfilePage() {
                                 </label>
                                 <input
                                     type="email"
+
                                     value={emailSettings.fromEmail}
                                     onChange={(e) => setEmailSettings({ ...emailSettings, fromEmail: e.target.value })}
                                     className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
@@ -984,6 +985,7 @@ export default function ProfilePage() {
                                     </label>
                                     <input
                                         type="email"
+                                        disabled
                                         value={employeeData.email}
                                         onChange={(e) => setEmployeeData({ ...employeeData, email: e.target.value })}
                                         className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
@@ -1014,7 +1016,7 @@ export default function ProfilePage() {
                                     >
                                         <option value="">Select Department</option>
                                         {departments.map((dept) => (
-                                            <option key={dept.id} value={dept.name}>
+                                            <option key={dept.id} value={dept.id}>
                                                 {dept.name}
                                             </option>
                                         ))}

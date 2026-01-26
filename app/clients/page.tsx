@@ -181,18 +181,13 @@ export default function ClientsPage() {
     try {
       const response = await getDepartments({});
       if (response.data && response.data.data) {
-        // Flatten hierarchical departments
-        const flattenDepartments = (depts: any[]): any[] => {
-          const result: any[] = [];
-          depts.forEach((dept) => {
-            result.push({ id: dept.id, name: dept.name });
-            if (dept.children && dept.children.length > 0) {
-              result.push(...flattenDepartments(dept.children));
-            }
-          });
-          return result;
-        };
-        setDepartments(flattenDepartments(response.data.data));
+        // Filter to show only sub-departments (those WITH a parentId)
+        // This excludes the root/parent department
+        const subDepartments = response.data.data
+          .filter((dept: any) => dept.parentId)
+          .map((dept: any) => ({ id: dept.id, name: dept.name }));
+
+        setDepartments(subDepartments);
       }
     } catch (err) {
       console.error('Failed to fetch departments:', err);
@@ -692,7 +687,7 @@ export default function ClientsPage() {
       if (editingClient) {
         // Convert sex (0/1) to gender string ("male"/"female")
         const genderValue = formData.sex === '0' ? 'male' : formData.sex === '1' ? 'female' : undefined;
-        
+
         const updateData: UpdateUserRequest = {
           enrollId: parseInt(finalEnrollId),
           name: fullName, // Use concatenated name
@@ -722,7 +717,7 @@ export default function ClientsPage() {
       // Add new client
       // Convert sex (0/1) to gender string ("male"/"female")
       const genderValue = formData.sex === '0' ? 'male' : formData.sex === '1' ? 'female' : undefined;
-      
+
       const employeeData: AddEmployeeRequest = {
         enrollId: parseInt(finalEnrollId),
         staffNumber: formData.staffNumber,
