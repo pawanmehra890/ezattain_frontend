@@ -35,11 +35,11 @@ export function extractApiErrorMessage(
         return axiosError.response.data.error || 'API error occurred';
     }
 
-    // For 400 errors, prioritize message field as it often contains detailed error info
+    // For 400 errors, prioritize error field over message field for more specific error messages
     if (axiosError.response?.status === 400 || axiosError.response?.data?.statusCode === 400) {
         return (
-            axiosError.response?.data?.message ||
             axiosError.response?.data?.error ||
+            axiosError.response?.data?.message ||
             axiosError.message ||
             defaultMessage
         );

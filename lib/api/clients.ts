@@ -524,16 +524,19 @@ export async function updateUser(userData: UpdateUserRequest): Promise<ApiRespon
         }
 
         // Handle error response
+        // Prioritize error field over message field for more specific error messages
         if (response.data.statusCode && response.data.statusCode !== 200 && response.data.statusCode !== 201) {
+            const errorMessage = response.data.error || response.data.message || 'Failed to update user';
             return {
-                error: response.data.error || response.data.message || 'Failed to update user',
+                error: errorMessage,
             };
         }
 
         // Handle old format (result)
         if (response.data.result === 500) {
+            const errorMessage = response.data.msg || response.data.message || 'Failed to update user';
             return {
-                error: response.data.msg || response.data.message || 'Failed to update user',
+                error: errorMessage,
             };
         }
 
