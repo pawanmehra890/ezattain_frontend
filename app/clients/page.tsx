@@ -811,6 +811,8 @@ export default function ClientsPage() {
       const generatedByName = user?.name || 'Admin';
 
       // Setup PDF header with logos and shelter info
+      // For shelter users: use shelter logo on left from localStorage
+      // For admin: don't show admin logo, but show shelter logo on right if shelter selected
       const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
         doc,
         user,
@@ -818,6 +820,9 @@ export default function ClientsPage() {
         pageWidth,
         pageHeight,
         headerY: 15,
+        hideAdminLogo: true, // Always hide admin logo for clients PDF
+        useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee', // Use shelter logo on left for shelter/employee users
+        selectedShelterId: selectedShelterId || undefined, // Pass selected shelter ID for admin
       });
 
       // Get organization name for footer
@@ -961,10 +966,11 @@ export default function ClientsPage() {
       // Generate filename with timestamp
       const filename = `clients-report-${moment().format('YYYYMMDD-HHmmss')}.pdf`;
 
-      // Add Footer
+      // Add Footer with column format
       addPDFFooter(doc, {
         organizationName,
         reportType: 'Clients Report',
+        format: 'column',
       });
 
       // Save PDF
@@ -1507,7 +1513,7 @@ export default function ClientsPage() {
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              CARES ID
+              CARES ID *
             </label>
             <input
               type="text"

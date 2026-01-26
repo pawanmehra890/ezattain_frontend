@@ -25,6 +25,7 @@ export default function ProfilePage() {
     const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
 
     // Admin state
+    const [adminCurrentPassword, setAdminCurrentPassword] = useState('');
     const [adminPassword, setAdminPassword] = useState('');
     const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
 
@@ -42,6 +43,7 @@ export default function ProfilePage() {
         customerId: '',
         dhsid: '',
     });
+    const [shelterCurrentPassword, setShelterCurrentPassword] = useState('');
     const [shelterPassword, setShelterPassword] = useState('');
     const [shelterConfirmPassword, setShelterConfirmPassword] = useState('');
     const [profileLogo, setProfileLogo] = useState<string | null>(null);
@@ -64,6 +66,7 @@ export default function ProfilePage() {
         department: '',
         sex: 0,
     });
+    const [employeeCurrentPassword, setEmployeeCurrentPassword] = useState('');
     const [employeePassword, setEmployeePassword] = useState('');
     const [employeeConfirmPassword, setEmployeeConfirmPassword] = useState('');
     const [departments, setDepartments] = useState<Department[]>([]);
@@ -175,7 +178,7 @@ export default function ProfilePage() {
     const handleAdminPasswordUpdate = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (!adminPassword || !adminConfirmPassword) {
+        if (!adminCurrentPassword || !adminPassword || !adminConfirmPassword) {
             toast.error('Please fill in all password fields');
             return;
         }
@@ -194,8 +197,9 @@ export default function ProfilePage() {
 
         setIsUpdatingPassword(true);
         try {
-            await updateAdminPassword(adminPassword);
+            await updateAdminPassword(adminCurrentPassword, adminPassword);
             toast.success('Password updated successfully');
+            setAdminCurrentPassword('');
             setAdminPassword('');
             setAdminConfirmPassword('');
             setPasswordValidation(null);
@@ -294,7 +298,7 @@ export default function ProfilePage() {
     const handleShelterPasswordUpdate = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (!shelterPassword || !shelterConfirmPassword) {
+        if (!shelterCurrentPassword || !shelterPassword || !shelterConfirmPassword) {
             toast.error('Please fill in all password fields');
             return;
         }
@@ -313,8 +317,9 @@ export default function ProfilePage() {
 
         setIsUpdatingPassword(true);
         try {
-            await updateShelterProfile({ password: shelterPassword });
+            await updateShelterProfile({ currentPassword: shelterCurrentPassword, password: shelterPassword });
             toast.success('Password updated successfully');
+            setShelterCurrentPassword('');
             setShelterPassword('');
             setShelterConfirmPassword('');
             setPasswordValidation(null);
@@ -352,7 +357,7 @@ export default function ProfilePage() {
     const handleEmployeePasswordUpdate = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (!employeePassword || !employeeConfirmPassword) {
+        if (!employeeCurrentPassword || !employeePassword || !employeeConfirmPassword) {
             toast.error('Please fill in all password fields');
             return;
         }
@@ -371,8 +376,9 @@ export default function ProfilePage() {
 
         setIsUpdatingPassword(true);
         try {
-            await updateEmployeeProfile({ password: employeePassword });
+            await updateEmployeeProfile({ currentPassword: employeeCurrentPassword, password: employeePassword });
             toast.success('Password updated successfully');
+            setEmployeeCurrentPassword('');
             setEmployeePassword('');
             setEmployeeConfirmPassword('');
             setPasswordValidation(null);
@@ -511,6 +517,18 @@ export default function ProfilePage() {
                                 value={user.email || ''}
                                 disabled={true}
                                 className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                Current Password
+                            </label>
+                            <input
+                                type="password"
+                                value={adminCurrentPassword}
+                                onChange={(e) => setAdminCurrentPassword(e.target.value)}
+                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                required
                             />
                         </div>
                         <div>
@@ -696,9 +714,10 @@ export default function ProfilePage() {
                                 </div>
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                                        State
+                                        State *
                                     </label>
                                     <input
+                                        required
                                         type="text"
                                         value={shelterData.state}
                                         onChange={(e) => setShelterData({ ...shelterData, state: e.target.value })}
@@ -707,9 +726,10 @@ export default function ProfilePage() {
                                 </div>
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                                        Zip Code
+                                        Zip Code *
                                     </label>
                                     <input
+                                        required
                                         type="text"
                                         value={shelterData.zipCode}
                                         onChange={(e) => {
@@ -752,9 +772,10 @@ export default function ProfilePage() {
                                 }} */}
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                                        DHS ID
+                                        DHS ID *
                                     </label>
                                     <input
+                                        required
                                         type="text"
                                         value={shelterData.dhsid}
 
@@ -782,10 +803,22 @@ export default function ProfilePage() {
                         <form onSubmit={handleShelterPasswordUpdate} className="space-y-4">
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                    Current Password
+                                </label>
+                                <input
+                                    type="password"
+                                    value={shelterCurrentPassword}
+                                    onChange={(e) => setShelterCurrentPassword(e.target.value)}
+                                    className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    required
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                                     New Password
                                 </label>
                                 <input
-                                    type="text"
+                                    type="password"
                                     value={shelterPassword}
                                     onChange={(e) => {
                                         setShelterPassword(e.target.value);
@@ -816,7 +849,7 @@ export default function ProfilePage() {
                                     Confirm Password
                                 </label>
                                 <input
-                                    type="text"
+                                    type="password"
                                     value={shelterConfirmPassword}
                                     onChange={(e) => setShelterConfirmPassword(e.target.value)}
                                     className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
@@ -989,7 +1022,7 @@ export default function ProfilePage() {
                                 </div>
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                                        Gender
+                                        Gender *
                                     </label>
                                     <select
                                         value={employeeData.sex}
@@ -1014,6 +1047,18 @@ export default function ProfilePage() {
                     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
                         <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">Change Password</h2>
                         <form onSubmit={handleEmployeePasswordUpdate} className="space-y-4">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                    Current Password
+                                </label>
+                                <input
+                                    type="password"
+                                    value={employeeCurrentPassword}
+                                    onChange={(e) => setEmployeeCurrentPassword(e.target.value)}
+                                    className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    required
+                                />
+                            </div>
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                                     New Password

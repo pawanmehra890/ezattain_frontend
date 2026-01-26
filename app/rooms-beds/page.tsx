@@ -669,6 +669,8 @@ export default function RoomsBedsPage() {
       const generatedByName = user?.name || 'Admin';
 
       // Setup PDF header with logos and shelter info
+      // For shelter users: use shelter logo on left from localStorage
+      // For admin: don't show admin logo, but show shelter logo on right if shelter selected
       const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
         doc,
         user,
@@ -676,6 +678,8 @@ export default function RoomsBedsPage() {
         pageWidth,
         pageHeight,
         headerY: 15,
+        hideAdminLogo: true, // Always hide admin logo for rooms-beds PDF
+        useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee', // Use shelter logo on left for shelter/employee users
         selectedShelterId: selectedShelterId || undefined,
       });
 
@@ -800,10 +804,11 @@ export default function RoomsBedsPage() {
       // Generate filename with timestamp
       const filename = `rooms-beds-report-${moment().format('YYYYMMDD-HHmmss')}.pdf`;
 
-      // Add Footer
+      // Add Footer with column format
       addPDFFooter(doc, {
         organizationName,
         reportType: 'Rooms & Beds Report',
+        format: 'column',
       });
 
       // Save PDF

@@ -239,36 +239,70 @@ export default function DashboardPage() {
         );
     };
 
-    const renderEmployeeDashboard = (data: EmployeeDashboardResponse) => {
+    const renderEmployeeDashboard = (data: ShelterDashboardResponse) => {
         const { summary } = data;
         return (
             <>
+
                 <StatCard
-                    title="My Clients"
-                    value={summary.myClients.total}
-                    change={`${summary.myClients.active} active, +${summary.myClients.addedLast7Days} last 7 days`}
+                    title="Total Clients"
+                    value={summary.clients.total}
+                    change={`${summary.clients.active} active`}
                     changeType="positive"
                     icon={UserPlus}
-                    gradient="bg-linear-to-br from-blue-500 to-indigo-600"
+                    gradient="bg-linear-to-br from-emerald-500 to-teal-600"
+                />
+                <StatCard
+                    title="Total Devices"
+                    value={summary.devices.total}
+                    change="All devices"
+                    icon={Smartphone}
+                    gradient="bg-linear-to-br from-orange-500 to-red-500"
+                />
+                <StatCard
+                    title="Total Rooms"
+                    value={summary.rooms.total}
+                    change={`${summary.rooms.totalBeds} total beds`}
+                    icon={BedDouble}
+                    gradient="bg-linear-to-br from-purple-500 to-pink-500"
+                />
+                <StatCard
+                    title="Occupied Beds"
+                    value={summary.rooms.occupied || 0}
+                    change={`${summary.rooms.available || 0} vacant`}
+                    changeType="positive"
+                    icon={UserCheck}
+                    gradient="bg-linear-to-br from-cyan-500 to-blue-500"
                 />
                 <StatCard
                     title="Total Attendance"
                     value={summary.attendance.total.toLocaleString()}
                     change={`${summary.attendance.today} today`}
                     icon={CalendarDays}
-                    gradient="bg-linear-to-br from-emerald-500 to-teal-600"
+                    gradient="bg-linear-to-br from-rose-500 to-orange-400"
                 />
                 <StatCard
                     title="Total Check-Ins"
                     value={summary.checkIns.total}
-                    change="All time check-ins"
+                    change={`${summary.checkIns.today || 0} today`}
                     changeType="positive"
                     icon={LogIn}
-                    gradient="bg-linear-to-br from-orange-500 to-red-500"
+                    gradient="bg-linear-to-br from-violet-500 to-fuchsia-500"
                 />
+                {summary.workOrders && (
+                    <StatCard
+                        title="Work Orders"
+                        value={summary.workOrders.total}
+                        change="Total work orders"
+                        changeType="positive"
+                        icon={Wrench}
+                        gradient="bg-linear-to-br from-amber-500 to-yellow-600"
+                    />
+                )}
             </>
         );
     };
+
 
     const renderDashboard = () => {
         if (!dashboardData) return null;
@@ -323,7 +357,7 @@ export default function DashboardPage() {
                     </div>
 
                     {/* Bed Occupancy Chart - Only show for shelter and admin roles */}
-                    {(user?.role === 'shelter' || user?.role === 'admin') && dashboardData && 'rooms' in dashboardData.summary && (
+                    {dashboardData && 'rooms' in dashboardData.summary && (
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                             <div className="lg:col-span-1 bg-green-300 rounded-xl p-6 shadow-sm border border-border">
                                 <OccupancyChart
@@ -333,7 +367,7 @@ export default function DashboardPage() {
                                 />
                             </div>
                             <div className='lg:col-span-1'>
-                                {(user?.role === 'shelter' || user?.role === 'admin') && (
+                                {(
                                     <div className="">
                                         <div className="lg:col-span-1  rounded-xl p-6 shadow-sm border border-border bg-blue-300">
                                             <WorkOrdersChart
