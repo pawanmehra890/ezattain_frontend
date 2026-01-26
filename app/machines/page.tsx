@@ -111,18 +111,12 @@ export default function MachinesPage() {
         try {
             const response = await getDepartments({});
             if (response.data && response.data.data) {
-                // Flatten hierarchical departments
-                const flattenDepartments = (depts: any[]): any[] => {
-                    const result: any[] = [];
-                    depts.forEach((dept) => {
-                        result.push({ id: dept.id, name: dept.name });
-                        if (dept.children && dept.children.length > 0) {
-                            result.push(...flattenDepartments(dept.children));
-                        }
-                    });
-                    return result;
-                };
-                setDepartments(flattenDepartments(response.data.data));
+                // Filter to show only parent departments (those without a parentId)
+                const parentDepartments = response.data.data
+                    .filter((dept: any) => !dept.parentId)
+                    .map((dept: any) => ({ id: dept.id, name: dept.name }));
+
+                setDepartments(parentDepartments);
             }
         } catch (err) {
             console.error('Failed to fetch departments:', err);

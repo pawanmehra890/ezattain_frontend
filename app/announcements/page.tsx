@@ -35,6 +35,15 @@ export default function AnnouncementsPage() {
   const [viewRecipientsModalOpen, setViewRecipientsModalOpen] = useState(false);
   const [viewRecipientsList, setViewRecipientsList] = useState<string[]>([]);
 
+  // View Announcement Details State
+  const [viewAnnouncement, setViewAnnouncement] = useState<Announcement | null>(null);
+  const [isViewModalOpen, setIsViewModalOpen] = useState(false);
+
+  const handleViewAnnouncement = (announcement: Announcement) => {
+    setViewAnnouncement(announcement);
+    setIsViewModalOpen(true);
+  };
+
   // Pagination state
   const [pagination, setPagination] = useState({
     page: 1,
@@ -507,15 +516,27 @@ export default function AnnouncementsPage() {
                         {formatDate(announcement.createdAt)}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-bold">
-                        <button
-                          onClick={() => handleDelete(announcement._id)}
-                          className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 transition-colors"
-                          title="Delete Announcement"
-                        >
-                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                          </svg>
-                        </button>
+                        <div className="flex justify-end gap-3">
+                          <button
+                            onClick={() => handleViewAnnouncement(announcement)}
+                            className="text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300 transition-colors"
+                            title="View Details"
+                          >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                            </svg>
+                          </button>
+                          <button
+                            onClick={() => handleDelete(announcement._id)}
+                            className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 transition-colors"
+                            title="Delete Announcement"
+                          >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -743,6 +764,58 @@ export default function AnnouncementsPage() {
             Close
           </button>
         </div>
+      </Modal>
+
+      {/* View Announcement Details Modal */}
+      <Modal
+        isOpen={isViewModalOpen}
+        onClose={() => setIsViewModalOpen(false)}
+        title="Announcement Details"
+        maxWidth="lg"
+      >
+        {viewAnnouncement && (
+          <div className="space-y-6">
+            <div>
+              <h4 className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">Subject</h4>
+              <p className="text-lg font-semibold text-gray-900 dark:text-white">
+                {viewAnnouncement.subject}
+              </p>
+            </div>
+
+            <div>
+              <h4 className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">Message</h4>
+              <div className="bg-gray-50 dark:bg-gray-700/50 p-4 rounded-lg border border-gray-200 dark:border-gray-700">
+                <p className="text-gray-800 dark:text-gray-200 whitespace-pre-wrap leading-relaxed">
+                  {viewAnnouncement.message}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4 text-sm">
+              <div>
+                <span className="text-gray-500 dark:text-gray-400">Sent By:</span>
+                <span className="ml-2 font-medium text-gray-900 dark:text-white">
+                  {typeof viewAnnouncement.createdBy === 'object' ? viewAnnouncement.createdBy.name : 'System'}
+                </span>
+              </div>
+              <div>
+                <span className="text-gray-500 dark:text-gray-400">Date:</span>
+                <span className="ml-2 font-medium text-gray-900 dark:text-white">
+                  {formatDate(viewAnnouncement.createdAt)}
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-6 flex justify-end">
+              <button
+                onClick={() => setIsViewModalOpen(false)}
+                className="px-4 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 rounded-md transition-colors text-sm font-medium"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );
