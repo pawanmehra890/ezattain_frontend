@@ -719,14 +719,14 @@ export default function MachinesPage() {
                             required
                             value={formData.modelname || ''}
                             onChange={(e) => setFormData({ ...formData, modelname: e.target.value })}
-                            placeholder="e.g., AI08"
+                            placeholder="e.g., EZ08T"
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                     </div>
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Location
+                            Location *
                         </label>
                         <input
                             type="text"
@@ -739,7 +739,7 @@ export default function MachinesPage() {
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Device Type
+                            Device Type *
                         </label>
                         <select
                             value={formData.machineType || ''}
@@ -754,7 +754,7 @@ export default function MachinesPage() {
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Category
+                            Category *
                         </label>
                         <select
                             value={formData.machineFor || ''}
