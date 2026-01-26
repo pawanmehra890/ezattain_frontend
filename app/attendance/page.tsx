@@ -972,7 +972,7 @@ export default function AttendancePage() {
       // Add table with styling matching the attendance table
       autoTable(doc, {
         startY: yPos,
-        head: [['Sr no.', 'Room no.', 'Bed no,', 'Client Name', 'Arr Date', 'Arr time', 'Dep Date', 'Dep time', 'mode']],
+        head: [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Arrival Date', 'Arrival Time', 'Departure Date', 'Departure Time', 'Mode']],
         body: tableData,
         theme: 'grid',
         headStyles: {
@@ -1011,8 +1011,8 @@ export default function AttendancePage() {
           4: { cellWidth: 22, halign: 'center' }, // Arr Date
           5: { cellWidth: 18, halign: 'center' }, // Arr time
           6: { cellWidth: 22, halign: 'center' }, // Dep Date
-          7: { cellWidth: 18, halign: 'center' }, // Dep time
-          8: { cellWidth: 25, halign: 'center' }, // mode - increased width to show full text
+          7: { cellWidth: 23, halign: 'center' }, // Dep time
+          8: { cellWidth: 18, halign: 'center' }, // mode - increased width to show full text
         },
       });
 

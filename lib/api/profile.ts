@@ -129,6 +129,8 @@ export interface EmployeeProfile {
   email: string;
   phone: string;
   department: string;
+  departmentId?: number;
+  departmentName?: string;
   sex?: number; // 0 or 1
   status?: string;
   shelterId?: string | {
