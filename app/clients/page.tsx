@@ -155,7 +155,7 @@ export default function ClientsPage() {
     const initializeData = async () => {
       // Sync departments from live server to database
       try {
-        await syncDepartments();
+        syncDepartments();
       } catch (err) {
         console.error('Failed to sync departments:', err);
         // Continue even if sync fails

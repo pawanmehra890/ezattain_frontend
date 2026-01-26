@@ -12,6 +12,7 @@ import {
     type UpdateShelterProfileRequest,
     type UpdateEmployeeProfileRequest,
 } from '@/lib/api/profile';
+import { uploadShelterLogo, getShelterLogo } from '@/lib/api/logos';
 import { getDepartments, type Department } from '@/lib/api/departments';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 import { filterNumbersFromName } from '@/lib/utils/nameValidation';
@@ -43,6 +44,17 @@ export default function ProfilePage() {
     });
     const [shelterPassword, setShelterPassword] = useState('');
     const [shelterConfirmPassword, setShelterConfirmPassword] = useState('');
+    const [profileLogo, setProfileLogo] = useState<string | null>(null);
+    const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+    const [shelterLogo, setShelterLogo] = useState<string | null>(null);
+    const [isUploadingShelterLogo, setIsUploadingShelterLogo] = useState(false);
+
+    // Email Settings state
+    const [emailSettings, setEmailSettings] = useState({
+        fromEmail: '',
+        fromName: '',
+    });
+    const [isSavingEmailSettings, setIsSavingEmailSettings] = useState(false);
 
     // Employee state
     const [employeeData, setEmployeeData] = useState<UpdateEmployeeProfileRequest>({
@@ -86,6 +98,45 @@ export default function ProfilePage() {
                         token: profile.token || '',
                         customerId: profile.customerId?.toString() || '',
                         dhsid: profile.dhsid || '',
+                    });
+                    // Set profile logo if it exists (for profile image section)
+                    if (profile.profileLogo) {
+                        // If it's already a data URL, use it directly, otherwise add the prefix
+                        const logoData = profile.profileLogo.startsWith('data:')
+                            ? profile.profileLogo
+                            : `data:image/png;base64,${profile.profileLogo}`;
+                        setProfileLogo(logoData);
+                    }
+
+                    // Set shelter logo if it exists in profile response (for shelter logo section)
+                    if (profile.logo) {
+                        // Handle both URL and base64 formats
+                        const logoData = profile.logo.startsWith('data:') || profile.logo.startsWith('http')
+                            ? profile.logo
+                            : `data:image/png;base64,${profile.logo}`;
+                        setShelterLogo(logoData);
+                    } else if (user.shelterId) {
+                        // If logo not in profile response, fetch it separately
+                        try {
+                            const logoResponse = await getShelterLogo(user.shelterId);
+                            if (logoResponse.data) {
+                                const logo = logoResponse.data.logo || logoResponse.data.file;
+                                if (logo) {
+                                    const logoData = logo.startsWith('data:') || logo.startsWith('http')
+                                        ? logo
+                                        : `data:image/png;base64,${logo}`;
+                                    setShelterLogo(logoData);
+                                }
+                            }
+                        } catch (error) {
+                            console.error('Failed to fetch shelter logo:', error);
+                        }
+                    }
+
+                    // Set email settings from profile response
+                    setEmailSettings({
+                        fromEmail: profile.fromEmail || '',
+                        fromName: profile.fromName || '',
                     });
                 } else if (user.role === 'staff') {
                     const profile = await getEmployeeProfile();
@@ -173,6 +224,7 @@ export default function ProfilePage() {
                 token: shelterData.token,
                 customerId: shelterData.customerId,
                 dhsid: shelterData.dhsid,
+                ...(profileLogo && { profileLogo }),
             };
 
             await updateShelterProfile(updateData);
@@ -182,6 +234,60 @@ export default function ProfilePage() {
             toast.error(error.message || 'Failed to update profile');
         } finally {
             setIsSaving(false);
+        }
+    };
+
+    // Handle profile image upload
+    const handleProfileImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        // Check file size (5MB limit)
+        const maxSize = 5 * 1024 * 1024; // 5MB
+        if (file.size > maxSize) {
+            toast.error('File size exceeds 5MB limit. Please upload a smaller image.');
+            return;
+        }
+
+        // Check if file is an image
+        if (!file.type.startsWith('image/')) {
+            toast.error('Please upload a valid image file');
+            return;
+        }
+
+        setIsUploadingLogo(true);
+        try {
+            // Convert file to base64
+            const reader = new FileReader();
+            reader.onloadend = async () => {
+                const base64String = reader.result as string;
+                // Remove data URL prefix if present
+                const base64Data = base64String.includes(',') ? base64String.split(',')[1] : base64String;
+
+                // Update profile with new logo
+                try {
+                    await updateShelterProfile({ profileLogo: base64Data });
+                    setProfileLogo(base64String); // Store full data URL for display
+                    // Update localStorage so it shows in profile button immediately
+                    if (typeof window !== 'undefined') {
+                        localStorage.setItem('shelter_profile_logo', base64String);
+                    }
+                    toast.success('Profile image updated successfully!');
+                } catch (error: any) {
+                    console.error('Failed to update profile image:', error);
+                    toast.error(error.message || 'Failed to update profile image');
+                } finally {
+                    setIsUploadingLogo(false);
+                }
+            };
+            reader.onerror = () => {
+                toast.error('Failed to read image file');
+                setIsUploadingLogo(false);
+            };
+            reader.readAsDataURL(file);
+        } catch (error: any) {
+            toast.error(error.message || 'Failed to upload image');
+            setIsUploadingLogo(false);
         }
     };
 
@@ -275,6 +381,93 @@ export default function ProfilePage() {
             toast.error(error.message || 'Failed to update password');
         } finally {
             setIsUpdatingPassword(false);
+        }
+    };
+
+    // Handle email settings update (only fromEmail and fromName)
+    const handleEmailSettingsUpdate = async (e: React.FormEvent) => {
+        e.preventDefault();
+
+        if (!emailSettings.fromEmail || !emailSettings.fromName) {
+            toast.error('Please fill in both email and name fields');
+            return;
+        }
+
+        setIsSavingEmailSettings(true);
+        try {
+            await updateShelterProfile({
+                fromEmail: emailSettings.fromEmail,
+                fromName: emailSettings.fromName,
+            });
+            toast.success('Email settings updated successfully');
+        } catch (error: any) {
+            console.error('Failed to update email settings:', error);
+            toast.error(error.message || 'Failed to update email settings');
+        } finally {
+            setIsSavingEmailSettings(false);
+        }
+    };
+
+    // Handle shelter logo upload
+    const handleShelterLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        // Check file size (5MB limit)
+        const maxSize = 5 * 1024 * 1024; // 5MB
+        if (file.size > maxSize) {
+            toast.error('File size exceeds 5MB limit. Please upload a smaller image.');
+            return;
+        }
+
+        // Check if file is an image
+        if (!file.type.startsWith('image/')) {
+            toast.error('Please upload a valid image file');
+            return;
+        }
+
+        if (!user?.shelterId) {
+            toast.error('Shelter ID is required. Please refresh the page or contact support.');
+            return;
+        }
+
+        setIsUploadingShelterLogo(true);
+        try {
+            // Convert file to base64
+            const reader = new FileReader();
+            reader.onloadend = async () => {
+                const base64String = reader.result as string;
+                // Remove data URL prefix if present
+                const base64Data = base64String.includes(',') ? base64String.split(',')[1] : base64String;
+
+                // Upload shelter logo
+                try {
+                    const response = await uploadShelterLogo(base64Data, user.shelterId);
+                    if (response.error) {
+                        toast.error(response.error);
+                    } else {
+                        setShelterLogo(base64String); // Store full data URL for display
+                        // Update localStorage
+                        if (typeof window !== 'undefined') {
+                            localStorage.setItem('shelter_logo', base64String);
+                        }
+                        toast.success('Logo uploaded successfully!');
+                    }
+                } catch (error: any) {
+                    console.error('Failed to upload shelter logo:', error);
+                    toast.error(error.message || 'Failed to upload logo');
+                } finally {
+                    setIsUploadingShelterLogo(false);
+                }
+            };
+            reader.onerror = () => {
+                toast.error('Failed to read image file');
+                setIsUploadingShelterLogo(false);
+            };
+            reader.readAsDataURL(file);
+        } catch (error: any) {
+            toast.error(error.message || 'Failed to upload image');
+            setIsUploadingShelterLogo(false);
         }
     };
 
@@ -379,6 +572,56 @@ export default function ProfilePage() {
                 <>
                     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
                         <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">Shelter Profile</h2>
+
+                        {/* Profile Image Upload */}
+                        <div className="mb-6 pb-6 border-b border-gray-200 dark:border-gray-700">
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                Profile Image
+                            </label>
+                            <div className="flex items-center gap-4">
+                                {profileLogo ? (
+                                    <div className="relative w-[250px] h-[250px] shrink-0">
+                                        <img
+                                            src={profileLogo}
+                                            alt="Profile"
+                                            className="w-full h-full rounded-lg object-cover border-2 border-gray-300 dark:border-gray-600"
+                                        />
+                                    </div>
+                                ) : (
+                                    <div className="w-[250px] h-[250px] rounded-lg bg-gray-200 dark:bg-gray-700 flex items-center justify-center border-2 border-gray-300 dark:border-gray-600 shrink-0">
+                                        <svg className="w-16 h-16 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                                        </svg>
+                                    </div>
+                                )}
+                                <div className="flex-1">
+                                    <input
+                                        type="file"
+                                        accept="image/*"
+                                        onChange={handleProfileImageUpload}
+                                        disabled={isUploadingLogo}
+                                        className="block w-full text-sm text-gray-500 dark:text-gray-400
+                                            file:mr-4 file:py-2 file:px-4
+                                            file:rounded-md file:border-0
+                                            file:text-sm file:font-semibold
+                                            file:bg-blue-50 file:text-blue-700
+                                            hover:file:bg-blue-100
+                                            dark:file:bg-blue-900/20 dark:file:text-blue-400
+                                            dark:hover:file:bg-blue-900/30
+                                            disabled:opacity-50 disabled:cursor-not-allowed"
+                                    />
+                                    <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                                        Upload a profile image (Max 5MB). Supported formats: JPG, PNG, GIF
+                                    </p>
+                                    {isUploadingLogo && (
+                                        <p className="mt-2 text-sm text-blue-600 dark:text-blue-400">
+                                            Uploading image...
+                                        </p>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+
                         <form onSubmit={handleShelterProfileUpdate} className="space-y-4">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
@@ -586,6 +829,97 @@ export default function ProfilePage() {
                                 className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                                 {isUpdatingPassword ? 'Updating...' : 'Update Password'}
+                            </button>
+                        </form>
+                    </div>
+
+                    {/* Logo Upload Section */}
+                    <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+                        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">Shelter Logo</h2>
+                        <div className="space-y-4">
+                            {/* Logo Preview */}
+                            <div className="flex items-center justify-center p-4 border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-900/50">
+                                {shelterLogo ? (
+                                    <div className="w-[250px] h-[250px] flex items-center justify-center">
+                                        <img
+                                            src={shelterLogo}
+                                            alt="Shelter Logo"
+                                            className="w-full h-full object-cover rounded-lg"
+                                        />
+                                    </div>
+                                ) : (
+                                    <div className="w-[250px] h-[250px] flex flex-col items-center justify-center text-center">
+                                        <svg className="w-16 h-16 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                        </svg>
+                                        <p className="text-sm text-gray-500 dark:text-gray-400">No logo uploaded</p>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Upload Input */}
+                            <div>
+                                <input
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={handleShelterLogoUpload}
+                                    disabled={isUploadingShelterLogo}
+                                    className="block w-full text-sm text-gray-500 dark:text-gray-400
+                                        file:mr-4 file:py-2 file:px-4
+                                        file:rounded-md file:border-0
+                                        file:text-sm file:font-semibold
+                                        file:bg-blue-50 file:text-blue-700
+                                        hover:file:bg-blue-100
+                                        dark:file:bg-blue-900/20 dark:file:text-blue-400
+                                        dark:hover:file:bg-blue-900/30
+                                        disabled:opacity-50 disabled:cursor-not-allowed"
+                                />
+                                <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                                    Upload a logo image (Max 5MB). Supported formats: JPG, PNG, GIF
+                                </p>
+                                {isUploadingShelterLogo && (
+                                    <p className="mt-2 text-sm text-blue-600 dark:text-blue-400">
+                                        Uploading logo...
+                                    </p>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Email Settings Section */}
+                    <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+                        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">Email Settings</h2>
+                        <form onSubmit={handleEmailSettingsUpdate} className="space-y-4">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                    From Email *
+                                </label>
+                                <input
+                                    type="email"
+                                    value={emailSettings.fromEmail}
+                                    onChange={(e) => setEmailSettings({ ...emailSettings, fromEmail: e.target.value })}
+                                    className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    required
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                    From Name *
+                                </label>
+                                <input
+                                    type="text"
+                                    value={emailSettings.fromName}
+                                    onChange={(e) => setEmailSettings({ ...emailSettings, fromName: e.target.value })}
+                                    className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    required
+                                />
+                            </div>
+                            <button
+                                type="submit"
+                                disabled={isSavingEmailSettings}
+                                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {isSavingEmailSettings ? 'Saving...' : 'Update Email Settings'}
                             </button>
                         </form>
                     </div>

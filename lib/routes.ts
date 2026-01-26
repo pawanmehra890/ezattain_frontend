@@ -241,7 +241,7 @@ export const navigationItems: NavItem[] = [
                 label: 'Logos',
                 path: routes.logos,
                 icon: 'image',
-                roles: ['admin', 'shelter'],
+                roles: ['admin'],
             },
             {
                 label: 'Profile',
