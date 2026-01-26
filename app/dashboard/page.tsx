@@ -239,11 +239,11 @@ export default function DashboardPage() {
         );
     };
 
-    const renderEmployeeDashboard = (data: ShelterDashboardResponse) => {
-        const { summary } = data;
+    const renderEmployeeDashboard = (data: EmployeeDashboardResponse | ShelterDashboardResponse) => {
+        // Employee dashboard uses the same structure as shelter dashboard
+        const summary = (data as ShelterDashboardResponse).summary;
         return (
             <>
-
                 <StatCard
                     title="Total Clients"
                     value={summary.clients.total}
@@ -289,16 +289,6 @@ export default function DashboardPage() {
                     icon={LogIn}
                     gradient="bg-linear-to-br from-violet-500 to-fuchsia-500"
                 />
-                {summary.workOrders && (
-                    <StatCard
-                        title="Work Orders"
-                        value={summary.workOrders.total}
-                        change="Total work orders"
-                        changeType="positive"
-                        icon={Wrench}
-                        gradient="bg-linear-to-br from-amber-500 to-yellow-600"
-                    />
-                )}
             </>
         );
     };
@@ -308,11 +298,11 @@ export default function DashboardPage() {
         if (!dashboardData) return null;
 
         if (dashboardData.role === 'admin') {
-            return renderAdminDashboard(dashboardData);
+            return renderAdminDashboard(dashboardData as AdminDashboardResponse);
         } else if (dashboardData.role === 'shelter') {
-            return renderShelterDashboard(dashboardData);
+            return renderShelterDashboard(dashboardData as ShelterDashboardResponse);
         } else if (dashboardData.role === 'employee') {
-            return renderEmployeeDashboard(dashboardData);
+            return renderEmployeeDashboard(dashboardData as EmployeeDashboardResponse);
         }
 
         return null;

@@ -40,7 +40,8 @@ export interface AddEmployeeRequest {
     name: string;
     departmentId: number;
     punchPwd?: string;
-    sex?: number; // 0 for male, 1 for female
+    sex?: number; // 0 for male, 1 for female (kept for backward compatibility)
+    gender?: 'male' | 'female'; // Gender as string: "male" or "female"
     shelterId?: string; // Shelter ID for the client
     email: string; // Email address (required)
     phone: string; // Phone number (required, digits only)
@@ -78,7 +79,7 @@ export interface UpdateUserRequest {
     punchPwd?: string;
     email: string;
     phone: string;
-    gender?: 0 | 1;
+    gender?: 'male' | 'female'; // Gender as string: "male" or "female"
     shelterId?: string;
     caresId?: string; // CARES ID
 }
@@ -135,7 +136,8 @@ export interface Employee {
     staffDate?: string;
     staffDateStr?: string;
     staffStatus?: number;
-    sex?: string;
+    sex?: string | number;
+    caresId?: string;
     stationId?: string;
     station?: string;
     address?: string;
@@ -203,6 +205,7 @@ async function loadLocalEmployeeData(): Promise<EmployeeResponse | null> {
                     staffDateStr: emp.staffDateStr || '',
                     staffStatus: emp.staffStatus || 0,
                     sex: emp.sex || '',
+                    caresId: emp.caresId || '',
                     stationId: emp.stationId || '',
                     station: emp.station || '',
                     address: emp.address || '',
@@ -304,7 +307,7 @@ function mapEmployeeToClient(employee: Employee): ExtendedClient {
         lastName,
         phone: employee.mobile || employee.phone || '',
         email: employee.email,
-        caresId: employee.staffNumber || employee.enrollId,
+        caresId: employee.caresId || '',
         language: '',
         country: '',
         bedNumber: '',
@@ -378,7 +381,7 @@ export async function uploadClientExcel(file: string): Promise<ApiResponse<any>>
  */
 export async function addEmployee(employeeData: AddEmployeeRequest): Promise<ApiResponse<EmployeeApiResponse>> {
     try {
-        const requestBody = {
+        const requestBody: any = {
             enrollId: employeeData.enrollId,
             staffNumber: employeeData.staffNumber,
             name: employeeData.name,
@@ -387,8 +390,15 @@ export async function addEmployee(employeeData: AddEmployeeRequest): Promise<Api
             ...(employeeData.shelterId && { shelterId: employeeData.shelterId }),
             email: employeeData.email,
             phone: employeeData.phone,
-            caresId: employeeData.caresId
         };
+
+        // Always include gender if provided (as "male" or "female" string)
+        if (employeeData.gender) {
+            requestBody.gender = employeeData.gender;
+        }
+
+        // Always include caresId (even if empty string)
+        requestBody.caresId = employeeData.caresId || '';
 
         const response = await axiosInstance.post<{
             statusCode?: number;
@@ -467,18 +477,24 @@ export async function addEmployee(employeeData: AddEmployeeRequest): Promise<Api
  */
 export async function updateUser(userData: UpdateUserRequest): Promise<ApiResponse<EmployeeApiResponse>> {
     try {
-        const requestBody = {
+        const requestBody: any = {
             enrollId: userData.enrollId,
             name: userData.name,
             staffNumber: userData.staffNumber,
             departmentId: userData.departmentId,
             ...(userData.punchPwd && { punchPwd: userData.punchPwd }),
-            ...(userData.gender !== undefined && { gender: userData.gender }),
             ...(userData.shelterId && { shelterId: userData.shelterId }),
-            ...(userData.caresId !== undefined && { caresId: userData.caresId }),
             email: userData.email,
             phone: userData.phone,
         };
+
+        // Always include gender if provided (as "male" or "female" string)
+        if (userData.gender) {
+            requestBody.gender = userData.gender;
+        }
+
+        // Always include caresId (even if empty string)
+        requestBody.caresId = userData.caresId || '';
 
         const response = await axiosInstance.post<{
             statusCode?: number;
@@ -863,7 +879,8 @@ export async function getAllClients(params: GetEmployeesParams & { clientId?: st
                 staffTypeId: user.staffTypeId,
                 staffType: user.staffType,
                 staffStatus: user.staffStatus,
-                sex: user.sex,
+                // Handle both gender (string: "male"/"female") and sex (number: 0/1) formats
+                sex: user.gender === 'male' ? 0 : user.gender === 'female' ? 1 : (user.sex !== undefined ? user.sex : undefined),
                 stationId: user.stationId,
                 station: user.station,
                 address: user.address,

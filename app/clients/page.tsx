@@ -252,7 +252,8 @@ export default function ClientsPage() {
           staffTypeId: client.staffTypeId,
           staffType: client.staffType,
           staffStatus: client.staffStatus,
-          sex: client.sex,
+          // Handle both gender (string: "male"/"female") and sex (number: 0/1) formats from API
+          sex: (client as any).gender === 'male' ? 0 : (client as any).gender === 'female' ? 1 : (client.sex !== undefined ? client.sex : undefined),
           stationId: client.stationId,
           station: client.station,
           address: client.address,
@@ -418,6 +419,27 @@ export default function ClientsPage() {
         }
       }
 
+      // Convert sex/gender to form format ('0' for male, '1' for female)
+      // Handle both formats: sex as number (0/1) or string ("0"/"1"), and gender as string ("male"/"female")
+      let sexValue: '' | '0' | '1' = '';
+      if (client.sex !== undefined && client.sex !== null) {
+        const sexStr = client.sex.toString();
+        if (sexStr === '0' || sexStr === 'male') {
+          sexValue = '0';
+        } else if (sexStr === '1' || sexStr === 'female') {
+          sexValue = '1';
+        }
+      }
+      // Also check if there's a gender field in the client object
+      if (!sexValue && (client as any).gender) {
+        const gender = (client as any).gender.toString().toLowerCase();
+        if (gender === 'male') {
+          sexValue = '0';
+        } else if (gender === 'female') {
+          sexValue = '1';
+        }
+      }
+
       setFormData({
         enrollId: enrollIdFull,
         enrollIdManual: enrollIdManual,
@@ -427,7 +449,7 @@ export default function ClientsPage() {
         name: `${firstName} ${lastName}`.trim(), // Concatenate for API
         departmentId: client.departmentId?.toString() || '28581', // Use client's departmentId or default
         punchPwd: client.punchPwd || '',
-        sex: client.sex?.toString() === '0' || client.sex?.toString() === '1' ? (client.sex.toString() as '0' | '1') : '',
+        sex: sexValue, // Set gender field by default
         shelterId: shelterId,
         email: client.email || '',
         phone: formattedPhone,
@@ -668,17 +690,20 @@ export default function ClientsPage() {
 
       // If editing, use update API
       if (editingClient) {
+        // Convert sex (0/1) to gender string ("male"/"female")
+        const genderValue = formData.sex === '0' ? 'male' : formData.sex === '1' ? 'female' : undefined;
+        
         const updateData: UpdateUserRequest = {
           enrollId: parseInt(finalEnrollId),
           name: fullName, // Use concatenated name
           staffNumber: formData.staffNumber,
           departmentId: parseInt(formData.departmentId),
           punchPwd: formData.punchPwd, // Required field
-          gender: parseInt(formData.sex) as 0 | 1, // Required field
+          gender: genderValue, // Send as "male" or "female" string
           ...(formData.shelterId && { shelterId: formData.shelterId }),
           email: formData.email,
           phone: removePhoneFormatting(formData.phone.trim()),
-          ...(formData.caresId && formData.caresId.trim() !== '' && { caresId: formData.caresId.trim() }),
+          caresId: formData.caresId?.trim() || '', // Always include caresId (empty string if not provided)
         };
 
         const response = await updateUser(updateData);
@@ -695,17 +720,20 @@ export default function ClientsPage() {
       }
 
       // Add new client
+      // Convert sex (0/1) to gender string ("male"/"female")
+      const genderValue = formData.sex === '0' ? 'male' : formData.sex === '1' ? 'female' : undefined;
+      
       const employeeData: AddEmployeeRequest = {
         enrollId: parseInt(finalEnrollId),
         staffNumber: formData.staffNumber,
         name: fullName, // Use concatenated name
         departmentId: parseInt(formData.departmentId),
         punchPwd: formData.punchPwd, // Required field
-        sex: parseInt(formData.sex) as 0 | 1, // Required field
+        gender: genderValue, // Send as "male" or "female" string
         ...(formData.shelterId && { shelterId: formData.shelterId }),
         email: formData.email,
         phone: removePhoneFormatting(formData.phone.trim()),
-        ...(formData.caresId && formData.caresId.trim() !== '' && { caresId: formData.caresId.trim() }),
+        caresId: formData.caresId?.trim() || '', // Always include caresId (empty string if not provided)
       };
 
       const response = await addEmployee(employeeData);
