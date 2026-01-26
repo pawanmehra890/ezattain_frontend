@@ -557,8 +557,8 @@ export default function LogosPage() {
           </div>
         )} */}
 
-        {/* Shelter Logo Section - For Shelter Users and Admin */}
-        {(isShelter || isAdmin) && (
+        {/* Shelter Logo Section - For Admin Only (Shelter users manage logo from Profile page) */}
+        {isAdmin && (
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
             <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
               Shelter Logo

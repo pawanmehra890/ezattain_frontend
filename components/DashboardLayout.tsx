@@ -28,6 +28,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         setUserLogo(response.data.logo || response.data.file || null);
                     }
                 } else if (user.role === 'shelter' && user.shelterId) {
+                    // For shelter users, check localStorage for profileLogo first (for profile button)
+                    const profileLogo = localStorage.getItem('shelter_profile_logo');
+                    if (profileLogo) {
+                        setUserLogo(profileLogo);
+                        setIsLoadingLogo(false);
+                        return;
+                    }
+                    
+                    // If no profileLogo, fetch regular logo
                     const response = await getShelterLogo(user.shelterId);
                     if (response.data) {
                         setUserLogo(response.data.logo || response.data.file || null);

@@ -50,6 +50,10 @@ export interface ShelterProfile {
   dhsid?: string;
   role?: string;
   isActive?: boolean;
+  logo?: string; // Shelter logo (URL or base64)
+  profileLogo?: string; // Base64 encoded profile image
+  fromEmail?: string; // Email for email settings
+  fromName?: string; // Name for email settings
   createdAt?: string;
   updatedAt?: string;
 }
@@ -67,6 +71,9 @@ export interface UpdateShelterProfileRequest {
   customerId?: string | number;
   dhsid?: string;
   password?: string;
+  profileLogo?: string; // Base64 encoded profile image
+  fromEmail?: string; // Email for email settings
+  fromName?: string; // Name for email settings
 }
 
 export interface ShelterProfileResponse {

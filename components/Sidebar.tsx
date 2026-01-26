@@ -311,7 +311,7 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
                     <div className="">
 
                         <div className='py-[20px] px-[20px] w-[200px]'>
-                            <img src={'./logo.png'} alt="Shelter Logo" className=" " />
+                            <img src={'/logo.png'} alt="Shelter Logo" className=" " />
                             {/* <h1 className="text-xl font-bold">Ezattain</h1>
                             <p className="text-xs text-gray-400">Management System</p> */}
                         </div>

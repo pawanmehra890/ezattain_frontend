@@ -45,6 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                         localStorage.removeItem('user');
                         localStorage.removeItem('access_token');
                         localStorage.removeItem('shelter_logo');
+                        localStorage.removeItem('shelter_profile_logo');
                     }
                 }
             } catch (error) {
@@ -103,8 +104,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     localStorage.setItem('user', JSON.stringify(userData));
                     localStorage.setItem('access_token', access_token);
                     
-                    // Store shelter logo if it exists in the response and user is a shelter user
+                    // Store shelter logo and profile logo if they exist in the response and user is a shelter user
                     if (apiUser.role === 'shelter') {
+                        // Store profile logo (for profile button on right side)
+                        if ((apiUser as any).profileLogo) {
+                            const profileLogo = (apiUser as any).profileLogo;
+                            // Convert base64 to data URL if needed
+                            const profileLogoData = profileLogo.startsWith('data:')
+                                ? profileLogo
+                                : `data:image/png;base64,${profileLogo}`;
+                            localStorage.setItem('shelter_profile_logo', profileLogoData);
+                        }
+                        
+                        // Store regular logo (for sidebar/header)
                         if ((apiUser as any).logo) {
                             const logo = (apiUser as any).logo;
                             // If it's already base64, store it directly, otherwise convert
@@ -156,6 +168,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             localStorage.removeItem('user');
             localStorage.removeItem('access_token');
             localStorage.removeItem('shelter_logo');
+            localStorage.removeItem('shelter_profile_logo');
         }
     };
 

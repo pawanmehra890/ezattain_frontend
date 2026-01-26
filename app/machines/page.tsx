@@ -63,7 +63,7 @@ export default function MachinesPage() {
         const initializeData = async () => {
             // First sync departments from live server to database
             try {
-                await syncDepartments();
+                syncDepartments();
             } catch (err) {
                 console.error('Failed to sync departments:', err);
                 // Continue even if sync fails so page still works with existing data
