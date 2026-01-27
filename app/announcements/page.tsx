@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { getAnnouncements, createAnnouncement, deleteAnnouncement, Announcement } from '@/lib/api/announcements';
-import { getEmployees } from '@/lib/api/employees';
+import { getEmployees, getMe } from '@/lib/api/employees';
 import { getAllClients } from '@/lib/api/clients';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '@/contexts/AuthContext';
@@ -252,8 +252,33 @@ export default function AnnouncementsPage() {
 
       const generatedByName = user?.name || 'Admin';
 
+      // For employee/staff users: fetch employee profile to get shelter and organisation logos
+      let employeeShelterLogo: string | null = null; // For RIGHT side
+      let employeeOrganisationLogo: string | null = null; // For LEFT side
+      if (user?.role === 'employee' || user?.role === 'staff') {
+        try {
+          const employeeProfileResponse = await getMe();
+          if (employeeProfileResponse.data) {
+            const employeeProfile = employeeProfileResponse.data;
+            // Extract shelter and organisation logos from employee profile
+            // Check if shelterId is an object with logo property
+            if (employeeProfile.shelterId && typeof employeeProfile.shelterId === 'object') {
+              const shelterId = employeeProfile.shelterId as any;
+              // shelterId.logo goes on RIGHT side
+              employeeShelterLogo = shelterId.logo || null;
+              // shelterId.organisationId.logo goes on LEFT side
+              employeeOrganisationLogo = shelterId.organisationId?.logo || null;
+            }
+          }
+        } catch (error) {
+          console.error('Failed to fetch employee profile for logo:', error);
+          // Continue without logo if fetch fails
+        }
+      }
+
       // Setup PDF header with logos and shelter info
       // For shelter users: use shelter logo on left from localStorage
+      // For employee/staff: use organisation logo (organisationId.logo) on LEFT, shelter logo (shelterId.logo) on RIGHT
       // For admin: don't show admin logo, but show shelter logo on right if shelter selected
       const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
         doc,
@@ -263,7 +288,9 @@ export default function AnnouncementsPage() {
         pageHeight,
         headerY: 15,
         hideAdminLogo: true, // Always hide admin logo for announcements PDF
-        useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee', // Use shelter logo on left for shelter/employee users
+        useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff', // Use shelter logo on left for shelter/employee users
+        customLeftLogo: employeeOrganisationLogo || null, // Pass employee's organisation logo for LEFT side
+        customRightLogo: employeeShelterLogo || null, // Pass employee's shelter logo for RIGHT side
       });
 
       // Get organization name for footer

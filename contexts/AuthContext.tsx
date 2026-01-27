@@ -135,7 +135,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                             });
                         }
                     } else if (apiUser.role === 'staff' || apiUser.role === 'employee') {
-                        // Store employee profile picture if provided
+                        // Store employee profile picture from login response
                         if ((apiUser as any).profilePicture) {
                             const profilePicture = (apiUser as any).profilePicture;
                             const pictureData = typeof profilePicture === 'string' && profilePicture.startsWith('data:')

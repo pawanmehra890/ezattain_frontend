@@ -882,8 +882,8 @@ export default function AttendancePage() {
       const endDateFormatted = formatDateForDisplay(filters.enddate);
 
       // For employee/staff users: fetch employee profile to get shelter and organisation logos
-      let employeeShelterLogo: string | null = null; // For LEFT side
-      let employeeOrganisationLogo: string | null = null; // For RIGHT side
+      let employeeShelterLogo: string | null = null; // For RIGHT side
+      let employeeOrganisationLogo: string | null = null; // For LEFT side
       if (user?.role === 'employee' || user?.role === 'staff') {
         try {
           const employeeProfileResponse = await getMe();
@@ -893,9 +893,9 @@ export default function AttendancePage() {
             // Check if shelterId is an object with logo property
             if (employeeProfile.shelterId && typeof employeeProfile.shelterId === 'object') {
               const shelterId = employeeProfile.shelterId as any;
-              // shelterId.logo goes on LEFT side
+              // shelterId.logo goes on RIGHT side
               employeeShelterLogo = shelterId.logo || null;
-              // shelterId.organisationId.logo goes on RIGHT side
+              // shelterId.organisationId.logo goes on LEFT side
               employeeOrganisationLogo = shelterId.organisationId?.logo || null;
             }
           }
@@ -907,7 +907,7 @@ export default function AttendancePage() {
 
       // Setup PDF header with logos and shelter info
       // For shelter users: use shelter logo on left from localStorage
-      // For employee/staff: use shelter logo (shelterId.logo) on LEFT, organisation logo (organisationId.logo) on RIGHT
+      // For employee/staff: use organisation logo (organisationId.logo) on LEFT, shelter logo (shelterId.logo) on RIGHT
       // For admin: don't show admin logo, but show shelter logo on right if shelter selected
       const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
         doc,
@@ -918,8 +918,8 @@ export default function AttendancePage() {
         headerY: 15,
         hideAdminLogo: true, // Always hide admin logo for attendance PDF
         useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff', // Use shelter logo on left for shelter/employee users
-        customLeftLogo: employeeShelterLogo || null, // Pass employee's shelter logo for LEFT side
-        customRightLogo: employeeOrganisationLogo || null, // Pass employee's organisation logo for RIGHT side
+        customLeftLogo: employeeOrganisationLogo || null, // Pass employee's organisation logo for LEFT side
+        customRightLogo: employeeShelterLogo || null, // Pass employee's shelter logo for RIGHT side
         selectedShelterId: selectedShelterId || undefined, // Pass selected shelter ID for admin
       });
 
