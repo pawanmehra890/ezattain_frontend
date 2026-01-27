@@ -41,8 +41,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     if (response.data) {
                         setUserLogo(response.data.logo || response.data.file || null);
                     }
+                } else if (user.role === 'staff' || user.role === 'employee') {
+                    // For employee/staff users, use stored profile picture if available
+                    const employeePicture = localStorage.getItem('employee_profile_picture');
+                    if (employeePicture) {
+                        setUserLogo(employeePicture);
+                    } else {
+                        setUserLogo(null);
+                    }
                 }
-                // Employee/staff users don't have logos, so we'll show initials
             } catch (error) {
                 console.error('Failed to fetch user logo:', error);
             } finally {

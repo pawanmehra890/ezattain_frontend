@@ -14,6 +14,9 @@ export interface PDFHeaderOptions {
   selectedShelterId?: string; // Optional: for admin users to select a specific shelter
   hideAdminLogo?: boolean; // Optional: hide admin logo (for employees PDF when admin)
   useShelterLogoOnLeft?: boolean; // Optional: use shelter logo on left instead of admin logo (for employees PDF when shelter user)
+  customLeftLogo?: string | null; // Optional: explicit URL or base64 for left logo
+  customRightLogo?: string | null; // Optional: explicit URL or base64 for right logo
+  shelterName?: string; // Optional: explicit shelter name to display
 }
 
 export interface PDFHeaderResult {
@@ -27,6 +30,12 @@ export interface PDFHeaderResult {
  * Helper function to convert image URL to base64
  */
 const convertImageUrlToBase64 = async (imageUrl: string): Promise<string | null> => {
+  if (!imageUrl) return null;
+  // If already base64, return as is (handle data: prefix or raw base64)
+  if (imageUrl.startsWith('data:') || imageUrl.startsWith('/9j/') || imageUrl.startsWith('iVBORw0KG')) {
+    return imageUrl;
+  }
+
   try {
     const response = await fetch(imageUrl);
     const blob = await response.blob();
@@ -49,31 +58,37 @@ const convertImageUrlToBase64 = async (imageUrl: string): Promise<string | null>
  * Setup PDF header with logos and shelter information
  */
 export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHeaderResult> {
-  const { doc, user, reportTitle, pageWidth, pageHeight, headerY = 15, selectedShelterId, hideAdminLogo = false, useShelterLogoOnLeft = false } = options;
+  const {
+    doc,
+    user,
+    reportTitle,
+    pageWidth,
+    pageHeight,
+    headerY = 15,
+    selectedShelterId,
+    hideAdminLogo = false,
+    useShelterLogoOnLeft = false,
+    customLeftLogo,
+    customRightLogo,
+    shelterName: customShelterName
+  } = options;
 
   let adminLogoBase64: string | null = null;
   let shelterLogoBase64: string | null = null;
   let currentShelter: any = null;
 
-  // For employees PDF: if shelter user, get logo from localStorage for LEFT side
+  // 1. DETERMINE LEFT LOGO
   let leftSideLogoBase64: string | null = null;
-  if (useShelterLogoOnLeft && user?.role === 'shelter') {
-    // Get shelter logo from localStorage for LEFT side
+
+  if (customLeftLogo) {
+    // Determine if it's base64 or URL
+    leftSideLogoBase64 = await convertImageUrlToBase64(customLeftLogo);
+  } else if (useShelterLogoOnLeft && user?.role === 'shelter') {
+    // Get shelter logo from localStorage for LEFT side (legacy logic)
     if (typeof window !== 'undefined') {
       const storedLogo = localStorage.getItem('shelter_logo');
       if (storedLogo) {
-        // If it's already a base64 data URL, use it directly
-        if (storedLogo.startsWith('data:')) {
-          leftSideLogoBase64 = storedLogo;
-        } else if (storedLogo.startsWith('http')) {
-          // If it's a URL, convert to base64
-          leftSideLogoBase64 = await convertImageUrlToBase64(storedLogo);
-        } else {
-          // Assume it's base64 without data: prefix, add it
-          leftSideLogoBase64 = storedLogo.startsWith('/9j/') || storedLogo.startsWith('iVBORw0KG') 
-            ? `data:image/png;base64,${storedLogo}` 
-            : storedLogo;
-        }
+        leftSideLogoBase64 = await convertImageUrlToBase64(storedLogo);
       }
     }
   } else if (!hideAdminLogo) {
@@ -81,10 +96,11 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
     try {
       const adminLogoResponse = await getAdminLogo();
       if (adminLogoResponse.data) {
-        if (adminLogoResponse.data.logo) {
-          adminLogoBase64 = await convertImageUrlToBase64(adminLogoResponse.data.logo);
-        } else if (adminLogoResponse.data.file) {
-          adminLogoBase64 = adminLogoResponse.data.file;
+        const logoUrl = adminLogoResponse.data.logo || adminLogoResponse.data.file;
+        if (logoUrl) {
+          adminLogoBase64 = await convertImageUrlToBase64(logoUrl);
+          // Set to left side if no other logo takes precedence
+          if (!leftSideLogoBase64) leftSideLogoBase64 = adminLogoBase64;
         }
       }
     } catch (error) {
@@ -92,98 +108,87 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
     }
   }
 
-  // If shelter user, fetch shelter details and logo
-  // Or if admin user has selected a shelter, fetch that shelter's logo
-  if (user?.role === 'shelter' || (user?.role === 'admin' && selectedShelterId)) {
-    try {
-      const shelterIdToUse = user?.role === 'shelter' ? user?.shelterId : selectedShelterId;
+  // 2. DETERMINE RIGHT LOGO & SHELTER INFO
 
+  // If custom right logo is provided, use it
+  if (customRightLogo) {
+    shelterLogoBase64 = await convertImageUrlToBase64(customRightLogo);
+  } else if (user?.role === 'shelter' || (user?.role === 'admin' && selectedShelterId)) {
+    // Existing logic to fetch shelter logo
+    try {
       if (user?.role === 'shelter') {
-        // For shelter users, get current shelter details
         const shelterResponse = await getCurrentShelter();
         if (shelterResponse.data) {
           currentShelter = shelterResponse.data;
-          // Always fetch shelter logo from API for RIGHT side
-          if (currentShelter.logo) {
-            shelterLogoBase64 = await convertImageUrlToBase64(currentShelter.logo);
+          const logoUrl = currentShelter.logo;
+          if (logoUrl) {
+            shelterLogoBase64 = await convertImageUrlToBase64(logoUrl);
           } else {
+            // Try fetching from logo API if not in shelter object
             const shelterLogoResponse = await getShelterLogo(currentShelter._id);
             if (shelterLogoResponse.data) {
-              if (shelterLogoResponse.data.logo) {
-                shelterLogoBase64 = await convertImageUrlToBase64(shelterLogoResponse.data.logo);
-              } else if (shelterLogoResponse.data.file) {
-                shelterLogoBase64 = shelterLogoResponse.data.file;
-              }
+              const url = shelterLogoResponse.data.logo || shelterLogoResponse.data.file;
+              if (url) shelterLogoBase64 = await convertImageUrlToBase64(url);
             }
           }
         }
       } else if (user?.role === 'admin' && selectedShelterId) {
-        // For admin users with selected shelter, fetch that shelter's logo
         const shelterLogoResponse = await getShelterLogo(selectedShelterId);
         if (shelterLogoResponse.data) {
-          if (shelterLogoResponse.data.logo) {
-            shelterLogoBase64 = await convertImageUrlToBase64(shelterLogoResponse.data.logo);
-          } else if (shelterLogoResponse.data.file) {
-            shelterLogoBase64 = shelterLogoResponse.data.file;
-          }
+          const url = shelterLogoResponse.data.logo || shelterLogoResponse.data.file;
+          if (url) shelterLogoBase64 = await convertImageUrlToBase64(url);
         }
       }
     } catch (error) {
-      console.error('Failed to fetch shelter details:', error);
-    }
-  }
-  
-  // For shelter users using logo on left (employees PDF), also get shelter details for footer
-  if (useShelterLogoOnLeft && user?.role === 'shelter' && !currentShelter) {
-    try {
-      const shelterResponse = await getCurrentShelter();
-      if (shelterResponse.data) {
-        currentShelter = shelterResponse.data;
-      }
-    } catch (error) {
-      console.error('Failed to fetch shelter details:', error);
+      console.error('Failed to fetch shelter details/logo:', error);
     }
   }
 
+  // 3. RENDER LOGOS
   const leftLogoX = 20;
   const rightLogoX = pageWidth - 20;
-  const logoSize = 24; // Increased from 16 to 24 for larger logos
+  const logoSize = 24;
   let yPos = headerY;
 
-  // For employees PDF with shelter user: show shelter logo on left from localStorage
-  if (useShelterLogoOnLeft && leftSideLogoBase64) {
+  // Render LEFT Logo
+  if (leftSideLogoBase64) {
     try {
-      doc.addImage(leftSideLogoBase64, 'PNG', leftLogoX, yPos - logoSize / 2, logoSize, logoSize);
+      // Clean up base64 if needed
+      const cleanBase64 = leftSideLogoBase64.startsWith('data:image')
+        ? leftSideLogoBase64
+        : (leftSideLogoBase64.startsWith('/9j/') || leftSideLogoBase64.startsWith('iVBORw0KG')
+          ? `data:image/png;base64,${leftSideLogoBase64}`
+          : leftSideLogoBase64); // Assume URL if neither, addImage handles URLs in modern jsPDF but better to be base64. 
+      // Our helper convertImageUrlToBase64 ensures it returns base64 or URL. 
+      // Note: addImage supports base64 string directly.
+
+      doc.addImage(cleanBase64, 'PNG', leftLogoX, yPos - logoSize / 2, logoSize, logoSize);
     } catch (error) {
-      console.error('Failed to add shelter logo to PDF:', error);
-      doc.setDrawColor(200, 200, 200);
-      doc.setLineWidth(0.5);
-      doc.circle(leftLogoX + logoSize / 2, yPos, logoSize / 2, 'S');
-    }
-  } else if (!hideAdminLogo && adminLogoBase64) {
-    // Add admin logo on the left side if available (and not hidden)
-    try {
-      doc.addImage(adminLogoBase64, 'PNG', leftLogoX, yPos - logoSize / 2, logoSize, logoSize);
-    } catch (error) {
-      console.error('Failed to add admin logo to PDF:', error);
+      console.error('Failed to add left logo to PDF:', error);
+      // Fallback circle
       doc.setDrawColor(200, 200, 200);
       doc.setLineWidth(0.5);
       doc.circle(leftLogoX + logoSize / 2, yPos, logoSize / 2, 'S');
     }
   } else if (!hideAdminLogo && !useShelterLogoOnLeft) {
-    // Show placeholder circle if no logo and not hidden
+    // Placeholder if admin logo was expected but failed
     doc.setDrawColor(200, 200, 200);
     doc.setLineWidth(0.5);
     doc.circle(leftLogoX + logoSize / 2, yPos, logoSize / 2, 'S');
   }
 
-  // Add shelter logo on the right side if shelter user or admin with selected shelter
-  // Always show on right side (even if also showing on left for employees PDF)
-  if ((user?.role === 'shelter' || (user?.role === 'admin' && selectedShelterId)) && shelterLogoBase64) {
+  // Render RIGHT Logo
+  if (shelterLogoBase64) {
     try {
-      doc.addImage(shelterLogoBase64, 'PNG', rightLogoX - logoSize, yPos - logoSize / 2, logoSize, logoSize);
+      const cleanBase64 = shelterLogoBase64.startsWith('data:image')
+        ? shelterLogoBase64
+        : (shelterLogoBase64.startsWith('/9j/') || shelterLogoBase64.startsWith('iVBORw0KG')
+          ? `data:image/png;base64,${shelterLogoBase64}`
+          : shelterLogoBase64);
+
+      doc.addImage(cleanBase64, 'PNG', rightLogoX - logoSize, yPos - logoSize / 2, logoSize, logoSize);
     } catch (error) {
-      console.error('Failed to add shelter logo to PDF:', error);
+      console.error('Failed to add right logo to PDF:', error);
       doc.setDrawColor(200, 200, 200);
       doc.setLineWidth(0.5);
       doc.circle(rightLogoX - logoSize / 2, yPos, logoSize / 2, 'S');

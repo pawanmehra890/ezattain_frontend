@@ -103,23 +103,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     localStorage.setItem('isAuthenticated', 'true');
                     localStorage.setItem('user', JSON.stringify(userData));
                     localStorage.setItem('access_token', access_token);
-                    
-                    // Store shelter logo and profile logo if they exist in the response and user is a shelter user
+
+                    // Store profile/logo images based on role for use in header/profile button
                     if (apiUser.role === 'shelter') {
                         // Store profile logo (for profile button on right side)
                         if ((apiUser as any).profileLogo) {
                             const profileLogo = (apiUser as any).profileLogo;
-                            // Convert base64 to data URL if needed
-                            const profileLogoData = profileLogo.startsWith('data:')
+                            const profileLogoData = typeof profileLogo === 'string' && profileLogo.startsWith('data:')
                                 ? profileLogo
                                 : `data:image/png;base64,${profileLogo}`;
                             localStorage.setItem('shelter_profile_logo', profileLogoData);
                         }
-                        
+
                         // Store regular logo (for sidebar/header)
                         if ((apiUser as any).logo) {
                             const logo = (apiUser as any).logo;
-                            // If it's already base64, store it directly, otherwise convert
                             if (typeof logo === 'string' && (logo.startsWith('data:') || logo.startsWith('http'))) {
                                 localStorage.setItem('shelter_logo', logo);
                             }
@@ -135,6 +133,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                             }).catch((error) => {
                                 console.error('Failed to fetch shelter logo:', error);
                             });
+                        }
+                    } else if (apiUser.role === 'staff' || apiUser.role === 'employee') {
+                        // Store employee profile picture if provided
+                        if ((apiUser as any).profilePicture) {
+                            const profilePicture = (apiUser as any).profilePicture;
+                            const pictureData = typeof profilePicture === 'string' && profilePicture.startsWith('data:')
+                                ? profilePicture
+                                : `data:image/png;base64,${profilePicture}`;
+                            localStorage.setItem('employee_profile_picture', pictureData);
                         }
                     }
                 }

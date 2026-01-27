@@ -56,6 +56,7 @@ export const API_CONFIG = {
       BASE: '/employees',
       BULK_UPLOAD: '/employees/bulk-upload',
       UPDATE: (employeeId: string) => `/employees/${employeeId}`,
+      ME: '/employees/me',
     },
     USERS: {
       BASE: '/users',

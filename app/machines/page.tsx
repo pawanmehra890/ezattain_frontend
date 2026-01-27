@@ -51,6 +51,7 @@ export default function MachinesPage() {
         machineFor: '',
         location: '',
         shelterId: '',
+        departmentIds: [],
     });
 
     // Delete states
@@ -111,12 +112,18 @@ export default function MachinesPage() {
         try {
             const response = await getDepartments({});
             if (response.data && response.data.data) {
-                // Filter to show only parent departments (those without a parentId)
-                const parentDepartments = response.data.data
-                    .filter((dept: any) => !dept.parentId)
-                    .map((dept: any) => ({ id: dept.id, name: dept.name }));
+                // Use all departments (including child departments)
+                const allDepartments = response.data.data.map((dept: any) => ({
+                    id: dept.id,
+                    name: dept.name,
+                }));
 
-                setDepartments(parentDepartments);
+                // Deduplicate departments based on ID
+                const uniqueDepartments = Array.from(
+                    new Map(response.data.data.map((dept: any) => [dept.id, dept])).values()
+                );
+
+                setDepartments(uniqueDepartments);
             }
         } catch (err) {
             console.error('Failed to fetch departments:', err);
@@ -141,7 +148,7 @@ export default function MachinesPage() {
             series: '',
             type: 9,
             name: '',
-            departmentIds: [28581], // Default department ID
+            departmentIds: [], // No default department; user selects via checkboxes
             modelname: '',
             location: '',
             machineType: '',
@@ -158,7 +165,7 @@ export default function MachinesPage() {
             series: '',
             type: 9,
             name: '',
-            departmentIds: [28581], // Default department ID
+            departmentIds: [], // No default department; user selects via checkboxes
             modelname: '',
             location: '',
             machineType: '',
@@ -181,6 +188,7 @@ export default function MachinesPage() {
             machineFor: device.machineFor || '',
             location: device.location || '',
             shelterId: shelterId,
+            departmentIds: device.departmentIds || [],
         });
         setUpdateError(null);
         setIsUpdateModalOpen(true);
@@ -197,6 +205,7 @@ export default function MachinesPage() {
             machineFor: '',
             location: '',
             shelterId: '',
+            departmentIds: [],
         });
     };
 
@@ -244,6 +253,13 @@ export default function MachinesPage() {
         // Validate required fields
         if (!formData.series || !formData.name || !formData.modelname) {
             setError('Please fill in all required fields: Series, Name, and Model Name');
+            setIsSubmitting(false);
+            return;
+        }
+
+        // Ensure at least one department is selected
+        if (!formData.departmentIds || formData.departmentIds.length === 0) {
+            setError('Please select at least one department');
             setIsSubmitting(false);
             return;
         }
@@ -675,32 +691,54 @@ export default function MachinesPage() {
                         />
                     </div>
 
-                    {/* Department - dynamic dropdown using synced department list */}
+                    {/* Departments - multi-select checkboxes using synced department list */}
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Department <span className="text-red-500">*</span>
+                            Departments <span className="text-red-500">*</span>
                         </label>
-                        <select
-                            required
-                            value={formData.departmentIds && formData.departmentIds.length > 0 ? formData.departmentIds[0].toString() : ''}
-                            onChange={(e) => {
-                                const selectedId = parseInt(e.target.value, 10);
-                                setFormData({
-                                    ...formData,
-                                    departmentIds: isNaN(selectedId) ? [] : [selectedId],
-                                });
-                            }}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        >
-                            <option value="">Select department</option>
-                            {departments.map((dept) => (
-                                <option key={dept.id} value={dept.id}>
-                                    {dept.name} ({dept.id})
-                                </option>
-                            ))}
-                        </select>
+                        <div className="mt-1 grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-md p-2 bg-white dark:bg-gray-800">
+                            {departments.length === 0 ? (
+                                <p className="text-xs text-gray-500 dark:text-gray-400 px-1 py-1">
+                                    No departments found. Please sync departments and try again.
+                                </p>
+                            ) : (
+                                departments.map((dept) => {
+                                    const checked = formData.departmentIds.includes(dept.id);
+                                    return (
+                                        <label
+                                            key={dept.id}
+                                            className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                className="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                                                checked={checked}
+                                                onChange={(e) => {
+                                                    if (e.target.checked) {
+                                                        setFormData({
+                                                            ...formData,
+                                                            departmentIds: [...formData.departmentIds, dept.id],
+                                                        });
+                                                    } else {
+                                                        setFormData({
+                                                            ...formData,
+                                                            departmentIds: formData.departmentIds.filter(
+                                                                (id) => id !== dept.id
+                                                            ),
+                                                        });
+                                                    }
+                                                }}
+                                            />
+                                            <span>
+                                                {dept.name} <span className="text-xs text-gray-400">({dept.id})</span>
+                                            </span>
+                                        </label>
+                                    );
+                                })
+                            )}
+                        </div>
                         <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                            Choose the department for this device. The selected department ID will be sent in the request.
+                            Select one or more departments. All selected department IDs will be sent in the request as an array.
                         </p>
                     </div>
 
@@ -864,6 +902,57 @@ export default function MachinesPage() {
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                     </div>
+                    {/* Departments - multi-select checkboxes using synced department list */}
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Departments
+                        </label>
+                        <div className="mt-1 grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-md p-2 bg-white dark:bg-gray-800">
+                            {departments.length === 0 ? (
+                                <p className="text-xs text-gray-500 dark:text-gray-400 px-1 py-1">
+                                    No departments found. Please sync departments and try again.
+                                </p>
+                            ) : (
+                                departments.map((dept) => {
+                                    const checked = (updateFormData.departmentIds || []).includes(dept.id);
+                                    return (
+                                        <label
+                                            key={dept.id}
+                                            className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                className="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                                                checked={checked}
+                                                onChange={(e) => {
+                                                    const currentIds = updateFormData.departmentIds || [];
+                                                    if (e.target.checked) {
+                                                        setUpdateFormData({
+                                                            ...updateFormData,
+                                                            departmentIds: [...currentIds, dept.id],
+                                                        });
+                                                    } else {
+                                                        setUpdateFormData({
+                                                            ...updateFormData,
+                                                            departmentIds: currentIds.filter(
+                                                                (id) => id !== dept.id
+                                                            ),
+                                                        });
+                                                    }
+                                                }}
+                                            />
+                                            <span>
+                                                {dept.name} <span className="text-xs text-gray-400">({dept.id})</span>
+                                            </span>
+                                        </label>
+                                    );
+                                })
+                            )}
+                        </div>
+                        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                            Select one or more departments.
+                        </p>
+                    </div>
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -910,6 +999,8 @@ export default function MachinesPage() {
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                     </div>
+
+
 
                     {user?.role === 'admin' && (
                         <div>

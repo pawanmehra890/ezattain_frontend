@@ -7,6 +7,7 @@ import { getRoomBeds, getBedUser, checkIn, checkOut, type BedUser } from '@/lib/
 import { getShelters, type Shelter } from '@/lib/api/shelters';
 import { getShelterLogo } from '@/lib/api/logos';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
+import { getMe } from '@/lib/api/employees';
 import Pagination from '@/components/Pagination';
 import Modal from '@/components/Modal';
 import ConfirmationModal from '@/components/ConfirmationModal';
@@ -723,8 +724,31 @@ export default function ClockListPage() {
             const startDateFormatted = formatDateForDisplay(filters.startdate);
             const endDateFormatted = formatDateForDisplay(filters.enddate);
 
+            // For employee/staff users: fetch employee profile to get shelter and organisation logos
+            let employeeShelterLogo: string | null = null; // For RIGHT side
+            let employeeOrganisationLogo: string | null = null; // For LEFT side
+            if (user?.role === 'employee' || user?.role === 'staff') {
+                try {
+                    const employeeProfileResponse = await getMe();
+                    if (employeeProfileResponse.data) {
+                        const employeeProfile = employeeProfileResponse.data;
+                        // Extract shelter and organisation logos from employee profile
+                        if (employeeProfile.shelterId && typeof employeeProfile.shelterId === 'object') {
+                            const shelterId = employeeProfile.shelterId as any;
+                            // shelterId.logo goes on RIGHT side
+                            employeeShelterLogo = shelterId.logo || null;
+                            // shelterId.organisationId.logo goes on LEFT side
+                            employeeOrganisationLogo = shelterId.organisationId?.logo || null;
+                        }
+                    }
+                } catch (error) {
+                    console.error('Failed to fetch employee profile for logo:', error);
+                }
+            }
+
             // Setup PDF header with logos and shelter info
             // For shelter users: use shelter logo on left from localStorage
+            // For employee/staff: use organisation logo (organisationId.logo) on LEFT, shelter logo (shelterId.logo) on RIGHT
             // For admin: don't show admin logo, but show shelter logo on right if shelter selected
             const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
                 doc,
@@ -734,7 +758,9 @@ export default function ClockListPage() {
                 pageHeight,
                 headerY: 15,
                 hideAdminLogo: true, // Always hide admin logo for clock-list PDF
-                useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee', // Use shelter logo on left for shelter/employee users
+                useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff', // Use shelter logo on left for shelter/employee users
+                customLeftLogo: employeeOrganisationLogo || null, // Pass employee's organisation logo for LEFT side
+                customRightLogo: employeeShelterLogo || null, // Pass employee's shelter logo for RIGHT side
                 selectedShelterId: selectedShelterId || undefined, // Pass selected shelter ID for admin
             });
             

@@ -66,6 +66,8 @@ export default function ProfilePage() {
         department: '',
         sex: 0,
     });
+    const [employeeProfilePicture, setEmployeeProfilePicture] = useState<string | null>(null);
+    const [isUploadingEmployeePicture, setIsUploadingEmployeePicture] = useState(false);
     const [employeeCurrentPassword, setEmployeeCurrentPassword] = useState('');
     const [employeePassword, setEmployeePassword] = useState('');
     const [employeeConfirmPassword, setEmployeeConfirmPassword] = useState('');
@@ -153,6 +155,14 @@ export default function ProfilePage() {
                         department: profile.department || '',
                         sex: profile.sex ?? 0,
                     });
+
+                    // Set employee profile picture if it exists
+                    if (profile.profilePicture) {
+                        const pictureData = profile.profilePicture.startsWith('data:')
+                            ? profile.profilePicture
+                            : `data:image/png;base64,${profile.profilePicture}`;
+                        setEmployeeProfilePicture(pictureData);
+                    }
 
                     // Fetch departments for employee
                     try {
@@ -342,6 +352,7 @@ export default function ProfilePage() {
                 phone: removePhoneFormatting(employeeData.phone || ''),
                 department: employeeData.department,
                 sex: employeeData.sex,
+                ...(employeeProfilePicture && { profilePicture: employeeProfilePicture.includes(',') ? employeeProfilePicture.split(',')[1] : employeeProfilePicture }),
             };
 
             await updateEmployeeProfile(updateData);
@@ -351,6 +362,58 @@ export default function ProfilePage() {
             toast.error(error.message || 'Failed to update profile');
         } finally {
             setIsSaving(false);
+        }
+    };
+
+    // Handle employee profile picture upload
+    const handleEmployeeProfileImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        // Check file size (5MB limit)
+        const maxSize = 5 * 1024 * 1024; // 5MB
+        if (file.size > maxSize) {
+            toast.error('File size exceeds 5MB limit. Please upload a smaller image.');
+            return;
+        }
+
+        // Check if file is an image
+        if (!file.type.startsWith('image/')) {
+            toast.error('Please upload a valid image file');
+            return;
+        }
+
+        setIsUploadingEmployeePicture(true);
+        try {
+            const reader = new FileReader();
+            reader.onloadend = async () => {
+                const base64String = reader.result as string;
+                const base64Data = base64String.includes(',') ? base64String.split(',')[1] : base64String;
+
+                try {
+                    await updateEmployeeProfile({ profilePicture: base64Data });
+                    // Store full data URL for display
+                    setEmployeeProfilePicture(base64String);
+                    // Update localStorage so it shows in profile button immediately
+                    if (typeof window !== 'undefined') {
+                        localStorage.setItem('employee_profile_picture', base64String);
+                    }
+                    toast.success('Profile image updated successfully!');
+                } catch (error: any) {
+                    console.error('Failed to update employee profile image:', error);
+                    toast.error(error.message || 'Failed to update profile image');
+                } finally {
+                    setIsUploadingEmployeePicture(false);
+                }
+            };
+            reader.onerror = () => {
+                toast.error('Failed to read image file');
+                setIsUploadingEmployeePicture(false);
+            };
+            reader.readAsDataURL(file);
+        } catch (error: any) {
+            toast.error(error.message || 'Failed to upload image');
+            setIsUploadingEmployeePicture(false);
         }
     };
 
@@ -965,6 +1028,55 @@ export default function ProfilePage() {
                 <>
                     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
                         <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">Employee Profile</h2>
+                        {/* Employee Profile Picture */}
+                        <div className="mb-6 pb-6 border-b border-gray-200 dark:border-gray-700">
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                Profile Image
+                            </label>
+                            <div className="flex items-center gap-4">
+                                {employeeProfilePicture ? (
+                                    <div className="relative w-24 h-24 shrink-0">
+                                        <img
+                                            src={employeeProfilePicture}
+                                            alt="Profile"
+                                            className="w-full h-full rounded-full object-cover border-2 border-gray-300 dark:border-gray-600"
+                                        />
+                                    </div>
+                                ) : (
+                                    <div className="w-24 h-24 rounded-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center border-2 border-gray-300 dark:border-gray-600 shrink-0">
+                                        <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                                        </svg>
+                                    </div>
+                                )}
+                                <div className="flex-1">
+                                    <input
+                                        type="file"
+                                        accept="image/*"
+                                        onChange={handleEmployeeProfileImageUpload}
+                                        disabled={isUploadingEmployeePicture}
+                                        className="block w-full text-sm text-gray-500 dark:text-gray-400
+                                            file:mr-4 file:py-2 file:px-4
+                                            file:rounded-md file:border-0
+                                            file:text-sm file:font-semibold
+                                            file:bg-blue-50 file:text-blue-700
+                                            hover:file:bg-blue-100
+                                            dark:file:bg-blue-900/20 dark:file:text-blue-400
+                                            dark:hover:file:bg-blue-900/30
+                                            disabled:opacity-50 disabled:cursor-not-allowed"
+                                    />
+                                    <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                                        Upload a profile image (Max 5MB). Supported formats: JPG, PNG, GIF
+                                    </p>
+                                    {isUploadingEmployeePicture && (
+                                        <p className="mt-2 text-sm text-blue-600 dark:text-blue-400">
+                                            Uploading image...
+                                        </p>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+
                         <form onSubmit={handleEmployeeProfileUpdate} className="space-y-4">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>

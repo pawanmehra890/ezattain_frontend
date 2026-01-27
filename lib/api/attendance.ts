@@ -66,6 +66,8 @@ export interface GetAttendanceRecordsParams {
     roomNumber?: string; // Room number filter
     shelterId?: string; // Shelter ID filter
     roomId?: string; // Room ID filter
+    meals?: boolean; // Add 'meals' query parameter when true
+    atten?: boolean; // Add 'atten' query parameter when true
 }
 
 export interface ApiResponse<T> {
@@ -288,41 +290,53 @@ export async function getAttendanceRecords(
         if (params.enddate) {
             queryParams.append('enddate', params.enddate);
         }
+        
+        // Build query string up to enddate, then add meals/atten right after enddate
+        let queryString = queryParams.toString();
+        
+        // Add meals or atten query parameter right after enddate (without value, just the parameter name)
+        if (params.meals === true) {
+            queryString += '&meals';
+        } else if (params.atten === true) {
+            queryString += '&atten';
+        }
+        
+        // Continue adding other parameters manually to maintain order
         if (params.enrollId !== undefined && params.enrollId !== null) {
-            queryParams.append('enrollId', params.enrollId.toString());
+            queryString += `&enrollId=${encodeURIComponent(params.enrollId.toString())}`;
         }
         if (params.staffNumber) {
-            queryParams.append('staffNumber', params.staffNumber);
+            queryString += `&staffNumber=${encodeURIComponent(params.staffNumber)}`;
         }
         if (params.staffName) {
-            queryParams.append('clientName', params.staffName);
+            queryString += `&clientName=${encodeURIComponent(params.staffName)}`;
         }
         if (params.series) {
-            queryParams.append('series', params.series);
+            queryString += `&series=${encodeURIComponent(params.series)}`;
         }
         if (params.departmentName) {
-            queryParams.append('departmentName', params.departmentName);
+            queryString += `&departmentName=${encodeURIComponent(params.departmentName)}`;
         }
         if (params.machineFor) {
-            queryParams.append('machinefor', params.machineFor);
+            queryString += `&machinefor=${encodeURIComponent(params.machineFor)}`;
         }
         if (params.machineType) {
-            queryParams.append('machinetype', params.machineType);
+            queryString += `&machinetype=${encodeURIComponent(params.machineType)}`;
         }
         if (params.checkIn !== undefined) {
-            queryParams.append('checkIn', params.checkIn.toString());
+            queryString += `&checkIn=${encodeURIComponent(params.checkIn.toString())}`;
         }
         if (params.bedNumber) {
-            queryParams.append('bedNumber', params.bedNumber);
+            queryString += `&bedNumber=${encodeURIComponent(params.bedNumber)}`;
         }
         if (params.roomNumber) {
-            queryParams.append('roomNumber', params.roomNumber);
+            queryString += `&roomNumber=${encodeURIComponent(params.roomNumber)}`;
         }
         if (params.shelterId) {
-            queryParams.append('shelterId', params.shelterId);
+            queryString += `&shelterId=${encodeURIComponent(params.shelterId)}`;
         }
         if (params.roomId) {
-            queryParams.append('roomId', params.roomId);
+            queryString += `&roomId=${encodeURIComponent(params.roomId)}`;
         }
 
         // Call API endpoint /api/attendance
@@ -332,7 +346,7 @@ export async function getAttendanceRecords(
                 total: number;
                 rows: any[];
             };
-        }>(`${API_CONFIG.ENDPOINTS.ATTENDANCE.BASE}?${queryParams.toString()}`);
+        }>(`${API_CONFIG.ENDPOINTS.ATTENDANCE.BASE}?${queryString}`);
 
         if (response.data.message !== 'Success' || !response.data.data) {
             return {
@@ -444,12 +458,12 @@ export async function getAttendanceReport(
         // Handle different response formats
         // Check if response has data property
         const responseData = response.data;
-        
+
         // Handle case where statusCode is 200 or message is "Success"
         if ((responseData.statusCode === 200 || responseData.message === 'Success') && responseData.data) {
             // Ensure rows is an array
             const rows = Array.isArray(responseData.data.rows) ? responseData.data.rows : [];
-            
+
             const records: AttendanceReportRecord[] = rows.map((row: any) => ({
                 id: row.id,
                 staffId: row.staffId,

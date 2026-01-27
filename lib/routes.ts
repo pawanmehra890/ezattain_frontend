@@ -33,6 +33,7 @@ export const routes = {
     departments: '/system-settings/departments',
     logos: '/system-settings/logos',
     profile: '/system-settings/profile',
+    meals: '/attendance/meals',
 } as const;
 
 // Navigation menu structure
@@ -107,6 +108,12 @@ export const navigationItems: NavItem[] = [
                 path: routes.attendance,
                 icon: 'list',
             },
+            {
+                label: 'Meals Management',
+                path: routes.meals,
+                icon: 'list',
+            },
+
             // {
             //     label: 'Attendance Report',
             //     path: routes.attendanceReport,
