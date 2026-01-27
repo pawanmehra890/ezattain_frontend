@@ -63,6 +63,13 @@ export default function DashboardPage() {
             }
         } catch (err) {
             console.error('Failed to fetch work orders:', err);
+            // Set default values on error
+            setWorkOrdersData({
+                pending: 0,
+                inProgress: 0,
+                completed: 0,
+                cancelled: 0,
+            });
         }
     };
 
@@ -293,22 +300,14 @@ export default function DashboardPage() {
                     icon={LogIn}
                     gradient="bg-linear-to-br from-violet-500 to-fuchsia-500"
                 />
-                {
-                    console.log(summary.workOrders, 'dhhd')
-                }
-
-                {/* <>
-                    <StatCard
-                        title="Work Orders"
-                        value={summary.workOrders?.total || 0}
-                        change="Total work orders"
-                        changeType="positive"
-                        icon={Wrench}
-                        gradient="bg-linear-to-br from-amber-500 to-yellow-600"
-                    />
-                </> */}
-
-
+                <StatCard
+                    title="Work Orders"
+                    value={(workOrdersData.pending + workOrdersData.inProgress + workOrdersData.completed + workOrdersData.cancelled) || summary?.workOrders?.total || 0}
+                    change="Total work orders"
+                    changeType="positive"
+                    icon={Wrench}
+                    gradient="bg-linear-to-br from-amber-500 to-yellow-600"
+                />
             </>
         );
     };
