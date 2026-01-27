@@ -75,6 +75,10 @@ export default function EmployeesPage() {
   const [departments, setDepartments] = useState<DepartmentApi[]>([]);
   const [isInitializing, setIsInitializing] = useState(true);
 
+  // Name split states
+  const [addName, setAddName] = useState({ first: '', last: '' });
+  const [updateName, setUpdateName] = useState({ first: '', last: '' });
+
   // Design-only: per-employee route visibility (UI only for now)
   const [isPermissionsModalOpen, setIsPermissionsModalOpen] = useState(false);
   const [permissionsEmployee, setPermissionsEmployee] = useState<Employee | null>(null);
@@ -213,6 +217,7 @@ export default function EmployeesPage() {
       sex: 0,
       password: '',
     });
+    setAddName({ first: '', last: '' });
     setIsModalOpen(true);
   };
 
@@ -227,6 +232,7 @@ export default function EmployeesPage() {
       sex: 0,
       password: '',
     });
+    setAddName({ first: '', last: '' });
     setAddPasswordValidation(null);
   };
 
@@ -337,6 +343,11 @@ export default function EmployeesPage() {
       isActive: employee.isActive ?? true,
       password: '', // Don't pre-fill password
     });
+
+    const names = employee.fullName.split(' ');
+    const firstName = names[0] || '';
+    const lastName = names.slice(1).join(' ') || '';
+    setUpdateName({ first: firstName, last: lastName });
     setIsUpdateModalOpen(true);
   };
 
@@ -354,6 +365,7 @@ export default function EmployeesPage() {
       password: '',
     });
     setUpdateEmployeePasswordValidation(null);
+    setUpdateName({ first: '', last: '' });
   };
 
   const handleUpdateEmployee = async (e: React.FormEvent) => {
@@ -864,18 +876,41 @@ export default function EmployeesPage() {
         description="Enter the employee's information below"
       >
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Full Name <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              value={formData.fullName}
-              onChange={(e) => setFormData({ ...formData, fullName: filterNumbersFromName(e.target.value) })}
-              placeholder="e.g., John Doe"
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-            />
+          <div className="flex flex-col sm:flex-row gap-4">
+            <div className="flex-1">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                First Name <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={addName.first}
+                onChange={(e) => {
+                  const first = filterNumbersFromName(e.target.value);
+                  setAddName((prev) => ({ ...prev, first }));
+                  setFormData((prev) => ({ ...prev, fullName: `${first} ${addName.last}`.trim() }));
+                }}
+                placeholder="e.g., John"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              />
+            </div>
+            <div className="flex-1">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Last Name <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={addName.last}
+                onChange={(e) => {
+                  const last = filterNumbersFromName(e.target.value);
+                  setAddName((prev) => ({ ...prev, last }));
+                  setFormData((prev) => ({ ...prev, fullName: `${addName.first} ${last}`.trim() }));
+                }}
+                placeholder="e.g., Doe"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              />
+            </div>
           </div>
 
           <div>
@@ -1130,18 +1165,41 @@ export default function EmployeesPage() {
         description={`Update details for ${selectedEmployee?.fullName || ''}`}
       >
         <form onSubmit={handleUpdateEmployee} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Full Name <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              value={updateFormData.fullName}
-              onChange={(e) => setUpdateFormData({ ...updateFormData, fullName: filterNumbersFromName(e.target.value) })}
-              placeholder="e.g., John Doe"
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-            />
+          <div className="flex flex-col sm:flex-row gap-4">
+            <div className="flex-1">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                First Name <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={updateName.first}
+                onChange={(e) => {
+                  const first = filterNumbersFromName(e.target.value);
+                  setUpdateName((prev) => ({ ...prev, first }));
+                  setUpdateFormData((prev) => ({ ...prev, fullName: `${first} ${updateName.last}`.trim() }));
+                }}
+                placeholder="e.g., John"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              />
+            </div>
+            <div className="flex-1">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Last Name <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={updateName.last}
+                onChange={(e) => {
+                  const last = filterNumbersFromName(e.target.value);
+                  setUpdateName((prev) => ({ ...prev, last }));
+                  setUpdateFormData((prev) => ({ ...prev, fullName: `${updateName.first} ${last}`.trim() }));
+                }}
+                placeholder="e.g., Doe"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              />
+            </div>
           </div>
 
           <div>

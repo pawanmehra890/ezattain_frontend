@@ -90,7 +90,7 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
         aria-label="Profile menu"
         aria-expanded={isOpen}
       >
-        <div className="flex items-center justify-center w-10 h-10 rounded-full bg-primary text-primary-foreground shadow-sm">
+        <div className="flex items-center justify-center w-10 h-10 rounded-full text-primary-foreground shadow-sm">
           {isLoadingLogo ? (
             <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary-foreground"></div>
           ) : userLogo ? (

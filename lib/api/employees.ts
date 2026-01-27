@@ -12,6 +12,13 @@ export interface Employee {
         _id: string;
         name: string;
         code: string;
+        logo?: string; // Shelter logo URL
+        profileLogo?: string; // Shelter profile logo (base64)
+        organisationId?: {
+            _id: string;
+            logo?: string; // Organisation logo URL
+            isActive?: boolean;
+        };
     } | string;
     status: string;
     role?: string;
@@ -77,7 +84,7 @@ export interface UpdateEmployeeRequest {
 export async function getEmployees(params?: GetEmployeesParams): Promise<ApiResponse<EmployeeApiResponse>> {
     try {
         const queryParams: Record<string, string | number> = {};
-        
+
         if (params?.shelterId) {
             queryParams.shelterId = params.shelterId;
         }
@@ -269,3 +276,34 @@ export async function deleteEmployee(employeeId: string): Promise<ApiResponse<Em
     }
 }
 
+
+
+/**
+ * Get current employee details
+ */
+export async function getMe(): Promise<ApiResponse<Employee>> {
+    try {
+        const response = await axiosInstance.get<{
+            statusCode: number;
+            message: string;
+            data: Employee;
+        }>(getApiUrl(API_CONFIG.ENDPOINTS.EMPLOYEES.ME));
+
+        if (response.data.statusCode !== 200) {
+            return {
+                error: response.data.message || 'Failed to fetch employee details',
+            };
+        }
+
+        return { data: response.data.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to fetch employee details',
+        };
+    }
+}

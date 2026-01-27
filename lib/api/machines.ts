@@ -21,6 +21,7 @@ export interface UpdateDeviceRequest {
     location?: string;
     remark?: string;
     shelterId?: string;
+    departmentIds?: number[];
 }
 
 export interface Device {
@@ -129,7 +130,7 @@ export async function addDevice(deviceData: AddDeviceRequest): Promise<ApiRespon
     } catch (error) {
         const axiosError = error as AxiosError<{ message?: string; error?: string; statusCode?: number }>;
         // Prioritize error field over message field for more specific error messages
-        const errorMessage = 
+        const errorMessage =
             axiosError.response?.data?.error ||
             axiosError.response?.data?.message ||
             axiosError.message ||
@@ -147,7 +148,7 @@ export async function getDevices(shelterId?: string): Promise<ApiResponse<Device
     try {
         // Build query parameters using URLSearchParams
         const queryParams = new URLSearchParams();
-        
+
         if (shelterId) {
             queryParams.append('shelterId', shelterId);
         }
@@ -218,6 +219,7 @@ export async function updateDevice(series: string, deviceData: UpdateDeviceReque
         if (deviceData.location !== undefined) requestBody.location = deviceData.location;
         if (deviceData.remark !== undefined) requestBody.remark = deviceData.remark;
         if (deviceData.shelterId !== undefined) requestBody.shelterId = deviceData.shelterId;
+        if (deviceData.departmentIds !== undefined) requestBody.departmentIds = deviceData.departmentIds;
 
         const response = await axiosInstance.put<DeviceApiResponse>(
             getApiUrl(API_CONFIG.ENDPOINTS.DEVICES.UPDATE(series)),

@@ -133,6 +133,7 @@ export interface EmployeeProfile {
   departmentName?: string;
   sex?: number; // 0 or 1
   status?: string;
+  profilePicture?: string; // Base64 encoded profile image or URL
   shelterId?: string | {
     _id: string;
     name: string;
@@ -152,6 +153,7 @@ export interface UpdateEmployeeProfileRequest {
   status?: string;
   currentPassword?: string;
   password?: string;
+  profilePicture?: string; // Base64 encoded profile image
 }
 
 export interface EmployeeProfileResponse {
