@@ -542,25 +542,55 @@ export default function EmployeesPage() {
       yPos += 10;
 
       // Prepare table data (excluding Status and Action columns)
+      const isAdmin = user?.role === 'admin';
       const tableData = employees.map((employee, index) => {
-        return [
+        const baseRow = [
           index + 1, // S. No
           employee.fullName || '-', // Employee Name
           formatPhoneNumber(employee.phone) || '-', // Phone
           employee.email || '-', // Login Email
           employee.departmentName || '-', // Department
         ];
+        // Add shelter name for admin users
+        if (isAdmin) {
+          baseRow.push(getShelterName(employee.shelterId)); // Shelter
+        }
+        return baseRow;
       });
 
       // Calculate total table width (sum of all column widths)
-      // Column widths: 18 + 40 + 30 + 40 + 35 = 163mm
-      const totalTableWidth = 18 + 40 + 30 + 40 + 35;
+      // For admin: Column widths: 18 + 40 + 30 + 40 + 35 + 35 = 198mm
+      // For non-admin: Column widths: 18 + 40 + 30 + 40 + 35 = 163mm
+      const totalTableWidth = isAdmin ? 18 + 40 + 30 + 40 + 35 + 35 : 18 + 40 + 30 + 40 + 35;
       const equalMargin = (pageWidth - totalTableWidth) / 2; // Center the table horizontally
+
+      // Headers based on user role
+      const headers = isAdmin 
+        ? [['S. No', 'Employee Name', 'Phone', 'Login Email', 'Department', 'Shelter']]
+        : [['S. No', 'Employee Name', 'Phone', 'Login Email', 'Department']];
+
+      // Column styles based on user role
+      const columnStyles: { [key: number]: { cellWidth: number; halign: 'left' | 'center' | 'right' } } = isAdmin
+        ? {
+            0: { cellWidth: 18, halign: 'center' }, // S. No
+            1: { cellWidth: 40, halign: 'left' }, // Employee Name
+            2: { cellWidth: 30, halign: 'left' }, // Phone
+            3: { cellWidth: 40, halign: 'left' }, // Login Email
+            4: { cellWidth: 35, halign: 'left' }, // Department
+            5: { cellWidth: 35, halign: 'left' }, // Shelter
+          }
+        : {
+            0: { cellWidth: 18, halign: 'center' }, // S. No
+            1: { cellWidth: 40, halign: 'left' }, // Employee Name
+            2: { cellWidth: 30, halign: 'left' }, // Phone
+            3: { cellWidth: 40, halign: 'left' }, // Login Email
+            4: { cellWidth: 35, halign: 'left' }, // Department
+          };
 
       // Add table with styling matching the UI table
       autoTable(doc, {
         startY: yPos,
-        head: [['S. No', 'Employee Name', 'Phone', 'Login Email', 'Department']],
+        head: headers,
         body: tableData,
         theme: 'grid',
         headStyles: {
@@ -591,13 +621,7 @@ export default function EmployeesPage() {
           overflow: 'linebreak'
         },
         margin: { left: equalMargin, right: equalMargin },
-        columnStyles: {
-          0: { cellWidth: 18, halign: 'center' }, // S. No
-          1: { cellWidth: 40, halign: 'left' }, // Employee Name
-          2: { cellWidth: 30, halign: 'left' }, // Phone
-          3: { cellWidth: 40, halign: 'left' }, // Login Email
-          4: { cellWidth: 35, halign: 'left' }, // Department
-        },
+        columnStyles: columnStyles as any,
       });
 
 
@@ -744,6 +768,11 @@ export default function EmployeesPage() {
                 <th className="px-6 py-3 text-left text-xs font-bold whitespace-nowrap tracking-wider">
                   Department
                 </th>
+                {user?.role === 'admin' && (
+                  <th className="px-6 py-3 text-left text-xs font-bold whitespace-nowrap tracking-wider">
+                    Shelter
+                  </th>
+                )}
                 <th className="px-6 py-3 text-left text-xs font-bold whitespace-nowrap tracking-wider">
                   Status
                 </th>
@@ -755,13 +784,13 @@ export default function EmployeesPage() {
             <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
               {isLoading ? (
                 <tr>
-                  <td colSpan={9} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                  <td colSpan={user?.role === 'admin' ? 8 : 7} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                     Loading employees...
                   </td>
                 </tr>
               ) : employees.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                  <td colSpan={user?.role === 'admin' ? 8 : 7} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                     No employees found
                   </td>
                 </tr>
@@ -785,6 +814,11 @@ export default function EmployeesPage() {
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                       {employee.departmentName}
                     </td>
+                    {user?.role === 'admin' && (
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                        {getShelterName(employee.shelterId)}
+                      </td>
+                    )}
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span
                         className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${employee.status === 'deleted' || employee.isDeleted === true

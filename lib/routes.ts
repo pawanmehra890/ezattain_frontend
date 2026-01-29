@@ -104,12 +104,12 @@ export const navigationItems: NavItem[] = [
         icon: 'clock',
         children: [
             {
-                label: 'Attendance Management',
+                label: 'Daily Punch-in/out',
                 path: routes.attendance,
                 icon: 'list',
             },
             {
-                label: 'Meals Management',
+                label: 'Meals Punch-in',
                 path: routes.meals,
                 icon: 'list',
             },

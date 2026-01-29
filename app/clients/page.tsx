@@ -103,7 +103,7 @@ export default function ClientsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [filters, setFilters] = useState<GetEmployeesParams>({
+  const [filters, setFilters] = useState<GetEmployeesParams & { shelterId?: string }>({
     pageNum: 1,
     limit: 50,
   });
@@ -212,10 +212,11 @@ export default function ClientsPage() {
     setError(null);
     try {
       // Build filter params with search
-      const filterParams: GetEmployeesParams = {
+      const filterParams: GetEmployeesParams & { shelterId?: string } = {
         pageNum: filters.pageNum || 1,
         limit: filters.limit || 50,
         ...(searchQuery.trim() !== '' && { search: searchQuery.trim() }),
+        ...(selectedShelterId && { shelterId: selectedShelterId }),
       };
 
       const response = await getAllClients(filterParams);
@@ -296,7 +297,8 @@ export default function ClientsPage() {
 
   const handleResetSearch = () => {
     setSearchQuery('');
-    setFilters({ pageNum: 1, limit: 50 });
+    setSelectedShelterId('');
+    setFilters({ pageNum: 1, limit: 50, shelterId: undefined });
     fetchClients();
   };
 
@@ -1064,7 +1066,7 @@ export default function ClientsPage() {
       {/* Search and Actions Section */}
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 mb-6 p-4">
         <div className="flex gap-4 items-center flex-wrap">
-          <div className="flex-1 min-w-[300px] relative">
+          <div className="flex-1 min-w-[260px] relative">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
               <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -1089,7 +1091,36 @@ export default function ClientsPage() {
               </button>
             )}
           </div>
-          <div className="flex items-center gap-2 flex-wrap">
+
+          {/* Shelter filter for admin users */}
+          {user?.role === 'admin' && (
+            <div className="w-56">
+
+              <select
+                value={selectedShelterId}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setSelectedShelterId(value);
+                  setFilters((prev) => ({
+                    ...prev,
+                    pageNum: 1,
+                    shelterId: value || undefined,
+                  }));
+                  fetchClients();
+                }}
+                className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              >
+                <option value="">All Shelters</option>
+                {shelters.map((shelter) => (
+                  <option key={shelter._id} value={shelter._id}>
+                    {shelter.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="flex items-center gap-2 flex-wrap ml-auto">
             {permissions.canUploadClientExcel && (
               <button
                 onClick={() => setIsUploadModalOpen(true)}

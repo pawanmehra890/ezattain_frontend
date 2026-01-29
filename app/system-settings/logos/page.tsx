@@ -22,6 +22,7 @@ export default function LogosPage() {
   const [isLoadingOrganisations, setIsLoadingOrganisations] = useState(false);
   const [isUploadingOrganisation, setIsUploadingOrganisation] = useState(false);
   const [isOrganisationModalOpen, setIsOrganisationModalOpen] = useState(false);
+  const [isSubmittingOrganisation, setIsSubmittingOrganisation] = useState(false);
   const [editingOrganisation, setEditingOrganisation] = useState<Organisation | null>(null);
   const [isDeletingOrganisation, setIsDeletingOrganisation] = useState<string | null>(null);
   const [newOrganisation, setNewOrganisation] = useState({
@@ -260,24 +261,62 @@ export default function LogosPage() {
       return;
     }
 
-    // Validate file size (max 5MB)
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('File size must be less than 5MB');
+    // Validate file size (max 2MB for shelter and organisation)
+    const maxSize = (type === 'shelter' || type === 'organisation') ? 2 * 1024 * 1024 : 5 * 1024 * 1024;
+    if (file.size > maxSize) {
+      const sizeLimit = (type === 'shelter' || type === 'organisation') ? '2MB' : '5MB';
+      toast.error(`File size exceeds ${sizeLimit} limit. Please upload a smaller image.`);
       return;
     }
 
-    // Convert to base64
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const base64String = event.target?.result as string;
-      if (base64String) {
-        handleUpload(base64String, type);
-      }
-    };
-    reader.onerror = () => {
-      toast.error('Failed to read file');
-    };
-    reader.readAsDataURL(file);
+    // Check image dimensions for shelter and organisation (max 250x250px)
+    if (type === 'shelter' || type === 'organisation') {
+      const img = new Image();
+      const objectUrl = URL.createObjectURL(file);
+
+      img.onload = () => {
+        URL.revokeObjectURL(objectUrl);
+
+        if (img.width > 250 || img.height > 250) {
+          toast.error('Image dimensions exceed 250x250 pixels. Please upload a smaller image.');
+          return;
+        }
+
+        // Convert to base64
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          const base64String = event.target?.result as string;
+          if (base64String) {
+            handleUpload(base64String, type);
+          }
+        };
+        reader.onerror = () => {
+          toast.error('Failed to read file');
+        };
+        reader.readAsDataURL(file);
+      };
+
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        toast.error('Failed to load image for validation');
+      };
+
+      img.src = objectUrl;
+    } else {
+      // For admin logo, no dimension check
+      // Convert to base64
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const base64String = event.target?.result as string;
+        if (base64String) {
+          handleUpload(base64String, type);
+        }
+      };
+      reader.onerror = () => {
+        toast.error('Failed to read file');
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const handleUpload = async (base64String: string, type: 'admin' | 'shelter' | 'organisation', organisationId?: string) => {
@@ -357,12 +396,38 @@ export default function LogosPage() {
     }
   };
 
+  const validateLogoDimensions = (base64String: string): Promise<boolean> => {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        if (img.width > 250 || img.height > 250) {
+          resolve(false);
+        } else {
+          resolve(true);
+        }
+      };
+      img.onerror = () => {
+        resolve(false);
+      };
+      img.src = base64String;
+    });
+  };
+
   const handleCreateOrganisation = async () => {
     if (!newOrganisation.name.trim()) {
       toast.error('Organisation name is required');
       return;
     }
 
+    if (newOrganisation.logo && newOrganisation.logo.trim()) {
+      const isValid = await validateLogoDimensions(newOrganisation.logo);
+      if (!isValid) {
+        toast.error('Logo width exceeds 250px limit. Please upload a smaller image.');
+        return;
+      }
+    }
+
+    setIsSubmittingOrganisation(true);
     try {
       const response = await createOrganisation({
         name: newOrganisation.name,
@@ -397,6 +462,8 @@ export default function LogosPage() {
       }
     } catch (error) {
       toast.error('Failed to create organisation');
+    } finally {
+      setIsSubmittingOrganisation(false);
     }
   };
 
@@ -407,12 +474,22 @@ export default function LogosPage() {
       return;
     }
 
+    if (newOrganisation.logo && newOrganisation.logo.trim()) {
+      const isValid = await validateLogoDimensions(newOrganisation.logo);
+      if (!isValid) {
+        toast.error('Logo width exceeds 250px limit. Please upload a smaller image.');
+        return;
+      }
+    }
+
+    setIsSubmittingOrganisation(true);
     try {
       const response = await updateOrganisation(editingOrganisation._id, {
         name: newOrganisation.name,
         country: newOrganisation.country || undefined,
         state: newOrganisation.state || undefined,
         logo: newOrganisation.logo.trim() || undefined,
+        isActive: true,
       });
 
       if (response.error) {
@@ -440,6 +517,8 @@ export default function LogosPage() {
       }
     } catch (error) {
       toast.error('Failed to update organisation');
+    } finally {
+      setIsSubmittingOrganisation(false);
     }
   };
 
@@ -639,6 +718,9 @@ export default function LogosPage() {
                       dark:file:bg-blue-900 dark:file:text-blue-300
                       cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   />
+                  <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                    Upload a logo image (Max 2MB, Max 250x250 pixels). Supported formats: JPG, PNG, GIF
+                  </p>
                 </label>
                 {!selectedShelterId && !user?.shelterId && (
                   <p className="mt-2 text-sm text-yellow-600 dark:text-yellow-400">
@@ -760,18 +842,42 @@ export default function LogosPage() {
                                       toast.error('Please select an image file');
                                       return;
                                     }
-                                    if (file.size > 5 * 1024 * 1024) {
-                                      toast.error('File size must be less than 5MB');
+                                    // Validate file size (max 2MB)
+                                    if (file.size > 2 * 1024 * 1024) {
+                                      toast.error('File size exceeds 2MB limit. Please upload a smaller image.');
                                       return;
                                     }
-                                    const reader = new FileReader();
-                                    reader.onload = (event) => {
-                                      const base64String = event.target?.result as string;
-                                      if (base64String) {
-                                        handleUpload(base64String, 'organisation', org._id);
+                                    // Check image dimensions (max 250x250px)
+                                    const img = new Image();
+                                    const objectUrl = URL.createObjectURL(file);
+
+                                    img.onload = () => {
+                                      URL.revokeObjectURL(objectUrl);
+
+                                      if (img.width > 250 || img.height > 250) {
+                                        toast.error('Image dimensions exceed 250x250 pixels. Please upload a smaller image.');
+                                        return;
                                       }
+
+                                      const reader = new FileReader();
+                                      reader.onload = (event) => {
+                                        const base64String = event.target?.result as string;
+                                        if (base64String) {
+                                          handleUpload(base64String, 'organisation', org._id);
+                                        }
+                                      };
+                                      reader.onerror = () => {
+                                        toast.error('Failed to read file');
+                                      };
+                                      reader.readAsDataURL(file);
                                     };
-                                    reader.readAsDataURL(file);
+
+                                    img.onerror = () => {
+                                      URL.revokeObjectURL(objectUrl);
+                                      toast.error('Failed to load image for validation');
+                                    };
+
+                                    img.src = objectUrl;
                                   }
                                 }}
                                 className="hidden"
@@ -930,24 +1036,46 @@ export default function LogosPage() {
                       return;
                     }
 
-                    // Validate file size (max 5MB)
-                    if (file.size > 5 * 1024 * 1024) {
-                      toast.error('File size must be less than 5MB');
+                    // Validate file size (max 2MB)
+                    if (file.size > 2 * 1024 * 1024) {
+                      toast.error('File size exceeds 2MB limit. Please upload a smaller image.');
                       return;
                     }
 
-                    // Convert to base64
-                    const reader = new FileReader();
-                    reader.onload = (event) => {
-                      const base64String = event.target?.result as string;
-                      if (base64String) {
-                        setNewOrganisation({ ...newOrganisation, logo: base64String });
+                    // Check image dimensions (max 250x250px)
+                    const img = new Image();
+                    const objectUrl = URL.createObjectURL(file);
+                    const input = e.target; // Capture input element
+
+                    img.onload = () => {
+                      URL.revokeObjectURL(objectUrl);
+
+                      if (img.width > 250 || img.height > 250) {
+                        toast.error('Image dimensions exceed 250x250 pixels. Please upload a smaller image.');
+                        input.value = ''; // Clear file input
+                        return;
                       }
+
+                      // Convert to base64
+                      const reader = new FileReader();
+                      reader.onload = (event) => {
+                        const base64String = event.target?.result as string;
+                        if (base64String) {
+                          setNewOrganisation({ ...newOrganisation, logo: base64String });
+                        }
+                      };
+                      reader.onerror = () => {
+                        toast.error('Failed to read file');
+                      };
+                      reader.readAsDataURL(file);
                     };
-                    reader.onerror = () => {
-                      toast.error('Failed to read file');
+
+                    img.onerror = () => {
+                      URL.revokeObjectURL(objectUrl);
+                      toast.error('Failed to load image for validation');
                     };
-                    reader.readAsDataURL(file);
+
+                    img.src = objectUrl;
                   }
                 }}
                 className="block w-full text-sm text-gray-500 dark:text-gray-400
@@ -959,6 +1087,9 @@ export default function LogosPage() {
                   dark:file:bg-blue-900 dark:file:text-blue-300
                   cursor-pointer"
               />
+              <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                Upload a logo image (Max 2MB, Max 250x250 pixels). Supported formats: JPG, PNG, GIF
+              </p>
             </label>
             {newOrganisation.logo && (
               <div className="mt-4 flex items-center gap-4">
@@ -1000,8 +1131,12 @@ export default function LogosPage() {
             <button
               type="button"
               onClick={editingOrganisation ? handleUpdateOrganisation : handleCreateOrganisation}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+              disabled={isSubmittingOrganisation}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
+              {isSubmittingOrganisation && (
+                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+              )}
               {editingOrganisation ? 'Update Organisation' : 'Create Organisation'}
             </button>
           </div>

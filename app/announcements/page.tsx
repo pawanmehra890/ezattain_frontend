@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { getAnnouncements, createAnnouncement, deleteAnnouncement, Announcement } from '@/lib/api/announcements';
 import { getEmployees, getMe } from '@/lib/api/employees';
+import { getShelters, type Shelter } from '@/lib/api/shelters';
 import { getAllClients } from '@/lib/api/clients';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '@/contexts/AuthContext';
@@ -24,11 +25,13 @@ export default function AnnouncementsPage() {
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
   const [recipients, setRecipients] = useState<Recipient[]>([]);
+  const [shelters, setShelters] = useState<Shelter[]>([]); // New state for shelters
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formData, setFormData] = useState({
     subject: '',
     message: '',
     selectedRecipients: [] as string[], // Array of emails
+    selectedShelterId: '', // New field for shelter selection
   });
   const [sending, setSending] = useState(false);
   const [recipientView, setRecipientView] = useState<'client' | 'employee'>('client');
@@ -71,32 +74,56 @@ export default function AnnouncementsPage() {
         setPagination(announcementsResponse.data.pagination);
       }
 
-      // Fetch Potential Recipients (Employees and Clients)
-      const [employeesRes, clientsRes] = await Promise.all([
+      // Fetch potential recipients and shelters (if Admin)
+      const userIsAdmin = user?.role === 'admin';
+      const promises: Promise<any>[] = [
+        // Use existing recipients fetch logic BUT initially maybe fetch all?
+        // Optimisation: If admin, we might only fetch shelters first.
+        // But existing logic fetches all employees/clients. Let's keep it simplest for now.
         getEmployees(),
         getAllClients()
-      ]);
+      ];
+
+      if (userIsAdmin) {
+        promises.push(getShelters());
+      }
+
+      const results = await Promise.all(promises);
+      const employeesRes = results[0];
+      const clientsRes = results[1];
+      const sheltersRes = userIsAdmin ? results[2] : null;
+
+      if (sheltersRes?.data?.data) {
+        setShelters(Array.isArray(sheltersRes.data.data) ? sheltersRes.data.data : [sheltersRes.data.data]);
+      }
 
       const loadedRecipients: Recipient[] = [];
 
+      // Initial load: For Admin, maybe show NO employees until shelter selected?
+      // Or show all. The request implies filtering by shelter is key.
+      // Current behavior: shows all. Let's keep showing all initially or filter if shelter selected.
+      // But we will override this when handleShelterChange is called.
+
       if (employeesRes.data && Array.isArray(employeesRes.data.data)) {
-        employeesRes.data.data.forEach((emp) => {
+        employeesRes.data.data.forEach((emp: any) => {
           if (emp.email) {
             loadedRecipients.push({
               id: emp._id,
-              name: emp.fullName || emp.email, // Fallback to email if name is missing
+              name: emp.fullName || emp.email,
               email: emp.email,
               type: 'employee',
+              // Add shelterId property for client-side filtering if needed, though we will refetch
+              // shelterId: emp.shelterId?._id || emp.shelterId
             });
           }
         });
       }
 
       if (clientsRes.data) {
-        clientsRes.data.forEach((client) => {
+        clientsRes.data.forEach((client: any) => {
           if (client.email) {
             loadedRecipients.push({
-              id: client._id || client.email, // Use email as fallback ID if _id missing
+              id: client._id || client.email,
               name: `${client.firstName} ${client.lastName}`.trim() || client.email,
               email: client.email,
               type: 'client',
@@ -119,11 +146,46 @@ export default function AnnouncementsPage() {
     fetchData();
   }, [pagination.page, startDate, endDate]);
 
+  const handleShelterChange = async (shelterId: string) => {
+    setFormData(prev => ({ ...prev, selectedShelterId: shelterId, selectedRecipients: [] }));
+    setRecipientView('employee');
+
+    if (!shelterId) {
+      fetchData();
+      return;
+    }
+
+    try {
+      const employeesRes = await getEmployees({ shelterId });
+      const newRecipients: Recipient[] = [];
+      const existingClients = recipients.filter(r => r.type === 'client');
+
+      if (employeesRes.data && Array.isArray(employeesRes.data.data)) {
+        employeesRes.data.data.forEach((emp: any) => {
+          if (emp.email) {
+            newRecipients.push({
+              id: emp._id,
+              name: emp.fullName || emp.email,
+              email: emp.email,
+              type: 'employee',
+            });
+          }
+        });
+      }
+      setRecipients([...existingClients, ...newRecipients]);
+
+    } catch (err) {
+      console.error("Failed to fetch shelter employees", err);
+      toast.error("Failed to load employees for shelter");
+    }
+  };
+
   const handleOpenModal = () => {
     setFormData({
       subject: '',
       message: '',
       selectedRecipients: [],
+      selectedShelterId: '',
     });
     setIsModalOpen(true);
   };
@@ -134,6 +196,7 @@ export default function AnnouncementsPage() {
       subject: '',
       message: '',
       selectedRecipients: [],
+      selectedShelterId: '',
     });
   };
 
@@ -180,7 +243,23 @@ export default function AnnouncementsPage() {
       return;
     }
 
-    if (formData.selectedRecipients.length === 0) {
+    // If Shelter selected and NO recipients selected, auto-select ALL employees of that shelter
+    let finalRecipients = [...formData.selectedRecipients];
+
+    if (user?.role === 'admin' && formData.selectedShelterId && recipientView === 'employee' && finalRecipients.length === 0) {
+      // Get all employee emails currently in the list (which are already filtered by shelter)
+      const allShelterEmployeeEmails = recipients
+        .filter(r => r.type === 'employee')
+        .map(r => r.email);
+
+      if (allShelterEmployeeEmails.length > 0) {
+        finalRecipients = allShelterEmployeeEmails;
+        // toast.success(`Auto-selected all ${finalRecipients.length} employees of the shelter.`);
+      } else {
+        toast.error('No employees found in this shelter to send to.');
+        return;
+      }
+    } else if (finalRecipients.length === 0) {
       toast.error('Please select at least one recipient');
       return;
     }
@@ -191,7 +270,7 @@ export default function AnnouncementsPage() {
       const response = await createAnnouncement({
         subject: formData.subject,
         message: formData.message,
-        emails: formData.selectedRecipients,
+        emails: finalRecipients,
       });
 
       if (response.error) {
@@ -650,6 +729,27 @@ export default function AnnouncementsPage() {
                       className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                     />
                   </div>
+
+                  {/* Shelter Selection for Admin */}
+                  {user?.role === 'admin' && (
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                        Select Shelter <span className="text-gray-500 font-normal">(Optional - Filters Employees)</span>
+                      </label>
+                      <select
+                        value={formData.selectedShelterId}
+                        onChange={(e) => handleShelterChange(e.target.value)}
+                        className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                      >
+                        <option value="">-- All Shelters --</option>
+                        {shelters.map((shelter) => (
+                          <option key={shelter._id} value={shelter._id}>
+                            {shelter.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
 
                   <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">

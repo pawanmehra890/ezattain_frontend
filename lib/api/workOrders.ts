@@ -28,7 +28,6 @@ export interface WorkOrder {
 }
 
 export interface CreateWorkOrderRequest {
-  email: string;
   requesterName: string;
   title: string;
   floor?: number;

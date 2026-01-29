@@ -78,9 +78,12 @@ export default function WorkOrdersPage() {
 
 
 
+    // Separate state for firstName and lastName
+    const [firstName, setFirstName] = useState<string>('');
+    const [lastName, setLastName] = useState<string>('');
+
     const [formData, setFormData] = useState<CreateWorkOrderRequest>({
-        email: user?.email || '',
-        requesterName: user?.name || '',
+        requesterName: '',
         title: '',
         floor: undefined,
         roomNo: '',
@@ -309,7 +312,7 @@ export default function WorkOrdersPage() {
     };
 
     const handleCreate = async () => {
-        if (!formData.title || !formData.requesterName || !formData.email || !selectedRoom || !selectedBed || !formData.description || !formData.description.trim()) {
+        if (!formData.title || !firstName || !lastName || !selectedRoom || !selectedBed || !formData.description || !formData.description.trim()) {
             toast.error('Please fill in all required fields');
             return;
         }
@@ -331,8 +334,12 @@ export default function WorkOrdersPage() {
                 .filter(email => selectedEmails.includes(email._id))
                 .map(email => email.email);
 
-            const workOrderData = {
+            // Combine firstName and lastName into requesterName
+            const requesterName = `${firstName.trim()} ${lastName.trim()}`.trim();
+
+            const workOrderData: CreateWorkOrderRequest = {
                 ...formData,
+                requesterName: requesterName,
                 categoryId: selectedCategoryId,
                 emails: selectedEmailAddresses,
             };
@@ -477,9 +484,10 @@ export default function WorkOrdersPage() {
 
 
     const resetCreateForm = () => {
+        setFirstName('');
+        setLastName('');
         setFormData({
-            email: user?.email || '',
-            requesterName: user?.name || '',
+            requesterName: '',
             title: '',
             floor: undefined,
             roomNo: '',
@@ -530,7 +538,6 @@ export default function WorkOrdersPage() {
         return (
             order.title.toLowerCase().includes(query) ||
             order.requesterName.toLowerCase().includes(query) ||
-            order.email.toLowerCase().includes(query) ||
             order.roomNo?.toLowerCase().includes(query) ||
             order.bedNo?.toLowerCase().includes(query) ||
             order.description?.toLowerCase().includes(query)
@@ -649,7 +656,7 @@ export default function WorkOrdersPage() {
             });
 
             // Define column headers
-            const headers = ['S. No', 'Work Order Title', 'Requester', 'Location', 'Priority', 'Status', 'Request Date'];
+            const headers = ['S. No', 'Work Order Title', 'Requester Name', 'Location', 'Priority', 'Status', 'Request Date'];
             if (isAdmin) {
                 headers.push('Shelter');
             }
@@ -738,7 +745,7 @@ export default function WorkOrdersPage() {
                         className="inline-flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-md transition-colors"
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            <path strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
                         Work Order History
                     </button>
@@ -752,14 +759,12 @@ export default function WorkOrdersPage() {
                         </svg>
                         Export PDF
                     </button>
-                    {(isShelter || Staff) && (
-                        <button
-                            onClick={() => setIsCreateModalOpen(true)}
-                            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md transition-colors"
-                        >
-                            New Work Order
-                        </button>
-                    )}
+                    <button
+                        onClick={() => setIsCreateModalOpen(true)}
+                        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md transition-colors"
+                    >
+                        New Work Order
+                    </button>
                 </div>
             </div>
 
@@ -845,7 +850,7 @@ export default function WorkOrdersPage() {
                                         Work  Order    Title
                                     </th>
                                     <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
-                                        Requester
+                                        Requester Name
                                     </th>
                                     <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
                                         Location
@@ -889,8 +894,7 @@ export default function WorkOrdersPage() {
                                                 {order.title}
                                             </td>
                                             <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                <div>{order.requesterName}</div>
-                                                <div className="text-xs text-gray-400">{order.email}</div>
+                                                {order.requesterName}
                                             </td>
                                             <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {order.roomNo && `Room ${order.roomNo}`}
@@ -1028,18 +1032,33 @@ export default function WorkOrdersPage() {
             >
                 <div className="space-y-4">
 
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                            Requester Name <span className="text-red-500">*</span>
-                        </label>
-                        <input
-                            type="text"
-                            value={formData.requesterName}
-                            onChange={(e) => setFormData({ ...formData, requesterName: e.target.value })}
-                            required
-                            disabled
-                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-60 disabled:cursor-not-allowed disabled:bg-gray-100 dark:disabled:bg-gray-800"
-                        />
+                    <div className="grid grid-cols-2 gap-4">
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                First Name <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text"
+                                value={firstName}
+                                onChange={(e) => setFirstName(e.target.value)}
+                                required
+                                placeholder="Enter first name"
+                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                Last Name <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text"
+                                value={lastName}
+                                onChange={(e) => setLastName(e.target.value)}
+                                required
+                                placeholder="Enter last name"
+                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            />
+                        </div>
                     </div>
 
 

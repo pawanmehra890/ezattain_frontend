@@ -107,9 +107,11 @@ export default function AttendancePage() {
   };
 
   // Filter states
+  // NOTE: Do NOT send start/end date by default.
+  // They will only be added to the API when the user selects them.
   const [filters, setFilters] = useState<GetAttendanceRecordsParams>({
-    startdate: moment(new Date()).format('MM-DD-YYYY'), // Default: today
-    enddate: moment(new Date()).format('MM-DD-YYYY'), // Default: today
+    startdate: undefined,
+    enddate: undefined,
     enrollId: undefined,
     staffNumber: '',
     staffName: '',
@@ -352,7 +354,7 @@ export default function AttendancePage() {
         }
       }
 
-      // Convert dates from MM-DD-YYYY to YYYY-MM-DD for API
+      // Convert dates from MM-DD-YYYY to YYYY-MM-DD for API (only if user set them)
       const params: any = {
         ...filters,
         startdate: filters.startdate ? convertDateForAPI(filters.startdate) : undefined,
@@ -372,16 +374,14 @@ export default function AttendancePage() {
         if (response.error.includes('End date must be after start date') ||
           response.error.includes('end date') ||
           response.error.includes('start date')) {
-          // Reset to default valid date range
-          const today = new Date();
-
+          // Clear invalid dates instead of forcing today's date
           setFilters(prev => ({
             ...prev,
-            startdate: moment(today).format('MM-DD-YYYY'),
-            enddate: moment(today).format('MM-DD-YYYY'),
-          }));
+            startdate: undefined,
+            enddate: undefined,
+          }) as GetAttendanceRecordsParams);
 
-          const errorMsg = 'Date range was invalid. Reset to current date.';
+          const errorMsg = 'Date range was invalid. Please select dates again.';
           toast.error(errorMsg);
           setError(errorMsg);
           // Retry with corrected dates
@@ -433,16 +433,14 @@ export default function AttendancePage() {
       if (errorMessage.includes('End date must be after start date') ||
         errorMessage.includes('end date') ||
         errorMessage.includes('start date')) {
-        // Reset to default valid date range
-        const today = new Date();
-
+        // Clear invalid dates instead of forcing today's date
         setFilters(prev => ({
           ...prev,
-          startdate: moment(today).format('MM-DD-YYYY'),
-          enddate: moment(today).format('MM-DD-YYYY'),
-        }));
+          startdate: undefined,
+          enddate: undefined,
+        }) as GetAttendanceRecordsParams);
 
-        const errorMsg = 'Date range was invalid. Reset to current date.';
+        const errorMsg = 'Date range was invalid. Please select dates again.';
         toast.error(errorMsg);
         setError(errorMsg);
         // Retry with corrected dates
@@ -668,11 +666,9 @@ export default function AttendancePage() {
   };
 
   const handleResetFilters = () => {
-    const today = new Date();
-
     const defaultFilters: GetAttendanceRecordsParams = {
-      startdate: moment(today).format('MM-DD-YYYY'),
-      enddate: moment(today).format('MM-DD-YYYY'),
+      startdate: undefined,
+      enddate: undefined,
       enrollId: undefined,
       staffNumber: '',
       staffName: '',
@@ -981,28 +977,47 @@ export default function AttendancePage() {
         // Mode display
         const modeDisplay = getModeDisplayLabel(record.mode);
 
-        return [
+        const baseRow = [
           index + 1, // Srno
           record.assignedRoomNumber || '-', // Room number
           record.assignedBedNumber || '-', // Bed number
           clientName, // Client Name
+        ];
+
+        // Add shelter name for admin users
+        const isAdmin = user?.role === 'admin';
+        if (isAdmin) {
+          baseRow.push(record.shelterName || '-'); // Shelter
+        }
+
+        baseRow.push(
           arriveDate, // Arr Date
           arriveTime, // Arr time
           departureDate, // Dep Date
           departureTime, // Dep time
           modeDisplay, // mode
-        ];
+        );
+
+        return baseRow;
       });
 
-      // Calculate total table width
-      const totalTableWidth = 19 + 22 + 22 + 35 + 22 + 18 + 22 + 18 + 25; // Sum of all column widths = 203mm
+      // Calculate total table width - adjust based on admin role
+      const isAdmin = user?.role === 'admin';
+      const totalTableWidth = isAdmin
+        ? 19 + 22 + 22 + 30 + 22 + 20 + 18 + 20 + 18 + 20 // With Shelter column = 211mm
+        : 19 + 22 + 22 + 35 + 22 + 18 + 22 + 18 + 25; // Without Shelter column = 203mm
       // A4 page width is 210mm, so we need equal margins to center the table
-      const equalMargin = (pageWidth - totalTableWidth) / 2; // (210 - 203) / 2 = 3.5mm
+      const equalMargin = Math.max(0, (pageWidth - totalTableWidth) / 2);
+
+      // Prepare headers based on admin role
+      const headers = isAdmin
+        ? [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Shelter', 'Arrival Date', 'Arrival Time', 'Departure Date', 'Departure Time', 'Mode']]
+        : [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Arrival Date', 'Arrival Time', 'Departure Date', 'Departure Time', 'Mode']];
 
       // Add table with styling matching the attendance table
       autoTable(doc, {
         startY: yPos,
-        head: [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Arrival Date', 'Arrival Time', 'Departure Date', 'Departure Time', 'Mode']],
+        head: headers,
         body: tableData,
         theme: 'grid',
         headStyles: {
@@ -1033,7 +1048,18 @@ export default function AttendancePage() {
           overflow: 'linebreak'
         },
         margin: { left: equalMargin, right: equalMargin },
-        columnStyles: {
+        columnStyles: isAdmin ? {
+          0: { cellWidth: 19, halign: 'center' }, // Srno
+          1: { cellWidth: 22, halign: 'center' }, // Room number
+          2: { cellWidth: 22, halign: 'center' }, // Bed number
+          3: { cellWidth: 30, halign: 'left' }, // Client Name
+          4: { cellWidth: 22, halign: 'left' }, // Shelter
+          5: { cellWidth: 20, halign: 'center' }, // Arr Date
+          6: { cellWidth: 18, halign: 'center' }, // Arr time
+          7: { cellWidth: 20, halign: 'center' }, // Dep Date
+          8: { cellWidth: 18, halign: 'center' }, // Dep time
+          9: { cellWidth: 20, halign: 'center' }, // mode
+        } : {
           0: { cellWidth: 19, halign: 'center' }, // Srno
           1: { cellWidth: 22, halign: 'center' }, // Room number
           2: { cellWidth: 22, halign: 'center' }, // Bed number
@@ -1042,7 +1068,7 @@ export default function AttendancePage() {
           5: { cellWidth: 18, halign: 'center' }, // Arr time
           6: { cellWidth: 22, halign: 'center' }, // Dep Date
           7: { cellWidth: 23, halign: 'center' }, // Dep time
-          8: { cellWidth: 18, halign: 'center' }, // mode - increased width to show full text
+          8: { cellWidth: 18, halign: 'center' }, // mode
         },
       });
 
@@ -1075,19 +1101,6 @@ export default function AttendancePage() {
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Attendance Management</h1>
           <p className="text-gray-600 dark:text-gray-400">View and filter client attendance records</p>
         </div>
-        {selectedShelterLogo && (
-          <div className="flex items-center">
-            <img
-              src={selectedShelterLogo}
-              alt="Shelter Logo"
-              className="h-16 w-16 object-contain"
-              onError={(e) => {
-                // Hide image if it fails to load
-                e.currentTarget.style.display = 'none';
-              }}
-            />
-          </div>
-        )}
       </div>
 
       {error && (
@@ -1379,6 +1392,11 @@ export default function AttendancePage() {
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                       Client Name
                     </th>
+                    {user?.role === 'admin' && (
+                      <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                        Shelter
+                      </th>
+                    )}
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                       Arrive Date
                     </th>
@@ -1449,6 +1467,11 @@ export default function AttendancePage() {
                         <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                           {record.staffName}
                         </td>
+                        {user?.role === 'admin' && (
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                            {record.shelterName || '-'}
+                          </td>
+                        )}
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {arriveDate}
                         </td>

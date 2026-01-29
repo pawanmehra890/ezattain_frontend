@@ -49,8 +49,8 @@ export interface AttendanceResponse {
 }
 
 export interface GetAttendanceRecordsParams {
-    startdate: string; // Format: YYYY-MM-DD
-    enddate: string; // Format: YYYY-MM-DD
+    startdate?: string; // Format: YYYY-MM-DD
+    enddate?: string; // Format: YYYY-MM-DD
     enrollId?: number;
     staffNumber?: string;
     staffName?: string;
@@ -387,7 +387,7 @@ export async function getAttendanceRecords(
             entryType: row.entryType || undefined,
             createdByName: row.createdByName || undefined,
             createdByType: row.createdByType || undefined,
-            shelterName: row.shelterName || row.shelterId?.name || undefined,
+            shelterName: row.shelterName || row.shelter?.name || row.shelter || row.shelterId?.name || undefined,
         }));
 
         return {
@@ -605,6 +605,7 @@ export async function getManualAttendanceRecords(
                 entryType: row.entryType || undefined,
                 createdByName: row.createdByName || undefined,
                 createdByType: row.createdByType || undefined,
+                shelterName: row.shelterName || row.shelter?.name || row.shelter || row.shelterId?.name || undefined,
             }));
 
             return {
