@@ -108,8 +108,8 @@ export default function MealsPage() {
 
     // Filter states
     const [filters, setFilters] = useState<GetAttendanceRecordsParams>({
-        startdate: moment(new Date()).format('MM-DD-YYYY'), // Default: today
-        enddate: moment(new Date()).format('MM-DD-YYYY'), // Default: today
+        startdate: undefined,
+        enddate: undefined,
         enrollId: undefined,
         staffNumber: '',
         staffName: '',
@@ -123,6 +123,7 @@ export default function MealsPage() {
         checkIn: undefined,
         bedNumber: '',
         roomNumber: '',
+        remark: '',
     });
 
     // State for rooms dropdown
@@ -323,7 +324,7 @@ export default function MealsPage() {
             fetchRecords();
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [currentPage, pageSize, selectedShelterId]);
+    }, [currentPage, pageSize, selectedShelterId, filters.remark]);
 
     const fetchRecords = async () => {
         setIsLoading(true);
@@ -671,8 +672,8 @@ export default function MealsPage() {
         const today = new Date();
 
         const defaultFilters: GetAttendanceRecordsParams = {
-            startdate: moment(today).format('MM-DD-YYYY'),
-            enddate: moment(today).format('MM-DD-YYYY'),
+            startdate: undefined,
+            enddate: undefined,
             enrollId: undefined,
             staffNumber: '',
             staffName: '',
@@ -686,6 +687,7 @@ export default function MealsPage() {
             checkIn: undefined,
             bedNumber: '',
             roomNumber: '',
+            remark: '',
         };
         setFilters(defaultFilters);
         setCurrentPage(1);
@@ -1115,7 +1117,7 @@ export default function MealsPage() {
         <div>
             <div className="mb-6 flex items-center justify-between">
                 <div>
-                    <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Attendance Management</h1>
+                    <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Meals Management</h1>
                     <p className="text-gray-600 dark:text-gray-400">View and filter client attendance records</p>
                 </div>
                 {/* {selectedShelterLogo && (
@@ -1179,6 +1181,22 @@ export default function MealsPage() {
                                         ))}
                                     </>
                                 )}
+                            </select>
+                        </div>
+                        {/* Meal Type */}
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Meal Type
+                            </label>
+                            <select
+                                value={filters.remark || ''}
+                                onChange={(e) => handleFilterChange('remark', e.target.value)}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            >
+                                <option value="">All Meals</option>
+                                <option value="Breakfast">Breakfast</option>
+                                <option value="Lunch">Lunch</option>
+                                <option value="Dinner">Dinner</option>
                             </select>
                         </div>
                         {/* Start Date */}

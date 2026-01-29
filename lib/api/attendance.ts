@@ -68,6 +68,7 @@ export interface GetAttendanceRecordsParams {
     roomId?: string; // Room ID filter
     meals?: boolean; // Add 'meals' query parameter when true
     atten?: boolean; // Add 'atten' query parameter when true
+    remark?: string; // Filter by remark (Breakfast, Lunch, Dinner)
 }
 
 export interface ApiResponse<T> {
@@ -290,17 +291,17 @@ export async function getAttendanceRecords(
         if (params.enddate) {
             queryParams.append('enddate', params.enddate);
         }
-        
+
         // Build query string up to enddate, then add meals/atten right after enddate
         let queryString = queryParams.toString();
-        
+
         // Add meals or atten query parameter right after enddate (without value, just the parameter name)
         if (params.meals === true) {
             queryString += '&meals';
         } else if (params.atten === true) {
             queryString += '&atten';
         }
-        
+
         // Continue adding other parameters manually to maintain order
         if (params.enrollId !== undefined && params.enrollId !== null) {
             queryString += `&enrollId=${encodeURIComponent(params.enrollId.toString())}`;
@@ -337,6 +338,9 @@ export async function getAttendanceRecords(
         }
         if (params.roomId) {
             queryString += `&roomId=${encodeURIComponent(params.roomId)}`;
+        }
+        if (params.remark) {
+            queryString += `&remark=${encodeURIComponent(params.remark)}`;
         }
 
         // Call API endpoint /api/attendance

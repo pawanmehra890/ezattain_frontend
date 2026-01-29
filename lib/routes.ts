@@ -34,6 +34,7 @@ export const routes = {
     logos: '/system-settings/logos',
     profile: '/system-settings/profile',
     meals: '/attendance/meals',
+    curfewLateComing: '/attendance/curfew',
 } as const;
 
 // Navigation menu structure
@@ -111,6 +112,11 @@ export const navigationItems: NavItem[] = [
             {
                 label: 'Meals Punch-in',
                 path: routes.meals,
+                icon: 'list',
+            },
+            {
+                label: 'Curfew Late Comming',
+                path: routes.curfewLateComing,
                 icon: 'list',
             },
 
