@@ -93,6 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     initials: userInitials,
                     shelterCode: apiUser.shelterCode,
                     shelterId: apiUser.shelterId,
+                    shelterName: apiUser.shelterName,
                 };
 
                 setIsAuthenticated(true);
@@ -103,6 +104,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     localStorage.setItem('isAuthenticated', 'true');
                     localStorage.setItem('user', JSON.stringify(userData));
                     localStorage.setItem('access_token', access_token);
+                    // Store shelter name separately for easy access
+                    if (apiUser.shelterName) {
+                        localStorage.setItem('shelter_name', apiUser.shelterName);
+                    }
 
                     // Store profile/logo images based on role for use in header/profile button
                     if (apiUser.role === 'shelter') {
@@ -176,6 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             localStorage.removeItem('access_token');
             localStorage.removeItem('shelter_logo');
             localStorage.removeItem('shelter_profile_logo');
+            localStorage.removeItem('shelter_name');
         }
     };
 

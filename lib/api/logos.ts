@@ -84,7 +84,7 @@ export async function uploadAdminLogo(file: string): Promise<ApiResponse<LogoRes
 /**
  * Get shelter logo
  */
-export async function getShelterLogo(shelterId?: string): Promise<ApiResponse<LogoResponse>> {
+export async function getShelterLogo(shelterId?: string): Promise<ApiResponse<LogoResponse & { organisationLogo?: string }>> {
   try {
     const endpoint = API_CONFIG.ENDPOINTS.LOGOS.SHELTER(shelterId);
     const response = await axiosInstance.get<{
@@ -94,16 +94,21 @@ export async function getShelterLogo(shelterId?: string): Promise<ApiResponse<Lo
       data?: {
         logo?: string;
         file?: string;
+        organisationLogo?: string;
       };
       file?: string;
+      logo?: string;
+      organisationLogo?: string;
     }>(getApiUrl(endpoint));
 
     if (response.data.statusCode === 200 || response.data.statusCode === 201) {
       const logoData = response.data.data;
+      // Handle both response formats: data.logo/data.organisationLogo or direct logo/organisationLogo
       return {
         data: {
-          logo: logoData?.logo,
+          logo: logoData?.logo || response.data.logo,
           file: logoData?.file || response.data.file || '',
+          organisationLogo: logoData?.organisationLogo || response.data.organisationLogo,
         },
         message: response.data.message || 'Logo retrieved successfully',
       };
@@ -190,10 +195,10 @@ export async function getAllLogos(): Promise<ApiResponse<AllLogosResponse>> {
           };
         }
         // Otherwise, use the old format
-      return {
+        return {
           data: responseData as AllLogosResponse,
-        message: response.data.message || 'Logos retrieved successfully',
-      };
+          message: response.data.message || 'Logos retrieved successfully',
+        };
       }
     }
 

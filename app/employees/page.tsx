@@ -501,9 +501,27 @@ export default function EmployeesPage() {
         }
       }
 
+      // For admin users: fetch both logos when shelter is selected
+      let adminOrganisationLogo: string | null = null; // For LEFT side
+      let adminShelterLogo: string | null = null; // For RIGHT side
+      if (user?.role === 'admin' && selectedShelterId) {
+        try {
+          const { getShelterLogo } = await import('@/lib/api/logos');
+          const shelterLogoResponse = await getShelterLogo(selectedShelterId);
+          if (shelterLogoResponse.data) {
+            // organisationLogo goes on LEFT side
+            adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
+            // logo goes on RIGHT side
+            adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
+          }
+        } catch (error) {
+          console.error('Failed to fetch shelter logos for admin:', error);
+        }
+      }
+
       // Setup PDF header with logos and shelter info
       // For shelter users: use shelter logo on left from localStorage
-      // For admin: don't show admin logo, but show shelter logo on right if shelter selected
+      // For admin: use organisation logo on LEFT, shelter logo on RIGHT when shelter is selected
       const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
         doc,
         user,
@@ -513,6 +531,8 @@ export default function EmployeesPage() {
         headerY: 15,
         hideAdminLogo: true, // Always hide admin logo for employees PDF
         useShelterLogoOnLeft: user?.role === 'shelter', // Use shelter logo on left for shelter users
+        customLeftLogo: adminOrganisationLogo || null, // Pass organisation logo for LEFT side
+        customRightLogo: adminShelterLogo || null, // Pass shelter logo for RIGHT side
         selectedShelterId: user?.role === 'admin' ? (selectedShelterId || undefined) : undefined, // Pass selected shelter for admin
       });
 
@@ -565,27 +585,27 @@ export default function EmployeesPage() {
       const equalMargin = (pageWidth - totalTableWidth) / 2; // Center the table horizontally
 
       // Headers based on user role
-      const headers = isAdmin 
+      const headers = isAdmin
         ? [['S. No', 'Employee Name', 'Phone', 'Login Email', 'Department', 'Shelter']]
         : [['S. No', 'Employee Name', 'Phone', 'Login Email', 'Department']];
 
       // Column styles based on user role
       const columnStyles: { [key: number]: { cellWidth: number; halign: 'left' | 'center' | 'right' } } = isAdmin
         ? {
-            0: { cellWidth: 18, halign: 'center' }, // S. No
-            1: { cellWidth: 40, halign: 'left' }, // Employee Name
-            2: { cellWidth: 30, halign: 'left' }, // Phone
-            3: { cellWidth: 40, halign: 'left' }, // Login Email
-            4: { cellWidth: 35, halign: 'left' }, // Department
-            5: { cellWidth: 35, halign: 'left' }, // Shelter
-          }
+          0: { cellWidth: 18, halign: 'center' }, // S. No
+          1: { cellWidth: 40, halign: 'left' }, // Employee Name
+          2: { cellWidth: 30, halign: 'left' }, // Phone
+          3: { cellWidth: 40, halign: 'left' }, // Login Email
+          4: { cellWidth: 35, halign: 'left' }, // Department
+          5: { cellWidth: 35, halign: 'left' }, // Shelter
+        }
         : {
-            0: { cellWidth: 18, halign: 'center' }, // S. No
-            1: { cellWidth: 40, halign: 'left' }, // Employee Name
-            2: { cellWidth: 30, halign: 'left' }, // Phone
-            3: { cellWidth: 40, halign: 'left' }, // Login Email
-            4: { cellWidth: 35, halign: 'left' }, // Department
-          };
+          0: { cellWidth: 18, halign: 'center' }, // S. No
+          1: { cellWidth: 40, halign: 'left' }, // Employee Name
+          2: { cellWidth: 30, halign: 'left' }, // Phone
+          3: { cellWidth: 40, halign: 'left' }, // Login Email
+          4: { cellWidth: 35, halign: 'left' }, // Department
+        };
 
       // Add table with styling matching the UI table
       autoTable(doc, {
@@ -724,8 +744,9 @@ export default function EmployeesPage() {
           <div className="flex gap-2">
             <button
               onClick={handleExportPDF}
-              disabled={isLoading || employees.length === 0}
+              disabled={isLoading || employees.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
               className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />

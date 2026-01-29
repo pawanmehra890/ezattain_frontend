@@ -108,7 +108,7 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
 
         <div className="hidden md:block">
           <p className="text-sm font-medium text-gray-700 dark:text-gray-200">
-            {user?.name || 'Admin User'}
+            {user?.shelterName || user?.name || 'Admin User'}
           </p>
           <p className="text-xs text-gray-400">
             {getRoleDisplay()}
@@ -140,7 +140,7 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold text-card-foreground truncate">
-                  {user?.name || 'Admin User'}
+                  {user?.shelterName || user?.name || 'Admin User'}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {getRoleDisplay()}

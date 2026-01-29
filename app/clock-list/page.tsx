@@ -21,7 +21,6 @@ import { useAuth } from '@/contexts/AuthContext';
 
 export default function ClockListPage() {
     const { user } = useAuth();
-    const isAdmin = user?.role === 'admin';
     const [records, setRecords] = useState<AttendanceRecord[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -748,10 +747,28 @@ export default function ClockListPage() {
                 }
             }
 
+            // For admin users: fetch both logos when shelter is selected
+            let adminOrganisationLogo: string | null = null; // For LEFT side
+            let adminShelterLogo: string | null = null; // For RIGHT side
+            if (user?.role === 'admin' && selectedShelterId) {
+                try {
+                    const { getShelterLogo } = await import('@/lib/api/logos');
+                    const shelterLogoResponse = await getShelterLogo(selectedShelterId);
+                    if (shelterLogoResponse.data) {
+                        // organisationLogo goes on LEFT side
+                        adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
+                        // logo goes on RIGHT side
+                        adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
+                    }
+                } catch (error) {
+                    console.error('Failed to fetch shelter logos for admin:', error);
+                }
+            }
+
             // Setup PDF header with logos and shelter info
             // For shelter users: use shelter logo on left from localStorage
             // For employee/staff: use organisation logo (organisationId.logo) on LEFT, shelter logo (shelterId.logo) on RIGHT
-            // For admin: don't show admin logo, but show shelter logo on right if shelter selected
+            // For admin: use organisation logo on LEFT, shelter logo on RIGHT when shelter is selected
             const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
                 doc,
                 user,
@@ -761,15 +778,16 @@ export default function ClockListPage() {
                 headerY: 15,
                 hideAdminLogo: true, // Always hide admin logo for clock-list PDF
                 useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff', // Use shelter logo on left for shelter/employee users
-                customLeftLogo: employeeOrganisationLogo || null, // Pass employee's organisation logo for LEFT side
-                customRightLogo: employeeShelterLogo || null, // Pass employee's shelter logo for RIGHT side
+                customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null, // Pass organisation logo for LEFT side
+                customRightLogo: adminShelterLogo || employeeShelterLogo || null, // Pass shelter logo for RIGHT side
                 selectedShelterId: selectedShelterId || undefined, // Pass selected shelter ID for admin
+                shelterName: shelterName, // Pass shelter name explicitly
             });
 
-            // Get organization name for footer
-            const organizationName = user?.role === 'admin'
+            // Get organization name for footer - use the actual shelter name
+            const organizationName = shelterName || (user?.role === 'admin'
                 ? 'Ezattain'
-                : (currentShelter?.name || selectedShelter?.name || 'Ezattain');
+                : (currentShelter?.name || selectedShelter?.name || 'Ezattain'));
 
             // Report details section
             let yPos = headerYPos;
@@ -795,7 +813,7 @@ export default function ClockListPage() {
             yPos += 10;
 
             const showCreatedByColumn = user?.role !== 'staff';
-            const showShelterColumn = isAdmin;
+            const showShelterColumn = user?.role === 'admin'; // Only show shelter column for admin users
 
             // Prepare table data
             const tableData = allRecords.map((record, index) => {
@@ -832,13 +850,12 @@ export default function ClockListPage() {
                     clientName, // Client Name
                 ];
 
-                // Add shelter name for admin users
-                if (showShelterColumn) {
-                    row.push(record.shelterName || '-'); // Shelter
-                }
-
                 if (showCreatedByColumn) {
                     row.push(createdByLabel); // Created By
+                }
+
+                if (showShelterColumn) {
+                    row.push(record.shelterName || '-'); // Shelter Name
                 }
 
                 row.push(
@@ -857,72 +874,20 @@ export default function ClockListPage() {
             const rightMargin = 10;
             const availableWidth = pageWidth - leftMargin - rightMargin; // 190mm
 
-            // Build headers based on role
-            let headers: string[];
-            if (showShelterColumn && showCreatedByColumn) {
-                // Admin with Created By
-                headers = ['Sr no.', 'Room no.', 'Bed no.', 'Client Name', 'Shelter', 'Created By', 'Date', 'Time', 'Device Type', 'Category', 'Mode'];
-            } else if (showShelterColumn) {
-                // Admin without Created By (staff role but admin - shouldn't happen, but handle it)
-                headers = ['Sr no.', 'Room no.', 'Bed no.', 'Client Name', 'Shelter', 'Date', 'Time', 'Device Type', 'Category', 'Mode'];
-            } else if (showCreatedByColumn) {
-                // Non-admin with Created By
-                headers = ['Sr no.', 'Room no.', 'Bed no.', 'Client Name', 'Created By', 'Date', 'Time', 'Device Type', 'Category', 'Mode'];
-            } else {
-                // Staff without Created By
-                headers = ['Sr no.', 'Room no.', 'Bed no.', 'Client Name', 'Date', 'Time', 'Device Type', 'Category', 'Mode'];
+            // Build header array
+            const headerArray = ['Sr no.', 'Room no.', 'Bed no.', 'Client Name'];
+            if (showCreatedByColumn) {
+                headerArray.push('Created By');
             }
-
-            // Build column styles based on role
-            let columnStyles: any;
-            if (showShelterColumn && showCreatedByColumn) {
-                // Admin with Created By and Shelter (11 columns)
-                columnStyles = {
-                    0: { cellWidth: 10, halign: 'center' }, // Srno
-                    1: { cellWidth: 14, halign: 'center' }, // Room number
-                    2: { cellWidth: 14, halign: 'center' }, // Bed number
-                    3: { cellWidth: 24, halign: 'left' }, // Client Name
-                    4: { cellWidth: 20, halign: 'left' }, // Shelter
-                    5: { cellWidth: 22, halign: 'left' }, // Created By
-                    6: { cellWidth: 18, halign: 'center' }, // Date
-                    7: { cellWidth: 14, halign: 'center' }, // Time
-                    8: { cellWidth: 18, halign: 'center' }, // Device Type
-                    9: { cellWidth: 18, halign: 'center' }, // Category
-                    10: { cellWidth: 18, halign: 'center' }, // Mode
-                };
-            } else if (showCreatedByColumn) {
-                // Non-admin with Created By (10 columns)
-                columnStyles = {
-                    0: { cellWidth: 12, halign: 'center' }, // Srno
-                    1: { cellWidth: 15, halign: 'center' }, // Room number
-                    2: { cellWidth: 15, halign: 'center' }, // Bed number
-                    3: { cellWidth: 28, halign: 'left' }, // Client Name
-                    4: { cellWidth: 25, halign: 'left' }, // Created By
-                    5: { cellWidth: 18, halign: 'center' }, // Date
-                    6: { cellWidth: 15, halign: 'center' }, // Time
-                    7: { cellWidth: 20, halign: 'center' }, // Device Type
-                    8: { cellWidth: 20, halign: 'center' }, // Category
-                    9: { cellWidth: 22, halign: 'center' }, // Mode
-                };
-            } else {
-                // Staff without Created By (9 columns)
-                columnStyles = {
-                    0: { cellWidth: 12, halign: 'center' }, // Srno
-                    1: { cellWidth: 15, halign: 'center' }, // Room number
-                    2: { cellWidth: 15, halign: 'center' }, // Bed number
-                    3: { cellWidth: 32, halign: 'left' }, // Client Name
-                    4: { cellWidth: 18, halign: 'center' }, // Date
-                    5: { cellWidth: 15, halign: 'center' }, // Time
-                    6: { cellWidth: 20, halign: 'center' }, // Device Type
-                    7: { cellWidth: 20, halign: 'center' }, // Category
-                    8: { cellWidth: 23, halign: 'center' }, // Mode
-                };
+            if (showShelterColumn) {
+                headerArray.push('Shelter Name');
             }
+            headerArray.push('Date', 'Time', 'Device Type', 'Category', 'Mode');
 
             // Add table
             autoTable(doc, {
                 startY: yPos,
-                head: [headers],
+                head: [headerArray],
                 body: tableData,
                 theme: 'grid',
                 headStyles: {
@@ -953,7 +918,29 @@ export default function ClockListPage() {
                     overflow: 'linebreak'
                 },
                 margin: { left: leftMargin, right: rightMargin },
-                columnStyles,
+                columnStyles: (() => {
+                    const styles: any = {
+                        0: { cellWidth: 10, halign: 'center' }, // Srno
+                        1: { cellWidth: 12, halign: 'center' }, // Room number
+                        2: { cellWidth: 12, halign: 'center' }, // Bed number
+                        3: { cellWidth: showShelterColumn ? 20 : 28, halign: 'left' }, // Client Name
+                    };
+                    let colIndex = 4;
+                    if (showCreatedByColumn) {
+                        styles[colIndex] = { cellWidth: showShelterColumn ? 20 : 25, halign: 'left' }; // Created By
+                        colIndex++;
+                    }
+                    if (showShelterColumn) {
+                        styles[colIndex] = { cellWidth: 20, halign: 'left' }; // Shelter Name
+                        colIndex++;
+                    }
+                    styles[colIndex++] = { cellWidth: 16, halign: 'center' }; // Date
+                    styles[colIndex++] = { cellWidth: 12, halign: 'center' }; // Time
+                    styles[colIndex++] = { cellWidth: 18, halign: 'center' }; // Device Type
+                    styles[colIndex++] = { cellWidth: 18, halign: 'center' }; // Category
+                    styles[colIndex++] = { cellWidth: 18, halign: 'center' }; // Mode
+                    return styles;
+                })(),
             });
 
             // Add Footer with column format
@@ -986,7 +973,7 @@ export default function ClockListPage() {
                     <p className="text-gray-600 dark:text-gray-400">View and filter manual attendance records</p>
                 </div>
                 <div className="flex items-center gap-3">
-                    {selectedShelterLogo && (
+                    {/* {selectedShelterLogo && (
                         <div className="flex items-center">
                             <img
                                 src={selectedShelterLogo}
@@ -998,22 +985,26 @@ export default function ClockListPage() {
                                 }}
                             />
                         </div>
-                    )}
-                    {!isAdmin && (
-                        <button
-                            onClick={handleOpenAddPunchModal}
-                            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
-                        >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                            </svg>
-                            Add Manual Punch
-                        </button>
-                    )}
+                    )} */}
+                    {
+                        user?.role !== 'admin' && (
+                            <button
+                                onClick={handleOpenAddPunchModal}
+                                className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+                            >
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                                </svg>
+                                Add Manual Punch
+                            </button>
+                        )
+                    }
+
                     <button
                         onClick={handleExportPDF}
-                        disabled={isLoading || records.length === 0}
+                        disabled={isLoading || records.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
                         className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -1211,14 +1202,14 @@ export default function ClockListPage() {
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                             Client Name
                                         </th>
-                                        {isAdmin && (
-                                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                                Shelter
-                                            </th>
-                                        )}
                                         {user?.role !== 'staff' && (
                                             <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                                 Created By
+                                            </th>
+                                        )}
+                                        {user?.role === 'admin' && (
+                                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                                Shelter Name
                                             </th>
                                         )}
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
@@ -1271,11 +1262,6 @@ export default function ClockListPage() {
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                                                     {record.staffName}
                                                 </td>
-                                                {isAdmin && (
-                                                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                        {record.shelterName || '-'}
-                                                    </td>
-                                                )}
                                                 {user?.role !== 'staff' && (
                                                     <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                         {record.createdByName
@@ -1283,6 +1269,11 @@ export default function ClockListPage() {
                                                                 ? `${record.createdByName} (${record.createdByType})`
                                                                 : record.createdByName
                                                             : '-'}
+                                                    </td>
+                                                )}
+                                                {user?.role === 'admin' && (
+                                                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                        {record.shelterName || '-'}
                                                     </td>
                                                 )}
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">

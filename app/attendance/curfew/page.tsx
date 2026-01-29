@@ -920,10 +920,28 @@ export default function MealsPage() {
                 }
             }
 
+            // For admin users: fetch both logos when shelter is selected
+            let adminOrganisationLogo: string | null = null; // For LEFT side
+            let adminShelterLogo: string | null = null; // For RIGHT side
+            if (user?.role === 'admin' && selectedShelterId) {
+                try {
+                    const { getShelterLogo } = await import('@/lib/api/logos');
+                    const shelterLogoResponse = await getShelterLogo(selectedShelterId);
+                    if (shelterLogoResponse.data) {
+                        // organisationLogo goes on LEFT side
+                        adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
+                        // logo goes on RIGHT side
+                        adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
+                    }
+                } catch (error) {
+                    console.error('Failed to fetch shelter logos for admin:', error);
+                }
+            }
+
             // Setup PDF header with logos and shelter info
             // For shelter users: use shelter logo on left from localStorage
             // For employee/staff: use organisation logo (organisationId.logo) on LEFT, shelter logo (shelterId.logo) on RIGHT
-            // For admin: don't show admin logo, but show shelter logo on right if shelter selected
+            // For admin: use organisation logo on LEFT, shelter logo on RIGHT when shelter is selected
             const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
                 doc,
                 user,
@@ -933,8 +951,8 @@ export default function MealsPage() {
                 headerY: 15,
                 hideAdminLogo: true, // Always hide admin logo for attendance PDF
                 useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff', // Use shelter logo on left for shelter/employee users
-                customLeftLogo: employeeOrganisationLogo || null, // Pass employee's organisation logo for LEFT side
-                customRightLogo: employeeShelterLogo || null, // Pass employee's shelter logo for RIGHT side
+                customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null, // Pass organisation logo for LEFT side
+                customRightLogo: adminShelterLogo || employeeShelterLogo || null, // Pass shelter logo for RIGHT side
                 selectedShelterId: selectedShelterId || undefined, // Pass selected shelter ID for admin
             });
 
@@ -1327,9 +1345,9 @@ export default function MealsPage() {
                         {hasSearched && (
                             <button
                                 onClick={handleExportPDF}
-                                disabled={isLoading || !canExport}
+                                disabled={isLoading || !canExport || (user?.role === 'admin' && !selectedShelterId)}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                title="Export Attendance Report as PDF"
+                                title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : 'Export Attendance Report as PDF'}
                             >
                                 <svg
                                     className="w-4 h-4"

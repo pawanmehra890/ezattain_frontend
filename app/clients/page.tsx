@@ -858,10 +858,28 @@ export default function ClientsPage() {
         }
       }
 
+      // For admin users: fetch both logos when shelter is selected
+      let adminOrganisationLogo: string | null = null; // For LEFT side
+      let adminShelterLogo: string | null = null; // For RIGHT side
+      if (user?.role === 'admin' && selectedShelterId) {
+        try {
+          const { getShelterLogo } = await import('@/lib/api/logos');
+          const shelterLogoResponse = await getShelterLogo(selectedShelterId);
+          if (shelterLogoResponse.data) {
+            // organisationLogo goes on LEFT side
+            adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
+            // logo goes on RIGHT side
+            adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
+          }
+        } catch (error) {
+          console.error('Failed to fetch shelter logos for admin:', error);
+        }
+      }
+
       // Setup PDF header with logos and shelter info
       // For shelter users: use shelter logo on left from localStorage
       // For employee/staff: use organisation logo (organisationId.logo) on LEFT, shelter logo (shelterId.logo) on RIGHT
-      // For admin: don't show admin logo, but show shelter logo on right if shelter selected
+      // For admin: use organisation logo on LEFT, shelter logo on RIGHT when shelter is selected
       const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
         doc,
         user,
@@ -871,8 +889,8 @@ export default function ClientsPage() {
         headerY: 15,
         hideAdminLogo: true, // Always hide admin logo for clients PDF
         useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff', // Use shelter logo on left for shelter/employee users
-        customLeftLogo: employeeOrganisationLogo || null, // Pass employee's organisation logo for LEFT side
-        customRightLogo: employeeShelterLogo || null, // Pass employee's shelter logo for RIGHT side
+        customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null, // Pass organisation logo for LEFT side
+        customRightLogo: adminShelterLogo || employeeShelterLogo || null, // Pass shelter logo for RIGHT side
         selectedShelterId: selectedShelterId || undefined, // Pass selected shelter ID for admin
       });
 
@@ -1139,8 +1157,9 @@ export default function ClientsPage() {
             )}
             <button
               onClick={handleExportPDF}
-              disabled={isLoading || filteredClients.length === 0}
+              disabled={isLoading || filteredClients.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
               className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />

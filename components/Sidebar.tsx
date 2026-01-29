@@ -339,7 +339,7 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
                                 {user?.initials || 'AD'}
                             </div>
                             <div>
-                                <p className="text-sm font-medium">{user?.name || 'Admin User'}</p>
+                                <p className="text-sm font-medium">{user?.shelterName || user?.name || 'Admin User'}</p>
                                 <p className="text-xs text-gray-400">{user?.role || 'Super Admin'}</p>
                             </div>
                         </div>

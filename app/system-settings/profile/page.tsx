@@ -12,7 +12,7 @@ import {
     type UpdateShelterProfileRequest,
     type UpdateEmployeeProfileRequest,
 } from '@/lib/api/profile';
-import { uploadShelterLogo, getShelterLogo } from '@/lib/api/logos';
+import { uploadShelterLogo, getShelterLogo, uploadAdminLogo, getAdminLogo } from '@/lib/api/logos';
 import { getDepartments, type Department } from '@/lib/api/departments';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 import { filterNumbersFromName } from '@/lib/utils/nameValidation';
@@ -28,6 +28,8 @@ export default function ProfilePage() {
     const [adminCurrentPassword, setAdminCurrentPassword] = useState('');
     const [adminPassword, setAdminPassword] = useState('');
     const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
+    const [adminProfilePicture, setAdminProfilePicture] = useState<string | null>(null);
+    const [isUploadingAdminPicture, setIsUploadingAdminPicture] = useState(false);
 
     // Shelter state
     const [shelterData, setShelterData] = useState<UpdateShelterProfileRequest>({
@@ -86,7 +88,23 @@ export default function ProfilePage() {
 
             setIsLoading(true);
             try {
-                if (user.role === 'shelter') {
+                if (user.role === 'admin') {
+                    // Fetch admin profile picture
+                    try {
+                        const logoResponse = await getAdminLogo();
+                        if (logoResponse.data) {
+                            const logo = logoResponse.data.logo || logoResponse.data.file;
+                            if (logo) {
+                                const logoData = logo.startsWith('data:') || logo.startsWith('http')
+                                    ? logo
+                                    : `data:image/png;base64,${logo}`;
+                                setAdminProfilePicture(logoData);
+                            }
+                        }
+                    } catch (error) {
+                        console.error('Failed to fetch admin logo:', error);
+                    }
+                } else if (user.role === 'shelter') {
                     const profile = await getShelterProfile();
                     // Format phone number for display
                     const phoneValue = profile.phone || '';
@@ -256,10 +274,10 @@ export default function ProfilePage() {
         const file = e.target.files?.[0];
         if (!file) return;
 
-        // Check file size (2MB limit)
-        const maxSize = 2 * 1024 * 1024; // 2MB
+        // Check file size (5MB limit)
+        const maxSize = 5 * 1024 * 1024; // 5MB
         if (file.size > maxSize) {
-            toast.error('File size exceeds 2MB limit. Please upload a smaller image.');
+            toast.error('File size exceeds 5MB limit. Please upload a smaller image.');
             return;
         }
 
@@ -269,60 +287,57 @@ export default function ProfilePage() {
             return;
         }
 
-        // Check image dimensions
-        const img = new Image();
-        const objectUrl = URL.createObjectURL(file);
-        
-        img.onload = async () => {
-            URL.revokeObjectURL(objectUrl);
-            
-            if (img.width > 250 || img.height > 250) {
-                toast.error('Image dimensions exceed 250x250 pixels. Please upload a smaller image.');
-                return;
-            }
+        setIsUploadingLogo(true);
+        try {
+            // Convert file to base64
+            const reader = new FileReader();
+            reader.onloadend = async () => {
+                const base64String = reader.result as string;
+                // Remove data URL prefix if present
+                const base64Data = base64String.includes(',') ? base64String.split(',')[1] : base64String;
 
-            setIsUploadingLogo(true);
-            try {
-                // Convert file to base64
-                const reader = new FileReader();
-                reader.onloadend = async () => {
-                    const base64String = reader.result as string;
-                    // Remove data URL prefix if present
-                    const base64Data = base64String.includes(',') ? base64String.split(',')[1] : base64String;
+                // Check image dimensions
+                const img = new Image();
+                img.onload = async () => {
+                    const width = img.width;
+                    const height = img.height;
 
-                    // Update profile with new logo
-                    try {
-                        await updateShelterProfile({ profileLogo: base64Data });
-                        setProfileLogo(base64String); // Store full data URL for display
-                        // Update localStorage so it shows in profile button immediately
-                        if (typeof window !== 'undefined') {
-                            localStorage.setItem('shelter_profile_logo', base64String);
+                    // If dimensions are more than 250px, allow upload
+                    if (width > 250 || height > 250) {
+                        try {
+                            await updateShelterProfile({ profileLogo: base64Data });
+                            setProfileLogo(base64String); // Store full data URL for display
+                            // Update localStorage so it shows in profile button immediately
+                            if (typeof window !== 'undefined') {
+                                localStorage.setItem('shelter_profile_logo', base64String);
+                            }
+                            toast.success('Profile image updated successfully!');
+                        } catch (error: any) {
+                            console.error('Failed to update profile image:', error);
+                            toast.error(error.message || 'Failed to update profile image');
+                        } finally {
+                            setIsUploadingLogo(false);
                         }
-                        toast.success('Profile image updated successfully!');
-                    } catch (error: any) {
-                        console.error('Failed to update profile image:', error);
-                        toast.error(error.message || 'Failed to update profile image');
-                    } finally {
+                    } else {
+                        toast.error('Image dimensions must be greater than 250px (width or height). Current size: ' + width + 'x' + height);
                         setIsUploadingLogo(false);
                     }
                 };
-                reader.onerror = () => {
-                    toast.error('Failed to read image file');
+                img.onerror = () => {
+                    toast.error('Failed to load image');
                     setIsUploadingLogo(false);
                 };
-                reader.readAsDataURL(file);
-            } catch (error: any) {
-                toast.error(error.message || 'Failed to upload image');
+                img.src = base64String;
+            };
+            reader.onerror = () => {
+                toast.error('Failed to read image file');
                 setIsUploadingLogo(false);
-            }
-        };
-
-        img.onerror = () => {
-            URL.revokeObjectURL(objectUrl);
-            toast.error('Failed to load image for validation');
-        };
-
-        img.src = objectUrl;
+            };
+            reader.readAsDataURL(file);
+        } catch (error: any) {
+            toast.error(error.message || 'Failed to upload image');
+            setIsUploadingLogo(false);
+        }
     };
 
     const handleShelterPasswordUpdate = async (e: React.FormEvent) => {
@@ -390,10 +405,10 @@ export default function ProfilePage() {
         const file = e.target.files?.[0];
         if (!file) return;
 
-        // Check file size (2MB limit)
-        const maxSize = 2 * 1024 * 1024; // 2MB
+        // Check file size (5MB limit)
+        const maxSize = 5 * 1024 * 1024; // 5MB
         if (file.size > maxSize) {
-            toast.error('File size exceeds 2MB limit. Please upload a smaller image.');
+            toast.error('File size exceeds 5MB limit. Please upload a smaller image.');
             return;
         }
 
@@ -403,58 +418,38 @@ export default function ProfilePage() {
             return;
         }
 
-        // Check image dimensions
-        const img = new Image();
-        const objectUrl = URL.createObjectURL(file);
+        setIsUploadingEmployeePicture(true);
+        try {
+            const reader = new FileReader();
+            reader.onloadend = async () => {
+                const base64String = reader.result as string;
+                const base64Data = base64String.includes(',') ? base64String.split(',')[1] : base64String;
 
-        img.onload = async () => {
-            URL.revokeObjectURL(objectUrl);
-
-            if (img.width > 250 || img.height > 250) {
-                toast.error('Image dimensions exceed 250x250 pixels. Please upload a smaller image.');
-                return;
-            }
-
-            setIsUploadingEmployeePicture(true);
-            try {
-                const reader = new FileReader();
-                reader.onloadend = async () => {
-                    const base64String = reader.result as string;
-                    const base64Data = base64String.includes(',') ? base64String.split(',')[1] : base64String;
-
-                    try {
-                        await updateEmployeeProfile({ profilePicture: base64Data });
-                        // Store full data URL for display
-                        setEmployeeProfilePicture(base64String);
-                        // Update localStorage so it shows in profile button immediately
-                        if (typeof window !== 'undefined') {
-                            localStorage.setItem('employee_profile_picture', base64String);
-                        }
-                        toast.success('Profile image updated successfully!');
-                    } catch (error: any) {
-                        console.error('Failed to update employee profile image:', error);
-                        toast.error(error.message || 'Failed to update profile image');
-                    } finally {
-                        setIsUploadingEmployeePicture(false);
+                try {
+                    await updateEmployeeProfile({ profilePicture: base64Data });
+                    // Store full data URL for display
+                    setEmployeeProfilePicture(base64String);
+                    // Update localStorage so it shows in profile button immediately
+                    if (typeof window !== 'undefined') {
+                        localStorage.setItem('employee_profile_picture', base64String);
                     }
-                };
-                reader.onerror = () => {
-                    toast.error('Failed to read image file');
+                    toast.success('Profile image updated successfully!');
+                } catch (error: any) {
+                    console.error('Failed to update employee profile image:', error);
+                    toast.error(error.message || 'Failed to update profile image');
+                } finally {
                     setIsUploadingEmployeePicture(false);
-                };
-                reader.readAsDataURL(file);
-            } catch (error: any) {
-                toast.error(error.message || 'Failed to upload image');
+                }
+            };
+            reader.onerror = () => {
+                toast.error('Failed to read image file');
                 setIsUploadingEmployeePicture(false);
-            }
-        };
-
-        img.onerror = () => {
-            URL.revokeObjectURL(objectUrl);
-            toast.error('Failed to load image for validation');
-        };
-
-        img.src = objectUrl;
+            };
+            reader.readAsDataURL(file);
+        } catch (error: any) {
+            toast.error(error.message || 'Failed to upload image');
+            setIsUploadingEmployeePicture(false);
+        }
     };
 
     const handleEmployeePasswordUpdate = async (e: React.FormEvent) => {
@@ -517,15 +512,90 @@ export default function ProfilePage() {
         }
     };
 
+    // Handle admin profile picture upload
+    const handleAdminProfileImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        // Check file size (5MB limit)
+        const maxSize = 5 * 1024 * 1024; // 5MB
+        if (file.size > maxSize) {
+            toast.error('File size exceeds 5MB limit. Please upload a smaller image.');
+            return;
+        }
+
+        // Check if file is an image
+        if (!file.type.startsWith('image/')) {
+            toast.error('Please upload a valid image file');
+            return;
+        }
+
+        setIsUploadingAdminPicture(true);
+        try {
+            // Convert file to base64
+            const reader = new FileReader();
+            reader.onloadend = async () => {
+                const base64String = reader.result as string;
+                // Remove data URL prefix if present
+                const base64Data = base64String.includes(',') ? base64String.split(',')[1] : base64String;
+
+                // Check image dimensions
+                const img = new Image();
+                img.onload = async () => {
+                    const width = img.width;
+                    const height = img.height;
+
+                    // If dimensions are more than 250px, allow upload
+                    if (width > 250 || height > 250) {
+                        try {
+                            const response = await uploadAdminLogo(base64Data);
+                            if (response.error) {
+                                toast.error(response.error);
+                            } else {
+                                setAdminProfilePicture(base64String); // Store full data URL for display
+                                // Update localStorage
+                                if (typeof window !== 'undefined') {
+                                    localStorage.setItem('admin_profile_picture', base64String);
+                                }
+                                toast.success('Profile image updated successfully!');
+                            }
+                        } catch (error: any) {
+                            console.error('Failed to upload admin profile image:', error);
+                            toast.error(error.message || 'Failed to upload profile image');
+                        } finally {
+                            setIsUploadingAdminPicture(false);
+                        }
+                    } else {
+                        toast.error('Image dimensions must be greater than 250px (width or height). Current size: ' + width + 'x' + height);
+                        setIsUploadingAdminPicture(false);
+                    }
+                };
+                img.onerror = () => {
+                    toast.error('Failed to load image');
+                    setIsUploadingAdminPicture(false);
+                };
+                img.src = base64String;
+            };
+            reader.onerror = () => {
+                toast.error('Failed to read image file');
+                setIsUploadingAdminPicture(false);
+            };
+            reader.readAsDataURL(file);
+        } catch (error: any) {
+            toast.error(error.message || 'Failed to upload image');
+            setIsUploadingAdminPicture(false);
+        }
+    };
+
     // Handle shelter logo upload
     const handleShelterLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
 
-        // Check file size (2MB limit)
-        const maxSize = 2 * 1024 * 1024; // 2MB
+        // Check file size (5MB limit)
+        const maxSize = 5 * 1024 * 1024; // 5MB
         if (file.size > maxSize) {
-            toast.error('File size exceeds 2MB limit. Please upload a smaller image.');
+            toast.error('File size exceeds 5MB limit. Please upload a smaller image.');
             return;
         }
 
@@ -540,64 +610,61 @@ export default function ProfilePage() {
             return;
         }
 
-        // Check image dimensions
-        const img = new Image();
-        const objectUrl = URL.createObjectURL(file);
+        setIsUploadingShelterLogo(true);
+        try {
+            // Convert file to base64
+            const reader = new FileReader();
+            reader.onloadend = async () => {
+                const base64String = reader.result as string;
+                // Remove data URL prefix if present
+                const base64Data = base64String.includes(',') ? base64String.split(',')[1] : base64String;
 
-        img.onload = async () => {
-            URL.revokeObjectURL(objectUrl);
+                // Check image dimensions
+                const img = new Image();
+                img.onload = async () => {
+                    const width = img.width;
+                    const height = img.height;
 
-            if (img.width > 250 || img.height > 250) {
-                toast.error('Image dimensions exceed 250x250 pixels. Please upload a smaller image.');
-                return;
-            }
-
-            setIsUploadingShelterLogo(true);
-            try {
-                // Convert file to base64
-                const reader = new FileReader();
-                reader.onloadend = async () => {
-                    const base64String = reader.result as string;
-                    // Remove data URL prefix if present
-                    const base64Data = base64String.includes(',') ? base64String.split(',')[1] : base64String;
-
-                    // Upload shelter logo
-                    try {
-                        const response = await uploadShelterLogo(base64Data, user.shelterId);
-                        if (response.error) {
-                            toast.error(response.error);
-                        } else {
-                            setShelterLogo(base64String); // Store full data URL for display
-                            // Update localStorage
-                            if (typeof window !== 'undefined') {
-                                localStorage.setItem('shelter_logo', base64String);
+                    // If dimensions are more than 250px, allow upload
+                    if (width > 250 || height > 250) {
+                        try {
+                            const response = await uploadShelterLogo(base64Data, user.shelterId);
+                            if (response.error) {
+                                toast.error(response.error);
+                            } else {
+                                setShelterLogo(base64String); // Store full data URL for display
+                                // Update localStorage
+                                if (typeof window !== 'undefined') {
+                                    localStorage.setItem('shelter_logo', base64String);
+                                }
+                                toast.success('Logo uploaded successfully!');
                             }
-                            toast.success('Logo uploaded successfully!');
+                        } catch (error: any) {
+                            console.error('Failed to upload shelter logo:', error);
+                            toast.error(error.message || 'Failed to upload logo');
+                        } finally {
+                            setIsUploadingShelterLogo(false);
                         }
-                    } catch (error: any) {
-                        console.error('Failed to upload shelter logo:', error);
-                        toast.error(error.message || 'Failed to upload logo');
-                    } finally {
+                    } else {
+                        toast.error('Image dimensions must be greater than 250px (width or height). Current size: ' + width + 'x' + height);
                         setIsUploadingShelterLogo(false);
                     }
                 };
-                reader.onerror = () => {
-                    toast.error('Failed to read image file');
+                img.onerror = () => {
+                    toast.error('Failed to load image');
                     setIsUploadingShelterLogo(false);
                 };
-                reader.readAsDataURL(file);
-            } catch (error: any) {
-                toast.error(error.message || 'Failed to upload image');
+                img.src = base64String;
+            };
+            reader.onerror = () => {
+                toast.error('Failed to read image file');
                 setIsUploadingShelterLogo(false);
-            }
-        };
-
-        img.onerror = () => {
-            URL.revokeObjectURL(objectUrl);
-            toast.error('Failed to load image for validation');
-        };
-
-        img.src = objectUrl;
+            };
+            reader.readAsDataURL(file);
+        } catch (error: any) {
+            toast.error(error.message || 'Failed to upload image');
+            setIsUploadingShelterLogo(false);
+        }
     };
 
     if (isLoading) {
@@ -628,84 +695,136 @@ export default function ProfilePage() {
 
             {/* Admin Profile */}
             {user.role === 'admin' && (
-                <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">Admin Profile</h2>
-                    <form onSubmit={handleAdminPasswordUpdate} className="space-y-4">
-                        <div>
+                <>
+                    <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+                        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">Admin Profile</h2>
+
+                        {/* Admin Profile Picture Upload */}
+                        <div className="mb-6 pb-6 border-b border-gray-200 dark:border-gray-700">
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                                Email
+                                Profile Picture
                             </label>
-                            <input
-                                type="email"
-                                value={user.email || ''}
-                                disabled={true}
-                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400 cursor-not-allowed"
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                                Current Password
-                            </label>
-                            <input
-                                type="password"
-                                value={adminCurrentPassword}
-                                onChange={(e) => setAdminCurrentPassword(e.target.value)}
-                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                required
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                                New Password
-                            </label>
-                            <input
-                                type="password"
-                                value={adminPassword}
-                                onChange={(e) => {
-                                    setAdminPassword(e.target.value);
-                                    if (e.target.value) {
-                                        setPasswordValidation(validatePasswordStrength(e.target.value));
-                                    } else {
-                                        setPasswordValidation(null);
-                                    }
-                                }}
-                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                required
-                            />
-                            {passwordValidation && (
-                                <div className={`mt-2 text-sm ${passwordValidation.isValid ? 'text-green-600' : 'text-red-600'}`}>
-                                    {passwordValidation.message}
-                                    {passwordValidation.errors.length > 0 && (
-                                        <ul className="list-disc list-inside mt-1">
-                                            {passwordValidation.errors.map((error, idx) => (
-                                                <li key={idx}>{error}</li>
-                                            ))}
-                                        </ul>
+                            <div className="flex items-center gap-4">
+                                {adminProfilePicture ? (
+                                    <div className="relative w-[250px] h-[250px] shrink-0">
+                                        <img
+                                            src={adminProfilePicture}
+                                            alt="Admin Profile"
+                                            className="w-full h-full rounded-lg object-cover border-2 border-gray-300 dark:border-gray-600"
+                                        />
+                                    </div>
+                                ) : (
+                                    <div className="w-[250px] h-[250px] rounded-lg bg-gray-200 dark:bg-gray-700 flex items-center justify-center border-2 border-gray-300 dark:border-gray-600 shrink-0">
+                                        <svg className="w-16 h-16 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                                        </svg>
+                                    </div>
+                                )}
+                                <div className="flex-1">
+                                    <input
+                                        type="file"
+                                        accept="image/*"
+                                        onChange={handleAdminProfileImageUpload}
+                                        disabled={isUploadingAdminPicture}
+                                        className="block w-full text-sm text-gray-500 dark:text-gray-400
+                                            file:mr-4 file:py-2 file:px-4
+                                            file:rounded-md file:border-0
+                                            file:text-sm file:font-semibold
+                                            file:bg-blue-50 file:text-blue-700
+                                            hover:file:bg-blue-100
+                                            dark:file:bg-blue-900/20 dark:file:text-blue-400
+                                            dark:hover:file:bg-blue-900/30
+                                            disabled:opacity-50 disabled:cursor-not-allowed"
+                                    />
+                                    <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                                        Upload a profile picture (Max 5MB). Image dimensions must be greater than 250px (width or height). Supported formats: JPG, PNG, GIF
+                                    </p>
+                                    {isUploadingAdminPicture && (
+                                        <p className="mt-2 text-sm text-blue-600 dark:text-blue-400">
+                                            Uploading image...
+                                        </p>
                                     )}
                                 </div>
-                            )}
+                            </div>
                         </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                                Confirm Password
-                            </label>
-                            <input
-                                type="password"
-                                value={adminConfirmPassword}
-                                onChange={(e) => setAdminConfirmPassword(e.target.value)}
-                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                required
-                            />
-                        </div>
-                        <button
-                            type="submit"
-                            disabled={isUpdatingPassword}
-                            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            {isUpdatingPassword ? 'Updating...' : 'Update Password'}
-                        </button>
-                    </form>
-                </div>
+
+                        <form onSubmit={handleAdminPasswordUpdate} className="space-y-4">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                    Email
+                                </label>
+                                <input
+                                    type="email"
+                                    value={user.email || ''}
+                                    disabled={true}
+                                    className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                    Current Password
+                                </label>
+                                <input
+                                    type="password"
+                                    value={adminCurrentPassword}
+                                    onChange={(e) => setAdminCurrentPassword(e.target.value)}
+                                    className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    required
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                    New Password
+                                </label>
+                                <input
+                                    type="password"
+                                    value={adminPassword}
+                                    onChange={(e) => {
+                                        setAdminPassword(e.target.value);
+                                        if (e.target.value) {
+                                            setPasswordValidation(validatePasswordStrength(e.target.value));
+                                        } else {
+                                            setPasswordValidation(null);
+                                        }
+                                    }}
+                                    className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    required
+                                />
+                                {passwordValidation && (
+                                    <div className={`mt-2 text-sm ${passwordValidation.isValid ? 'text-green-600' : 'text-red-600'}`}>
+                                        {passwordValidation.message}
+                                        {passwordValidation.errors.length > 0 && (
+                                            <ul className="list-disc list-inside mt-1">
+                                                {passwordValidation.errors.map((error, idx) => (
+                                                    <li key={idx}>{error}</li>
+                                                ))}
+                                            </ul>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                    Confirm Password
+                                </label>
+                                <input
+                                    type="password"
+                                    value={adminConfirmPassword}
+                                    onChange={(e) => setAdminConfirmPassword(e.target.value)}
+                                    className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    required
+                                />
+                            </div>
+                            <button
+                                type="submit"
+                                disabled={isUpdatingPassword}
+                                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {isUpdatingPassword ? 'Updating...' : 'Update Password'}
+                            </button>
+                        </form>
+                    </div>
+                </>
             )}
 
             {/* Shelter Profile */}
@@ -752,7 +871,7 @@ export default function ProfilePage() {
                                             disabled:opacity-50 disabled:cursor-not-allowed"
                                     />
                                     <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                                        Upload a profile image (Max 2MB, Max 250x250 pixels). Supported formats: JPG, PNG, GIF
+                                        Upload a profile image (Max 5MB). Image dimensions must be greater than 250px (width or height). Supported formats: JPG, PNG, GIF
                                     </p>
                                     {isUploadingLogo && (
                                         <p className="mt-2 text-sm text-blue-600 dark:text-blue-400">
@@ -1031,7 +1150,7 @@ export default function ProfilePage() {
                                         disabled:opacity-50 disabled:cursor-not-allowed"
                                 />
                                 <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                                    Upload a logo image (Max 2MB, Max 250x250 pixels). Supported formats: JPG, PNG, GIF
+                                    Upload a logo image (Max 5MB). Image dimensions must be greater than 250px (width or height). Supported formats: JPG, PNG, GIF
                                 </p>
                                 {isUploadingShelterLogo && (
                                     <p className="mt-2 text-sm text-blue-600 dark:text-blue-400">
@@ -1126,7 +1245,7 @@ export default function ProfilePage() {
                                             disabled:opacity-50 disabled:cursor-not-allowed"
                                     />
                                     <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                                        Upload a profile image (Max 2MB, Max 250x250 pixels). Supported formats: JPG, PNG, GIF
+                                        Upload a profile image (Max 5MB). Supported formats: JPG, PNG, GIF
                                     </p>
                                     {isUploadingEmployeePicture && (
                                         <p className="mt-2 text-sm text-blue-600 dark:text-blue-400">
