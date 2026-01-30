@@ -736,6 +736,8 @@ export default function MealsPage() {
                 return 'Fingerprint';
             case 8:
                 return 'Face';
+            case 2:
+                return "Password"
             default:
                 return '-';
         }
@@ -1003,11 +1005,6 @@ export default function MealsPage() {
                     ? dateTime.time
                     : '-';
 
-                const arriveDate = isArrival ? formattedDate : '-';
-                const arriveTime = isArrival ? formattedTime : '-';
-                const departureDate = isDeparture ? formattedDate : '-';
-                const departureTime = isDeparture ? formattedTime : '-';
-
                 // Client Name (just the name, not with number)
                 const clientName = record.staffName || record.staffNumber || '-';
 
@@ -1028,11 +1025,9 @@ export default function MealsPage() {
                 }
 
                 baseRow.push(
-                    arriveDate, // Arr Date
-                    arriveTime, // Arr time
-                    departureDate, // Dep Date
-                    departureTime, // Dep time
-                    modeDisplay, // mode
+                    formattedDate, // Arrival Date
+                    formattedTime, // Arrival Time
+                    modeDisplay, // Mode
                 );
 
                 return baseRow;
@@ -1041,15 +1036,15 @@ export default function MealsPage() {
             // Calculate total table width - adjust based on admin role
             const isAdmin = user?.role === 'admin';
             const totalTableWidth = isAdmin
-                ? 19 + 22 + 22 + 30 + 22 + 20 + 18 + 20 + 18 + 20 // With Shelter column = 211mm
-                : 19 + 22 + 22 + 35 + 22 + 18 + 22 + 18 + 25; // Without Shelter column = 203mm
+                ? 16 + 18 + 18 + 35 + 30 + 24 + 22 + 22 // With Shelter column = 185mm
+                : 18 + 20 + 20 + 45 + 28 + 24 + 22; // Without Shelter column = 177mm
             // A4 page width is 210mm, so we need equal margins to center the table
-            const equalMargin = Math.max(0, (pageWidth - totalTableWidth) / 2);
+            const equalMargin = Math.max(10, (pageWidth - totalTableWidth) / 2);
 
             // Prepare headers based on admin role
             const headers = isAdmin
-                ? [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Shelter', 'Arrival Date', 'Arrival Time', 'Departure Date', 'Departure Time', 'Mode']]
-                : [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Arrival Date', 'Arrival Time', 'Departure Date', 'Departure Time', 'Mode']];
+                ? [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Shelter', 'Arrival Date', 'Arrival Time', 'Mode']]
+                : [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Arrival Date', 'Arrival Time', 'Mode']];
 
             // Add table with styling matching the attendance table
             autoTable(doc, {
@@ -1086,26 +1081,22 @@ export default function MealsPage() {
                 },
                 margin: { left: equalMargin, right: equalMargin },
                 columnStyles: isAdmin ? {
-                    0: { cellWidth: 19, halign: 'center' }, // Srno
-                    1: { cellWidth: 22, halign: 'center' }, // Room number
-                    2: { cellWidth: 22, halign: 'center' }, // Bed number
-                    3: { cellWidth: 30, halign: 'left' }, // Client Name
-                    4: { cellWidth: 22, halign: 'left' }, // Shelter
-                    5: { cellWidth: 20, halign: 'center' }, // Arr Date
-                    6: { cellWidth: 18, halign: 'center' }, // Arr time
-                    7: { cellWidth: 20, halign: 'center' }, // Dep Date
-                    8: { cellWidth: 18, halign: 'center' }, // Dep time
-                    9: { cellWidth: 20, halign: 'center' }, // mode
-                } : {
-                    0: { cellWidth: 19, halign: 'center' }, // Srno
-                    1: { cellWidth: 22, halign: 'center' }, // Room number
-                    2: { cellWidth: 22, halign: 'center' }, // Bed number
+                    0: { cellWidth: 16, halign: 'center' }, // Sr. No.
+                    1: { cellWidth: 18, halign: 'center' }, // Room No.
+                    2: { cellWidth: 18, halign: 'center' }, // Bed No.
                     3: { cellWidth: 35, halign: 'left' }, // Client Name
-                    4: { cellWidth: 22, halign: 'center' }, // Arr Date
-                    5: { cellWidth: 18, halign: 'center' }, // Arr time
-                    6: { cellWidth: 22, halign: 'center' }, // Dep Date
-                    7: { cellWidth: 23, halign: 'center' }, // Dep time
-                    8: { cellWidth: 18, halign: 'center' }, // mode
+                    4: { cellWidth: 30, halign: 'left' }, // Shelter
+                    5: { cellWidth: 24, halign: 'center' }, // Arrival Date
+                    6: { cellWidth: 22, halign: 'center' }, // Arrival Time
+                    7: { cellWidth: 22, halign: 'center' }, // Mode
+                } : {
+                    0: { cellWidth: 18, halign: 'center' }, // Sr. No.
+                    1: { cellWidth: 20, halign: 'center' }, // Room No.
+                    2: { cellWidth: 20, halign: 'center' }, // Bed No.
+                    3: { cellWidth: 45, halign: 'left' }, // Client Name
+                    4: { cellWidth: 28, halign: 'center' }, // Arrival Date
+                    5: { cellWidth: 24, halign: 'center' }, // Arrival Time
+                    6: { cellWidth: 22, halign: 'center' }, // Mode
                 },
             });
 
@@ -1469,18 +1460,11 @@ export default function MealsPage() {
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                             Arrive Time
                                         </th>
-                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                            Departure Date
-                                        </th>
-                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                            Departure Time
-                                        </th>
+
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                             Device Type
                                         </th>
-                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                            Category
-                                        </th>
+
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                             Mode
                                         </th>
@@ -1490,7 +1474,7 @@ export default function MealsPage() {
                                     </tr>
                                 </thead>
                                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                                    {sortRecords(filteredRecords).map((record, index) => {
+                                    {sortRecords(records).map((record, index) => {
                                         const machineType = record.machineType || '';
                                         const dateTime = parseArriveTime(record.arriveTimeStr, record.arriveTime);
 
@@ -1544,18 +1528,11 @@ export default function MealsPage() {
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {arriveTime}
                                                 </td>
-                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                    {departureDate}
-                                                </td>
-                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                    {departureTime}
-                                                </td>
+
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {displayMachineType}
                                                 </td>
-                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                    {record.machineFor || 'attendance'}
-                                                </td>
+
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {getModeDisplayLabel(record.mode)}
                                                 </td>

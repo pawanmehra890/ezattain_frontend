@@ -5,6 +5,7 @@ import { extractApiErrorMessage } from './errorHandler';
 
 export interface WorkOrder {
   _id: string;
+  workOrderNumber?: string;
   email: string;
   requesterName: string;
   title: string;
@@ -43,6 +44,8 @@ export interface CreateWorkOrderRequest {
 export interface UpdateWorkOrderRequest {
   title?: string;
   priorityLevel?: 'low' | 'medium' | 'high' | 'urgent';
+  roomNo?: string;
+  bedNo?: string;
   status?: 'pending' | 'in_progress' | 'completed' | 'cancelled';
   workCompletedBy?: string;
   completedDate?: string;
@@ -70,6 +73,7 @@ export interface WorkOrdersResponse {
 export interface WorkOrderHistory {
   _id: string;
   workOrderId: string;
+  workOrderNumber?: string;
   shelterId?: string | { _id: string; name: string; code?: string };
   fromStatus?: 'pending' | 'in_progress' | 'completed' | 'cancelled';
   toStatus?: 'pending' | 'in_progress' | 'completed' | 'cancelled';

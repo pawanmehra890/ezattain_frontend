@@ -730,6 +730,8 @@ export default function AttendancePage() {
         return 'Fingerprint';
       case 8:
         return 'Face';
+      case 2:
+        return 'Password';
       default:
         return '-';
     }
@@ -1430,9 +1432,7 @@ export default function AttendancePage() {
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                       Device Type
                     </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                      Category
-                    </th>
+
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                       Mode
                     </th>
@@ -1505,9 +1505,7 @@ export default function AttendancePage() {
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {displayMachineType}
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                          {record.machineFor || 'attendance'}
-                        </td>
+
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {getModeDisplayLabel(record.mode)}
                         </td>
