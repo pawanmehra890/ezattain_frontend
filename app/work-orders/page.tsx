@@ -25,7 +25,7 @@ import {
 } from '@/lib/api/workOrders';
 import { getRooms, type Room } from '@/lib/api/rooms';
 import { getRoomBeds, type BedUser } from '@/lib/api/checkInOut';
-import { getShelters, type Shelter } from '@/lib/api/shelters';
+import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import { getMe } from '@/lib/api/employees';
 import jsPDF from 'jspdf';
@@ -63,6 +63,7 @@ export default function WorkOrdersPage() {
     // Shelter filter state (for admin)
     const [shelters, setShelters] = useState<Shelter[]>([]);
     const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+    const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
 
     // Date filter states
     const [startDate, setStartDate] = useState<string>('');
@@ -173,6 +174,23 @@ export default function WorkOrdersPage() {
     useEffect(() => {
         fetchWorkOrders();
     }, [currentPage, selectedShelterId, startDate, endDate]);
+
+    // Fetch full shelter details when admin selects a shelter (for PDF header center)
+    useEffect(() => {
+        if (!selectedShelterId || user?.role !== 'admin') {
+            setSelectedShelterDetails(null);
+            return;
+        }
+        (async () => {
+            try {
+                const res = await getShelterById(selectedShelterId);
+                if (res.data) setSelectedShelterDetails(res.data);
+                else setSelectedShelterDetails(null);
+            } catch {
+                setSelectedShelterDetails(null);
+            }
+        })();
+    }, [selectedShelterId, user?.role]);
 
     // Fetch rooms and categories when create modal opens
     useEffect(() => {
@@ -701,50 +719,60 @@ export default function WorkOrdersPage() {
             // Get user name from context
             const generatedByName = user?.name || 'Admin';
 
-            // For employee/staff users: fetch employee profile to get shelter and organisation logos
-            let employeeShelterLogo: string | null = null; // For RIGHT side
-            let employeeOrganisationLogo: string | null = null; // For LEFT side
+            let employeeShelterLogo: string | null = null;
+            let employeeOrganisationLogo: string | null = null;
+            let employeeOrganisationName: string | null = null;
             if (user?.role === 'employee' || user?.role === 'staff') {
                 try {
                     const employeeProfileResponse = await getMe();
-                    if (employeeProfileResponse.data) {
-                        const employeeProfile = employeeProfileResponse.data;
-                        // Extract shelter and organisation logos from employee profile
-                        if (employeeProfile.shelterId && typeof employeeProfile.shelterId === 'object') {
-                            const shelterId = employeeProfile.shelterId as any;
-                            // shelterId.logo goes on RIGHT side
-                            employeeShelterLogo = shelterId.logo || null;
-                            // shelterId.organisationId.logo goes on LEFT side
-                            employeeOrganisationLogo = shelterId.organisationId?.logo || null;
-                        }
+                    if (employeeProfileResponse.data?.shelterId && typeof employeeProfileResponse.data.shelterId === 'object') {
+                        const shelterId = employeeProfileResponse.data.shelterId as any;
+                        employeeShelterLogo = shelterId.logo || null;
+                        employeeOrganisationLogo = shelterId.organisationId?.logo || null;
+                        employeeOrganisationName = shelterId.organisationId?.name || null;
                     }
                 } catch (error) {
                     console.error('Failed to fetch employee profile for logo:', error);
                 }
             }
 
-            // For admin users: fetch both logos when shelter is selected
-            let adminOrganisationLogo: string | null = null; // For LEFT side
-            let adminShelterLogo: string | null = null; // For RIGHT side
+            let adminOrganisationLogo: string | null = null;
+            let adminShelterLogo: string | null = null;
+            let adminOrganisationName: string | null = null;
             if (user?.role === 'admin' && selectedShelterId) {
                 try {
                     const { getShelterLogo } = await import('@/lib/api/logos');
                     const shelterLogoResponse = await getShelterLogo(selectedShelterId);
                     if (shelterLogoResponse.data) {
-                        // organisationLogo goes on LEFT side
                         adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
-                        // logo goes on RIGHT side
                         adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
+                        adminOrganisationName = (shelterLogoResponse.data as any).organisationName || null;
                     }
                 } catch (error) {
                     console.error('Failed to fetch shelter logos for admin:', error);
                 }
             }
 
-            // Setup PDF header with logos and shelter info
-            // For shelter users: use shelter logo on left from localStorage
-            // For employee/staff: use organisation logo (organisationId.logo) on LEFT, shelter logo (shelterId.logo) on RIGHT
-            // For admin: use organisation logo on LEFT, shelter logo on RIGHT when shelter is selected
+            // Shelter user: fetch shelter details and right-side logo so PDF shows shelter logo
+            let shelterUserLogo: string | null = null;
+            let shelterUserDetails: Shelter | null = null;
+            if (user?.role === 'shelter' && user?.shelterId) {
+                try {
+                    const shelterRes = await getCurrentShelter();
+                    if (shelterRes.data) {
+                        shelterUserDetails = shelterRes.data;
+                        shelterUserLogo = shelterRes.data.logo || null;
+                    }
+                    if (!shelterUserLogo && user.shelterId) {
+                        const { getShelterLogo } = await import('@/lib/api/logos');
+                        const logoRes = await getShelterLogo(user.shelterId);
+                        if (logoRes.data) shelterUserLogo = logoRes.data.logo || logoRes.data.file || null;
+                    }
+                } catch (error) {
+                    console.error('Failed to fetch shelter logo for PDF:', error);
+                }
+            }
+
             const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
                 doc,
                 user,
@@ -752,11 +780,13 @@ export default function WorkOrdersPage() {
                 pageWidth,
                 pageHeight,
                 headerY: 15,
-                hideAdminLogo: true, // Always hide admin logo for work orders PDF
-                useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff', // Use shelter logo on left for shelter/employee users
-                customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null, // Pass organisation logo for LEFT side
-                customRightLogo: adminShelterLogo || employeeShelterLogo || null, // Pass shelter logo for RIGHT side
+                hideAdminLogo: true,
+                useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
+                customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null,
+                customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || null,
+                customOrganisationName: adminOrganisationName || employeeOrganisationName || null,
                 selectedShelterId: selectedShelterId || undefined,
+                customShelter: selectedShelterDetails || shelterUserDetails || undefined,
             });
 
             // Get organization name for footer
@@ -764,25 +794,23 @@ export default function WorkOrdersPage() {
                 ? 'Ezattain'
                 : (currentShelter?.name || 'Ezattain');
 
-            // Report details section
+            // Report details section - small text (same as attendance)
             let yPos = headerYPos;
-            doc.setFontSize(10);
+            doc.setFontSize(8);
             doc.setFont('helvetica', 'normal');
 
             doc.text(`Report type: Work Orders Report`, 20, yPos);
-            yPos += 6;
+            yPos += 5;
 
             doc.text(`Total Records: ${filteredWorkOrders.length}`, 20, yPos);
 
-            // Generated timestamp on the same line, aligned right
             const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
             const generatedTextWidth = doc.getTextWidth(generatedText);
             doc.text(generatedText, pageWidth - 20 - generatedTextWidth, yPos);
-            yPos += 6;
+            yPos += 5;
 
-            // Generated by user name
             doc.text(`Generated by: ${generatedByName}`, 20, yPos);
-            yPos += 10;
+            yPos += 8;
 
             // Prepare table data
             const tableData = filteredWorkOrders.map((order, index) => {
@@ -819,64 +847,62 @@ export default function WorkOrdersPage() {
                 headers.push('Shelter');
             }
 
-            // Calculate total table width based on columns
-            const columnWidths = isAdmin
-                ? [12, 22, 35, 28, 22, 18, 22, 28, 28] // With Shelter
-                : [12, 22, 35, 28, 22, 18, 22, 28]; // Without Shelter
-            const totalTableWidth = columnWidths.reduce((sum, width) => sum + width, 0);
-            const equalMargin = (pageWidth - totalTableWidth) / 2; // Center the table horizontally
+            // Max table width 175mm, centered (same as attendance)
+            const maxTableWidth = 175;
+            const rawWidthsAdmin = [12, 22, 35, 28, 22, 18, 22, 28, 28];
+            const rawWidthsNonAdmin = [12, 22, 35, 28, 22, 18, 22, 28];
+            const rawSum = isAdmin ? rawWidthsAdmin.reduce((a, b) => a + b, 0) : rawWidthsNonAdmin.reduce((a, b) => a + b, 0);
+            const scale = maxTableWidth / rawSum;
+            const colWidths = isAdmin
+                ? rawWidthsAdmin.map((w) => Math.round(w * scale * 10) / 10)
+                : rawWidthsNonAdmin.map((w) => Math.round(w * scale * 10) / 10);
+            const equalMargin = (pageWidth - maxTableWidth) / 2;
+            const tableFontSize = 7;
 
-            // Add table with styling matching the UI table
+            const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
+            colWidths.forEach((w, i) => {
+                columnStyles[i] = { cellWidth: w, halign: (i === 0 ? 'center' : 'left') as 'left' | 'center' };
+            });
+
             autoTable(doc, {
                 startY: yPos,
                 head: [headers],
                 body: tableData,
                 theme: 'grid',
+                tableWidth: maxTableWidth,
+                margin: { left: equalMargin, right: equalMargin, bottom: 25 },
                 headStyles: {
-                    fillColor: [12, 95, 242], // hsl(217 91% 50%) - bright blue header
-                    textColor: [255, 255, 255], // white text for contrast
+                    fillColor: [12, 95, 242],
+                    textColor: [255, 255, 255],
                     fontStyle: 'bold',
-                    fontSize: 9,
-                    lineColor: [229, 231, 235], // border-gray-200 - light gray borders
+                    fontSize: tableFontSize,
+                    lineColor: [229, 231, 235],
                     lineWidth: 0.5,
-                    cellPadding: 3
+                    cellPadding: 2,
                 },
                 bodyStyles: {
-                    fillColor: [255, 255, 255], // bg-white - white background
-                    textColor: [75, 85, 99], // text-gray-600 - darker gray text
-                    fontSize: 9,
-                    lineColor: [229, 231, 235], // border-gray-200 - light gray borders
+                    fillColor: [255, 255, 255],
+                    textColor: [75, 85, 99],
+                    fontSize: tableFontSize,
+                    lineColor: [229, 231, 235],
                     lineWidth: 0.5,
-                    cellPadding: 3
+                    cellPadding: 2,
                 },
-                alternateRowStyles: {
-                    fillColor: [255, 255, 255], // Keep white for all rows
-                },
+                alternateRowStyles: { fillColor: [255, 255, 255] },
                 styles: {
-                    fontSize: 9,
-                    cellPadding: 3,
-                    lineColor: [229, 231, 235], // border-gray-200
+                    fontSize: tableFontSize,
+                    cellPadding: 2,
+                    lineColor: [229, 231, 235],
                     lineWidth: 0.5,
-                    overflow: 'linebreak'
+                    overflow: 'linebreak',
                 },
-                margin: { left: equalMargin, right: equalMargin },
-                columnStyles: {
-                    0: { cellWidth: 12, halign: 'center' }, // S. No
-                    1: { cellWidth: 22, halign: 'left' }, // Work Order ID
-                    2: { cellWidth: 35, halign: 'left' }, // Work Title
-                    3: { cellWidth: 28, halign: 'left' }, // Requester
-                    4: { cellWidth: 22, halign: 'left' }, // Location
-                    5: { cellWidth: 18, halign: 'left' }, // Priority
-                    6: { cellWidth: 22, halign: 'left' }, // Status
-                    7: { cellWidth: 28, halign: 'left' }, // Request Date
-                    ...(isAdmin && { 8: { cellWidth: 28, halign: 'left' } }), // Shelter (admin only)
-                },
+                columnStyles,
             });
 
-            // Add Footer
             addPDFFooter(doc, {
                 organizationName,
                 reportType: 'Work Orders Report',
+                format: 'column',
             });
 
             // Save PDF

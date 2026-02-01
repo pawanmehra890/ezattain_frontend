@@ -84,7 +84,7 @@ export async function uploadAdminLogo(file: string): Promise<ApiResponse<LogoRes
 /**
  * Get shelter logo
  */
-export async function getShelterLogo(shelterId?: string): Promise<ApiResponse<LogoResponse & { organisationLogo?: string }>> {
+export async function getShelterLogo(shelterId?: string): Promise<ApiResponse<LogoResponse & { organisationLogo?: string; organisationName?: string }>> {
   try {
     const endpoint = API_CONFIG.ENDPOINTS.LOGOS.SHELTER(shelterId);
     const response = await axiosInstance.get<{
@@ -95,20 +95,23 @@ export async function getShelterLogo(shelterId?: string): Promise<ApiResponse<Lo
         logo?: string;
         file?: string;
         organisationLogo?: string;
+        organisationName?: string;
       };
       file?: string;
       logo?: string;
       organisationLogo?: string;
+      organisationName?: string;
     }>(getApiUrl(endpoint));
 
     if (response.data.statusCode === 200 || response.data.statusCode === 201) {
       const logoData = response.data.data;
-      // Handle both response formats: data.logo/data.organisationLogo or direct logo/organisationLogo
+      // Handle both response formats: data.logo/data.organisationLogo/data.organisationName or direct
       return {
         data: {
           logo: logoData?.logo || response.data.logo,
           file: logoData?.file || response.data.file || '',
           organisationLogo: logoData?.organisationLogo || response.data.organisationLogo,
+          organisationName: logoData?.organisationName || (response.data as any).organisationName,
         },
         message: response.data.message || 'Logo retrieved successfully',
       };

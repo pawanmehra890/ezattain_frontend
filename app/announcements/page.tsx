@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { getAnnouncements, createAnnouncement, deleteAnnouncement, Announcement } from '@/lib/api/announcements';
 import { getActiveEmployeeEmails, getEmployees, getMe } from '@/lib/api/employees';
-import { getShelters, type Shelter } from '@/lib/api/shelters';
+import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
 import { getAllClients } from '@/lib/api/clients';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '@/contexts/AuthContext';
@@ -60,6 +60,7 @@ export default function AnnouncementsPage() {
   const [endDate, setEndDate] = useState<string>('');
   // Shelter filter state (for admin)
   const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+  const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
 
   const fetchData = async () => {
     setLoading(true);
@@ -166,6 +167,23 @@ export default function AnnouncementsPage() {
   useEffect(() => {
     fetchData();
   }, [pagination.page, startDate, endDate, selectedShelterId]);
+
+  // Fetch full shelter details when admin selects a shelter (for PDF header center)
+  useEffect(() => {
+    if (!selectedShelterId || user?.role !== 'admin') {
+      setSelectedShelterDetails(null);
+      return;
+    }
+    (async () => {
+      try {
+        const res = await getShelterById(selectedShelterId);
+        if (res.data) setSelectedShelterDetails(res.data);
+        else setSelectedShelterDetails(null);
+      } catch {
+        setSelectedShelterDetails(null);
+      }
+    })();
+  }, [selectedShelterId, user?.role]);
 
   const handleShelterChange = async (shelterId: string) => {
     setFormData(prev => ({ ...prev, selectedShelterId: shelterId, selectedRecipients: [] }));
@@ -354,52 +372,60 @@ export default function AnnouncementsPage() {
 
       const generatedByName = user?.name || 'Admin';
 
-      // For employee/staff users: fetch employee profile to get shelter and organisation logos
-      let employeeShelterLogo: string | null = null; // For RIGHT side
-      let employeeOrganisationLogo: string | null = null; // For LEFT side
+      let employeeShelterLogo: string | null = null;
+      let employeeOrganisationLogo: string | null = null;
+      let employeeOrganisationName: string | null = null;
       if (user?.role === 'employee' || user?.role === 'staff') {
         try {
           const employeeProfileResponse = await getMe();
-          if (employeeProfileResponse.data) {
-            const employeeProfile = employeeProfileResponse.data;
-            // Extract shelter and organisation logos from employee profile
-            // Check if shelterId is an object with logo property
-            if (employeeProfile.shelterId && typeof employeeProfile.shelterId === 'object') {
-              const shelterId = employeeProfile.shelterId as any;
-              // shelterId.logo goes on RIGHT side
-              employeeShelterLogo = shelterId.logo || null;
-              // shelterId.organisationId.logo goes on LEFT side
-              employeeOrganisationLogo = shelterId.organisationId?.logo || null;
-            }
+          if (employeeProfileResponse.data?.shelterId && typeof employeeProfileResponse.data.shelterId === 'object') {
+            const shelterId = employeeProfileResponse.data.shelterId as any;
+            employeeShelterLogo = shelterId.logo || null;
+            employeeOrganisationLogo = shelterId.organisationId?.logo || null;
+            employeeOrganisationName = shelterId.organisationId?.name || null;
           }
         } catch (error) {
           console.error('Failed to fetch employee profile for logo:', error);
-          // Continue without logo if fetch fails
         }
       }
 
-      // For admin users: fetch both logos when shelter is selected
-      let adminOrganisationLogo: string | null = null; // For LEFT side
-      let adminShelterLogo: string | null = null; // For RIGHT side
+      let adminOrganisationLogo: string | null = null;
+      let adminShelterLogo: string | null = null;
+      let adminOrganisationName: string | null = null;
       if (user?.role === 'admin' && selectedShelterId) {
         try {
           const { getShelterLogo } = await import('@/lib/api/logos');
           const shelterLogoResponse = await getShelterLogo(selectedShelterId);
           if (shelterLogoResponse.data) {
-            // organisationLogo goes on LEFT side
             adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
-            // logo goes on RIGHT side
             adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
+            adminOrganisationName = (shelterLogoResponse.data as any).organisationName || null;
           }
         } catch (error) {
           console.error('Failed to fetch shelter logos for admin:', error);
         }
       }
 
-      // Setup PDF header with logos and shelter info
-      // For shelter users: use shelter logo on left from localStorage
-      // For employee/staff: use organisation logo (organisationId.logo) on LEFT, shelter logo (shelterId.logo) on RIGHT
-      // For admin: use organisation logo on LEFT, shelter logo on RIGHT when shelter is selected
+      // Shelter user: fetch shelter details and right-side logo so PDF shows shelter logo
+      let shelterUserLogo: string | null = null;
+      let shelterUserDetails: Shelter | null = null;
+      if (user?.role === 'shelter' && user?.shelterId) {
+        try {
+          const shelterRes = await getCurrentShelter();
+          if (shelterRes.data) {
+            shelterUserDetails = shelterRes.data;
+            shelterUserLogo = shelterRes.data.logo || null;
+          }
+          if (!shelterUserLogo && user.shelterId) {
+            const { getShelterLogo } = await import('@/lib/api/logos');
+            const logoRes = await getShelterLogo(user.shelterId);
+            if (logoRes.data) shelterUserLogo = logoRes.data.logo || logoRes.data.file || null;
+          }
+        } catch (error) {
+          console.error('Failed to fetch shelter logo for PDF:', error);
+        }
+      }
+
       const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
         doc,
         user,
@@ -407,11 +433,13 @@ export default function AnnouncementsPage() {
         pageWidth,
         pageHeight,
         headerY: 15,
-        hideAdminLogo: true, // Always hide admin logo for announcements PDF
-        useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff', // Use shelter logo on left for shelter/employee users
-        customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null, // Pass organisation logo for LEFT side
-        customRightLogo: adminShelterLogo || employeeShelterLogo || null, // Pass shelter logo for RIGHT side
-        selectedShelterId: selectedShelterId || undefined, // Pass selected shelter ID for admin
+        hideAdminLogo: true,
+        useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
+        customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null,
+        customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || null,
+        customOrganisationName: adminOrganisationName || employeeOrganisationName || null,
+        selectedShelterId: selectedShelterId || undefined,
+        customShelter: selectedShelterDetails || shelterUserDetails || undefined,
       });
 
       // Get organization name for footer
@@ -419,16 +447,17 @@ export default function AnnouncementsPage() {
         ? 'Ezattain'
         : (currentShelter?.name || 'Ezattain');
 
+      // Report details - small text (same as attendance)
       let yPos = headerYPos;
-      doc.setFontSize(10);
+      doc.setFontSize(8);
       doc.setFont('helvetica', 'normal');
 
       doc.text(`Report type: Announcements Report`, 20, yPos);
-      yPos += 6;
+      yPos += 5;
 
       if (startDate || endDate) {
         doc.text(`Date Range: ${startDate || 'Start'} to ${endDate || 'Present'}`, 20, yPos);
-        yPos += 6;
+        yPos += 5;
       }
 
       doc.text(`Total Records: ${announcements.length}`, 20, yPos);
@@ -436,10 +465,10 @@ export default function AnnouncementsPage() {
       const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
       const generatedTextWidth = doc.getTextWidth(generatedText);
       doc.text(generatedText, pageWidth - 20 - generatedTextWidth, yPos);
-      yPos += 10;
+      yPos += 5;
 
       doc.text(`Generated by: ${generatedByName}`, 20, yPos);
-      yPos += 10;
+      yPos += 8;
 
       const isAdmin = user?.role === 'admin';
 
@@ -477,68 +506,62 @@ export default function AnnouncementsPage() {
       });
 
       const headers: string[] = ['S. No', 'Subject'];
-      if (isAdmin) {
-        headers.push('Shelter');
-      }
+      if (isAdmin) headers.push('Shelter');
       headers.push('Message', 'Recipients', 'Created By', 'Date');
 
-      // Calculate column widths dynamically
-      const baseWidths = [15, 35]; // S. No, Subject
-      if (isAdmin) {
-        baseWidths.push(30); // Shelter
-      }
-      baseWidths.push(50, 20, 25, 30); // Message, Recipients, Created By, Date
+      // Max table width 175mm, centered (same as attendance)
+      const maxTableWidth = 175;
+      const rawWidthsAdmin = [15, 35, 30, 50, 20, 25, 30];
+      const rawWidthsNonAdmin = [15, 35, 50, 20, 25, 30];
+      const rawSum = isAdmin ? rawWidthsAdmin.reduce((a, b) => a + b, 0) : rawWidthsNonAdmin.reduce((a, b) => a + b, 0);
+      const scale = maxTableWidth / rawSum;
+      const colWidths = isAdmin
+        ? rawWidthsAdmin.map((w) => Math.round(w * scale * 10) / 10)
+        : rawWidthsNonAdmin.map((w) => Math.round(w * scale * 10) / 10);
+      const equalMargin = (pageWidth - maxTableWidth) / 2;
+      const tableFontSize = 7;
 
-      const totalTableWidth = baseWidths.reduce((sum, width) => sum + width, 0);
-      const minMargin = 10;
-      const calculatedMargin = (pageWidth - totalTableWidth) / 2;
-      const leftMargin = Math.max(minMargin, calculatedMargin);
-
-      const columnStyles: any = {
-        0: { cellWidth: 15, halign: 'center' },
-        1: { cellWidth: 35, halign: 'left' },
-      };
-
-      if (isAdmin) {
-        columnStyles[2] = { cellWidth: 30, halign: 'left' }; // Shelter
-        columnStyles[3] = { cellWidth: 50, halign: 'left' }; // Message
-        columnStyles[4] = { cellWidth: 20, halign: 'center' }; // Recipients
-        columnStyles[5] = { cellWidth: 25, halign: 'left' }; // Created By
-        columnStyles[6] = { cellWidth: 30, halign: 'left' }; // Date
-      } else {
-        columnStyles[2] = { cellWidth: 50, halign: 'left' }; // Message
-        columnStyles[3] = { cellWidth: 20, halign: 'center' }; // Recipients
-        columnStyles[4] = { cellWidth: 25, halign: 'left' }; // Created By
-        columnStyles[5] = { cellWidth: 30, halign: 'left' }; // Date
-      }
+      const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
+      colWidths.forEach((w, i) => {
+        columnStyles[i] = {
+          cellWidth: w,
+          halign: (i === 0 || (isAdmin && i === 4) || (!isAdmin && i === 3) ? 'center' : 'left') as 'left' | 'center',
+        };
+      });
 
       autoTable(doc, {
         startY: yPos,
         head: [headers],
         body: tableData,
         theme: 'grid',
+        tableWidth: maxTableWidth,
+        margin: { left: equalMargin, right: equalMargin, bottom: 25 },
         headStyles: {
           fillColor: [12, 95, 242],
           textColor: [255, 255, 255],
           fontStyle: 'bold',
-          fontSize: 9,
+          fontSize: tableFontSize,
           lineColor: [229, 231, 235],
           lineWidth: 0.5,
-          cellPadding: 3
+          cellPadding: 2,
         },
         bodyStyles: {
           fillColor: [255, 255, 255],
           textColor: [75, 85, 99],
-          fontSize: 9,
+          fontSize: tableFontSize,
           lineColor: [229, 231, 235],
           lineWidth: 0.5,
-          cellPadding: 3
+          cellPadding: 2,
         },
+        alternateRowStyles: { fillColor: [255, 255, 255] },
         styles: {
-          overflow: 'linebreak'
+          fontSize: tableFontSize,
+          cellPadding: 2,
+          lineColor: [229, 231, 235],
+          lineWidth: 0.5,
+          overflow: 'linebreak',
         },
         columnStyles,
-        margin: { left: leftMargin, right: leftMargin }
       });
 
       // Add Footer with column format

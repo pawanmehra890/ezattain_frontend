@@ -17,6 +17,7 @@ export interface PDFHeaderOptions {
   useShelterLogoOnLeft?: boolean; // Optional: use shelter logo on left instead of admin logo (for employees PDF when shelter user)
   customLeftLogo?: string | null; // Optional: explicit URL or base64 for left logo
   customRightLogo?: string | null; // Optional: explicit URL or base64 for right logo
+  customOrganisationName?: string | null; // Optional: organisation name to show below left logo (e.g. "NYC DHS")
   shelterName?: string; // Optional: explicit shelter name to display
 }
 
@@ -72,6 +73,7 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
     useShelterLogoOnLeft = false,
     customLeftLogo,
     customRightLogo,
+    customOrganisationName,
     shelterName: customShelterName
   } = options;
 
@@ -172,7 +174,7 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
   const logoSize = 24;
   let yPos = headerY;
 
-  // Render LEFT Logo
+  // Render LEFT Logo and organisation name
   if (leftSideLogoBase64) {
     try {
       // Clean up base64 if needed
@@ -191,6 +193,23 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
       doc.setDrawColor(200, 200, 200);
       doc.setLineWidth(0.5);
       doc.circle(leftLogoX + logoSize / 2, yPos, logoSize / 2, 'S');
+    }
+    // Organisation name below left logo (e.g. "NYC DHS") – clean, readable
+    if (customOrganisationName && customOrganisationName.trim()) {
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(50, 50, 50);
+      const orgName = customOrganisationName.trim();
+      const maxWidth = 36; // mm – enough for "NYC DHS" and similar; wrap if longer
+      if (doc.getTextWidth(orgName) <= maxWidth) {
+        doc.text(orgName, leftLogoX, yPos + logoSize / 2 + 5);
+      } else {
+        const lines = doc.splitTextToSize(orgName, maxWidth);
+        lines.slice(0, 2).forEach((line: string, i: number) => {
+          doc.text(line, leftLogoX, yPos + logoSize / 2 + 5 + i * 4);
+        });
+      }
+      doc.setTextColor(0, 0, 0);
     }
   } else if (!hideAdminLogo && !useShelterLogoOnLeft) {
     // Placeholder if admin logo was expected but failed
@@ -319,51 +338,48 @@ export const addPDFFooter = (doc: jsPDF, options: PDFFooterOptions) => {
     doc.setFontSize(8);
     doc.setFont('helvetica', 'normal');
 
+    // Footer area: keep well above bottom so text doesn't conflict with table or page edge
+    const footerMarginFromBottom = 22; // mm – clear space so footer text is never cut off
+    const footerYBase = pageHeight - footerMarginFromBottom;
+
     if (format === 'column') {
       // Column format: Date/time on left, stacked center text, page number on right
-      const footerY = pageHeight - 15;
-      const lineHeight = 4;
+      const lineHeight = 5; // Slightly more spacing so lines don't feel cramped
 
       // Date and time on left side
-      doc.text(dateTimeText, 20, footerY);
+      doc.text(dateTimeText, 20, footerYBase);
 
-      // Center text stacked vertically - each line individually center aligned
+      // Center text stacked vertically – each line individually center aligned
       const centerTexts = [
         organizationName,
         reportType,
         'Computer Generated Report'
       ];
 
-      // Draw center texts vertically - each line center aligned individually
       centerTexts.forEach((text, index) => {
         const textWidth = doc.getTextWidth(text);
         const centerX = (pageWidth - textWidth) / 2;
-        doc.text(text, centerX, footerY + (index * lineHeight));
+        doc.text(text, centerX, footerYBase + (index * lineHeight));
       });
 
       // Page number on right side
       const pageNumber = `Page ${i} of ${totalPages}`;
       const pageNumberWidth = doc.getTextWidth(pageNumber);
-      doc.text(pageNumber, pageWidth - 20 - pageNumberWidth, footerY);
+      doc.text(pageNumber, pageWidth - 20 - pageNumberWidth, footerYBase);
     } else {
-      // Horizontal format (default): Date on left, text in center, time on right
+      // Horizontal format: Date on left, text in center, time on right
       const footerLine1 = `${organizationName} | ${reportType} | Computer Generated Report`;
 
-      // First line: Date on left, organization name | report type | Computer Generated Report in center
-      const footerY1 = pageHeight - 15;
-      doc.text(dateText, 20, footerY1);
+      doc.text(dateText, 20, footerYBase);
 
-      // Center text
       const centerTextWidth = doc.getTextWidth(footerLine1);
       const centerX = (pageWidth - centerTextWidth) / 2;
-      doc.text(footerLine1, centerX, footerY1);
+      doc.text(footerLine1, centerX, footerYBase);
 
-      // Time on right side
       const timeTextWidth = doc.getTextWidth(timeText);
-      doc.text(timeText, pageWidth - 20 - timeTextWidth, footerY1);
+      doc.text(timeText, pageWidth - 20 - timeTextWidth, footerYBase);
 
-      // Second line: Page number on right
-      const footerY2 = pageHeight - 10;
+      const footerY2 = pageHeight - (footerMarginFromBottom - 8);
       const pageNumber = `Page ${i} of ${totalPages}`;
       const pageNumberWidth = doc.getTextWidth(pageNumber);
       doc.text(pageNumber, pageWidth - 20 - pageNumberWidth, footerY2);

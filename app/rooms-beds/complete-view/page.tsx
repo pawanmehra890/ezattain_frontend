@@ -7,7 +7,7 @@ import { getCompleteRoomsData, type CompleteRoomsData, type CompleteRoom, type C
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import { getMe } from '@/lib/api/employees';
 import { useAuth } from '@/contexts/AuthContext';
-import { getShelters, type Shelter } from '@/lib/api/shelters';
+import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
 import moment from 'moment';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -173,32 +173,65 @@ export default function CompleteRoomsViewPage() {
 
             const generatedByName = user?.name || 'Admin';
 
-            // For employee/staff users: fetch employee profile to get shelter and organisation logos
-            let employeeShelterLogo: string | null = null; // For RIGHT side
-            let employeeOrganisationLogo: string | null = null; // For LEFT side
-            if (user?.role === 'employee' || user?.role === 'staff') {
+            // Fetch shelter details and logos for PDF header (admin, shelter, employee)
+            let customShelter: Shelter | undefined;
+            let adminOrganisationLogo: string | null = null;
+            let adminShelterLogo: string | null = null;
+            let adminOrganisationName: string | null = null;
+            let employeeShelterLogo: string | null = null;
+            let employeeOrganisationLogo: string | null = null;
+            let employeeOrganisationName: string | null = null;
+            let shelterUserLogo: string | null = null;
+
+            if (user?.role === 'admin' && selectedShelterId) {
                 try {
-                    const employeeProfileResponse = await getMe();
-                    if (employeeProfileResponse.data) {
-                        const employeeProfile = employeeProfileResponse.data;
-                        // Extract shelter and organisation logos from employee profile
-                        if (employeeProfile.shelterId && typeof employeeProfile.shelterId === 'object') {
-                            const shelterId = employeeProfile.shelterId as any;
-                            // shelterId.logo goes on RIGHT side
-                            employeeShelterLogo = shelterId.logo || null;
-                            // shelterId.organisationId.logo goes on LEFT side
-                            employeeOrganisationLogo = shelterId.organisationId?.logo || null;
-                        }
+                    const shelterRes = await getShelterById(selectedShelterId);
+                    if (shelterRes.data) customShelter = shelterRes.data;
+                    const { getShelterLogo } = await import('@/lib/api/logos');
+                    const shelterLogoResponse = await getShelterLogo(selectedShelterId);
+                    if (shelterLogoResponse.data) {
+                        adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
+                        adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
+                        adminOrganisationName = (shelterLogoResponse.data as any).organisationName || null;
                     }
                 } catch (error) {
-                    console.error('Failed to fetch employee profile for logo:', error);
+                    console.error('Failed to fetch shelter details/logos for PDF:', error);
+                }
+            } else if (user?.role === 'shelter' && user?.shelterId) {
+                try {
+                    const shelterResponse = await getCurrentShelter();
+                    if (shelterResponse.data) {
+                        customShelter = shelterResponse.data;
+                        shelterUserLogo = (shelterResponse.data as any).logo || null;
+                    }
+                    if (!shelterUserLogo) {
+                        const { getShelterLogo } = await import('@/lib/api/logos');
+                        const logoRes = await getShelterLogo(user.shelterId);
+                        if (logoRes.data) shelterUserLogo = logoRes.data.logo || logoRes.data.file || null;
+                    }
+                } catch (error) {
+                    console.error('Failed to fetch shelter for PDF:', error);
+                }
+            } else if (user?.role === 'employee' || user?.role === 'staff') {
+                try {
+                    const meRes = await getMe();
+                    if (meRes.data?.shelterId && typeof meRes.data.shelterId === 'object') {
+                        const shelterId = meRes.data.shelterId as any;
+                        customShelter = shelterId;
+                        employeeOrganisationLogo = shelterId.organisationId?.logo || null;
+                        employeeShelterLogo = shelterId.logo || null;
+                        employeeOrganisationName = shelterId.organisationId?.name || null;
+                    }
+                    if (!customShelter?.address && meRes.data?.shelterId) {
+                        const sid = typeof meRes.data.shelterId === 'object' ? (meRes.data.shelterId as any)._id : meRes.data.shelterId;
+                        const shelterRes = await getShelterById(sid);
+                        if (shelterRes.data) customShelter = shelterRes.data;
+                    }
+                } catch (error) {
+                    console.error('Failed to fetch employee profile for PDF:', error);
                 }
             }
 
-            // Setup PDF header with logos and shelter info
-            // For shelter users: use shelter logo on left from localStorage
-            // For employee/staff: use organisation logo (organisationId.logo) on LEFT, shelter logo (shelterId.logo) on RIGHT
-            // For admin: don't show admin logo, but show shelter logo on right if shelter selected
             const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
                 doc,
                 user,
@@ -206,29 +239,30 @@ export default function CompleteRoomsViewPage() {
                 pageWidth,
                 pageHeight,
                 headerY: 15,
-                hideAdminLogo: true, // Always hide admin logo for complete rooms-beds PDF
-                useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff', // Use shelter logo on left for shelter/employee users
-                customLeftLogo: employeeOrganisationLogo || null, // Pass employee's organisation logo for LEFT side
-                customRightLogo: employeeShelterLogo || null, // Pass employee's shelter logo for RIGHT side
-                selectedShelterId: selectedShelterId || undefined, // Pass selected shelter ID for admin
+                hideAdminLogo: true,
+                useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
+                customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null,
+                customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || null,
+                customOrganisationName: adminOrganisationName || employeeOrganisationName || null,
+                selectedShelterId: user?.role === 'admin' ? (selectedShelterId || undefined) : undefined,
+                customShelter: customShelter || undefined,
             });
-            
-            // Get organization name for footer
-            const organizationName = user?.role === 'admin' 
-                ? 'Ezattain' 
+
+            const organizationName = user?.role === 'admin'
+                ? 'Ezattain'
                 : (currentShelter?.name || 'Ezattain');
 
-            // Report details section
+            // Report details section - small text (8pt, 5mm spacing)
             let yPos = headerYPos;
-            doc.setFontSize(10);
+            doc.setFontSize(8);
             doc.setFont('helvetica', 'normal');
 
             doc.text(`Report type: Complete Rooms & Beds Report`, 20, yPos);
-            yPos += 6;
+            yPos += 5;
 
             if (data) {
                 doc.text(`Total Rooms: ${data.summary.totalRooms} | Total Beds: ${data.summary.totalBeds} | Active: ${data.summary.totalActiveBeds} | Occupied: ${data.summary.totalOccupiedBeds} | Available: ${data.summary.totalAvailableBeds}`, 20, yPos);
-                yPos += 6;
+                yPos += 5;
             }
 
             doc.text(`Total Records: ${filteredRooms.reduce((sum, room) => {
@@ -240,15 +274,13 @@ export default function CompleteRoomsViewPage() {
                 }, 0);
             }, 0)}`, 20, yPos);
 
-            // Generated timestamp on the same line, aligned right
             const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
             const generatedTextWidth = doc.getTextWidth(generatedText);
             doc.text(generatedText, pageWidth - 20 - generatedTextWidth, yPos);
-            yPos += 6;
+            yPos += 5;
 
-            // Generated by user name
             doc.text(`Generated by: ${generatedByName}`, 20, yPos);
-            yPos += 10;
+            yPos += 8;
 
             // Prepare table data - flatten rooms and beds
             const tableData: any[] = [];
@@ -286,54 +318,55 @@ export default function CompleteRoomsViewPage() {
                 });
             });
 
-            // Calculate total table width
-            // Column widths: S.No. (20), Room No. (25), Bed No. (25), Client Name (40), Floor (20), Status (25), Assigned At (35)
-            const totalTableWidth = 20 + 25 + 25 + 40 + 20 + 25 + 35; // Sum of all column widths
-            const equalMargin = (pageWidth - totalTableWidth) / 2;
+            // Max table width 175mm, centered; scale column widths to fit
+            const maxTableWidth = 175;
+            const rawWidths = [20, 25, 25, 40, 20, 25, 35];
+            const rawSum = rawWidths.reduce((a, b) => a + b, 0);
+            const scale = maxTableWidth / rawSum;
+            const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
+            const equalMargin = (pageWidth - maxTableWidth) / 2;
+            const tableFontSize = 7;
 
-            // Add table
+            const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
+            colWidths.forEach((w, i) => {
+                columnStyles[i] = { cellWidth: w, halign: (i === 0 || i === 4 || i === 5 ? 'center' : 'left') as 'left' | 'center' };
+            });
+
             autoTable(doc, {
                 startY: yPos,
                 head: [['S.No.', 'Room No.', 'Bed No.', 'Client Name', 'Floor', 'Status', 'Assigned At']],
                 body: tableData,
                 theme: 'grid',
+                tableWidth: maxTableWidth,
+                margin: { left: equalMargin, right: equalMargin, bottom: 25 },
                 headStyles: {
-                    fillColor: [12, 95, 242], // hsl(217 91% 50%) - bright blue header
-                    textColor: [255, 255, 255], // white text for contrast
+                    fillColor: [12, 95, 242],
+                    textColor: [255, 255, 255],
                     fontStyle: 'bold',
-                    fontSize: 9,
+                    fontSize: tableFontSize,
                     lineColor: [229, 231, 235],
                     lineWidth: 0.5,
-                    cellPadding: 3
+                    cellPadding: 2,
                 },
                 bodyStyles: {
                     fillColor: [255, 255, 255],
                     textColor: [75, 85, 99],
-                    fontSize: 9,
+                    fontSize: tableFontSize,
                     lineColor: [229, 231, 235],
                     lineWidth: 0.5,
-                    cellPadding: 3
+                    cellPadding: 2,
                 },
                 alternateRowStyles: {
                     fillColor: [255, 255, 255],
                 },
                 styles: {
-                    fontSize: 9,
-                    cellPadding: 3,
+                    fontSize: tableFontSize,
+                    cellPadding: 2,
                     lineColor: [229, 231, 235],
                     lineWidth: 0.5,
-                    overflow: 'linebreak'
+                    overflow: 'linebreak',
                 },
-                margin: { left: equalMargin, right: equalMargin },
-                columnStyles: {
-                    0: { cellWidth: 20, halign: 'center' }, // S.No.
-                    1: { cellWidth: 25, halign: 'left' }, // Room No.
-                    2: { cellWidth: 25, halign: 'left' }, // Bed No.
-                    3: { cellWidth: 40, halign: 'left' }, // Client Name
-                    4: { cellWidth: 20, halign: 'center' }, // Floor
-                    5: { cellWidth: 25, halign: 'center' }, // Status
-                    6: { cellWidth: 35, halign: 'left' }, // Assigned At
-                },
+                columnStyles,
             });
 
             // Add Footer with column format
