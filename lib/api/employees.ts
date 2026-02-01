@@ -102,10 +102,10 @@ export async function getActiveEmployeeEmails(shelterId?: string): Promise<ApiRe
             { params }
         );
 
-        // Handle direct response: { employees: [...], count: N }
-        const data = response.data?.data || response.data;
-        const employees = data?.employees || data?.data?.employees || [];
-        const count = data?.count ?? data?.data?.count ?? employees.length;
+        // Handle direct response: { employees: [...], count: N } or wrapped { data: { employees, count } }
+        const data = response.data?.data ?? response.data;
+        const employees = data?.employees ?? [];
+        const count = data?.count ?? employees.length;
 
         return {
             data: {
