@@ -1011,6 +1011,8 @@ export default function MealsPage() {
                 // Mode display
                 const modeDisplay = getModeDisplayLabel(record.mode);
 
+                const displayDeviceType = normalizedMachineType || '-';
+
                 const baseRow = [
                     index + 1, // Srno
                     record.assignedRoomNumber || '-', // Room number
@@ -1027,24 +1029,24 @@ export default function MealsPage() {
                 baseRow.push(
                     formattedDate, // Arrival Date
                     formattedTime, // Arrival Time
+                    displayDeviceType, // Device Type
                     modeDisplay, // Mode
                 );
 
                 return baseRow;
             });
 
-            // Calculate total table width - adjust based on admin role
+            // Calculate total table width - fit inside A4 (210mm) with 15mm margins (180mm max table width)
             const isAdmin = user?.role === 'admin';
             const totalTableWidth = isAdmin
-                ? 16 + 18 + 18 + 35 + 30 + 24 + 22 + 22 // With Shelter column = 185mm
-                : 18 + 20 + 20 + 45 + 28 + 24 + 22; // Without Shelter column = 177mm
-            // A4 page width is 210mm, so we need equal margins to center the table
-            const equalMargin = Math.max(10, (pageWidth - totalTableWidth) / 2);
+                ? 12 + 14 + 14 + 26 + 22 + 20 + 16 + 16 + 34 // 174mm
+                : 14 + 15 + 15 + 34 + 23 + 20 + 18 + 32; // 171mm
+            const equalMargin = 15; // Fixed 15mm margin each side - table fits: 15+174+15=204 or 15+171+15=201
 
             // Prepare headers based on admin role
             const headers = isAdmin
-                ? [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Shelter', 'Arrival Date', 'Arrival Time', 'Mode']]
-                : [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Arrival Date', 'Arrival Time', 'Mode']];
+                ? [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Shelter', 'Arrival Date', 'Arrival Time', 'Device Type', 'Mode']]
+                : [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Arrival Date', 'Arrival Time', 'Device Type', 'Mode']];
 
             // Add table with styling matching the attendance table
             autoTable(doc, {
@@ -1081,22 +1083,24 @@ export default function MealsPage() {
                 },
                 margin: { left: equalMargin, right: equalMargin },
                 columnStyles: isAdmin ? {
-                    0: { cellWidth: 16, halign: 'center' }, // Sr. No.
-                    1: { cellWidth: 18, halign: 'center' }, // Room No.
-                    2: { cellWidth: 18, halign: 'center' }, // Bed No.
-                    3: { cellWidth: 35, halign: 'left' }, // Client Name
-                    4: { cellWidth: 30, halign: 'left' }, // Shelter
-                    5: { cellWidth: 24, halign: 'center' }, // Arrival Date
-                    6: { cellWidth: 22, halign: 'center' }, // Arrival Time
-                    7: { cellWidth: 22, halign: 'center' }, // Mode
+                    0: { cellWidth: 12, halign: 'center' }, // Sr. No.
+                    1: { cellWidth: 14, halign: 'center' }, // Room No.
+                    2: { cellWidth: 14, halign: 'center' }, // Bed No.
+                    3: { cellWidth: 26, halign: 'left' }, // Client Name
+                    4: { cellWidth: 22, halign: 'left' }, // Shelter
+                    5: { cellWidth: 20, halign: 'center' }, // Arrival Date
+                    6: { cellWidth: 16, halign: 'center' }, // Arrival Time
+                    7: { cellWidth: 16, halign: 'center' }, // Device Type
+                    8: { cellWidth: 34, halign: 'center' }, // Mode (Fingerprint fits)
                 } : {
-                    0: { cellWidth: 18, halign: 'center' }, // Sr. No.
-                    1: { cellWidth: 20, halign: 'center' }, // Room No.
-                    2: { cellWidth: 20, halign: 'center' }, // Bed No.
-                    3: { cellWidth: 45, halign: 'left' }, // Client Name
-                    4: { cellWidth: 28, halign: 'center' }, // Arrival Date
-                    5: { cellWidth: 24, halign: 'center' }, // Arrival Time
-                    6: { cellWidth: 22, halign: 'center' }, // Mode
+                    0: { cellWidth: 14, halign: 'center' }, // Sr. No.
+                    1: { cellWidth: 15, halign: 'center' }, // Room No.
+                    2: { cellWidth: 15, halign: 'center' }, // Bed No.
+                    3: { cellWidth: 34, halign: 'left' }, // Client Name
+                    4: { cellWidth: 23, halign: 'center' }, // Arrival Date
+                    5: { cellWidth: 20, halign: 'center' }, // Arrival Time
+                    6: { cellWidth: 18, halign: 'center' }, // Device Type
+                    7: { cellWidth: 32, halign: 'center' }, // Mode (Fingerprint fits)
                 },
             });
 

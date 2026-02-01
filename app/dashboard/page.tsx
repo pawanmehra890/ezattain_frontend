@@ -393,7 +393,7 @@ export default function DashboardPage() {
                     )}
                     <div className="lg:col-span-1">
                         <div className="bg-linear-to-br from-card to-secondary rounded-xl p-6 shadow-sm border border-border">
-                            <h3 className="text-lg font-semibold text-card-foreground mb-4">Quick Actions</h3>
+                            <h3 className="text-lg font-semibold text-card-foreground mb-4">Quick Buttons</h3>
                             <div className="grid grid-cols-2 gap-3">
                                 <Link
                                     href={routes.checkIn}
@@ -412,13 +412,13 @@ export default function DashboardPage() {
                                     href={routes.workOrders}
                                     className="p-4 rounded-lg bg-linear-to-br from-warning/20 to-warning/10 hover:from-warning/30 hover:to-warning/20 text-warning text-sm font-medium transition-all text-center border border-warning/20"
                                 >
-                                    New Work Order
+                                    Work Order
                                 </Link>
                                 <Link
                                     href={routes.clients}
                                     className="p-4 rounded-lg bg-linear-to-br from-chart-4/20 to-chart-4/10 hover:from-chart-4/30 hover:to-chart-4/20 text-chart-4 text-sm font-medium transition-all text-center border border-chart-4/20"
                                 >
-                                    Add Client
+                                    Clients
                                 </Link>
                             </div>
                         </div>

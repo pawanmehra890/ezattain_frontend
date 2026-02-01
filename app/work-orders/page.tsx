@@ -79,12 +79,16 @@ export default function WorkOrdersPage() {
 
 
 
-    // Separate state for firstName and lastName
+    // Requester: firstName, lastName (for create & full edit)
     const [firstName, setFirstName] = useState<string>('');
     const [lastName, setLastName] = useState<string>('');
+    // Work completed by: for full edit modal
+    const [workCompletedByFirstName, setWorkCompletedByFirstName] = useState<string>('');
+    const [workCompletedByLastName, setWorkCompletedByLastName] = useState<string>('');
 
     const [formData, setFormData] = useState<CreateWorkOrderRequest>({
-        requesterName: '',
+        firstName: '',
+        lastName: '',
         title: '',
         floor: undefined,
         roomNo: '',
@@ -131,6 +135,13 @@ export default function WorkOrdersPage() {
             return order.shelterId.name;
         }
         return '-';
+    };
+
+    const getRequesterDisplay = (order: WorkOrder): string => {
+        if (order.firstName || order.lastName) {
+            return `${(order.firstName || '').trim()} ${(order.lastName || '').trim()}`.trim();
+        }
+        return order.requesterName || '-';
     };
 
     // Helper function to format date as MM-DD-YYYY HH:mm (matching manual punch format)
@@ -333,12 +344,10 @@ export default function WorkOrdersPage() {
 
         setIsSubmitting(true);
         try {
-            // Combine firstName and lastName into requesterName
-            const requesterName = `${firstName.trim()} ${lastName.trim()}`.trim();
-
             const workOrderData: CreateWorkOrderRequest = {
                 ...formData,
-                requesterName: requesterName,
+                firstName: firstName.trim(),
+                lastName: lastName.trim(),
                 requestDate: new Date().toISOString(), // Send current date/time
                 ...(selectedCategoryId && {
                     categoryId: selectedCategoryId,
@@ -404,18 +413,19 @@ export default function WorkOrdersPage() {
     const handleFullEdit = async () => {
         if (!selectedWorkOrder) return;
 
-        // Combine firstName and lastName
-        const workCompletedBy = `${firstName.trim()} ${lastName.trim()}`.trim();
+        const workCompletedBy = `${workCompletedByFirstName.trim()} ${workCompletedByLastName.trim()}`.trim();
 
         const previousStatus = selectedWorkOrder.status || 'pending';
         const payload: UpdateWorkOrderRequest = {
+            firstName: firstName.trim(),
+            lastName: lastName.trim(),
             title: fullEditFormData.title,
             description: fullEditFormData.description,
             roomNo: fullEditFormData.roomNo,
             bedNo: fullEditFormData.bedNo,
             priorityLevel: fullEditFormData.priorityLevel,
             status: fullEditFormData.status,
-            workCompletedBy: workCompletedBy,
+            workCompletedBy: workCompletedBy || undefined,
             ...(fullEditFormData.status === 'completed' && fullEditFormData.completedDate && { completedDate: fullEditFormData.completedDate }),
             completedWorkInspected: fullEditFormData.completedWorkInspected,
             ...(fullEditFormData.completedWorkInspectedDate && { completedWorkInspectedDate: fullEditFormData.completedWorkInspectedDate }),
@@ -447,6 +457,8 @@ export default function WorkOrdersPage() {
             setSelectedWorkOrder(null);
             setFirstName('');
             setLastName('');
+            setWorkCompletedByFirstName('');
+            setWorkCompletedByLastName('');
             fetchWorkOrders();
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Failed to update work order');
@@ -510,10 +522,19 @@ export default function WorkOrdersPage() {
             description: workOrder.description || '',
         });
 
-        // Split first name and last name if exists
-        const nameParts = (workOrder.workCompletedBy || '').split(' ');
-        setFirstName(nameParts[0] || '');
-        setLastName(nameParts.slice(1).join(' ') || '');
+        // Requester: use firstName/lastName if from API, else split requesterName
+        if (workOrder.firstName || workOrder.lastName) {
+            setFirstName(workOrder.firstName || '');
+            setLastName(workOrder.lastName || '');
+        } else {
+            const requesterParts = (workOrder.requesterName || '').split(' ');
+            setFirstName(requesterParts[0] || '');
+            setLastName(requesterParts.slice(1).join(' ') || '');
+        }
+        // Work completed by
+        const wcByNameParts = (workOrder.workCompletedBy || '').split(' ');
+        setWorkCompletedByFirstName(wcByNameParts[0] || '');
+        setWorkCompletedByLastName(wcByNameParts.slice(1).join(' ') || '');
 
         // Set room and bed selections
         setSelectedRoom(workOrder.roomNo || '');
@@ -567,19 +588,14 @@ export default function WorkOrdersPage() {
                 .filter(email => selectedEmails.includes(email._id))
                 .map(email => email.email);
 
-            // Send to each email (API accepts one email per call)
-            const promises = emailsToSend.map(email =>
-                sendWorkOrderEmail({
-                    workOrderId: selectedWorkOrder._id,
-                    email: email,
-                })
-            );
+            // Single API call with emails array
+            const result = await sendWorkOrderEmail({
+                workOrderId: selectedWorkOrder._id,
+                emails: emailsToSend,
+            });
 
-            const results = await Promise.all(promises);
-            const errors = results.filter(r => r.error);
-
-            if (errors.length > 0) {
-                toast.error(`Failed to send ${errors.length} email(s)`);
+            if (result.error) {
+                toast.error(result.error);
             } else {
                 toast.success(`Email sent successfully to ${emailsToSend.length} recipient(s)`);
             }
@@ -602,7 +618,8 @@ export default function WorkOrdersPage() {
         setFirstName('');
         setLastName('');
         setFormData({
-            requesterName: '',
+            firstName: '',
+            lastName: '',
             title: '',
             floor: undefined,
             roomNo: '',
@@ -655,7 +672,10 @@ export default function WorkOrdersPage() {
             order.workOrderNumber?.toLowerCase().includes(query) ||
             order._id?.toLowerCase().includes(query) ||
             order.title.toLowerCase().includes(query) ||
-            order.requesterName.toLowerCase().includes(query) ||
+            (order.requesterName?.toLowerCase().includes(query)) ||
+            (order.firstName?.toLowerCase().includes(query)) ||
+            (order.lastName?.toLowerCase().includes(query)) ||
+            getRequesterDisplay(order).toLowerCase().includes(query) ||
             order.roomNo?.toLowerCase().includes(query) ||
             order.bedNo?.toLowerCase().includes(query) ||
             order.description?.toLowerCase().includes(query)
@@ -778,7 +798,7 @@ export default function WorkOrdersPage() {
                     index + 1, // S. No
                     workOrderId, // Work Order ID
                     order.title || '-', // Work Title
-                    order.requesterName || '-', // Requester
+                    getRequesterDisplay(order), // Requester
                     location, // Location
                     status, // Status
                     priority, // Priority
@@ -1051,7 +1071,7 @@ export default function WorkOrdersPage() {
                                                 {order.title}
                                             </td>
                                             <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                {order.requesterName}
+                                                {getRequesterDisplay(order)}
                                             </td>
                                             <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {order.roomNo && `Room ${order.roomNo}`}
@@ -1403,13 +1423,40 @@ export default function WorkOrdersPage() {
                     setSelectedWorkOrder(null);
                     setFirstName('');
                     setLastName('');
+                    setWorkCompletedByFirstName('');
+                    setWorkCompletedByLastName('');
                 }}
                 title="Edit Work Order"
                 maxWidth="2xl"
             >
                 <div className="space-y-4">
-                    {/* Row 1: Room Number and Bed Number */}
+                    {/* Requester and Room/Bed */}
                     <div className="grid grid-cols-2 gap-4">
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                Requester First Name
+                            </label>
+                            <input
+                                type="text"
+                                value={firstName}
+                                onChange={(e) => setFirstName(e.target.value)}
+                                placeholder="First name"
+                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            />
+                        </div>
+
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                Requester Last Name
+                            </label>
+                            <input
+                                type="text"
+                                value={lastName}
+                                onChange={(e) => setLastName(e.target.value)}
+                                placeholder="Last name"
+                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            />
+                        </div>
 
                         <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
@@ -1460,30 +1507,11 @@ export default function WorkOrdersPage() {
                                 ))}
                             </select>
                         </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                                First Name
-                            </label>
-                            <input
-                                type="text"
-                                value={firstName}
-                                onChange={(e) => setFirstName(e.target.value)}
-                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                            />
-                        </div>
 
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                                Last Name
-                            </label>
-                            <input
-                                type="text"
-                                value={lastName}
-                                onChange={(e) => setLastName(e.target.value)}
-                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                            />
-                        </div>
                     </div>
+
+                    {/* Work Completed By */}
+
 
                     {/* Other fields */}
                     <div className="grid grid-cols-2 gap-4">
@@ -1554,6 +1582,8 @@ export default function WorkOrdersPage() {
                                 setSelectedWorkOrder(null);
                                 setFirstName('');
                                 setLastName('');
+                                setWorkCompletedByFirstName('');
+                                setWorkCompletedByLastName('');
                             }}
                             className="px-4 py-2 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-900 dark:text-white rounded-md transition-colors"
                         >

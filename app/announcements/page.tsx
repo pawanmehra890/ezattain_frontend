@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { getAnnouncements, createAnnouncement, deleteAnnouncement, Announcement } from '@/lib/api/announcements';
-import { getEmployees, getMe } from '@/lib/api/employees';
+import { getActiveEmployeeEmails, getEmployees, getMe } from '@/lib/api/employees';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
 import { getAllClients } from '@/lib/api/clients';
 import { toast } from 'react-hot-toast';
@@ -79,22 +79,42 @@ export default function AnnouncementsPage() {
 
       // Fetch potential recipients and shelters (if Admin)
       const userIsAdmin = user?.role === 'admin';
-      const promises: Promise<any>[] = [
-        // Use existing recipients fetch logic BUT initially maybe fetch all?
-        // Optimisation: If admin, we might only fetch shelters first.
-        // But existing logic fetches all employees/clients. Let's keep it simplest for now.
-        getEmployees(),
-        getAllClients()
-      ];
+      // Admin: active-emails API only when shelter selected. Shelter + Employee: use getEmployees (regular employees API)
+      const getShelterIdForUser = (): string | undefined => {
+        if (userIsAdmin) return selectedShelterId || undefined;
+        const sid = user?.shelterId;
+        if (typeof sid === 'string') return sid;
+        if (sid && typeof sid === 'object' && (sid as { _id?: string })._id) return (sid as { _id: string })._id;
+        return undefined;
+      };
+      let shelterIdForEmployees = getShelterIdForUser();
 
+      // For employee/staff: if no shelterId on user, fetch from profile
+      if (!shelterIdForEmployees && (user?.role === 'employee' || user?.role === 'staff')) {
+        try {
+          const meRes = await getMe();
+          const emp = meRes.data as any;
+          if (emp?.shelterId) {
+            shelterIdForEmployees = typeof emp.shelterId === 'string' ? emp.shelterId : emp.shelterId?._id;
+          }
+        } catch (_) { /* ignore */ }
+      }
+
+      const promises: Promise<any>[] = [getAllClients()];
+      const useActiveEmailsApi = userIsAdmin && shelterIdForEmployees;
+      if (useActiveEmailsApi) {
+        promises.unshift(getActiveEmployeeEmails(shelterIdForEmployees));
+      } else if (shelterIdForEmployees && (user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff')) {
+        promises.unshift(getEmployees({ shelterId: shelterIdForEmployees }));
+      }
       if (userIsAdmin) {
         promises.push(getShelters());
       }
 
       const results = await Promise.all(promises);
-      const employeesRes = results[0];
-      const clientsRes = results[1];
-      const sheltersRes = userIsAdmin ? results[2] : null;
+      const employeesRes = (useActiveEmailsApi || shelterIdForEmployees) ? results[0] : null;
+      const clientsRes = (useActiveEmailsApi || shelterIdForEmployees) ? results[1] : results[0];
+      const sheltersRes = userIsAdmin ? results[results.length - 1] : null;
 
       if (sheltersRes?.data?.data) {
         setShelters(Array.isArray(sheltersRes.data.data) ? sheltersRes.data.data : [sheltersRes.data.data]);
@@ -102,24 +122,22 @@ export default function AnnouncementsPage() {
 
       const loadedRecipients: Recipient[] = [];
 
-      // Initial load: For Admin, maybe show NO employees until shelter selected?
-      // Or show all. The request implies filtering by shelter is key.
-      // Current behavior: shows all. Let's keep showing all initially or filter if shelter selected.
-      // But we will override this when handleShelterChange is called.
-
-      if (employeesRes.data && Array.isArray(employeesRes.data.data)) {
-        employeesRes.data.data.forEach((emp: any) => {
-          if (emp.email) {
-            loadedRecipients.push({
-              id: emp._id,
-              name: emp.fullName || emp.email,
-              email: emp.email,
-              type: 'employee',
-              // Add shelterId property for client-side filtering if needed, though we will refetch
-              // shelterId: emp.shelterId?._id || emp.shelterId
-            });
-          }
-        });
+      if (employeesRes?.data) {
+        const empData = employeesRes.data as any;
+        // active-emails API returns { employees: [...] }; getEmployees returns { data: [...] }
+        const empList = empData?.employees || (Array.isArray(empData?.data) ? empData.data : [empData?.data].filter(Boolean));
+        if (Array.isArray(empList)) {
+          empList.forEach((emp: { _id?: string; email: string; fullName?: string }) => {
+            if (emp?.email) {
+              loadedRecipients.push({
+                id: emp._id || emp.email,
+                name: emp.fullName || emp.email,
+                email: emp.email,
+                type: 'employee',
+              });
+            }
+          });
+        }
       }
 
       if (clientsRes.data) {
@@ -154,20 +172,22 @@ export default function AnnouncementsPage() {
     setRecipientView('employee');
 
     if (!shelterId) {
-      fetchData();
+      // Clear employees when no shelter selected - keep clients only
+      setRecipients(prev => prev.filter(r => r.type === 'client'));
       return;
     }
 
     try {
-      const employeesRes = await getEmployees({ shelterId });
+      // Admin: call /api/employees/active-emails?shelterId=XXX when shelter is selected
+      const employeesRes = await getActiveEmployeeEmails(shelterId);
       const newRecipients: Recipient[] = [];
       const existingClients = recipients.filter(r => r.type === 'client');
 
-      if (employeesRes.data && Array.isArray(employeesRes.data.data)) {
-        employeesRes.data.data.forEach((emp: any) => {
+      if (employeesRes.data?.employees && Array.isArray(employeesRes.data.employees)) {
+        employeesRes.data.employees.forEach((emp: { email: string; fullName: string }) => {
           if (emp.email) {
             newRecipients.push({
-              id: emp._id,
+              id: emp.email,
               name: emp.fullName || emp.email,
               email: emp.email,
               type: 'employee',
@@ -837,7 +857,7 @@ export default function AnnouncementsPage() {
                   {user?.role === 'admin' && (
                     <div>
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                        Select Shelter <span className="text-gray-500 font-normal">(Optional - Filters Employees)</span>
+                        Select Shelter <span className="text-gray-500 font-normal">(Required to load employee emails)</span>
                       </label>
                       <select
                         value={formData.selectedShelterId}

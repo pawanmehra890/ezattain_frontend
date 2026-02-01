@@ -78,6 +78,53 @@ export interface UpdateEmployeeRequest {
     password?: string; // Optional - only update if provided
 }
 
+export interface ActiveEmployeeEmail {
+    email: string;
+    fullName: string;
+}
+
+export interface ActiveEmployeeEmailsResponse {
+    employees: ActiveEmployeeEmail[];
+    count: number;
+}
+
+/**
+ * Get active employee emails only - for admin announcements dropdown
+ * Returns only employees with active status and valid email
+ */
+export async function getActiveEmployeeEmails(shelterId?: string): Promise<ApiResponse<ActiveEmployeeEmailsResponse>> {
+    try {
+        const params: Record<string, string> = {};
+        if (shelterId) params.shelterId = shelterId;
+
+        const response = await axiosInstance.get<{ data?: ActiveEmployeeEmailsResponse; employees?: ActiveEmployeeEmail[]; count?: number }>(
+            getApiUrl(API_CONFIG.ENDPOINTS.EMPLOYEES.ACTIVE_EMAILS),
+            { params }
+        );
+
+        // Handle direct response: { employees: [...], count: N }
+        const data = response.data?.data || response.data;
+        const employees = data?.employees || data?.data?.employees || [];
+        const count = data?.count ?? data?.data?.count ?? employees.length;
+
+        return {
+            data: {
+                employees: Array.isArray(employees) ? employees : [],
+                count,
+            },
+        };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to fetch active employee emails',
+        };
+    }
+}
+
 /**
  * Get all employees from API
  */

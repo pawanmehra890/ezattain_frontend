@@ -81,7 +81,10 @@ export default function WorkOrderHistoryPage() {
                     <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Work Order History</h1>
                     {workOrder && (
                         <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                            <span className="font-medium">Work Order:</span> {workOrder.title || '-'}
+                            <span className="font-medium">Work Order ID:</span>{' '}
+                            <span className="font-mono text-gray-900 dark:text-white">{workOrder.workOrderNumber || workOrder._id}</span>
+                            {' · '}
+                            <span className="font-medium">Title:</span> {workOrder.title || '-'}
                         </p>
                     )}
                 </div>

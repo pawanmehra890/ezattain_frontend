@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { getAttendanceRecords, syncAttendance, type AttendanceRecord, type GetAttendanceRecordsParams } from '@/lib/api/attendance';
 import { getMe } from '@/lib/api/employees';
 import { getAllBeds } from '@/lib/api/rooms';
-import { getShelters, type Shelter } from '@/lib/api/shelters';
+import { getShelters, getShelterById, type Shelter } from '@/lib/api/shelters';
 import { getShelterLogo } from '@/lib/api/logos';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import Pagination from '@/components/Pagination';
@@ -16,6 +16,7 @@ import 'react-datepicker/dist/react-datepicker.css';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { useAuth } from '@/contexts/AuthContext';
+import { formatPhoneNumber } from '@/lib/utils/phone';
 
 export default function AttendancePage() {
   const { user } = useAuth();
@@ -140,6 +141,7 @@ export default function AttendancePage() {
   const [shelters, setShelters] = useState<Shelter[]>([]);
   const [selectedShelterId, setSelectedShelterId] = useState<string>('');
   const [selectedShelterLogo, setSelectedShelterLogo] = useState<string | null>(null);
+  const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
 
   // Fetch shelters on mount
   useEffect(() => {
@@ -266,6 +268,35 @@ export default function AttendancePage() {
       fetchShelterLogo();
     }
   }, [selectedShelterId, user?.role]);
+
+  // Fetch full shelter details when admin selects a shelter (for display + PDF export - same as shelter user view)
+  useEffect(() => {
+    if (!selectedShelterId) {
+      setSelectedShelterDetails(null);
+      return;
+    }
+    if (user?.role !== 'admin') {
+      // For shelter/employee, use shelter from list
+      const shelterFromList = shelters.find((s) => s._id === selectedShelterId);
+      setSelectedShelterDetails(shelterFromList || null);
+      return;
+    }
+    const fetchShelterDetails = async () => {
+      try {
+        const res = await getShelterById(selectedShelterId);
+        if (res.data) {
+          setSelectedShelterDetails(res.data);
+        } else {
+          const shelterFromList = shelters.find((s) => s._id === selectedShelterId);
+          setSelectedShelterDetails(shelterFromList || null);
+        }
+      } catch {
+        const shelterFromList = shelters.find((s) => s._id === selectedShelterId);
+        setSelectedShelterDetails(shelterFromList || null);
+      }
+    };
+    fetchShelterDetails();
+  }, [selectedShelterId, user?.role, shelters]);
 
   // Auto-sync on mount/refresh
   useEffect(() => {
@@ -842,6 +873,24 @@ export default function AttendancePage() {
 
       let allRecords = response.data?.data?.rows || [];
 
+      // Get shelter name - show actual shelter name if selected
+      const selectedShelter = selectedShelterId
+        ? shelters.find(s => s._id === selectedShelterId)
+        : null;
+
+      // For admin: filter records to selected shelter only (align data for shelter)
+      if (user?.role === 'admin' && selectedShelterId && selectedShelter) {
+        allRecords = allRecords.filter((r: AttendanceRecord) => {
+          const recShelterId = (r as any).shelterId;
+          const recShelterName = r.shelterName;
+          return (
+            (typeof recShelterId === 'string' && recShelterId === selectedShelterId) ||
+            (recShelterId && typeof recShelterId === 'object' && recShelterId._id === selectedShelterId) ||
+            (recShelterName && recShelterName === selectedShelter.name)
+          );
+        });
+      }
+
       if (allRecords.length === 0) {
         toast.error('No records to export', { id: 'pdf-export' });
         setIsLoading(false);
@@ -851,11 +900,6 @@ export default function AttendancePage() {
       // Sort records by room number, then bed number
       allRecords = sortRecords(allRecords);
 
-      // Get shelter name - show actual shelter name if selected
-      // If admin generated without selecting shelter, show "Admin" instead of "All Shelters"
-      const selectedShelter = selectedShelterId
-        ? shelters.find(s => s._id === selectedShelterId)
-        : null;
       const shelterName = selectedShelter?.name || (user?.role === 'admin' ? 'Admin' : 'All Shelters');
 
       // Create PDF in portrait mode
@@ -937,6 +981,7 @@ export default function AttendancePage() {
         customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null, // Pass organisation logo for LEFT side
         customRightLogo: adminShelterLogo || employeeShelterLogo || null, // Pass shelter logo for RIGHT side
         selectedShelterId: selectedShelterId || undefined, // Pass selected shelter ID for admin
+        customShelter: selectedShelterDetails || undefined, // Pre-fetched shelter details for PDF center (same as shelter user view)
       });
 
       // Get organization name for footer
@@ -1116,12 +1161,6 @@ export default function AttendancePage() {
 
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Attendance Management</h1>
-          <p className="text-gray-600 dark:text-gray-400">View and filter client attendance records</p>
-        </div>
-      </div>
 
       {error && (
         <div className="mb-4 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md">

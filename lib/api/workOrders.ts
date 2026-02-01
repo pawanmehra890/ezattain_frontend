@@ -7,7 +7,9 @@ export interface WorkOrder {
   _id: string;
   workOrderNumber?: string;
   email: string;
-  requesterName: string;
+  requesterName?: string;
+  firstName?: string;
+  lastName?: string;
   title: string;
   floor?: number;
   roomNo?: string;
@@ -29,7 +31,8 @@ export interface WorkOrder {
 }
 
 export interface CreateWorkOrderRequest {
-  requesterName: string;
+  firstName: string;
+  lastName: string;
   title: string;
   floor?: number;
   roomNo?: string;
@@ -42,6 +45,8 @@ export interface CreateWorkOrderRequest {
 }
 
 export interface UpdateWorkOrderRequest {
+  firstName?: string;
+  lastName?: string;
   title?: string;
   priorityLevel?: 'low' | 'medium' | 'high' | 'urgent';
   roomNo?: string;
@@ -309,6 +314,7 @@ export async function getAllWorkOrderHistory(): Promise<ApiResponse<WorkOrderHis
               workOrder.history.forEach((historyEntry: any) => {
                 histories.push({
                   ...historyEntry,
+                  workOrderNumber: workOrder.workOrderNumber || workOrder._id,
                   workOrderTitle: workOrder.title,
                   workOrderRoomNo: workOrder.roomNo,
                   workOrderBedNo: workOrder.bedNo,
@@ -327,6 +333,7 @@ export async function getAllWorkOrderHistory(): Promise<ApiResponse<WorkOrderHis
             workOrder.history.forEach((historyEntry: any) => {
               histories.push({
                 ...historyEntry,
+                workOrderNumber: workOrder.workOrderNumber || workOrder._id,
                 workOrderTitle: workOrder.title,
                 workOrderRoomNo: workOrder.roomNo,
                 workOrderBedNo: workOrder.bedNo,
@@ -343,6 +350,7 @@ export async function getAllWorkOrderHistory(): Promise<ApiResponse<WorkOrderHis
           workOrder.history.forEach((historyEntry: any) => {
             histories.push({
               ...historyEntry,
+              workOrderNumber: workOrder.workOrderNumber || workOrder._id,
               workOrderTitle: workOrder.title,
               workOrderRoomNo: workOrder.roomNo,
               workOrderBedNo: workOrder.bedNo,
@@ -368,14 +376,14 @@ export async function getAllWorkOrderHistory(): Promise<ApiResponse<WorkOrderHis
 
 export interface SendWorkOrderEmailRequest {
   workOrderId: string;
-  email: string;
+  emails: string[];
 }
 
 export async function sendWorkOrderEmail(data: SendWorkOrderEmailRequest): Promise<ApiResponse<{ success: boolean; message: string }>> {
   try {
     const response = await axiosInstance.post<WorkOrdersApiResponse>(
       getApiUrl(API_CONFIG.ENDPOINTS.WORK_ORDERS.SEND_EMAIL),
-      data
+      { workOrderId: data.workOrderId, emails: data.emails }
     );
 
     if (response.data.statusCode === 200 || response.data.statusCode === 201) {

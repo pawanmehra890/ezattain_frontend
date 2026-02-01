@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import { getAdminLogo, getShelterLogo } from '@/lib/api/logos';
-import { getCurrentShelter } from '@/lib/api/shelters';
+import { getCurrentShelter, getShelterById } from '@/lib/api/shelters';
 import { formatPhoneNumber } from './phone';
 import moment from 'moment';
 
@@ -12,6 +12,7 @@ export interface PDFHeaderOptions {
   pageHeight: number;
   headerY?: number;
   selectedShelterId?: string; // Optional: for admin users to select a specific shelter
+  customShelter?: any; // Optional: pre-fetched shelter details (name, dhsid, address, city, state, zipCode, phone, email) - used for PDF center display, same as shelter user
   hideAdminLogo?: boolean; // Optional: hide admin logo (for employees PDF when admin)
   useShelterLogoOnLeft?: boolean; // Optional: use shelter logo on left instead of admin logo (for employees PDF when shelter user)
   customLeftLogo?: string | null; // Optional: explicit URL or base64 for left logo
@@ -66,6 +67,7 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
     pageHeight,
     headerY = 15,
     selectedShelterId,
+    customShelter,
     hideAdminLogo = false,
     useShelterLogoOnLeft = false,
     customLeftLogo,
@@ -110,10 +112,15 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
 
   // 2. DETERMINE RIGHT LOGO & SHELTER INFO
 
+  // Use pre-fetched shelter details when provided (e.g. admin with selected shelter - same as shelter user PDF center)
+  if (customShelter) {
+    currentShelter = customShelter;
+  }
+
   // If custom right logo is provided, use it
   if (customRightLogo) {
     shelterLogoBase64 = await convertImageUrlToBase64(customRightLogo);
-  } else if (user?.role === 'shelter' || (user?.role === 'admin' && selectedShelterId)) {
+  } else if (!currentShelter && (user?.role === 'shelter' || (user?.role === 'admin' && selectedShelterId))) {
     // Existing logic to fetch shelter logo
     try {
       if (user?.role === 'shelter') {
@@ -133,10 +140,25 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
           }
         }
       } else if (user?.role === 'admin' && selectedShelterId) {
-        const shelterLogoResponse = await getShelterLogo(selectedShelterId);
-        if (shelterLogoResponse.data) {
-          const url = shelterLogoResponse.data.logo || shelterLogoResponse.data.file;
-          if (url) shelterLogoBase64 = await convertImageUrlToBase64(url);
+        const shelterByIdResponse = await getShelterById(selectedShelterId);
+        if (shelterByIdResponse.data) {
+          currentShelter = shelterByIdResponse.data;
+          const logoUrl = currentShelter.logo;
+          if (logoUrl) {
+            shelterLogoBase64 = await convertImageUrlToBase64(logoUrl);
+          } else {
+            const shelterLogoResponse = await getShelterLogo(selectedShelterId);
+            if (shelterLogoResponse.data) {
+              const url = shelterLogoResponse.data.logo || shelterLogoResponse.data.file;
+              if (url) shelterLogoBase64 = await convertImageUrlToBase64(url);
+            }
+          }
+        } else {
+          const shelterLogoResponse = await getShelterLogo(selectedShelterId);
+          if (shelterLogoResponse.data) {
+            const url = shelterLogoResponse.data.logo || shelterLogoResponse.data.file;
+            if (url) shelterLogoBase64 = await convertImageUrlToBase64(url);
+          }
         }
       }
     } catch (error) {
@@ -195,12 +217,13 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
     }
   }
 
-  // Title and shelter info section
-  if (user?.role === 'shelter' && currentShelter) {
-    // Center top: Shelter name with DHS ID
+  // Title and shelter info section (shelter user or admin with shelter selected - show shelter name, address, phone, email in center - same layout for both)
+  if (currentShelter) {
+    // Center top: Shelter name with DHS ID and code (same as shelter login view)
     const shelterName = currentShelter.name || '';
     const dhsId = currentShelter.dhsid || '';
-    const shelterTitle = dhsId ? `${shelterName} (${dhsId})` : shelterName;
+    const code = currentShelter.code || '';
+    const shelterTitle = [shelterName, dhsId ? `(${dhsId})` : '', code ? `- ${code}` : ''].filter(Boolean).join(' ');
 
     doc.setFontSize(14);
     doc.setFont('helvetica', 'bold');
@@ -226,13 +249,21 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
       yPos += 5;
     }
 
-    // Phone only (email removed)
+    // Phone
     if (currentShelter.phone) {
       const formattedPhone = formatPhoneNumber(currentShelter.phone);
       const phoneLine = `+1 ${formattedPhone}`;
       const phoneWidth = doc.getTextWidth(phoneLine);
       const phoneX = (pageWidth - phoneWidth) / 2;
       doc.text(phoneLine, phoneX, yPos);
+      yPos += 5;
+    }
+
+    // Email (when available)
+    if (currentShelter.email) {
+      const emailWidth = doc.getTextWidth(currentShelter.email);
+      const emailX = (pageWidth - emailWidth) / 2;
+      doc.text(currentShelter.email, emailX, yPos);
       yPos += 5;
     }
   } else {

@@ -200,69 +200,65 @@ export default function ClockListPage() {
         fetchRooms();
     }, [user?.shelterId, user?.role]);
 
-    // Fetch rooms and logo when shelter is selected
-    // useEffect(() => {
-    //     const fetchRooms = async () => {
-    //         if (!selectedShelterId) {
-    //             setRooms([]);
-    //             setSelectedShelterLogo(null);
-    //             return;
-    //         }
+    // Fetch rooms for filter dropdown and logo when shelter is selected
+    useEffect(() => {
+        const fetchRoomsForFilter = async () => {
+            if (!selectedShelterId) {
+                setRooms([]);
+                setSelectedShelterLogo(null);
+                return;
+            }
 
-    //         setIsLoadingRooms(true);
-    //         try {
-    //             const response = await getAllBeds(selectedShelterId);
-    //             if (response.error) {
-    //                 console.error('Failed to fetch rooms:', response.error);
-    //             } else if (response.data) {
-    //                 // Extract unique room numbers
-    //                 const roomNumbers: string[] = [];
-    //                 response.data.bedrooms.forEach((bedroom) => {
-    //                     if (bedroom.roomNumber && !roomNumbers.includes(bedroom.roomNumber)) {
-    //                         roomNumbers.push(bedroom.roomNumber);
-    //                     }
-    //                 });
-    //                 // Sort room numbers
-    //                 roomNumbers.sort();
-    //                 setRooms(roomNumbers);
-    //             }
-    //         } catch (error) {
-    //             console.error('Error fetching rooms:', error);
-    //         } finally {
-    //             setIsLoadingRooms(false);
-    //         }
-    //     };
+            setIsLoadingRooms(true);
+            try {
+                const response = await getAllBeds(selectedShelterId);
+                if (response.error) {
+                    console.error('Failed to fetch rooms:', response.error);
+                    setRooms([]);
+                } else if (response.data?.bedrooms) {
+                    const roomNumbers: string[] = [];
+                    response.data.bedrooms.forEach((bedroom: { roomNumber?: string }) => {
+                        if (bedroom.roomNumber && !roomNumbers.includes(bedroom.roomNumber)) {
+                            roomNumbers.push(bedroom.roomNumber);
+                        }
+                    });
+                    roomNumbers.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+                    setRooms(roomNumbers);
+                } else {
+                    setRooms([]);
+                }
+            } catch (error) {
+                console.error('Error fetching rooms:', error);
+                setRooms([]);
+            } finally {
+                setIsLoadingRooms(false);
+            }
+        };
 
-    //     const fetchShelterLogo = async () => {
-    //         if (!selectedShelterId) {
-    //             setSelectedShelterLogo(null);
-    //             return;
-    //         }
+        const fetchShelterLogo = async () => {
+            if (!selectedShelterId) {
+                setSelectedShelterLogo(null);
+                return;
+            }
+            try {
+                const logoResponse = await getShelterLogo(selectedShelterId);
+                if (logoResponse.data) {
+                    const logoUrl = logoResponse.data.logo || logoResponse.data.file || null;
+                    setSelectedShelterLogo(logoUrl);
+                } else {
+                    setSelectedShelterLogo(null);
+                }
+            } catch (error) {
+                console.error('Error fetching shelter logo:', error);
+                setSelectedShelterLogo(null);
+            }
+        };
 
-    //         try {
-    //             const logoResponse = await getShelterLogo(selectedShelterId);
-    //             if (logoResponse.data) {
-    //                 // Use logo URL if available, otherwise use base64 file
-    //                 const logoUrl = logoResponse.data.logo || logoResponse.data.file || null;
-    //                 setSelectedShelterLogo(logoUrl);
-    //             } else {
-    //                 setSelectedShelterLogo(null);
-    //             }
-    //         } catch (error) {
-    //             console.error('Error fetching shelter logo:', error);
-    //             setSelectedShelterLogo(null);
-    //         }
-    //     };
-
-    //     fetchRooms();
-    //     // Only fetch logo for admin users (shelter users already have their logo)
-    //     if (user?.role === 'admin') {
-    //         fetchShelterLogo();
-    //     } else if (user?.role === 'shelter') {
-    //         // For shelter users, fetch their own logo
-    //         fetchShelterLogo();
-    //     }
-    // }, [selectedShelterId, user?.role]);
+        fetchRoomsForFilter();
+        if (user?.role === 'admin' || user?.role === 'shelter') {
+            fetchShelterLogo();
+        }
+    }, [selectedShelterId, user?.role]);
 
     // Fetch records on mount
     useEffect(() => {

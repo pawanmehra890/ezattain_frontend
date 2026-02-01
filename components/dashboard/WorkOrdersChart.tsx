@@ -9,17 +9,16 @@ interface WorkOrdersChartProps {
   cancelled?: number;
 }
 
-export function WorkOrdersChart({ 
-  pending = 0, 
-  inProgress = 0, 
-  completed = 0, 
-  cancelled = 0 
+export function WorkOrdersChart({
+  pending = 0,
+  inProgress = 0,
+  completed = 0,
+  cancelled = 0
 }: WorkOrdersChartProps) {
   const data = [
     { name: "Pending", value: pending, color: "hsl(38, 92%, 50%)" }, // yellow/warning
     { name: "In Progress", value: inProgress, color: "hsl(217, 91%, 50%)" }, // blue/primary
     { name: "Completed", value: completed, color: "hsl(142, 76%, 36%)" }, // green/success
-    { name: "Cancelled", value: cancelled, color: "hsl(0, 84%, 60%)" }, // red/destructive
   ];
 
   // Calculate total for display
