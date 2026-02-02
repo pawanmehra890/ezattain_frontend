@@ -354,8 +354,8 @@ export default function ForgotPasswordPage() {
                                     </Link>
                                 </p>
                             </>
-                        )}
                         </form>
+                    )}
                 </div>
             </div>
 
