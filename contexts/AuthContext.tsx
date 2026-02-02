@@ -5,6 +5,7 @@ import type { AxiosError } from 'axios';
 import { API_CONFIG } from '@/lib/config';
 import axiosInstance from '@/lib/api/interceptor';
 import { getShelterLogo } from '@/lib/api/logos';
+import { verifyLoginOTP } from '@/lib/api/auth';
 import type { LoginRequest, LoginResponse, AuthUser } from '@/types/auth';
 
 interface AuthContextType {
@@ -13,6 +14,7 @@ interface AuthContextType {
     accessToken: string | null;
     isLoading: boolean;
     login: (email: string, password: string) => Promise<boolean>;
+    loginWithOTP: (email: string, otp: string, role: string) => Promise<boolean>;
     logout: () => void;
 }
 
@@ -170,6 +172,85 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
     };
 
+    const loginWithOTP = async (email: string, otp: string, role: string): Promise<boolean> => {
+        try {
+            const data = await verifyLoginOTP({ email, otp, role });
+
+            const { access_token, user: apiUser } = data;
+
+            const userInitials = apiUser.email
+                .split('@')[0]
+                .split('.')
+                .map((n) => n[0]?.toUpperCase() || '')
+                .join('')
+                .slice(0, 2) || 'AD';
+
+            const userData: AuthUser = {
+                email: apiUser.email,
+                role: apiUser.role,
+                name: apiUser.email.split('@')[0].replace(/\./g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()),
+                initials: userInitials,
+                shelterCode: apiUser.shelterCode,
+                shelterId: apiUser.shelterId,
+                shelterName: apiUser.shelterName,
+            };
+
+            setIsAuthenticated(true);
+            setUser(userData);
+            setAccessToken(access_token);
+
+            if (typeof window !== 'undefined') {
+                localStorage.setItem('isAuthenticated', 'true');
+                localStorage.setItem('user', JSON.stringify(userData));
+                localStorage.setItem('access_token', access_token);
+                if (apiUser.shelterName) {
+                    localStorage.setItem('shelter_name', apiUser.shelterName);
+                }
+
+                if (apiUser.role === 'shelter') {
+                    if ((apiUser as any).profileLogo) {
+                        const profileLogo = (apiUser as any).profileLogo;
+                        const profileLogoData = typeof profileLogo === 'string' && profileLogo.startsWith('data:')
+                            ? profileLogo
+                            : `data:image/png;base64,${profileLogo}`;
+                        localStorage.setItem('shelter_profile_logo', profileLogoData);
+                    }
+                    if ((apiUser as any).logo) {
+                        const logo = (apiUser as any).logo;
+                        if (typeof logo === 'string' && (logo.startsWith('data:') || logo.startsWith('http'))) {
+                            localStorage.setItem('shelter_logo', logo);
+                        }
+                    } else if (apiUser.shelterId) {
+                        getShelterLogo(apiUser.shelterId).then((response) => {
+                            if (response.data) {
+                                const logo = response.data.logo || response.data.file;
+                                if (logo) localStorage.setItem('shelter_logo', logo);
+                            }
+                        }).catch((err) => console.error('Failed to fetch shelter logo:', err));
+                    }
+                } else if (apiUser.role === 'staff' || apiUser.role === 'employee') {
+                    if ((apiUser as any).profilePicture) {
+                        const picture = (apiUser as any).profilePicture;
+                        const pictureData = typeof picture === 'string' && picture.startsWith('data:')
+                            ? picture
+                            : `data:image/png;base64,${picture}`;
+                        localStorage.setItem('employee_profile_picture', pictureData);
+                    }
+                }
+            }
+
+            return true;
+        } catch (error) {
+            console.error('Login with OTP error:', error);
+            const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+            const message =
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                (error instanceof Error ? error.message : 'OTP verification failed');
+            throw new Error(message);
+        }
+    };
+
     const logout = () => {
         setIsAuthenticated(false);
         setUser(null);
@@ -182,6 +263,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             localStorage.removeItem('shelter_logo');
             localStorage.removeItem('shelter_profile_logo');
             localStorage.removeItem('shelter_name');
+            localStorage.removeItem('employee_profile_picture');
         }
     };
 
@@ -191,6 +273,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         accessToken,
         isLoading,
         login,
+        loginWithOTP,
         logout,
     };
 

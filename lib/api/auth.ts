@@ -35,6 +35,38 @@ export interface ResetPasswordResponse {
     email?: string;
 }
 
+// Login with OTP (e.g. when logging in from shelter)
+export interface VerifyLoginOTPRequest {
+    email: string;
+    otp: string;
+    role: string;
+}
+
+export interface RequestLoginOTPRequest {
+    email: string;
+    password: string;
+}
+export interface RequestLoginOTPResponse {
+    message?: string;
+    email?: string;
+    emailSent?: boolean;
+    role?: string;
+}
+
+interface LoginOTPResponseData {
+    access_token: string;
+    user: {
+        email: string;
+        role: string;
+        shelterCode?: string;
+        shelterId?: string;
+        shelterName?: string;
+        logo?: string;
+        profileLogo?: string;
+        profilePicture?: string;
+    };
+}
+
 interface ApiResponseWrapper<T> {
     statusCode: number;
     message: string;
@@ -94,6 +126,44 @@ export async function resetPassword(data: ResetPasswordRequest): Promise<ResetPa
         throw new Error(response.data.message || 'Failed to reset password');
     } catch (error) {
         const errorMessage = extractApiErrorMessage(error, 'Failed to reset password');
+        throw new Error(errorMessage);
+    }
+}
+
+export async function requestLoginOTP(data: RequestLoginOTPRequest): Promise<RequestLoginOTPResponse> {
+    try {
+        const response = await axiosInstance.post<ApiResponseWrapper<RequestLoginOTPResponse>>(
+            getApiUrl(API_CONFIG.ENDPOINTS.AUTH.LOGIN_REQUEST_OTP),
+            data,
+            { skipAuth: true }
+        );
+
+        if (response.data.statusCode === 200 && response.data.data) {
+            return response.data.data;
+        }
+
+        throw new Error(response.data.message || 'Failed to send OTP');
+    } catch (error) {
+        const errorMessage = extractApiErrorMessage(error, 'Failed to send OTP');
+        throw new Error(errorMessage);
+    }
+}
+
+export async function verifyLoginOTP(data: VerifyLoginOTPRequest): Promise<LoginOTPResponseData> {
+    try {
+        const response = await axiosInstance.post<ApiResponseWrapper<LoginOTPResponseData>>(
+            getApiUrl(API_CONFIG.ENDPOINTS.AUTH.LOGIN_VERIFY_OTP),
+            data,
+            { skipAuth: true }
+        );
+
+        if (response.data.statusCode === 200 && response.data.data) {
+            return response.data.data;
+        }
+
+        throw new Error(response.data.message || 'Failed to verify OTP');
+    } catch (error) {
+        const errorMessage = extractApiErrorMessage(error, 'Failed to verify OTP');
         throw new Error(errorMessage);
     }
 }

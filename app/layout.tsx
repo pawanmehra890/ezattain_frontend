@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/contexts/AuthContext";
 import AttendanceSyncProvider from "@/components/AttendanceSyncProvider";
+import InactivityHandler from "@/components/InactivityHandler";
 import { Toaster } from "react-hot-toast";
 
 const geistSans = Geist({
@@ -32,6 +33,7 @@ export default function RootLayout({
       >
         <AuthProvider>
           <AttendanceSyncProvider />
+          <InactivityHandler />
           {children}
           <Toaster
             position="top-center"

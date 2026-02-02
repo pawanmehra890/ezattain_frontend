@@ -19,6 +19,7 @@ import {
   type AddEmployeeRequest,
   type UpdateUserRequest,
 } from '@/lib/api/clients';
+import { createPass, getPassesByClient, type PassRecord } from '@/lib/api/passes';
 import { getDepartments, syncDepartments } from '@/lib/api/departments';
 import { getShelters, getShelterById, getCurrentShelter, type Shelter as ShelterApi } from '@/lib/api/shelters';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
@@ -119,12 +120,17 @@ export default function ClientsPage() {
   const [editingClient, setEditingClient] = useState<Client | null>(null);
   const [isPassModalOpen, setIsPassModalOpen] = useState(false);
   const [selectedClientForPass, setSelectedClientForPass] = useState<Client | null>(null);
+  const [passList, setPassList] = useState<PassRecord[]>([]);
+  const [passListLoading, setPassListLoading] = useState(false);
+  const [passListFilter, setPassListFilter] = useState<'all' | 'active' | 'expired'>('all');
+  const [isPassSubmitting, setIsPassSubmitting] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+  const today = new Date().toISOString().split('T')[0];
   const [passFormData, setPassFormData] = useState({
-    passNumber: '',
-    issueDate: new Date().toISOString().split('T')[0],
-    expiryDate: '',
-    status: 'active' as 'active' | 'expired' | 'revoked',
+    startDate: today,
+    startTime: '09:00',
+    endDate: today,
+    endTime: '10:00',
   });
   const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([]);
   const [shelters, setShelters] = useState<Array<{ _id: string; name: string; customerId?: number }>>([]);
@@ -498,13 +504,30 @@ export default function ClientsPage() {
     setIsModalOpen(true);
   };
 
+  const fetchPassList = async (enrollId: string | number) => {
+    setPassListLoading(true);
+    const res = await getPassesByClient(enrollId);
+    setPassList(res.data ?? []);
+    setPassListLoading(false);
+  };
+
+  useEffect(() => {
+    if (isPassModalOpen && selectedClientForPass?.enrollId != null) {
+      fetchPassList(selectedClientForPass.enrollId);
+    } else {
+      setPassList([]);
+    }
+  }, [isPassModalOpen, selectedClientForPass?.enrollId]);
+
   const handleOpenPassModal = (client: Client) => {
     setSelectedClientForPass(client);
+    setPassListFilter('all');
+    const t = new Date().toISOString().split('T')[0];
     setPassFormData({
-      passNumber: '',
-      issueDate: new Date().toISOString().split('T')[0],
-      expiryDate: '',
-      status: 'active',
+      startDate: t,
+      startTime: '09:00',
+      endDate: t,
+      endTime: '10:00',
     });
     setIsPassModalOpen(true);
   };
@@ -512,34 +535,40 @@ export default function ClientsPage() {
   const handleClosePassModal = () => {
     setIsPassModalOpen(false);
     setSelectedClientForPass(null);
-    setPassFormData({
-      passNumber: '',
-      issueDate: new Date().toISOString().split('T')[0],
-      expiryDate: '',
-      status: 'active',
-    });
+    const t = new Date().toISOString().split('T')[0];
+    setPassFormData({ startDate: t, startTime: '09:00', endDate: t, endTime: '10:00' });
   };
 
-  const handleAddPass = (e: React.FormEvent) => {
+  const handleAddPass = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedClientForPass) return;
-
-    const newPass: Pass = {
-      id: Date.now().toString(),
-      passNumber: passFormData.passNumber,
-      issueDate: passFormData.issueDate,
-      expiryDate: passFormData.expiryDate,
-      status: passFormData.status,
-    };
-
-    setClients(
-      clients.map((c) =>
-        c._id === selectedClientForPass._id
-          ? { ...c, passes: [...(c.passes || []), newPass] }
-          : c
-      )
-    );
-    handleClosePassModal();
+    const enrollId = selectedClientForPass?.enrollId != null
+      ? (typeof selectedClientForPass.enrollId === 'string' ? parseInt(selectedClientForPass.enrollId, 10) : selectedClientForPass.enrollId)
+      : NaN;
+    if (!selectedClientForPass || isNaN(enrollId)) {
+      toast.error('Client has no Enroll ID');
+      return;
+    }
+    setIsPassSubmitting(true);
+    try {
+      const res = await createPass({
+        enrollId,
+        startDate: passFormData.startDate,
+        startTime: passFormData.startTime,
+        endDate: passFormData.endDate,
+        endTime: passFormData.endTime,
+      });
+      if (res.error) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success('Pass created successfully');
+      fetchClients();
+      if (selectedClientForPass?.enrollId != null) fetchPassList(selectedClientForPass.enrollId);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to create pass');
+    } finally {
+      setIsPassSubmitting(false);
+    }
   };
 
   const handleDeletePass = (clientId: string, passId: string) => {
@@ -1311,6 +1340,18 @@ export default function ClientsPage() {
                               />
                             </svg>
                           </Link>
+                          {(user?.role === 'shelter' || user?.role === 'admin') && (
+                            <button
+                              onClick={() => handleOpenPassModal(client)}
+                              disabled={!client.enrollId}
+                              className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-amber-600 dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                              title={client.enrollId ? 'Passes' : 'Cannot manage passes: No Enroll ID'}
+                            >
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
+                              </svg>
+                            </button>
+                          )}
                           <button
                             onClick={() => handleDeleteClick(client)}
                             disabled={!client.enrollId}
@@ -1792,129 +1833,151 @@ export default function ClientsPage() {
         </form>
       </Modal>
 
-      {/* Pass Management Modal */}
+      {/* Pass Modal: list of passes for client + Add pass form */}
       {isPassModalOpen && selectedClientForPass && (
         <Modal
           isOpen={isPassModalOpen}
           onClose={handleClosePassModal}
-          title="Pass Management"
+          title="Passes"
           description={`${selectedClientForPass.firstName} ${selectedClientForPass.lastName}`}
           maxWidth="2xl"
         >
-
-          <div>
-            <h4 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Add New Pass</h4>
-            <form onSubmit={handleAddPass} className="space-y-4 mb-6">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Pass Number *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={passFormData.passNumber}
-                    onChange={(e) => setPassFormData({ ...passFormData, passNumber: e.target.value })}
-                    placeholder="e.g., PASS-001"
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Status
-                  </label>
-                  <select
-                    value={passFormData.status}
-                    onChange={(e) =>
-                      setPassFormData({ ...passFormData, status: e.target.value as 'active' | 'expired' | 'revoked' })
-                    }
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                  >
-                    <option value="active">Active</option>
-                    <option value="expired">Expired</option>
-                    <option value="revoked">Revoked</option>
-                  </select>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Issue Date *
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={passFormData.issueDate}
-                    onChange={(e) => setPassFormData({ ...passFormData, issueDate: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Expiry Date *
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={passFormData.expiryDate}
-                    onChange={(e) => setPassFormData({ ...passFormData, expiryDate: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                  />
-                </div>
-              </div>
-              <button
-                type="submit"
-                className="w-full px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
-              >
-                Add Pass
-              </button>
-            </form>
-
-            <div className="border-t border-gray-200 dark:border-gray-700 pt-4">
-              <h4 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Existing Passes</h4>
-              {selectedClientForPass.passes && selectedClientForPass.passes.length > 0 ? (
-                <div className="space-y-2">
-                  {selectedClientForPass.passes.map((pass) => (
-                    <div
-                      key={pass.id}
-                      className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 rounded-md"
+          <div className="space-y-6">
+            {/* List of passes */}
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <h4 className="text-sm font-semibold text-gray-900 dark:text-white">Pass history</h4>
+                <div className="flex items-center gap-1">
+                  {(['all', 'active', 'expired'] as const).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => setPassListFilter(f)}
+                      className={`px-2 py-1 rounded text-xs font-medium ${passListFilter === f
+                        ? f === 'expired'
+                          ? 'bg-amber-600 text-white'
+                          : f === 'active'
+                            ? 'bg-green-600 text-white'
+                            : 'bg-blue-600 text-white'
+                        : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                        }`}
                     >
-                      <div>
-                        <p className="text-sm font-medium text-gray-900 dark:text-white">{pass.passNumber}</p>
-                        <p className="text-xs text-gray-500 dark:text-gray-400">
-                          Issued: {pass.issueDate} | Expires: {pass.expiryDate}
-                        </p>
-                        <span
-                          className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full mt-1 ${pass.status === 'active'
-                            ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                            : pass.status === 'expired'
-                              ? 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
-                              : 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300'
-                            }`}
-                        >
-                          {pass.status}
-                        </span>
-                      </div>
-                      <button
-                        onClick={() => handleDeletePass(selectedClientForPass._id, pass.id)}
-                        className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600"
-                        title="Delete Pass"
-                      >
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                          />
-                        </svg>
-                      </button>
-                    </div>
+                      {f === 'all' ? 'All' : f === 'active' ? 'Active' : 'Expired'}
+                    </button>
                   ))}
                 </div>
-              ) : (
-                <p className="text-sm text-gray-500 dark:text-gray-400">No passes found</p>
-              )}
+              </div>
+              {passListLoading ? (
+                <p className="text-sm text-gray-500 dark:text-gray-400 py-4">Loading passes...</p>
+              ) : (() => {
+                const filtered =
+                  passListFilter === 'all'
+                    ? passList
+                    : passListFilter === 'expired'
+                      ? passList.filter((p) => p.isExpired)
+                      : passList.filter((p) => !p.isExpired);
+                const shelterName = (p: PassRecord) =>
+                  typeof p.shelterId === 'object' && p.shelterId?.name ? p.shelterId.name : typeof p.shelterId === 'string' ? p.shelterId : '—';
+                const formatPassDate = (iso: string) => (iso ? moment(iso).format('MM/DD/YYYY') : '—');
+                if (filtered.length === 0) {
+                  return (
+                    <p className="text-sm text-gray-500 dark:text-gray-400 py-4">
+                      {passList.length === 0 ? 'No passes for this client.' : `No ${passListFilter} passes.`}
+                    </p>
+                  );
+                }
+                return (
+                  <div className="overflow-x-auto rounded border border-gray-200 dark:border-gray-700 max-h-48 overflow-y-auto">
+                    <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700 text-sm">
+                      <thead className="bg-gray-50 dark:bg-gray-900 sticky top-0">
+                        <tr>
+                          <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Shelter</th>
+                          <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Start</th>
+                          <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">End</th>
+                          <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Created</th>
+                          <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-200 dark:divide-gray-700 bg-white dark:bg-gray-800">
+                        {filtered.map((p) => (
+                          <tr key={p._id}>
+                            <td className="px-3 py-2 text-gray-900 dark:text-white">{shelterName(p)}</td>
+                            <td className="px-3 py-2 text-gray-600 dark:text-gray-300">{formatPassDate(p.startDate)} {p.startTime || ''}</td>
+                            <td className="px-3 py-2 text-gray-600 dark:text-gray-300">{formatPassDate(p.endDate)} {p.endTime || ''}</td>
+                            <td className="px-3 py-2 text-gray-600 dark:text-gray-300">{p.createdAt ? formatPassDate(p.createdAt) : '—'}</td>
+                            <td className="px-3 py-2">
+                              <span
+                                className={`inline-flex px-1.5 py-0.5 text-xs font-medium rounded ${p.isExpired ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300' : 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300'
+                                  }`}
+                              >
+                                {p.isExpired ? 'Expired' : 'Active'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Add pass form */}
+            <div className="border-t border-gray-200 dark:border-gray-700 pt-4">
+              <h4 className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Add pass</h4>
+              <form onSubmit={handleAddPass} className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Start Date *</label>
+                    <input
+                      type="date"
+                      required
+                      value={passFormData.startDate}
+                      onChange={(e) => setPassFormData({ ...passFormData, startDate: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Start Time *</label>
+                    <input
+                      type="time"
+                      required
+                      value={passFormData.startTime}
+                      onChange={(e) => setPassFormData({ ...passFormData, startTime: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">End Date *</label>
+                    <input
+                      type="date"
+                      required
+                      value={passFormData.endDate}
+                      onChange={(e) => setPassFormData({ ...passFormData, endDate: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">End Time *</label>
+                    <input
+                      type="time"
+                      required
+                      value={passFormData.endTime}
+                      onChange={(e) => setPassFormData({ ...passFormData, endTime: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={isPassSubmitting || !selectedClientForPass?.enrollId}
+                  className="w-full px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-medium rounded-md transition-colors"
+                >
+                  {isPassSubmitting ? 'Creating...' : 'Create pass'}
+                </button>
+              </form>
             </div>
           </div>
         </Modal>

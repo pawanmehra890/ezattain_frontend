@@ -4,6 +4,8 @@ export const API_CONFIG = {
   ENDPOINTS: {
     AUTH: {
       LOGIN: '/auth/login',
+      LOGIN_REQUEST_OTP: '/auth/login/',
+      LOGIN_VERIFY_OTP: '/auth/login/verify-otp',
       FORGOT_PASSWORD_REQUEST_OTP: '/auth/forgot-password/request-otp',
       FORGOT_PASSWORD_VERIFY_OTP: '/auth/forgot-password/verify-otp',
       FORGOT_PASSWORD_RESET: '/auth/forgot-password/reset-password',
@@ -111,6 +113,10 @@ export const API_CONFIG = {
     ANNOUNCEMENTS: {
       BASE: '/announcements',
       BY_ID: (id: string) => `/announcements/${id}`,
+    },
+    PASSES: {
+      BASE: '/passes',
+      BY_CLIENT: (clientId: string) => `/passes/client/${clientId}`,
     },
   },
 } as const;

@@ -219,9 +219,6 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
     const { user, logout, isAuthenticated } = useAuth();
     const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
     const hasRedirected = useRef<boolean>(false);
-    const idleTimerRef = useRef<NodeJS.Timeout | null>(null);
-
-    const IDLE_TIMEOUT = 10 * 60 * 1000 // 2 seconds idle timeout
 
     // Filter navigation items based on user role
     const filteredNavigationItems = useMemo(() => {
@@ -232,51 +229,7 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
         setExpandedItems(prev => ({ ...prev, [label]: !prev[label] }));
     };
 
-    // 🔹 Reset idle timer - called on user activity
-    const resetIdleTimer = () => {
-        if (idleTimerRef.current) {
-            clearTimeout(idleTimerRef.current);
-        }
-
-        // Only set timer if user is authenticated
-        if (isAuthenticated) {
-            idleTimerRef.current = setTimeout(() => {
-                logout();
-                router.replace(routes.login);
-            }, IDLE_TIMEOUT);
-        }
-    };
-
-    // 🔹 Idle session listener - logout after inactivity
-    useEffect(() => {
-        if (!isAuthenticated) return;
-
-        const events: (keyof WindowEventMap)[] = [
-            'mousemove',
-            'mousedown',
-            'keydown',
-            'scroll',
-            'touchstart',
-            'click',
-        ];
-
-        events.forEach(event =>
-            window.addEventListener(event, resetIdleTimer)
-        );
-
-        resetIdleTimer(); // Start timer
-
-        return () => {
-            if (idleTimerRef.current) {
-                clearTimeout(idleTimerRef.current);
-            }
-            events.forEach(event =>
-                window.removeEventListener(event, resetIdleTimer)
-            );
-        };
-    }, [isAuthenticated]);
-
-    // 🔹 Initial route redirect - only run once when pathname is '/'
+    // 🔹 Initial route redirect (idle / session timeout is handled by InactivityHandler in root layout) - only run once when pathname is '/'
     useEffect(() => {
         if (hasRedirected.current) return;
 

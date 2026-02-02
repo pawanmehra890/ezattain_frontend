@@ -5,55 +5,13 @@ import { useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { routes } from '@/lib/routes';
 
-const IDLE_TIME = 30 * 1000; // 30 seconds
-
 export default function Home() {
   const router = useRouter();
   const pathname = usePathname();
   const { isAuthenticated } = useAuth();
-
-  const idleTimerRef = useRef<NodeJS.Timeout | null>(null);
   const hasRedirected = useRef<boolean>(false);
 
-  // 🔹 Reset idle timer
-  const resetIdleTimer = () => {
-    if (idleTimerRef.current) {
-      clearTimeout(idleTimerRef.current);
-    }
-
-    idleTimerRef.current = setTimeout(() => {
-      localStorage.clear();
-      router.replace(routes.login);
-    }, IDLE_TIME);
-  };
-
-  // 🔹 Idle session listener
-  useEffect(() => {
-    const events: (keyof WindowEventMap)[] = [
-      'mousemove',
-      'mousedown',
-      'keydown',
-      'scroll',
-      'touchstart',
-    ];
-
-    events.forEach(event =>
-      window.addEventListener(event, resetIdleTimer)
-    );
-
-    resetIdleTimer(); // start timer
-
-    return () => {
-      if (idleTimerRef.current) {
-        clearTimeout(idleTimerRef.current);
-      }
-      events.forEach(event =>
-        window.removeEventListener(event, resetIdleTimer)
-      );
-    };
-  }, []);
-
-  // 🔹 Initial route redirect
+  // 🔹 Initial route redirect (idle / session timeout is handled by InactivityHandler in layout)
   useEffect(() => {
     if (hasRedirected.current) return;
 

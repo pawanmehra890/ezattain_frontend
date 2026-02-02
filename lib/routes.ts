@@ -10,6 +10,7 @@ export const routes = {
     shelters: '/shelters',
     employees: '/employees',
     clients: '/clients',
+    passHistory: '/clients/pass-history',
     roomsBeds: '/rooms-beds',
     checkIn: '/check-in',
     checkOut: '/check-out',

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { requestOTP, verifyOTP, resetPassword } from '@/lib/api/auth';
 import { routes } from '@/lib/routes';
+import OTPVerifyScreen from '@/components/OTPVerifyScreen';
 
 type Step = 'request' | 'verify' | 'reset';
 
@@ -12,7 +13,6 @@ export default function ForgotPasswordPage() {
     const router = useRouter();
     const [step, setStep] = useState<Step>('request');
     const [email, setEmail] = useState('');
-    const [otp, setOtp] = useState(['', '', '', '', '', '']);
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [showNewPassword, setShowNewPassword] = useState(false);
@@ -44,14 +44,10 @@ export default function ForgotPasswordPage() {
         }
     };
 
-    const handleVerifyOTP = async (e: React.FormEvent) => {
-        e.preventDefault();
+    const handleVerifyOTPWithOtp = async (otpString: string) => {
         setError('');
         setSuccess('');
         setLoading(true);
-
-        const otpString = otp.join('');
-
         try {
             const response = await verifyOTP({ email, otp: otpString });
             setVerifiedRole(response.role);
@@ -101,7 +97,6 @@ export default function ForgotPasswordPage() {
     const handleBack = () => {
         if (step === 'verify') {
             setStep('request');
-            setOtp(['', '', '', '', '', '']);
             setError('');
             setSuccess('');
         } else if (step === 'reset') {
@@ -110,28 +105,6 @@ export default function ForgotPasswordPage() {
             setConfirmPassword('');
             setError('');
             setSuccess('');
-        }
-    };
-
-    const handleOtpChange = (index: number, value: string) => {
-        if (value.length > 1) return;
-        if (!/^\d*$/.test(value)) return;
-
-        const newOtp = [...otp];
-        newOtp[index] = value;
-        setOtp(newOtp);
-
-        // Auto-focus next input
-        if (value && index < 5) {
-            const nextInput = document.getElementById(`otp-${index + 1}`);
-            nextInput?.focus();
-        }
-    };
-
-    const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === 'Backspace' && !otp[index] && index > 0) {
-            const prevInput = document.getElementById(`otp-${index - 1}`);
-            prevInput?.focus();
         }
     };
 
@@ -219,120 +192,75 @@ export default function ForgotPasswordPage() {
                 </div>
 
                 <div className="pt-4 px-8 pb-8">
-                    <form
-                        onSubmit={
-                            step === 'request' ? handleRequestOTP : step === 'verify' ? handleVerifyOTP : handleResetPassword
-                        }
-                        className="space-y-6"
-                    >
-                        {error && (
-                            <div className="p-3 bg-destructive/10 border border-destructive/50 rounded-md text-destructive text-sm animate-slide-in-bottom">
-                                {error}
+                    {error && (
+                        <div className="mb-4 p-3 bg-destructive/10 border border-destructive/50 rounded-md text-destructive text-sm animate-slide-in-bottom">
+                            {error}
+                        </div>
+                    )}
+                    {success && (
+                        <div className="mb-4 p-3 bg-success/10 border border-success/50 rounded-md text-success text-sm animate-slide-in-bottom">
+                            {success}
+                        </div>
+                    )}
+
+                    {step === 'request' && (
+                        <form onSubmit={handleRequestOTP} className="space-y-6">
+                            <div className="space-y-2">
+                                <label htmlFor="email" className="text-sm font-medium text-foreground">
+                                    Email Address
+                                </label>
+                                <div className="relative">
+                                    <svg className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                                    </svg>
+                                    <input
+                                        id="email"
+                                        type="email"
+                                        placeholder="Enter your email"
+                                        value={email}
+                                        onChange={(e) => setEmail(e.target.value)}
+                                        className="w-full pl-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all"
+                                        required
+                                    />
+                                </div>
                             </div>
-                        )}
 
-                        {success && (
-                            <div className="p-3 bg-success/10 border border-success/50 rounded-md text-success text-sm animate-slide-in-bottom">
-                                {success}
-                            </div>
-                        )}
+                            <button
+                                type="submit"
+                                disabled={loading}
+                                className="w-full h-11 bg-linear-to-r from-primary to-chart-4 hover:from-primary/90 hover:to-chart-4/90 text-primary-foreground font-semibold rounded-md shadow-lg transition-all hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {loading ? 'Sending...' : 'Send OTP'}
+                            </button>
 
-                        {step === 'request' && (
-                            <>
-                                <div className="space-y-2">
-                                    <label htmlFor="email" className="text-sm font-medium text-foreground">
-                                        Email Address
-                                    </label>
-                                    <div className="relative">
-                                        <svg className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                                        </svg>
-                                        <input
-                                            id="email"
-                                            type="email"
-                                            placeholder="Enter your email"
-                                            value={email}
-                                            onChange={(e) => setEmail(e.target.value)}
-                                            className="w-full pl-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all"
-                                            required
-                                        />
-                                    </div>
-                                </div>
-
-                                <button
-                                    type="submit"
-                                    disabled={loading}
-                                    className="w-full h-11 bg-linear-to-r from-primary to-chart-4 hover:from-primary/90 hover:to-chart-4/90 text-primary-foreground font-semibold rounded-md shadow-lg transition-all hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed"
+                            <p className="text-center text-sm text-muted-foreground">
+                                Remember your password?{' '}
+                                <Link
+                                    href={routes.login}
+                                    className="text-primary hover:underline font-medium"
                                 >
-                                    {loading ? 'Sending...' : 'Send OTP'}
-                                </button>
+                                    Back to Login
+                                </Link>
+                            </p>
+                        </form>
+                    )}
 
-                                <p className="text-center text-sm text-muted-foreground">
-                                    Remember your password?{' '}
-                                    <Link
-                                        href={routes.login}
-                                        className="text-primary hover:underline font-medium"
-                                    >
-                                        Back to Login
-                                    </Link>
-                                </p>
-                            </>
-                        )}
+                    {step === 'verify' && (
+                        <OTPVerifyScreen
+                            email={email}
+                            onSubmit={handleVerifyOTPWithOtp}
+                            onResend={handleResendOTP}
+                            loading={loading}
+                            error={error}
+                            success={success}
+                            submitLabel="Verify OTP"
+                            inputIdPrefix="forgot-otp"
+                            showBackToLogin
+                        />
+                    )}
 
-                        {step === 'verify' && (
-                            <>
-                                <div className="flex flex-col items-center space-y-4">
-                                    <div className="flex gap-2 justify-center">
-                                        {otp.map((digit, index) => (
-                                            <input
-                                                key={index}
-                                                id={`otp-${index}`}
-                                                type="text"
-                                                inputMode="numeric"
-                                                maxLength={1}
-                                                value={digit}
-                                                onChange={(e) => handleOtpChange(index, e.target.value)}
-                                                onKeyDown={(e) => handleOtpKeyDown(index, e)}
-                                                className="w-12 h-14 text-xl font-bold border-2 border-input rounded-lg text-center text-foreground bg-card focus:border-primary focus:ring-2 focus:ring-primary outline-none transition-all"
-                                            />
-                                        ))}
-                                    </div>
-                                </div>
-
-                                <button
-                                    type="submit"
-                                    disabled={loading || otp.some(d => !d)}
-                                    className="w-full h-11 bg-linear-to-r from-primary to-chart-4 hover:from-primary/90 hover:to-chart-4/90 text-primary-foreground font-semibold rounded-md shadow-lg transition-all hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed"
-                                >
-                                    {loading ? 'Verifying...' : 'Verify OTP'}
-                                </button>
-
-                                <div className="text-center space-y-2">
-                                    <p className="text-sm text-muted-foreground">
-                                        Didn't receive the code?
-                                    </p>
-                                    <button
-                                        type="button"
-                                        onClick={handleResendOTP}
-                                        disabled={loading}
-                                        className="text-primary hover:underline font-medium text-sm disabled:opacity-50"
-                                    >
-                                        Resend OTP
-                                    </button>
-                                </div>
-
-                                <p className="text-center text-sm text-muted-foreground">
-                                    <Link
-                                        href={routes.login}
-                                        className="text-primary hover:underline font-medium"
-                                    >
-                                        Back to Login
-                                    </Link>
-                                </p>
-                            </>
-                        )}
-
-                        {step === 'reset' && (
+                    {step === 'reset' && (
+                        <form onSubmit={handleResetPassword} className="space-y-6">
                             <>
                                 <div className="space-y-2">
                                     <label htmlFor="new-password" className="text-sm font-medium text-foreground">
@@ -427,7 +355,7 @@ export default function ForgotPasswordPage() {
                                 </p>
                             </>
                         )}
-                    </form>
+                        </form>
                 </div>
             </div>
 
