@@ -236,9 +236,10 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
     }
   }
 
-  // Title and shelter info section (shelter user or admin with shelter selected - show shelter name, address, phone, email in center - same layout for both)
+  // Title and shelter info – vertically aligned with logo, horizontally centered (same as before)
   if (currentShelter) {
-    // Center top: Shelter name with DHS ID and code (same as shelter login view)
+    const contentStartY = yPos - logoSize / 2 + 5;
+
     const shelterName = currentShelter.name || '';
     const dhsId = currentShelter.dhsid || '';
     const code = currentShelter.code || '';
@@ -247,11 +248,9 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
     doc.setFontSize(14);
     doc.setFont('helvetica', 'bold');
     const titleWidth = doc.getTextWidth(shelterTitle);
-    const titleX = (pageWidth - titleWidth) / 2;
-    doc.text(shelterTitle, titleX, yPos);
-    yPos += 6;
+    doc.text(shelterTitle, (pageWidth - titleWidth) / 2, contentStartY);
+    let shelterY = contentStartY + 6;
 
-    // Address details
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
     const addressParts = [];
@@ -263,28 +262,25 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
 
     if (addressLine) {
       const addressWidth = doc.getTextWidth(addressLine);
-      const addressX = (pageWidth - addressWidth) / 2;
-      doc.text(addressLine, addressX, yPos);
-      yPos += 5;
+      doc.text(addressLine, (pageWidth - addressWidth) / 2, shelterY);
+      shelterY += 5;
     }
 
-    // Phone
     if (currentShelter.phone) {
       const formattedPhone = formatPhoneNumber(currentShelter.phone);
       const phoneLine = `+1 ${formattedPhone}`;
       const phoneWidth = doc.getTextWidth(phoneLine);
-      const phoneX = (pageWidth - phoneWidth) / 2;
-      doc.text(phoneLine, phoneX, yPos);
-      yPos += 5;
+      doc.text(phoneLine, (pageWidth - phoneWidth) / 2, shelterY);
+      shelterY += 5;
     }
 
-    // Email (when available)
     if (currentShelter.email) {
       const emailWidth = doc.getTextWidth(currentShelter.email);
-      const emailX = (pageWidth - emailWidth) / 2;
-      doc.text(currentShelter.email, emailX, yPos);
-      yPos += 5;
+      doc.text(currentShelter.email, (pageWidth - emailWidth) / 2, shelterY);
+      shelterY += 5;
     }
+
+    yPos = shelterY;
   } else {
     // Title centered and underlined for admin
     doc.setFontSize(16);
@@ -303,7 +299,7 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
   // Admin logo at bottom removed for shelter users
 
   return {
-    yPos: yPos + 9,
+    yPos: yPos + 4,
     adminLogoBase64,
     shelterLogoBase64,
     currentShelter,

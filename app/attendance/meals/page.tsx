@@ -952,15 +952,17 @@ export default function MealsPage() {
                 }
             }
 
-            // Shelter user: fetch shelter details and right-side logo so PDF shows shelter logo
+            // Shelter user: fetch shelter details, right-side logo, and organisation name (from organisationId) for PDF
             let shelterUserLogo: string | null = null;
             let shelterUserDetails: Shelter | null = null;
+            let shelterOrganisationName: string | null = null;
             if (user?.role === 'shelter' && user?.shelterId) {
                 try {
                     const shelterRes = await getCurrentShelter();
                     if (shelterRes.data) {
                         shelterUserDetails = shelterRes.data;
                         shelterUserLogo = shelterRes.data.logo || null;
+                        shelterOrganisationName = (shelterRes.data as any).organisationId?.name || null;
                     }
                     if (!shelterUserLogo && user.shelterId) {
                         const { getShelterLogo } = await import('@/lib/api/logos');
@@ -983,7 +985,7 @@ export default function MealsPage() {
                 useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
                 customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null,
                 customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || null,
-                customOrganisationName: adminOrganisationName || employeeOrganisationName || null,
+                customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
                 selectedShelterId: selectedShelterId || undefined,
                 customShelter: selectedShelterDetails || shelterUserDetails || undefined,
             });

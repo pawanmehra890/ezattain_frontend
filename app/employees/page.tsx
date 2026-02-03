@@ -492,6 +492,7 @@ export default function EmployeesPage() {
       let employeeShelterLogo: string | null = null;
       let employeeOrganisationName: string | null = null;
       let shelterUserLogo: string | null = null;
+      let shelterOrganisationName: string | null = null;
 
       if (user?.role === 'admin' && selectedShelterId) {
         try {
@@ -513,6 +514,7 @@ export default function EmployeesPage() {
           if (shelterResponse.data) {
             customShelter = shelterResponse.data;
             shelterUserLogo = (shelterResponse.data as any).logo || null;
+            shelterOrganisationName = (shelterResponse.data as any).organisationId?.name || null;
           }
           if (!shelterUserLogo) {
             const { getShelterLogo } = await import('@/lib/api/logos');
@@ -554,7 +556,7 @@ export default function EmployeesPage() {
         useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
         customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null,
         customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || null,
-        customOrganisationName: adminOrganisationName || employeeOrganisationName || null,
+        customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
         selectedShelterId: user?.role === 'admin' ? (selectedShelterId || undefined) : undefined,
         customShelter: customShelter || undefined,
       });

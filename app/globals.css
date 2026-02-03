@@ -2,86 +2,126 @@
 
 @layer base {
   :root {
-    --background: 220 20% 97%;
-    --foreground: 220 30% 10%;
+    --background: 0 0% 100%;
+    --foreground: 240 10% 10%;
 
     --card: 0 0% 100%;
-    --card-foreground: 220 30% 10%;
+    --card-foreground: 240 10% 10%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 220 30% 10%;
+    --popover-foreground: 240 10% 10%;
 
-    --primary: 217 91% 50%;
+    /* Trendy Coral/Orange to Purple gradient primary */
+    --primary: 340 82% 52%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 220 14% 96%;
-    --secondary-foreground: 220 30% 20%;
+    --secondary: 250 15% 96%;
+    --secondary-foreground: 240 10% 20%;
 
-    --muted: 220 14% 96%;
-    --muted-foreground: 220 10% 46%;
+    --muted: 250 15% 95%;
+    --muted-foreground: 240 5% 46%;
 
-    --accent: 217 91% 95%;
-    --accent-foreground: 217 91% 40%;
+    --accent: 340 82% 95%;
+    --accent-foreground: 340 82% 42%;
 
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
 
-    --success: 142 76% 36%;
+    --success: 160 84% 39%;
     --success-foreground: 0 0% 100%;
 
     --warning: 38 92% 50%;
     --warning-foreground: 0 0% 100%;
 
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
-    --ring: 217 91% 50%;
+    --border: 240 6% 90%;
+    --input: 240 6% 90%;
+    --ring: 340 82% 52%;
 
-    --radius: 0.5rem;
+    --radius: 0.75rem;
 
-    --sidebar-background: 220 30% 12%;
-    --sidebar-foreground: 220 10% 75%;
-    --sidebar-primary: 217 91% 60%;
+    /* Sidebar - Dark purple theme */
+    --sidebar-background: 270 50% 12%;
+    --sidebar-foreground: 270 10% 80%;
+    --sidebar-primary: 340 82% 60%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 220 30% 18%;
+    --sidebar-accent: 270 40% 20%;
     --sidebar-accent-foreground: 0 0% 100%;
-    --sidebar-border: 220 30% 20%;
-    --sidebar-ring: 217 91% 60%;
+    --sidebar-border: 270 40% 22%;
+    --sidebar-ring: 340 82% 60%;
 
-    --chart-1: 217 91% 50%;
-    --chart-2: 142 76% 36%;
+    /* Vibrant chart colors */
+    --chart-1: 340 82% 52%;
+    --chart-2: 160 84% 39%;
     --chart-3: 38 92% 50%;
-    --chart-4: 280 65% 60%;
-    --chart-5: 0 84% 60%;
+    --chart-4: 270 70% 60%;
+    --chart-5: 200 90% 50%;
+
+    /* Extended palette for sections */
+    --coral: 16 100% 66%;
+    --magenta: 330 85% 55%;
+    --purple: 270 70% 60%;
+    --violet: 280 85% 65%;
+    --orange: 25 95% 53%;
   }
 
   .dark {
-    --background: 220 30% 8%;
-    --foreground: 220 10% 98%;
+    --background: 270 30% 6%;
+    --foreground: 0 0% 98%;
 
-    --card: 220 30% 12%;
-    --card-foreground: 220 10% 98%;
+    --card: 270 30% 10%;
+    --card-foreground: 0 0% 98%;
 
-    --popover: 220 30% 12%;
-    --popover-foreground: 220 10% 98%;
+    --popover: 270 30% 10%;
+    --popover-foreground: 0 0% 98%;
 
-    --primary: 217 91% 60%;
+    --primary: 340 82% 60%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 220 30% 18%;
-    --secondary-foreground: 220 10% 98%;
+    --secondary: 270 30% 18%;
+    --secondary-foreground: 0 0% 98%;
 
-    --muted: 220 30% 18%;
-    --muted-foreground: 220 10% 60%;
+    --muted: 270 30% 18%;
+    --muted-foreground: 270 10% 60%;
 
-    --accent: 217 91% 20%;
-    --accent-foreground: 217 91% 80%;
+    --accent: 340 82% 20%;
+    --accent-foreground: 340 82% 80%;
 
     --destructive: 0 62% 50%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 220 30% 20%;
-    --input: 220 30% 20%;
-    --ring: 217 91% 60%;
+    --success: 160 84% 45%;
+    --success-foreground: 0 0% 100%;
+
+    --warning: 38 92% 55%;
+    --warning-foreground: 0 0% 100%;
+
+    --border: 270 30% 20%;
+    --input: 270 30% 20%;
+    --ring: 340 82% 60%;
+
+    /* Sidebar - Darker purple theme */
+    --sidebar-background: 270 50% 8%;
+    --sidebar-foreground: 270 10% 85%;
+    --sidebar-primary: 340 82% 60%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 270 40% 16%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 270 40% 18%;
+    --sidebar-ring: 340 82% 60%;
+
+    /* Vibrant chart colors for dark */
+    --chart-1: 340 82% 60%;
+    --chart-2: 160 84% 45%;
+    --chart-3: 38 92% 55%;
+    --chart-4: 270 70% 65%;
+    --chart-5: 200 90% 55%;
+
+    /* Extended palette - slightly brighter for dark mode */
+    --coral: 16 100% 68%;
+    --magenta: 330 85% 60%;
+    --purple: 270 70% 65%;
+    --violet: 280 85% 70%;
+    --orange: 25 95% 58%;
   }
 }
 
