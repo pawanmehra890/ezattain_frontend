@@ -4,8 +4,8 @@ import { useState, useEffect, useRef } from 'react';
 import { getManualAttendanceRecords, type AttendanceRecord, type GetAttendanceRecordsParams } from '@/lib/api/attendance';
 import { getAllBeds, getRooms, type Room } from '@/lib/api/rooms';
 import { getRoomBeds, getBedUser, checkIn, checkOut, type BedUser } from '@/lib/api/checkInOut';
-import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
-import { getShelterLogo } from '@/lib/api/logos';
+import { getFacilities, getFacilityById, getCurrentFacility, type Facility } from '@/lib/api/facilities';
+import { getFacilityLogo } from '@/lib/api/logos';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import { getMe } from '@/lib/api/employees';
 import Pagination from '@/components/Pagination';
@@ -54,11 +54,11 @@ export default function ClockListPage() {
     const [rooms, setRooms] = useState<string[]>([]);
     const [isLoadingRooms, setIsLoadingRooms] = useState(false);
 
-    // State for shelter and bed filters
-    const [shelters, setShelters] = useState<Shelter[]>([]);
-    const [selectedShelterId, setSelectedShelterId] = useState<string>('');
-    const [selectedShelterLogo, setSelectedShelterLogo] = useState<string | null>(null);
-    const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
+    // State for facility and bed filters
+    const [facilities, setFacilities] = useState<Facility[]>([]);
+    const [selectedFacilityId, setSelectedFacilityId] = useState<string>('');
+    const [selectedFacilityLogo, setSelectedFacilityLogo] = useState<string | null>(null);
+    const [selectedFacilityDetails, setSelectedFacilityDetails] = useState<Facility | null>(null);
 
     // State for Add Manual Punch Modal
     const [isAddPunchModalOpen, setIsAddPunchModalOpen] = useState(false);
@@ -95,71 +95,71 @@ export default function ClockListPage() {
         return dateStr;
     };
 
-    // Fetch shelters on mount
+    // Fetch facilities on mount
     useEffect(() => {
-        const fetchShelters = async () => {
+        const fetchFacilities = async () => {
             try {
-                const response = await getShelters();
+                const response = await getFacilities();
                 if (response.error) {
-                    console.error('Failed to fetch shelters:', response.error);
+                    console.error('Failed to fetch facilities:', response.error);
                 } else if (response.data?.data) {
-                    const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+                    const facilitiesData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
 
-                    // If user is a shelter, filter to only show their shelter and auto-select it
-                    if (user?.role === 'shelter' && user?.shelterId) {
-                        // Find shelter by ID from user data
-                        const userShelter = sheltersData.find(
-                            (shelter) => shelter._id === user.shelterId
+                    // If user is a facility, filter to only show their facility and auto-select it
+                    if (user?.role === 'facility' && user?.facilityId) {
+                        // Find facility by ID from user data
+                        const userFacility = facilitiesData.find(
+                            (facility) => facility._id === user.facilityId
                         );
 
-                        if (userShelter) {
-                            // Only show the user's shelter
-                            setShelters([userShelter]);
-                            // Auto-select the shelter
-                            setSelectedShelterId(user.shelterId);
-                            // Fetch logo for shelter user
-                            const fetchShelterLogo = async () => {
+                        if (userFacility) {
+                            // Only show the user's facility
+                            setFacilities([userFacility]);
+                            // Auto-select the facility
+                            setSelectedFacilityId(user.facilityId);
+                            // Fetch logo for facility user
+                            const fetchFacilityLogo = async () => {
                                 try {
-                                    const logoResponse = await getShelterLogo(user.shelterId);
+                                    const logoResponse = await getFacilityLogo(user.facilityId);
                                     if (logoResponse.data) {
                                         const logoUrl = logoResponse.data.logo || logoResponse.data.file || null;
-                                        setSelectedShelterLogo(logoUrl);
+                                        setSelectedFacilityLogo(logoUrl);
                                     }
                                 } catch (error) {
-                                    console.error('Error fetching shelter logo:', error);
+                                    console.error('Error fetching facility logo:', error);
                                 }
                             };
-                            fetchShelterLogo();
+                            fetchFacilityLogo();
                         } else {
                             // Fallback: try to match by name
-                            const shelterByName = sheltersData.find(
-                                (shelter) => shelter.name.toLowerCase() === user.name.toLowerCase()
+                            const facilityByName = facilitiesData.find(
+                                (facility) => facility.name.toLowerCase() === user.name.toLowerCase()
                             );
 
-                            if (shelterByName) {
-                                setShelters([shelterByName]);
-                                setSelectedShelterId(shelterByName._id);
+                            if (facilityByName) {
+                                setFacilities([facilityByName]);
+                                setSelectedFacilityId(facilityByName._id);
                             } else {
-                                console.warn('Could not find matching shelter for user:', user.name);
-                                setShelters(sheltersData);
+                                console.warn('Could not find matching facility for user:', user.name);
+                                setFacilities(facilitiesData);
                             }
                         }
                     } else {
-                        // Admin or other roles see all shelters
-                        setShelters(sheltersData);
+                        // Admin or other roles see all facilities
+                        setFacilities(facilitiesData);
                     }
                 }
             } catch (error) {
-                console.error('Error fetching shelters:', error);
+                console.error('Error fetching facilities:', error);
             }
         };
 
-        fetchShelters();
-    }, [user?.role, user?.name, user?.shelterId]);
+        fetchFacilities();
+    }, [user?.role, user?.name, user?.facilityId]);
 
     useEffect(() => {
         const fetchRooms = async () => {
-            if (!user?.shelterId) {
+            if (!user?.facilityId) {
                 setPunchRooms([]);
                 setIsLoadingPunchRooms(false);
                 return;
@@ -167,7 +167,7 @@ export default function ClockListPage() {
 
             setIsLoadingPunchRooms(true);
             try {
-                const response = await getAllBeds(user.shelterId);
+                const response = await getAllBeds(user.facilityId);
                 if (response.error) {
                     console.error('Failed to fetch rooms:', response.error);
                     setPunchRooms([]);
@@ -199,20 +199,20 @@ export default function ClockListPage() {
         };
 
         fetchRooms();
-    }, [user?.shelterId, user?.role]);
+    }, [user?.facilityId, user?.role]);
 
-    // Fetch rooms for filter dropdown and logo when shelter is selected
+    // Fetch rooms for filter dropdown and logo when facility is selected
     useEffect(() => {
         const fetchRoomsForFilter = async () => {
-            if (!selectedShelterId) {
+            if (!selectedFacilityId) {
                 setRooms([]);
-                setSelectedShelterLogo(null);
+                setSelectedFacilityLogo(null);
                 return;
             }
 
             setIsLoadingRooms(true);
             try {
-                const response = await getAllBeds(selectedShelterId);
+                const response = await getAllBeds(selectedFacilityId);
                 if (response.error) {
                     console.error('Failed to fetch rooms:', response.error);
                     setRooms([]);
@@ -236,47 +236,47 @@ export default function ClockListPage() {
             }
         };
 
-        const fetchShelterLogo = async () => {
-            if (!selectedShelterId) {
-                setSelectedShelterLogo(null);
+        const fetchFacilityLogo = async () => {
+            if (!selectedFacilityId) {
+                setSelectedFacilityLogo(null);
                 return;
             }
             try {
-                const logoResponse = await getShelterLogo(selectedShelterId);
+                const logoResponse = await getFacilityLogo(selectedFacilityId);
                 if (logoResponse.data) {
                     const logoUrl = logoResponse.data.logo || logoResponse.data.file || null;
-                    setSelectedShelterLogo(logoUrl);
+                    setSelectedFacilityLogo(logoUrl);
                 } else {
-                    setSelectedShelterLogo(null);
+                    setSelectedFacilityLogo(null);
                 }
             } catch (error) {
-                console.error('Error fetching shelter logo:', error);
-                setSelectedShelterLogo(null);
+                console.error('Error fetching facility logo:', error);
+                setSelectedFacilityLogo(null);
             }
         };
 
         fetchRoomsForFilter();
-        if (user?.role === 'admin' || user?.role === 'shelter') {
-            fetchShelterLogo();
+        if (user?.role === 'admin' || user?.role === 'facility') {
+            fetchFacilityLogo();
         }
-    }, [selectedShelterId, user?.role]);
+    }, [selectedFacilityId, user?.role]);
 
-    // Fetch full shelter details when admin selects a shelter (for PDF header center)
+    // Fetch full facility details when admin selects a facility (for PDF header center)
     useEffect(() => {
-        if (!selectedShelterId || user?.role !== 'admin') {
-            setSelectedShelterDetails(null);
+        if (!selectedFacilityId || user?.role !== 'admin') {
+            setSelectedFacilityDetails(null);
             return;
         }
         (async () => {
             try {
-                const res = await getShelterById(selectedShelterId);
-                if (res.data) setSelectedShelterDetails(res.data);
-                else setSelectedShelterDetails(null);
+                const res = await getFacilityById(selectedFacilityId);
+                if (res.data) setSelectedFacilityDetails(res.data);
+                else setSelectedFacilityDetails(null);
             } catch {
-                setSelectedShelterDetails(null);
+                setSelectedFacilityDetails(null);
             }
         })();
-    }, [selectedShelterId, user?.role]);
+    }, [selectedFacilityId, user?.role]);
 
     // Fetch records on mount
     useEffect(() => {
@@ -285,13 +285,13 @@ export default function ClockListPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // Fetch records when page, page size, or selected shelter changes (but not on initial mount)
+    // Fetch records when page, page size, or selected facility changes (but not on initial mount)
     useEffect(() => {
         if (!isInitialMount.current) {
             fetchRecords();
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [currentPage, pageSize, selectedShelterId]);
+    }, [currentPage, pageSize, selectedFacilityId]);
 
     const fetchRecords = async () => {
         setIsLoading(true);
@@ -327,7 +327,7 @@ export default function ClockListPage() {
                 enddate: filters.enddate ? convertDateForAPI(filters.enddate) : undefined,
                 pageNum: currentPage,
                 limit: pageSize,
-                shelterId: selectedShelterId || undefined,
+                facilityId: selectedFacilityId || undefined,
             };
 
             console.log('[Manual Punch Page] Fetching records with params:', params);
@@ -420,7 +420,7 @@ export default function ClockListPage() {
         };
         setFilters(defaultFilters);
         setCurrentPage(1);
-        setSelectedShelterId('');
+        setSelectedFacilityId('');
         setRooms([]);
     };
 
@@ -482,7 +482,7 @@ export default function ClockListPage() {
 
     // Fetch rooms for punch modal
     const fetchPunchRooms = async () => {
-        if (!user?.shelterId) {
+        if (!user?.facilityId) {
             setPunchRooms([]);
             setIsLoadingPunchRooms(false);
             return;
@@ -490,7 +490,7 @@ export default function ClockListPage() {
 
         setIsLoadingPunchRooms(true);
         try {
-            const response = await getAllBeds(user.shelterId);
+            const response = await getAllBeds(user.facilityId);
             if (response.error) {
                 console.error('Failed to fetch rooms:', response.error);
                 setPunchRooms([]);
@@ -694,7 +694,7 @@ export default function ClockListPage() {
                 enddate: filters.enddate ? convertDateForAPI(filters.enddate) : undefined,
                 pageNum: 1,
                 limit: 10000, // Large limit to get all records
-                shelterId: selectedShelterId || undefined,
+                facilityId: selectedFacilityId || undefined,
             };
 
             const response = await getManualAttendanceRecords(params);
@@ -713,11 +713,11 @@ export default function ClockListPage() {
                 return;
             }
 
-            // Get shelter name
-            const selectedShelter = selectedShelterId
-                ? shelters.find(s => s._id === selectedShelterId)
+            // Get facility name
+            const selectedFacility = selectedFacilityId
+                ? facilities.find(s => s._id === selectedFacilityId)
                 : null;
-            const shelterName = selectedShelter?.name || (user?.role === 'admin' ? 'Admin' : 'All Shelters');
+            const facilityName = selectedFacility?.name || (user?.role === 'admin' ? 'Admin' : 'All Facilities');
 
             // Create PDF in portrait mode
             const doc = new jsPDF('portrait', 'mm', 'a4');
@@ -739,17 +739,17 @@ export default function ClockListPage() {
             const startDateFormatted = formatDateForDisplay(filters.startdate);
             const endDateFormatted = formatDateForDisplay(filters.enddate);
 
-            let employeeShelterLogo: string | null = null;
+            let employeeFacilityLogo: string | null = null;
             let employeeOrganisationLogo: string | null = null;
             let employeeOrganisationName: string | null = null;
             if (user?.role === 'employee' || user?.role === 'staff') {
                 try {
                     const employeeProfileResponse = await getMe();
-                    if (employeeProfileResponse.data?.shelterId && typeof employeeProfileResponse.data.shelterId === 'object') {
-                        const shelterId = employeeProfileResponse.data.shelterId as any;
-                        employeeShelterLogo = shelterId.logo || null;
-                        employeeOrganisationLogo = shelterId.organisationId?.logo || null;
-                        employeeOrganisationName = shelterId.organisationId?.name || null;
+                    if (employeeProfileResponse.data?.facilityId && typeof employeeProfileResponse.data.facilityId === 'object') {
+                        const facilityId = employeeProfileResponse.data.facilityId as any;
+                        employeeFacilityLogo = facilityId.logo || null;
+                        employeeOrganisationLogo = facilityId.organisationId?.logo || null;
+                        employeeOrganisationName = facilityId.organisationId?.name || null;
                     }
                 } catch (error) {
                     console.error('Failed to fetch employee profile for logo:', error);
@@ -757,45 +757,45 @@ export default function ClockListPage() {
             }
 
             let adminOrganisationLogo: string | null = null;
-            let adminShelterLogo: string | null = null;
+            let adminFacilityLogo: string | null = null;
             let adminOrganisationName: string | null = null;
-            if (user?.role === 'admin' && selectedShelterId) {
+            if (user?.role === 'admin' && selectedFacilityId) {
                 try {
-                    const { getShelterLogo } = await import('@/lib/api/logos');
-                    const shelterLogoResponse = await getShelterLogo(selectedShelterId);
-                    if (shelterLogoResponse.data) {
-                        adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
-                        adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
-                        adminOrganisationName = (shelterLogoResponse.data as any).organisationName || null;
+                    const { getFacilityLogo } = await import('@/lib/api/logos');
+                    const facilityLogoResponse = await getFacilityLogo(selectedFacilityId);
+                    if (facilityLogoResponse.data) {
+                        adminOrganisationLogo = (facilityLogoResponse.data as any).organisationLogo || null;
+                        adminFacilityLogo = facilityLogoResponse.data.logo || facilityLogoResponse.data.file || null;
+                        adminOrganisationName = (facilityLogoResponse.data as any).organisationName || null;
                     }
                 } catch (error) {
-                    console.error('Failed to fetch shelter logos for admin:', error);
+                    console.error('Failed to fetch facility logos for admin:', error);
                 }
             }
 
-            // Shelter user: fetch shelter details, right-side logo, and organisation name (from organisationId) for PDF
-            let shelterUserLogo: string | null = null;
-            let shelterUserDetails: Shelter | null = null;
-            let shelterOrganisationName: string | null = null;
-            if (user?.role === 'shelter' && user?.shelterId) {
+            // Facility user: fetch facility details, right-side logo, and organisation name (from organisationId) for PDF
+            let facilityUserLogo: string | null = null;
+            let facilityUserDetails: Facility | null = null;
+            let facilityOrganisationName: string | null = null;
+            if (user?.role === 'facility' && user?.facilityId) {
                 try {
-                    const shelterRes = await getCurrentShelter();
-                    if (shelterRes.data) {
-                        shelterUserDetails = shelterRes.data;
-                        shelterUserLogo = shelterRes.data.logo || null;
-                        shelterOrganisationName = (shelterRes.data as any).organisationId?.name || null;
+                    const facilityRes = await getCurrentFacility();
+                    if (facilityRes.data) {
+                        facilityUserDetails = facilityRes.data;
+                        facilityUserLogo = facilityRes.data.logo || null;
+                        facilityOrganisationName = (facilityRes.data as any).organisationId?.name || null;
                     }
-                    if (!shelterUserLogo && user.shelterId) {
-                        const { getShelterLogo } = await import('@/lib/api/logos');
-                        const logoRes = await getShelterLogo(user.shelterId);
-                        if (logoRes.data) shelterUserLogo = logoRes.data.logo || logoRes.data.file || null;
+                    if (!facilityUserLogo && user.facilityId) {
+                        const { getFacilityLogo } = await import('@/lib/api/logos');
+                        const logoRes = await getFacilityLogo(user.facilityId);
+                        if (logoRes.data) facilityUserLogo = logoRes.data.logo || logoRes.data.file || null;
                     }
                 } catch (error) {
-                    console.error('Failed to fetch shelter logo for PDF:', error);
+                    console.error('Failed to fetch facility logo for PDF:', error);
                 }
             }
 
-            const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
+            const { yPos: headerYPos, currentFacility } = await setupPDFHeader({
                 doc,
                 user,
                 reportTitle: 'Manual Punch Report',
@@ -803,18 +803,18 @@ export default function ClockListPage() {
                 pageHeight,
                 headerY: 15,
                 hideAdminLogo: true,
-                useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
+                useFacilityLogoOnLeft: user?.role === 'facility' || user?.role === 'employee' || user?.role === 'staff',
                 customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null,
-                customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || null,
-                customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
-                selectedShelterId: selectedShelterId || undefined,
-                customShelter: selectedShelterDetails || shelterUserDetails || undefined,
+                customRightLogo: adminFacilityLogo || employeeFacilityLogo || facilityUserLogo || null,
+                customOrganisationName: adminOrganisationName || employeeOrganisationName || facilityOrganisationName || null,
+                selectedFacilityId: selectedFacilityId || undefined,
+                customFacility: selectedFacilityDetails || facilityUserDetails || undefined,
             });
 
-            // Get organization name for footer - use the actual shelter name
-            const organizationName = shelterName || (user?.role === 'admin'
+            // Get organization name for footer - use the actual facility name
+            const organizationName = facilityName || (user?.role === 'admin'
                 ? 'Ezattain'
-                : (currentShelter?.name || selectedShelter?.name || 'Ezattain'));
+                : (currentFacility?.name || selectedFacility?.name || 'Ezattain'));
 
             // Report details section - small text (same as attendance)
             let yPos = headerYPos;
@@ -838,7 +838,7 @@ export default function ClockListPage() {
             yPos += 8;
 
             const showCreatedByColumn = user?.role !== 'staff';
-            const showShelterColumn = user?.role === 'admin'; // Only show shelter column for admin users
+            const showFacilityColumn = user?.role === 'admin'; // Only show facility column for admin users
 
             // Prepare table data
             const tableData = allRecords.map((record, index) => {
@@ -879,8 +879,8 @@ export default function ClockListPage() {
                     row.push(createdByLabel); // Created By
                 }
 
-                if (showShelterColumn) {
-                    row.push(record.shelterName || '-'); // Shelter Name
+                if (showFacilityColumn) {
+                    row.push(record.facilityName || '-'); // Facility Name
                 }
 
                 row.push(
@@ -896,10 +896,10 @@ export default function ClockListPage() {
 
             // Max table width 175mm, centered (same as attendance)
             const maxTableWidth = 175;
-            const rawWidthsWithShelter = [10, 12, 12, 20, 20, 20, 16, 12, 18, 18, 18]; // admin: Created By + Shelter
-            const rawWidthsWithCreatedBy = [10, 12, 12, 28, 25, 16, 12, 18, 18, 18]; // shelter: Created By, no Shelter
-            const rawWidthsStaff = [10, 12, 12, 28, 16, 12, 18, 18, 18]; // staff: no Created By, no Shelter
-            const rawWidths = showShelterColumn ? rawWidthsWithShelter : showCreatedByColumn ? rawWidthsWithCreatedBy : rawWidthsStaff;
+            const rawWidthsWithFacility = [10, 12, 12, 20, 20, 20, 16, 12, 18, 18, 18]; // admin: Created By + Facility
+            const rawWidthsWithCreatedBy = [10, 12, 12, 28, 25, 16, 12, 18, 18, 18]; // facility: Created By, no Facility
+            const rawWidthsStaff = [10, 12, 12, 28, 16, 12, 18, 18, 18]; // staff: no Created By, no Facility
+            const rawWidths = showFacilityColumn ? rawWidthsWithFacility : showCreatedByColumn ? rawWidthsWithCreatedBy : rawWidthsStaff;
             const rawSum = rawWidths.reduce((a, b) => a + b, 0);
             const scale = maxTableWidth / rawSum;
             const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
@@ -908,7 +908,7 @@ export default function ClockListPage() {
 
             const headerArray = ['Sr no.', 'Room no.', 'Bed no.', 'Client Name'];
             if (showCreatedByColumn) headerArray.push('Created By');
-            if (showShelterColumn) headerArray.push('Shelter Name');
+            if (showFacilityColumn) headerArray.push('Facility Name');
             headerArray.push('Date', 'Time', 'Device Type', 'Category', 'Mode');
 
             const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
@@ -982,11 +982,11 @@ export default function ClockListPage() {
                     <p className="text-gray-600 dark:text-gray-400">View and filter manual attendance records</p>
                 </div>
                 <div className="flex items-center gap-3">
-                    {/* {selectedShelterLogo && (
+                    {/* {selectedFacilityLogo && (
                         <div className="flex items-center">
                             <img
-                                src={selectedShelterLogo}
-                                alt="Shelter Logo"
+                                src={selectedFacilityLogo}
+                                alt="Facility Logo"
                                 className="h-16 w-16 object-contain"
                                 onError={(e) => {
                                     // Hide image if it fails to load
@@ -1011,9 +1011,9 @@ export default function ClockListPage() {
 
                     <button
                         onClick={handleExportPDF}
-                        disabled={isLoading || records.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
+                        disabled={isLoading || records.length === 0 || (user?.role === 'admin' && !selectedFacilityId)}
                         className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                        title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
+                        title={user?.role === 'admin' && !selectedFacilityId ? 'Please select a facility first' : ''}
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -1037,35 +1037,35 @@ export default function ClockListPage() {
                     <div className="flex flex-wrap items-end gap-4 mb-4">
                         <div className="flex-1 min-w-[150px]">
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Shelter
+                                Facility
                             </label>
                             <select
-                                value={selectedShelterId}
+                                value={selectedFacilityId}
                                 onChange={(e) => {
-                                    setSelectedShelterId(e.target.value);
+                                    setSelectedFacilityId(e.target.value);
                                     setRooms([]);
                                 }}
-                                disabled={user?.role === 'shelter'}
+                                disabled={user?.role === 'facility'}
                                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                             >
-                                {user?.role === 'shelter' ? (
-                                    // For shelter users, only show their shelter (no "Select" option)
-                                    shelters.length > 0 ? (
-                                        shelters.map((shelter) => (
-                                            <option key={shelter._id} value={shelter._id}>
-                                                {shelter.name}
+                                {user?.role === 'facility' ? (
+                                    // For facility users, only show their facility (no "Select" option)
+                                    facilities.length > 0 ? (
+                                        facilities.map((facility) => (
+                                            <option key={facility._id} value={facility._id}>
+                                                {facility.name}
                                             </option>
                                         ))
                                     ) : (
-                                        <option value="">No shelter found</option>
+                                        <option value="">No facility found</option>
                                     )
                                 ) : (
-                                    // For admin/other users, show all shelters with "All Shelters" option
+                                    // For admin/other users, show all facilities with "All Facilities" option
                                     <>
-                                        <option value="">All Shelters</option>
-                                        {shelters.map((shelter) => (
-                                            <option key={shelter._id} value={shelter._id}>
-                                                {shelter.name}
+                                        <option value="">All Facilities</option>
+                                        {facilities.map((facility) => (
+                                            <option key={facility._id} value={facility._id}>
+                                                {facility.name}
                                             </option>
                                         ))}
                                     </>
@@ -1124,7 +1124,7 @@ export default function ClockListPage() {
                             <select
                                 value={filters.roomNumber || ''}
                                 onChange={(e) => handleFilterChange('roomNumber', e.target.value)}
-                                disabled={isLoadingRooms || !selectedShelterId}
+                                disabled={isLoadingRooms || !selectedFacilityId}
                                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                                 <option value="">All Rooms</option>
@@ -1218,7 +1218,7 @@ export default function ClockListPage() {
                                         )}
                                         {user?.role === 'admin' && (
                                             <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                                Shelter Name
+                                                Facility Name
                                             </th>
                                         )}
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
@@ -1282,7 +1282,7 @@ export default function ClockListPage() {
                                                 )}
                                                 {user?.role === 'admin' && (
                                                     <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                        {record.shelterName || '-'}
+                                                        {record.facilityName || '-'}
                                                     </td>
                                                 )}
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">

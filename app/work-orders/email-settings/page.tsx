@@ -33,7 +33,7 @@ export default function WorkOrderEmailSettingsPage() {
     const [isDeleting, setIsDeleting] = useState(false);
 
     const isAdmin = user?.role === 'admin';
-    const isShelter = user?.role === 'shelter';
+    const isFacility = user?.role === 'facility';
 
     // Redirect admin users away from this page
     useEffect(() => {
@@ -50,11 +50,11 @@ export default function WorkOrderEmailSettingsPage() {
     });
 
     useEffect(() => {
-        if (!isAdmin && isShelter) {
+        if (!isAdmin && isFacility) {
             fetchEmails();
             fetchCategories();
         }
-    }, [isAdmin, isShelter]);
+    }, [isAdmin, isFacility]);
 
     const fetchEmails = async () => {
         setIsLoading(true);
@@ -245,18 +245,18 @@ export default function WorkOrderEmailSettingsPage() {
         }
     };
 
-    // Helper to get shelterId as string
-    const getShelterIdString = (shelterId: string | null | { _id: string; name: string; code?: string } | undefined): string | null => {
-        if (!shelterId) return null;
-        if (typeof shelterId === 'string') return shelterId;
-        return shelterId._id;
+    // Helper to get facilityId as string
+    const getFacilityIdString = (facilityId: string | null | { _id: string; name: string; code?: string } | undefined): string | null => {
+        if (!facilityId) return null;
+        if (typeof facilityId === 'string') return facilityId;
+        return facilityId._id;
     };
 
-    // Filter emails - shelter sees global emails (shelterId is null) + their own
+    // Filter emails - facility sees global emails (facilityId is null) + their own
     const filteredEmails = emails.filter((email) => {
-        if (isShelter) {
-            const emailShelterId = getShelterIdString(email.shelterId);
-            return !emailShelterId || emailShelterId === user?.shelterId;
+        if (isFacility) {
+            const emailFacilityId = getFacilityIdString(email.facilityId);
+            return !emailFacilityId || emailFacilityId === user?.facilityId;
         }
         return false;
     });

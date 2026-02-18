@@ -3,7 +3,7 @@
 import { Download, BedDouble, CheckCircle, AlertTriangle } from "lucide-react";
 import { useState, useEffect } from "react";
 import { getCompleteRoomsData, type CompleteRoomsData, type CompleteRoom, type CompleteRoomBed, type AssignmentHistoryEntry } from '@/lib/api/rooms';
-import { getShelters, type Shelter } from '@/lib/api/shelters';
+import { getFacilities, type Facility } from '@/lib/api/facilities';
 import { useAuth } from '@/contexts/AuthContext';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import toast from 'react-hot-toast';
@@ -15,32 +15,32 @@ const BedsReport = () => {
     const { user } = useAuth();
     const [data, setData] = useState<CompleteRoomsData | null>(null);
     const [isLoading, setIsLoading] = useState(true);
-    const [shelters, setShelters] = useState<Shelter[]>([]);
+    const [facilities, setFacilities] = useState<Facility[]>([]);
 
     // Filters
-    const [selectedShelter, setSelectedShelter] = useState("all");
+    const [selectedFacility, setSelectedFacility] = useState("all");
     const [selectedStatus, setSelectedStatus] = useState("all");
 
     useEffect(() => {
         fetchCompleteData();
-    }, [selectedShelter]);
+    }, [selectedFacility]);
 
     useEffect(() => {
-        fetchShelters();
+        fetchFacilities();
     }, []);
 
-    // Set default shelter for shelter users
+    // Set default facility for facility users
     useEffect(() => {
-        if (user?.role === 'shelter' && user?.shelterId) {
-            setSelectedShelter(user.shelterId);
+        if (user?.role === 'facility' && user?.facilityId) {
+            setSelectedFacility(user.facilityId);
         }
     }, [user]);
 
     const fetchCompleteData = async () => {
         setIsLoading(true);
         try {
-            const shelterId = selectedShelter === 'all' ? undefined : selectedShelter;
-            const response = await getCompleteRoomsData(shelterId);
+            const facilityId = selectedFacility === 'all' ? undefined : selectedFacility;
+            const response = await getCompleteRoomsData(facilityId);
             if (response.error) {
                 toast.error(response.error);
             } else if (response.data) {
@@ -54,15 +54,15 @@ const BedsReport = () => {
         }
     };
 
-    const fetchShelters = async () => {
+    const fetchFacilities = async () => {
         try {
-            const response = await getShelters();
+            const response = await getFacilities();
             if (response.data?.data) {
-                const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
-                setShelters(sheltersData);
+                const facilitiesData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+                setFacilities(facilitiesData);
             }
         } catch (error) {
-            console.error('Error fetching shelters:', error);
+            console.error('Error fetching facilities:', error);
         }
     };
 
@@ -112,20 +112,20 @@ const BedsReport = () => {
             const generatedByName = user?.name || 'Admin';
 
             // Setup PDF header
-            const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
+            const { yPos: headerYPos, currentFacility } = await setupPDFHeader({
                 doc,
                 user,
                 reportTitle: 'Complete Rooms & Beds Report',
                 pageWidth,
                 pageHeight,
                 headerY: 15,
-                selectedShelterId: selectedShelter !== 'all' ? selectedShelter : undefined,
+                selectedFacilityId: selectedFacility !== 'all' ? selectedFacility : undefined,
             });
             
             // Get organization name for footer
             const organizationName = user?.role === 'admin' 
                 ? 'Ezattain' 
-                : (currentShelter?.name || 'Ezattain');
+                : (currentFacility?.name || 'Ezattain');
 
             let yPos = headerYPos;
             doc.setFontSize(10);
@@ -261,13 +261,13 @@ const BedsReport = () => {
                 <div className="flex items-center gap-3">
                     {user?.role === 'admin' && (
                         <select
-                            value={selectedShelter}
-                            onChange={(e) => setSelectedShelter(e.target.value)}
+                            value={selectedFacility}
+                            onChange={(e) => setSelectedFacility(e.target.value)}
                             className="bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 w-48"
                         >
-                            <option value="all">All Shelters</option>
-                            {shelters.map(shelter => (
-                                <option key={shelter._id} value={shelter._id}>{shelter.name}</option>
+                            <option value="all">All Facilities</option>
+                            {facilities.map(facility => (
+                                <option key={facility._id} value={facility._id}>{facility.name}</option>
                             ))}
                         </select>
                     )}

@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { getAnnouncements, createAnnouncement, deleteAnnouncement, Announcement } from '@/lib/api/announcements';
 import { getActiveEmployeeEmails, getEmployees, getMe } from '@/lib/api/employees';
-import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
+import { getFacilities, getFacilityById, getCurrentFacility, type Facility } from '@/lib/api/facilities';
 import { getAllClients } from '@/lib/api/clients';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '@/contexts/AuthContext';
@@ -25,13 +25,13 @@ export default function AnnouncementsPage() {
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
   const [recipients, setRecipients] = useState<Recipient[]>([]);
-  const [shelters, setShelters] = useState<Shelter[]>([]); // New state for shelters
+  const [facilities, setFacilities] = useState<Facility[]>([]); // New state for facilities
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formData, setFormData] = useState({
     subject: '',
     message: '',
     selectedRecipients: [] as string[], // Array of emails
-    selectedShelterId: '', // New field for shelter selection
+    selectedFacilityId: '', // New field for facility selection
   });
   const [sending, setSending] = useState(false);
   const [recipientView, setRecipientView] = useState<'client' | 'employee'>('client');
@@ -58,9 +58,9 @@ export default function AnnouncementsPage() {
   // Date filter states
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
-  // Shelter filter state (for admin)
-  const [selectedShelterId, setSelectedShelterId] = useState<string>('');
-  const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
+  // Facility filter state (for admin)
+  const [selectedFacilityId, setSelectedFacilityId] = useState<string>('');
+  const [selectedFacilityDetails, setSelectedFacilityDetails] = useState<Facility | null>(null);
 
   const fetchData = async () => {
     setLoading(true);
@@ -71,54 +71,54 @@ export default function AnnouncementsPage() {
         limit: pagination.limit,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
-        shelterId: user?.role === 'admin' && selectedShelterId ? selectedShelterId : undefined,
+        facilityId: user?.role === 'admin' && selectedFacilityId ? selectedFacilityId : undefined,
       });
       if (announcementsResponse.data) {
         setAnnouncements(announcementsResponse.data.data);
         setPagination(announcementsResponse.data.pagination);
       }
 
-      // Fetch potential recipients and shelters (if Admin)
+      // Fetch potential recipients and facilities (if Admin)
       const userIsAdmin = user?.role === 'admin';
-      // Admin: active-emails API only when shelter selected. Shelter + Employee: use getEmployees (regular employees API)
-      const getShelterIdForUser = (): string | undefined => {
-        if (userIsAdmin) return selectedShelterId || undefined;
-        const sid = user?.shelterId;
+      // Admin: active-emails API only when facility selected. Facility + Employee: use getEmployees (regular employees API)
+      const getFacilityIdForUser = (): string | undefined => {
+        if (userIsAdmin) return selectedFacilityId || undefined;
+        const sid = user?.facilityId;
         if (typeof sid === 'string') return sid;
         if (sid && typeof sid === 'object' && (sid as { _id?: string })._id) return (sid as { _id: string })._id;
         return undefined;
       };
-      let shelterIdForEmployees = getShelterIdForUser();
+      let facilityIdForEmployees = getFacilityIdForUser();
 
-      // For employee/staff: if no shelterId on user, fetch from profile
-      if (!shelterIdForEmployees && (user?.role === 'employee' || user?.role === 'staff')) {
+      // For employee/staff: if no facilityId on user, fetch from profile
+      if (!facilityIdForEmployees && (user?.role === 'employee' || user?.role === 'staff')) {
         try {
           const meRes = await getMe();
           const emp = meRes.data as any;
-          if (emp?.shelterId) {
-            shelterIdForEmployees = typeof emp.shelterId === 'string' ? emp.shelterId : emp.shelterId?._id;
+          if (emp?.facilityId) {
+            facilityIdForEmployees = typeof emp.facilityId === 'string' ? emp.facilityId : emp.facilityId?._id;
           }
         } catch (_) { /* ignore */ }
       }
 
       const promises: Promise<any>[] = [getAllClients()];
-      const useActiveEmailsApi = userIsAdmin && shelterIdForEmployees;
+      const useActiveEmailsApi = userIsAdmin && facilityIdForEmployees;
       if (useActiveEmailsApi) {
-        promises.unshift(getActiveEmployeeEmails(shelterIdForEmployees));
-      } else if (shelterIdForEmployees && (user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff')) {
-        promises.unshift(getEmployees({ shelterId: shelterIdForEmployees }));
+        promises.unshift(getActiveEmployeeEmails(facilityIdForEmployees));
+      } else if (facilityIdForEmployees && (user?.role === 'facility' || user?.role === 'employee' || user?.role === 'staff')) {
+        promises.unshift(getEmployees({ facilityId: facilityIdForEmployees }));
       }
       if (userIsAdmin) {
-        promises.push(getShelters());
+        promises.push(getFacilities());
       }
 
       const results = await Promise.all(promises);
-      const employeesRes = (useActiveEmailsApi || shelterIdForEmployees) ? results[0] : null;
-      const clientsRes = (useActiveEmailsApi || shelterIdForEmployees) ? results[1] : results[0];
-      const sheltersRes = userIsAdmin ? results[results.length - 1] : null;
+      const employeesRes = (useActiveEmailsApi || facilityIdForEmployees) ? results[0] : null;
+      const clientsRes = (useActiveEmailsApi || facilityIdForEmployees) ? results[1] : results[0];
+      const facilitiesRes = userIsAdmin ? results[results.length - 1] : null;
 
-      if (sheltersRes?.data?.data) {
-        setShelters(Array.isArray(sheltersRes.data.data) ? sheltersRes.data.data : [sheltersRes.data.data]);
+      if (facilitiesRes?.data?.data) {
+        setFacilities(Array.isArray(facilitiesRes.data.data) ? facilitiesRes.data.data : [facilitiesRes.data.data]);
       }
 
       const loadedRecipients: Recipient[] = [];
@@ -166,38 +166,38 @@ export default function AnnouncementsPage() {
 
   useEffect(() => {
     fetchData();
-  }, [pagination.page, startDate, endDate, selectedShelterId]);
+  }, [pagination.page, startDate, endDate, selectedFacilityId]);
 
-  // Fetch full shelter details when admin selects a shelter (for PDF header center)
+  // Fetch full facility details when admin selects a facility (for PDF header center)
   useEffect(() => {
-    if (!selectedShelterId || user?.role !== 'admin') {
-      setSelectedShelterDetails(null);
+    if (!selectedFacilityId || user?.role !== 'admin') {
+      setSelectedFacilityDetails(null);
       return;
     }
     (async () => {
       try {
-        const res = await getShelterById(selectedShelterId);
-        if (res.data) setSelectedShelterDetails(res.data);
-        else setSelectedShelterDetails(null);
+        const res = await getFacilityById(selectedFacilityId);
+        if (res.data) setSelectedFacilityDetails(res.data);
+        else setSelectedFacilityDetails(null);
       } catch {
-        setSelectedShelterDetails(null);
+        setSelectedFacilityDetails(null);
       }
     })();
-  }, [selectedShelterId, user?.role]);
+  }, [selectedFacilityId, user?.role]);
 
-  const handleShelterChange = async (shelterId: string) => {
-    setFormData(prev => ({ ...prev, selectedShelterId: shelterId, selectedRecipients: [] }));
+  const handleFacilityChange = async (facilityId: string) => {
+    setFormData(prev => ({ ...prev, selectedFacilityId: facilityId, selectedRecipients: [] }));
     setRecipientView('employee');
 
-    if (!shelterId) {
-      // Clear employees when no shelter selected - keep clients only
+    if (!facilityId) {
+      // Clear employees when no facility selected - keep clients only
       setRecipients(prev => prev.filter(r => r.type === 'client'));
       return;
     }
 
     try {
-      // Admin: call /api/employees/active-emails?shelterId=XXX when shelter is selected
-      const employeesRes = await getActiveEmployeeEmails(shelterId);
+      // Admin: call /api/employees/active-emails?facilityId=XXX when facility is selected
+      const employeesRes = await getActiveEmployeeEmails(facilityId);
       const newRecipients: Recipient[] = [];
       const existingClients = recipients.filter(r => r.type === 'client');
 
@@ -216,8 +216,8 @@ export default function AnnouncementsPage() {
       setRecipients([...existingClients, ...newRecipients]);
 
     } catch (err) {
-      console.error("Failed to fetch shelter employees", err);
-      toast.error("Failed to load employees for shelter");
+      console.error("Failed to fetch facility employees", err);
+      toast.error("Failed to load employees for facility");
     }
   };
 
@@ -226,7 +226,7 @@ export default function AnnouncementsPage() {
       subject: '',
       message: '',
       selectedRecipients: [],
-      selectedShelterId: '',
+      selectedFacilityId: '',
     });
     setIsModalOpen(true);
   };
@@ -237,7 +237,7 @@ export default function AnnouncementsPage() {
       subject: '',
       message: '',
       selectedRecipients: [],
-      selectedShelterId: '',
+      selectedFacilityId: '',
     });
   };
 
@@ -284,20 +284,20 @@ export default function AnnouncementsPage() {
       return;
     }
 
-    // If Shelter selected and NO recipients selected, auto-select ALL employees of that shelter
+    // If Facility selected and NO recipients selected, auto-select ALL employees of that facility
     let finalRecipients = [...formData.selectedRecipients];
 
-    if (user?.role === 'admin' && formData.selectedShelterId && recipientView === 'employee' && finalRecipients.length === 0) {
-      // Get all employee emails currently in the list (which are already filtered by shelter)
-      const allShelterEmployeeEmails = recipients
+    if (user?.role === 'admin' && formData.selectedFacilityId && recipientView === 'employee' && finalRecipients.length === 0) {
+      // Get all employee emails currently in the list (which are already filtered by facility)
+      const allFacilityEmployeeEmails = recipients
         .filter(r => r.type === 'employee')
         .map(r => r.email);
 
-      if (allShelterEmployeeEmails.length > 0) {
-        finalRecipients = allShelterEmployeeEmails;
-        // toast.success(`Auto-selected all ${finalRecipients.length} employees of the shelter.`);
+      if (allFacilityEmployeeEmails.length > 0) {
+        finalRecipients = allFacilityEmployeeEmails;
+        // toast.success(`Auto-selected all ${finalRecipients.length} employees of the facility.`);
       } else {
-        toast.error('No employees found in this shelter to send to.');
+        toast.error('No employees found in this facility to send to.');
         return;
       }
     } else if (finalRecipients.length === 0) {
@@ -372,17 +372,17 @@ export default function AnnouncementsPage() {
 
       const generatedByName = user?.name || 'Admin';
 
-      let employeeShelterLogo: string | null = null;
+      let employeeFacilityLogo: string | null = null;
       let employeeOrganisationLogo: string | null = null;
       let employeeOrganisationName: string | null = null;
       if (user?.role === 'employee' || user?.role === 'staff') {
         try {
           const employeeProfileResponse = await getMe();
-          if (employeeProfileResponse.data?.shelterId && typeof employeeProfileResponse.data.shelterId === 'object') {
-            const shelterId = employeeProfileResponse.data.shelterId as any;
-            employeeShelterLogo = shelterId.logo || null;
-            employeeOrganisationLogo = shelterId.organisationId?.logo || null;
-            employeeOrganisationName = shelterId.organisationId?.name || null;
+          if (employeeProfileResponse.data?.facilityId && typeof employeeProfileResponse.data.facilityId === 'object') {
+            const facilityId = employeeProfileResponse.data.facilityId as any;
+            employeeFacilityLogo = facilityId.logo || null;
+            employeeOrganisationLogo = facilityId.organisationId?.logo || null;
+            employeeOrganisationName = facilityId.organisationId?.name || null;
           }
         } catch (error) {
           console.error('Failed to fetch employee profile for logo:', error);
@@ -390,45 +390,45 @@ export default function AnnouncementsPage() {
       }
 
       let adminOrganisationLogo: string | null = null;
-      let adminShelterLogo: string | null = null;
+      let adminFacilityLogo: string | null = null;
       let adminOrganisationName: string | null = null;
-      if (user?.role === 'admin' && selectedShelterId) {
+      if (user?.role === 'admin' && selectedFacilityId) {
         try {
-          const { getShelterLogo } = await import('@/lib/api/logos');
-          const shelterLogoResponse = await getShelterLogo(selectedShelterId);
-          if (shelterLogoResponse.data) {
-            adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
-            adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
-            adminOrganisationName = (shelterLogoResponse.data as any).organisationName || null;
+          const { getFacilityLogo } = await import('@/lib/api/logos');
+          const facilityLogoResponse = await getFacilityLogo(selectedFacilityId);
+          if (facilityLogoResponse.data) {
+            adminOrganisationLogo = (facilityLogoResponse.data as any).organisationLogo || null;
+            adminFacilityLogo = facilityLogoResponse.data.logo || facilityLogoResponse.data.file || null;
+            adminOrganisationName = (facilityLogoResponse.data as any).organisationName || null;
           }
         } catch (error) {
-          console.error('Failed to fetch shelter logos for admin:', error);
+          console.error('Failed to fetch facility logos for admin:', error);
         }
       }
 
-      // Shelter user: fetch shelter details, right-side logo, and organisation name (from organisationId) for PDF
-      let shelterUserLogo: string | null = null;
-      let shelterUserDetails: Shelter | null = null;
-      let shelterOrganisationName: string | null = null;
-      if (user?.role === 'shelter' && user?.shelterId) {
+      // Facility user: fetch facility details, right-side logo, and organisation name (from organisationId) for PDF
+      let facilityUserLogo: string | null = null;
+      let facilityUserDetails: Facility | null = null;
+      let facilityOrganisationName: string | null = null;
+      if (user?.role === 'facility' && user?.facilityId) {
         try {
-          const shelterRes = await getCurrentShelter();
-          if (shelterRes.data) {
-            shelterUserDetails = shelterRes.data;
-            shelterUserLogo = shelterRes.data.logo || null;
-            shelterOrganisationName = (shelterRes.data as any).organisationId?.name || null;
+          const facilityRes = await getCurrentFacility();
+          if (facilityRes.data) {
+            facilityUserDetails = facilityRes.data;
+            facilityUserLogo = facilityRes.data.logo || null;
+            facilityOrganisationName = (facilityRes.data as any).organisationId?.name || null;
           }
-          if (!shelterUserLogo && user.shelterId) {
-            const { getShelterLogo } = await import('@/lib/api/logos');
-            const logoRes = await getShelterLogo(user.shelterId);
-            if (logoRes.data) shelterUserLogo = logoRes.data.logo || logoRes.data.file || null;
+          if (!facilityUserLogo && user.facilityId) {
+            const { getFacilityLogo } = await import('@/lib/api/logos');
+            const logoRes = await getFacilityLogo(user.facilityId);
+            if (logoRes.data) facilityUserLogo = logoRes.data.logo || logoRes.data.file || null;
           }
         } catch (error) {
-          console.error('Failed to fetch shelter logo for PDF:', error);
+          console.error('Failed to fetch facility logo for PDF:', error);
         }
       }
 
-      const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
+      const { yPos: headerYPos, currentFacility } = await setupPDFHeader({
         doc,
         user,
         reportTitle: 'Announcements Report',
@@ -436,18 +436,18 @@ export default function AnnouncementsPage() {
         pageHeight,
         headerY: 15,
         hideAdminLogo: true,
-        useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
+        useFacilityLogoOnLeft: user?.role === 'facility' || user?.role === 'employee' || user?.role === 'staff',
         customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null,
-        customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || null,
-        customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
-        selectedShelterId: selectedShelterId || undefined,
-        customShelter: selectedShelterDetails || shelterUserDetails || undefined,
+        customRightLogo: adminFacilityLogo || employeeFacilityLogo || facilityUserLogo || null,
+        customOrganisationName: adminOrganisationName || employeeOrganisationName || facilityOrganisationName || null,
+        selectedFacilityId: selectedFacilityId || undefined,
+        customFacility: selectedFacilityDetails || facilityUserDetails || undefined,
       });
 
       // Get organization name for footer
       const organizationName = user?.role === 'admin'
         ? 'Ezattain'
-        : (currentShelter?.name || 'Ezattain');
+        : (currentFacility?.name || 'Ezattain');
 
       // Report details - small text (same as attendance)
       let yPos = headerYPos;
@@ -474,10 +474,10 @@ export default function AnnouncementsPage() {
 
       const isAdmin = user?.role === 'admin';
 
-      const getShelterName = (announcement: Announcement) => {
-        if (announcement.shelterName) return announcement.shelterName;
-        if (typeof announcement.shelterId === 'object' && announcement.shelterId?.name) {
-          return announcement.shelterId.name;
+      const getFacilityName = (announcement: Announcement) => {
+        if (announcement.facilityName) return announcement.facilityName;
+        if (typeof announcement.facilityId === 'object' && announcement.facilityId?.name) {
+          return announcement.facilityId.name;
         }
         return '-';
       };
@@ -485,16 +485,16 @@ export default function AnnouncementsPage() {
       const tableData = announcements.map((announcement, index) => {
         const createdBy = typeof announcement.createdBy === 'object' ? announcement.createdBy.name : 'System';
         const recipientCount = announcement.emails.length.toString();
-        const shelterName = getShelterName(announcement);
+        const facilityName = getFacilityName(announcement);
 
         const row: any[] = [
           index + 1,
           announcement.subject,
         ];
 
-        // Add Shelter column for admin
+        // Add Facility column for admin
         if (isAdmin) {
-          row.push(shelterName);
+          row.push(facilityName);
         }
 
         row.push(
@@ -508,7 +508,7 @@ export default function AnnouncementsPage() {
       });
 
       const headers: string[] = ['S. No', 'Subject'];
-      if (isAdmin) headers.push('Shelter');
+      if (isAdmin) headers.push('Facility');
       headers.push('Message', 'Recipients', 'Created By', 'Date');
 
       // Max table width 175mm, centered (same as attendance)
@@ -596,9 +596,9 @@ export default function AnnouncementsPage() {
           <div className="flex gap-3">
             <button
               onClick={handleExportPDF}
-              disabled={loading || announcements.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
+              disabled={loading || announcements.length === 0 || (user?.role === 'admin' && !selectedFacilityId)}
               className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
+              title={user?.role === 'admin' && !selectedFacilityId ? 'Please select a facility first' : ''}
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -649,24 +649,24 @@ export default function AnnouncementsPage() {
           />
         </div>
 
-        {/* Shelter filter for admin users */}
+        {/* Facility filter for admin users */}
         {user?.role === 'admin' && (
           <div className="flex gap-2 items-center">
             <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
-              Shelter:
+              Facility:
             </label>
             <select
-              value={selectedShelterId}
+              value={selectedFacilityId}
               onChange={(e) => {
-                setSelectedShelterId(e.target.value);
+                setSelectedFacilityId(e.target.value);
                 setPagination(prev => ({ ...prev, page: 1 })); // Reset to first page
               }}
               className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             >
-              <option value="">All Shelters</option>
-              {shelters.map((shelter) => (
-                <option key={shelter._id} value={shelter._id}>
-                  {shelter.name}
+              <option value="">All Facilities</option>
+              {facilities.map((facility) => (
+                <option key={facility._id} value={facility._id}>
+                  {facility.name}
                 </option>
               ))}
             </select>
@@ -692,7 +692,7 @@ export default function AnnouncementsPage() {
                   </th>
                   {user?.role === 'admin' && (
                     <th scope="col" className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-300   tracking-wider">
-                      Shelter
+                      Facility
                     </th>
                   )}
                   <th scope="col" className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-300   tracking-wider">
@@ -721,10 +721,10 @@ export default function AnnouncementsPage() {
                   </tr>
                 ) : (
                   announcements.map((announcement, index) => {
-                    const getShelterName = () => {
-                      if (announcement.shelterName) return announcement.shelterName;
-                      if (typeof announcement.shelterId === 'object' && announcement.shelterId?.name) {
-                        return announcement.shelterId.name;
+                    const getFacilityName = () => {
+                      if (announcement.facilityName) return announcement.facilityName;
+                      if (typeof announcement.facilityId === 'object' && announcement.facilityId?.name) {
+                        return announcement.facilityId.name;
                       }
                       return '-';
                     };
@@ -739,7 +739,7 @@ export default function AnnouncementsPage() {
                         </td>
                         {user?.role === 'admin' && (
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                            {getShelterName()}
+                            {getFacilityName()}
                           </td>
                         )}
                         <td className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400 max-w-xs truncate" title={announcement.message}>
@@ -878,21 +878,21 @@ export default function AnnouncementsPage() {
                     />
                   </div>
 
-                  {/* Shelter Selection for Admin */}
+                  {/* Facility Selection for Admin */}
                   {user?.role === 'admin' && (
                     <div>
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                        Select Shelter <span className="text-gray-500 font-normal">(Required to load employee emails)</span>
+                        Select Facility <span className="text-gray-500 font-normal">(Required to load employee emails)</span>
                       </label>
                       <select
-                        value={formData.selectedShelterId}
-                        onChange={(e) => handleShelterChange(e.target.value)}
+                        value={formData.selectedFacilityId}
+                        onChange={(e) => handleFacilityChange(e.target.value)}
                         className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                       >
-                        <option value="">-- All Shelters --</option>
-                        {shelters.map((shelter) => (
-                          <option key={shelter._id} value={shelter._id}>
-                            {shelter.name}
+                        <option value="">-- All Facilities --</option>
+                        {facilities.map((facility) => (
+                          <option key={facility._id} value={facility._id}>
+                            {facility.name}
                           </option>
                         ))}
                       </select>

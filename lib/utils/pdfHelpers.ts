@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
-import { getAdminLogo, getShelterLogo } from '@/lib/api/logos';
-import { getCurrentShelter, getShelterById } from '@/lib/api/shelters';
+import { getAdminLogo, getFacilityLogo } from '@/lib/api/logos';
+import { getCurrentFacility, getFacilityById } from '@/lib/api/facilities';
 import { formatPhoneNumber } from './phone';
 import moment from 'moment';
 
@@ -11,21 +11,21 @@ export interface PDFHeaderOptions {
   pageWidth: number;
   pageHeight: number;
   headerY?: number;
-  selectedShelterId?: string; // Optional: for admin users to select a specific shelter
-  customShelter?: any; // Optional: pre-fetched shelter details (name, dhsid, address, city, state, zipCode, phone, email) - used for PDF center display, same as shelter user
+  selectedFacilityId?: string; // Optional: for admin users to select a specific facility
+  customFacility?: any; // Optional: pre-fetched facility details (name, dhsid, address, city, state, zipCode, phone, email) - used for PDF center display, same as facility user
   hideAdminLogo?: boolean; // Optional: hide admin logo (for employees PDF when admin)
-  useShelterLogoOnLeft?: boolean; // Optional: use shelter logo on left instead of admin logo (for employees PDF when shelter user)
+  useFacilityLogoOnLeft?: boolean; // Optional: use facility logo on left instead of admin logo (for employees PDF when facility user)
   customLeftLogo?: string | null; // Optional: explicit URL or base64 for left logo
   customRightLogo?: string | null; // Optional: explicit URL or base64 for right logo
   customOrganisationName?: string | null; // Optional: organisation name to show below left logo (e.g. "NYC DHS")
-  shelterName?: string; // Optional: explicit shelter name to display
+  facilityName?: string; // Optional: explicit facility name to display
 }
 
 export interface PDFHeaderResult {
   yPos: number;
   adminLogoBase64: string | null;
-  shelterLogoBase64: string | null;
-  currentShelter: any;
+  facilityLogoBase64: string | null;
+  currentFacility: any;
 }
 
 /**
@@ -57,7 +57,7 @@ const convertImageUrlToBase64 = async (imageUrl: string): Promise<string | null>
 };
 
 /**
- * Setup PDF header with logos and shelter information
+ * Setup PDF header with logos and facility information
  */
 export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHeaderResult> {
   const {
@@ -67,19 +67,19 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
     pageWidth,
     pageHeight,
     headerY = 15,
-    selectedShelterId,
-    customShelter,
+    selectedFacilityId,
+    customFacility,
     hideAdminLogo = false,
-    useShelterLogoOnLeft = false,
+    useFacilityLogoOnLeft = false,
     customLeftLogo,
     customRightLogo,
     customOrganisationName,
-    shelterName: customShelterName
+    facilityName: customFacilityName
   } = options;
 
   let adminLogoBase64: string | null = null;
-  let shelterLogoBase64: string | null = null;
-  let currentShelter: any = null;
+  let facilityLogoBase64: string | null = null;
+  let currentFacility: any = null;
 
   // 1. DETERMINE LEFT LOGO
   let leftSideLogoBase64: string | null = null;
@@ -87,10 +87,10 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
   if (customLeftLogo) {
     // Determine if it's base64 or URL
     leftSideLogoBase64 = await convertImageUrlToBase64(customLeftLogo);
-  } else if (useShelterLogoOnLeft && user?.role === 'shelter') {
-    // Get shelter logo from localStorage for LEFT side (legacy logic)
+  } else if (useFacilityLogoOnLeft && user?.role === 'facility') {
+    // Get facility logo from localStorage for LEFT side (legacy logic)
     if (typeof window !== 'undefined') {
-      const storedLogo = localStorage.getItem('shelter_logo');
+      const storedLogo = localStorage.getItem('facility_logo');
       if (storedLogo) {
         leftSideLogoBase64 = await convertImageUrlToBase64(storedLogo);
       }
@@ -114,57 +114,57 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
 
   // 2. DETERMINE RIGHT LOGO & SHELTER INFO
 
-  // Use pre-fetched shelter details when provided (e.g. admin with selected shelter - same as shelter user PDF center)
-  if (customShelter) {
-    currentShelter = customShelter;
+  // Use pre-fetched facility details when provided (e.g. admin with selected facility - same as facility user PDF center)
+  if (customFacility) {
+    currentFacility = customFacility;
   }
 
   // If custom right logo is provided, use it
   if (customRightLogo) {
-    shelterLogoBase64 = await convertImageUrlToBase64(customRightLogo);
-  } else if (!currentShelter && (user?.role === 'shelter' || (user?.role === 'admin' && selectedShelterId))) {
-    // Existing logic to fetch shelter logo
+    facilityLogoBase64 = await convertImageUrlToBase64(customRightLogo);
+  } else if (!currentFacility && (user?.role === 'facility' || (user?.role === 'admin' && selectedFacilityId))) {
+    // Existing logic to fetch facility logo
     try {
-      if (user?.role === 'shelter') {
-        const shelterResponse = await getCurrentShelter();
-        if (shelterResponse.data) {
-          currentShelter = shelterResponse.data;
-          const logoUrl = currentShelter.logo;
+      if (user?.role === 'facility') {
+        const facilityResponse = await getCurrentFacility();
+        if (facilityResponse.data) {
+          currentFacility = facilityResponse.data;
+          const logoUrl = currentFacility.logo;
           if (logoUrl) {
-            shelterLogoBase64 = await convertImageUrlToBase64(logoUrl);
+            facilityLogoBase64 = await convertImageUrlToBase64(logoUrl);
           } else {
-            // Try fetching from logo API if not in shelter object
-            const shelterLogoResponse = await getShelterLogo(currentShelter._id);
-            if (shelterLogoResponse.data) {
-              const url = shelterLogoResponse.data.logo || shelterLogoResponse.data.file;
-              if (url) shelterLogoBase64 = await convertImageUrlToBase64(url);
+            // Try fetching from logo API if not in facility object
+            const facilityLogoResponse = await getFacilityLogo(currentFacility._id);
+            if (facilityLogoResponse.data) {
+              const url = facilityLogoResponse.data.logo || facilityLogoResponse.data.file;
+              if (url) facilityLogoBase64 = await convertImageUrlToBase64(url);
             }
           }
         }
-      } else if (user?.role === 'admin' && selectedShelterId) {
-        const shelterByIdResponse = await getShelterById(selectedShelterId);
-        if (shelterByIdResponse.data) {
-          currentShelter = shelterByIdResponse.data;
-          const logoUrl = currentShelter.logo;
+      } else if (user?.role === 'admin' && selectedFacilityId) {
+        const facilityByIdResponse = await getFacilityById(selectedFacilityId);
+        if (facilityByIdResponse.data) {
+          currentFacility = facilityByIdResponse.data;
+          const logoUrl = currentFacility.logo;
           if (logoUrl) {
-            shelterLogoBase64 = await convertImageUrlToBase64(logoUrl);
+            facilityLogoBase64 = await convertImageUrlToBase64(logoUrl);
           } else {
-            const shelterLogoResponse = await getShelterLogo(selectedShelterId);
-            if (shelterLogoResponse.data) {
-              const url = shelterLogoResponse.data.logo || shelterLogoResponse.data.file;
-              if (url) shelterLogoBase64 = await convertImageUrlToBase64(url);
+            const facilityLogoResponse = await getFacilityLogo(selectedFacilityId);
+            if (facilityLogoResponse.data) {
+              const url = facilityLogoResponse.data.logo || facilityLogoResponse.data.file;
+              if (url) facilityLogoBase64 = await convertImageUrlToBase64(url);
             }
           }
         } else {
-          const shelterLogoResponse = await getShelterLogo(selectedShelterId);
-          if (shelterLogoResponse.data) {
-            const url = shelterLogoResponse.data.logo || shelterLogoResponse.data.file;
-            if (url) shelterLogoBase64 = await convertImageUrlToBase64(url);
+          const facilityLogoResponse = await getFacilityLogo(selectedFacilityId);
+          if (facilityLogoResponse.data) {
+            const url = facilityLogoResponse.data.logo || facilityLogoResponse.data.file;
+            if (url) facilityLogoBase64 = await convertImageUrlToBase64(url);
           }
         }
       }
     } catch (error) {
-      console.error('Failed to fetch shelter details/logo:', error);
+      console.error('Failed to fetch facility details/logo:', error);
     }
   }
 
@@ -211,7 +211,7 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
       }
       doc.setTextColor(0, 0, 0);
     }
-  } else if (!hideAdminLogo && !useShelterLogoOnLeft) {
+  } else if (!hideAdminLogo && !useFacilityLogoOnLeft) {
     // Placeholder if admin logo was expected but failed
     doc.setDrawColor(200, 200, 200);
     doc.setLineWidth(0.5);
@@ -219,13 +219,13 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
   }
 
   // Render RIGHT Logo
-  if (shelterLogoBase64) {
+  if (facilityLogoBase64) {
     try {
-      const cleanBase64 = shelterLogoBase64.startsWith('data:image')
-        ? shelterLogoBase64
-        : (shelterLogoBase64.startsWith('/9j/') || shelterLogoBase64.startsWith('iVBORw0KG')
-          ? `data:image/png;base64,${shelterLogoBase64}`
-          : shelterLogoBase64);
+      const cleanBase64 = facilityLogoBase64.startsWith('data:image')
+        ? facilityLogoBase64
+        : (facilityLogoBase64.startsWith('/9j/') || facilityLogoBase64.startsWith('iVBORw0KG')
+          ? `data:image/png;base64,${facilityLogoBase64}`
+          : facilityLogoBase64);
 
       doc.addImage(cleanBase64, 'PNG', rightLogoX - logoSize, yPos - logoSize / 2, logoSize, logoSize);
     } catch (error) {
@@ -236,51 +236,51 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
     }
   }
 
-  // Title and shelter info – vertically aligned with logo, horizontally centered (same as before)
-  if (currentShelter) {
+  // Title and facility info – vertically aligned with logo, horizontally centered (same as before)
+  if (currentFacility) {
     const contentStartY = yPos - logoSize / 2 + 5;
 
-    const shelterName = currentShelter.name || '';
-    const dhsId = currentShelter.dhsid || '';
-    const code = currentShelter.code || '';
-    const shelterTitle = [shelterName, dhsId ? `(${dhsId})` : '', code ? `- ${code}` : ''].filter(Boolean).join(' ');
+    const facilityName = currentFacility.name || '';
+    const dhsId = currentFacility.dhsid || '';
+    const code = currentFacility.code || '';
+    const facilityTitle = [facilityName, dhsId ? `(${dhsId})` : '', code ? `- ${code}` : ''].filter(Boolean).join(' ');
 
     doc.setFontSize(14);
     doc.setFont('helvetica', 'bold');
-    const titleWidth = doc.getTextWidth(shelterTitle);
-    doc.text(shelterTitle, (pageWidth - titleWidth) / 2, contentStartY);
-    let shelterY = contentStartY + 6;
+    const titleWidth = doc.getTextWidth(facilityTitle);
+    doc.text(facilityTitle, (pageWidth - titleWidth) / 2, contentStartY);
+    let facilityY = contentStartY + 6;
 
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
     const addressParts = [];
-    if (currentShelter.address) addressParts.push(currentShelter.address);
-    if (currentShelter.city) addressParts.push(currentShelter.city);
-    if (currentShelter.state) addressParts.push(currentShelter.state);
-    if (currentShelter.zipCode) addressParts.push(currentShelter.zipCode);
+    if (currentFacility.address) addressParts.push(currentFacility.address);
+    if (currentFacility.city) addressParts.push(currentFacility.city);
+    if (currentFacility.state) addressParts.push(currentFacility.state);
+    if (currentFacility.zipCode) addressParts.push(currentFacility.zipCode);
     const addressLine = addressParts.join(', ');
 
     if (addressLine) {
       const addressWidth = doc.getTextWidth(addressLine);
-      doc.text(addressLine, (pageWidth - addressWidth) / 2, shelterY);
-      shelterY += 5;
+      doc.text(addressLine, (pageWidth - addressWidth) / 2, facilityY);
+      facilityY += 5;
     }
 
-    if (currentShelter.phone) {
-      const formattedPhone = formatPhoneNumber(currentShelter.phone);
+    if (currentFacility.phone) {
+      const formattedPhone = formatPhoneNumber(currentFacility.phone);
       const phoneLine = `+1 ${formattedPhone}`;
       const phoneWidth = doc.getTextWidth(phoneLine);
-      doc.text(phoneLine, (pageWidth - phoneWidth) / 2, shelterY);
-      shelterY += 5;
+      doc.text(phoneLine, (pageWidth - phoneWidth) / 2, facilityY);
+      facilityY += 5;
     }
 
-    if (currentShelter.email) {
-      const emailWidth = doc.getTextWidth(currentShelter.email);
-      doc.text(currentShelter.email, (pageWidth - emailWidth) / 2, shelterY);
-      shelterY += 5;
+    if (currentFacility.email) {
+      const emailWidth = doc.getTextWidth(currentFacility.email);
+      doc.text(currentFacility.email, (pageWidth - emailWidth) / 2, facilityY);
+      facilityY += 5;
     }
 
-    yPos = shelterY;
+    yPos = facilityY;
   } else {
     // Title centered and underlined for admin
     doc.setFontSize(16);
@@ -296,13 +296,13 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
     yPos += 6;
   }
 
-  // Admin logo at bottom removed for shelter users
+  // Admin logo at bottom removed for facility users
 
   return {
     yPos: yPos + 4,
     adminLogoBase64,
-    shelterLogoBase64,
-    currentShelter,
+    facilityLogoBase64,
+    currentFacility,
   };
 }
 
@@ -310,7 +310,7 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
  * Add standardized footer to PDF
  */
 export interface PDFFooterOptions {
-  organizationName: string; // "Ezattain" for admin, shelter name for shelter users
+  organizationName: string; // "Ezattain" for admin, facility name for facility users
   reportType: string; // e.g., "Attendance Report", "Clients Report", etc.
   format?: 'horizontal' | 'column'; // Footer format: horizontal (default) or column (stacked vertically)
 }

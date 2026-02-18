@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 import { addDevice, getDevices, getDeviceStatus, updateDevice, deleteDevice, requestDeviceDeletion, type AddDeviceRequest, type UpdateDeviceRequest, type Device, getDeviceTypeLabel } from '@/lib/api/machines';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { getDepartments, syncDepartments } from '@/lib/api/departments';
-import { getShelters } from '@/lib/api/shelters';
+import { getFacilities } from '@/lib/api/facilities';
 import Modal from '@/components/Modal';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
@@ -32,8 +32,8 @@ export default function MachinesPage() {
     const [updateError, setUpdateError] = useState<string | null>(null);
     const [selectedDevice, setSelectedDevice] = useState<Device | null>(null);
     const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([]);
-    const [shelters, setShelters] = useState<Array<{ _id: string; name: string; customerId?: number }>>([]);
-    const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+    const [facilities, setFacilities] = useState<Array<{ _id: string; name: string; customerId?: number }>>([]);
+    const [selectedFacilityId, setSelectedFacilityId] = useState<string>('');
     const [formData, setFormData] = useState<AddDeviceRequest>({
         series: '',
         type: 9, // Default to AI dynamic face machine
@@ -50,7 +50,7 @@ export default function MachinesPage() {
         machineType: '',
         machineFor: '',
         location: '',
-        shelterId: '',
+        facilityId: '',
         departmentIds: [],
     });
 
@@ -59,7 +59,7 @@ export default function MachinesPage() {
     const [deviceToDelete, setDeviceToDelete] = useState<Device | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
 
-    // Fetch departments, shelters and devices on mount (with auto-sync for departments)
+    // Fetch departments, facilities and devices on mount (with auto-sync for departments)
     useEffect(() => {
         const initializeData = async () => {
             // First sync departments from live server to database
@@ -70,30 +70,30 @@ export default function MachinesPage() {
                 // Continue even if sync fails so page still works with existing data
             }
 
-            // Then fetch latest departments and shelters
+            // Then fetch latest departments and facilities
             await fetchDepartments();
-            await fetchShelters();
+            await fetchFacilities();
 
-            // For shelter users, set their shelter ID
-            if (user?.role === 'shelter' && user?.shelterId) {
-                setSelectedShelterId(user.shelterId);
+            // For facility users, set their facility ID
+            if (user?.role === 'facility' && user?.facilityId) {
+                setSelectedFacilityId(user.facilityId);
             }
         };
 
         initializeData();
-    }, [user?.role, user?.shelterId]);
+    }, [user?.role, user?.facilityId]);
 
-    // Fetch devices when shelter filter changes
+    // Fetch devices when facility filter changes
     useEffect(() => {
         fetchDevices();
-    }, [selectedShelterId]);
+    }, [selectedFacilityId]);
 
     const fetchDevices = async () => {
         setIsLoading(true);
         try {
-            // Use shelterId from filter, or user's shelterId for shelter users
-            const shelterIdToUse = selectedShelterId || (user?.role === 'shelter' && user?.shelterId ? user.shelterId : undefined);
-            const response = await getDevices(shelterIdToUse);
+            // Use facilityId from filter, or user's facilityId for facility users
+            const facilityIdToUse = selectedFacilityId || (user?.role === 'facility' && user?.facilityId ? user.facilityId : undefined);
+            const response = await getDevices(facilityIdToUse);
             if (response.error) {
                 toast.error(response.error);
                 return;
@@ -130,15 +130,15 @@ export default function MachinesPage() {
         }
     };
 
-    const fetchShelters = async () => {
+    const fetchFacilities = async () => {
         try {
-            const response = await getShelters();
+            const response = await getFacilities();
             if (response.data?.data) {
-                const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
-                setShelters(sheltersData.map(s => ({ _id: s._id, name: s.name })));
+                const facilitiesData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+                setFacilities(facilitiesData.map(s => ({ _id: s._id, name: s.name })));
             }
         } catch (err) {
-            console.error('Failed to fetch shelters:', err);
+            console.error('Failed to fetch facilities:', err);
         }
     };
 
@@ -175,11 +175,11 @@ export default function MachinesPage() {
 
     const handleOpenUpdateModal = (device: Device) => {
         setSelectedDevice(device);
-        // Find shelter ID from device.shelterId or by matching customerId
-        let shelterId = device.shelterId || '';
-        if (!shelterId) {
-            const matchingShelter = shelters.find(s => s.customerId === device.customerId || s._id === device.customerId?.toString());
-            shelterId = matchingShelter?._id || '';
+        // Find facility ID from device.facilityId or by matching customerId
+        let facilityId = device.facilityId || '';
+        if (!facilityId) {
+            const matchingFacility = facilities.find(s => s.customerId === device.customerId || s._id === device.customerId?.toString());
+            facilityId = matchingFacility?._id || '';
         }
         setUpdateFormData({
             series: device.series || '',
@@ -187,7 +187,7 @@ export default function MachinesPage() {
             machineType: device.machineType || '',
             machineFor: device.machineFor || '',
             location: device.location || '',
-            shelterId: shelterId,
+            facilityId: facilityId,
             departmentIds: device.departmentIds || [],
         });
         setUpdateError(null);
@@ -204,7 +204,7 @@ export default function MachinesPage() {
             machineType: '',
             machineFor: '',
             location: '',
-            shelterId: '',
+            facilityId: '',
             departmentIds: [],
         });
     };
@@ -359,8 +359,8 @@ export default function MachinesPage() {
                     setDeviceToDelete(null);
                     await fetchDevices();
                 }
-            } else if (user?.role === 'shelter') {
-                // Shelter sends delete request to admin
+            } else if (user?.role === 'facility') {
+                // Facility sends delete request to admin
                 const response = await requestDeviceDeletion(deviceToDelete.series);
                 if (response.error) {
                     toast.error(response.error);
@@ -395,31 +395,31 @@ export default function MachinesPage() {
                 <p className="text-gray-600 dark:text-gray-400">Manage devices and their assignments</p>
             </div>
 
-            {/* Shelter Filter */}
+            {/* Facility Filter */}
             <div className="mb-6 bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
                 <div className="flex flex-col sm:flex-row gap-4 items-end">
                     {user?.role === 'admin' && (
                         <div className="w-full sm:w-60">
                             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Shelter
+                                Facility
                             </label>
                             <select
-                                value={selectedShelterId}
-                                onChange={(e) => setSelectedShelterId(e.target.value)}
+                                value={selectedFacilityId}
+                                onChange={(e) => setSelectedFacilityId(e.target.value)}
                                 className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                             >
-                                <option value="">All Shelters</option>
-                                {shelters.map((shelter) => (
-                                    <option key={shelter._id} value={shelter._id}>
-                                        {shelter.name}
+                                <option value="">All Facilities</option>
+                                {facilities.map((facility) => (
+                                    <option key={facility._id} value={facility._id}>
+                                        {facility.name}
                                     </option>
                                 ))}
                             </select>
                         </div>
                     )}
-                    {selectedShelterId && (
+                    {selectedFacilityId && (
                         <button
-                            onClick={() => setSelectedShelterId('')}
+                            onClick={() => setSelectedFacilityId('')}
                             className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors whitespace-nowrap"
                         >
                             Reset Filter
@@ -476,7 +476,7 @@ export default function MachinesPage() {
                                     Departments
                                 </th>
                                 <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                    Shelter
+                                    Facility
                                 </th>
                                 <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                     Status
@@ -538,9 +538,9 @@ export default function MachinesPage() {
                                                 {device.departmentIds.length > 0 ? device.departmentIds.join(', ') : '-'}
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                {device.shelterName || (() => {
-                                                    const shelter = shelters.find(s => s.customerId === device.customerId || s._id === device.customerId?.toString());
-                                                    return shelter ? shelter.name : `Customer ID: ${device.customerId}`;
+                                                {device.facilityName || (() => {
+                                                    const facility = facilities.find(s => s.customerId === device.customerId || s._id === device.customerId?.toString());
+                                                    return facility ? facility.name : `Customer ID: ${device.customerId}`;
                                                 })()}
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap">
@@ -611,7 +611,7 @@ export default function MachinesPage() {
                                                             Update
                                                         </button>
                                                     )}
-                                                    {(user?.role === 'admin' || user?.role === 'shelter') && (
+                                                    {(user?.role === 'admin' || user?.role === 'facility') && (
                                                         <button
                                                             onClick={() => handleDeleteClick(device)}
                                                             className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-md transition-colors"
@@ -1005,17 +1005,17 @@ export default function MachinesPage() {
                     {user?.role === 'admin' && (
                         <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Shelter
+                                Facility
                             </label>
                             <select
-                                value={updateFormData.shelterId || ''}
-                                onChange={(e) => setUpdateFormData({ ...updateFormData, shelterId: e.target.value })}
+                                value={updateFormData.facilityId || ''}
+                                onChange={(e) => setUpdateFormData({ ...updateFormData, facilityId: e.target.value })}
                                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                             >
-                                <option value="">Select Shelter</option>
-                                {shelters.map((shelter) => (
-                                    <option key={shelter._id} value={shelter._id}>
-                                        {shelter.name}
+                                <option value="">Select Facility</option>
+                                {facilities.map((facility) => (
+                                    <option key={facility._id} value={facility._id}>
+                                        {facility.name}
                                     </option>
                                 ))}
                             </select>

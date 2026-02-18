@@ -2,11 +2,11 @@
 
 import { Download, Building2, BedDouble, Users, TrendingUp, AlertTriangle } from "lucide-react";
 import { useState, useEffect } from "react";
-import { getOccupancyReport, type OccupancyReportData, type ShelterBreakdown } from "@/lib/api/dashboard";
+import { getOccupancyReport, type OccupancyReportData, type FacilityBreakdown } from "@/lib/api/dashboard";
 import toast from "react-hot-toast";
 
 const OccupancyReport = () => {
-    const [selectedShelter, setSelectedShelter] = useState("all");
+    const [selectedFacility, setSelectedFacility] = useState("all");
     const [selectedPeriod, setSelectedPeriod] = useState("month");
     const [data, setData] = useState<OccupancyReportData | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -48,11 +48,11 @@ const OccupancyReport = () => {
         { label: "Occupancy Rate", value: `${data.stats.occupancyRate}%`, icon: TrendingUp, color: "bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400" },
     ] : [];
 
-    // Filter shelter breakdown based on selection if needed
-    // The API returns all shelters. If we want client-side filtering:
-    const filteredShelters = data ? (selectedShelter === 'all'
-        ? data.breakdown.byShelter
-        : data.breakdown.byShelter.filter((s: ShelterBreakdown) => s._id === selectedShelter)
+    // Filter facility breakdown based on selection if needed
+    // The API returns all facilities. If we want client-side filtering:
+    const filteredFacilities = data ? (selectedFacility === 'all'
+        ? data.breakdown.byFacility
+        : data.breakdown.byFacility.filter((s: FacilityBreakdown) => s._id === selectedFacility)
     ) : [];
 
     return (
@@ -60,17 +60,17 @@ const OccupancyReport = () => {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
                     <h1 className="text-2xl lg:text-3xl font-bold text-gray-900 dark:text-white">Occupancy Report</h1>
-                    <p className="text-gray-500 dark:text-gray-400 mt-1">Shelter occupancy analytics and trends</p>
+                    <p className="text-gray-500 dark:text-gray-400 mt-1">Facility occupancy analytics and trends</p>
                 </div>
                 {/* <div className="flex items-center gap-3">
                     <select
-                        value={selectedShelter}
-                        onChange={(e) => setSelectedShelter(e.target.value)}
+                        value={selectedFacility}
+                        onChange={(e) => setSelectedFacility(e.target.value)}
                         className="bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 w-40"
                     >
-                        <option value="all">All Shelters</option>
-                        {data?.breakdown.byShelter.map((shelter: ShelterBreakdown) => (
-                            <option key={shelter._id} value={shelter._id}>{shelter.name}</option>
+                        <option value="all">All Facilities</option>
+                        {data?.breakdown.byFacility.map((facility: FacilityBreakdown) => (
+                            <option key={facility._id} value={facility._id}>{facility.name}</option>
                         ))}
                     </select>
 
@@ -112,30 +112,30 @@ const OccupancyReport = () => {
             )}
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Shelter Breakdown */}
+                {/* Facility Breakdown */}
                 {data && (
                     <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700">
                         <div className="p-6 border-b border-gray-200 dark:border-gray-700">
                             <h3 className="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white">
                                 <Building2 className="w-5 h-5" />
-                                Shelter Breakdown
+                                Facility Breakdown
                             </h3>
                         </div>
                         <div className="p-6">
                             <div className="space-y-4">
-                                {filteredShelters.map((shelter) => (
-                                    <div key={shelter.name} className="space-y-2">
+                                {filteredFacilities.map((facility) => (
+                                    <div key={facility.name} className="space-y-2">
                                         <div className="flex items-center justify-between">
-                                            <span className="font-medium text-gray-900 dark:text-white">{shelter.name}</span>
+                                            <span className="font-medium text-gray-900 dark:text-white">{facility.name}</span>
                                             <span className="text-sm text-gray-500 dark:text-gray-400">
-                                                {shelter.occupied}/{shelter.totalCapacity} beds ({shelter.occupancyRate}%)
+                                                {facility.occupied}/{facility.totalCapacity} beds ({facility.occupancyRate}%)
                                             </span>
                                         </div>
                                         <div className="h-3 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
                                             <div
-                                                className={`h-full rounded-full transition-all ${shelter.occupancyRate >= 90 ? "bg-red-500" : shelter.occupancyRate >= 75 ? "bg-amber-500" : "bg-green-500"
+                                                className={`h-full rounded-full transition-all ${facility.occupancyRate >= 90 ? "bg-red-500" : facility.occupancyRate >= 75 ? "bg-amber-500" : "bg-green-500"
                                                     }`}
-                                                style={{ width: `${shelter.occupancyRate}%` }}
+                                                style={{ width: `${facility.occupancyRate}%` }}
                                             />
                                         </div>
                                     </div>

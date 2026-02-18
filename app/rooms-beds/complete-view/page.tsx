@@ -7,7 +7,7 @@ import { getCompleteRoomsData, type CompleteRoomsData, type CompleteRoom, type C
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import { getMe } from '@/lib/api/employees';
 import { useAuth } from '@/contexts/AuthContext';
-import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
+import { getFacilities, getFacilityById, getCurrentFacility, type Facility } from '@/lib/api/facilities';
 import moment from 'moment';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -19,35 +19,35 @@ export default function CompleteRoomsViewPage() {
     const [isLoading, setIsLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
     const [filterFloor, setFilterFloor] = useState<string>('all');
-    const [shelters, setShelters] = useState<Shelter[]>([]);
-    const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+    const [facilities, setFacilities] = useState<Facility[]>([]);
+    const [selectedFacilityId, setSelectedFacilityId] = useState<string>('');
 
-    // Fetch shelters on mount
+    // Fetch facilities on mount
     useEffect(() => {
-        const fetchShelters = async () => {
+        const fetchFacilities = async () => {
             try {
-                const response = await getShelters();
+                const response = await getFacilities();
                 if (response.error) {
-                    console.error('Failed to fetch shelters:', response.error);
+                    console.error('Failed to fetch facilities:', response.error);
                 } else if (response.data?.data) {
-                    const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
-                    setShelters(sheltersData);
+                    const facilitiesData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+                    setFacilities(facilitiesData);
 
-                    // For shelter users, find and set their shelter
-                    if (user?.role === 'shelter' && user?.name) {
-                        const userShelter = sheltersData.find(
-                            (shelter) => shelter.name.toLowerCase() === user.name.toLowerCase()
+                    // For facility users, find and set their facility
+                    if (user?.role === 'facility' && user?.name) {
+                        const userFacility = facilitiesData.find(
+                            (facility) => facility.name.toLowerCase() === user.name.toLowerCase()
                         );
-                        if (userShelter?._id) {
-                            setSelectedShelterId(userShelter._id);
+                        if (userFacility?._id) {
+                            setSelectedFacilityId(userFacility._id);
                         }
                     }
                 }
             } catch (error) {
-                console.error('Error fetching shelters:', error);
+                console.error('Error fetching facilities:', error);
             }
         };
-        fetchShelters();
+        fetchFacilities();
     }, [user?.role, user?.name]);
 
     useEffect(() => {
@@ -173,68 +173,68 @@ export default function CompleteRoomsViewPage() {
 
             const generatedByName = user?.name || 'Admin';
 
-            // Fetch shelter details and logos for PDF header (admin, shelter, employee)
-            let customShelter: Shelter | undefined;
+            // Fetch facility details and logos for PDF header (admin, facility, employee)
+            let customFacility: Facility | undefined;
             let adminOrganisationLogo: string | null = null;
-            let adminShelterLogo: string | null = null;
+            let adminFacilityLogo: string | null = null;
             let adminOrganisationName: string | null = null;
-            let employeeShelterLogo: string | null = null;
+            let employeeFacilityLogo: string | null = null;
             let employeeOrganisationLogo: string | null = null;
             let employeeOrganisationName: string | null = null;
-            let shelterUserLogo: string | null = null;
-            let shelterOrganisationName: string | null = null;
+            let facilityUserLogo: string | null = null;
+            let facilityOrganisationName: string | null = null;
 
-            if (user?.role === 'admin' && selectedShelterId) {
+            if (user?.role === 'admin' && selectedFacilityId) {
                 try {
-                    const shelterRes = await getShelterById(selectedShelterId);
-                    if (shelterRes.data) customShelter = shelterRes.data;
-                    const { getShelterLogo } = await import('@/lib/api/logos');
-                    const shelterLogoResponse = await getShelterLogo(selectedShelterId);
-                    if (shelterLogoResponse.data) {
-                        adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
-                        adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
-                        adminOrganisationName = (shelterLogoResponse.data as any).organisationName || null;
+                    const facilityRes = await getFacilityById(selectedFacilityId);
+                    if (facilityRes.data) customFacility = facilityRes.data;
+                    const { getFacilityLogo } = await import('@/lib/api/logos');
+                    const facilityLogoResponse = await getFacilityLogo(selectedFacilityId);
+                    if (facilityLogoResponse.data) {
+                        adminOrganisationLogo = (facilityLogoResponse.data as any).organisationLogo || null;
+                        adminFacilityLogo = facilityLogoResponse.data.logo || facilityLogoResponse.data.file || null;
+                        adminOrganisationName = (facilityLogoResponse.data as any).organisationName || null;
                     }
                 } catch (error) {
-                    console.error('Failed to fetch shelter details/logos for PDF:', error);
+                    console.error('Failed to fetch facility details/logos for PDF:', error);
                 }
-            } else if (user?.role === 'shelter' && user?.shelterId) {
+            } else if (user?.role === 'facility' && user?.facilityId) {
                 try {
-                    const shelterResponse = await getCurrentShelter();
-                    if (shelterResponse.data) {
-                        customShelter = shelterResponse.data;
-                        shelterUserLogo = (shelterResponse.data as any).logo || null;
-                        shelterOrganisationName = (shelterResponse.data as any).organisationId?.name || null;
+                    const facilityResponse = await getCurrentFacility();
+                    if (facilityResponse.data) {
+                        customFacility = facilityResponse.data;
+                        facilityUserLogo = (facilityResponse.data as any).logo || null;
+                        facilityOrganisationName = (facilityResponse.data as any).organisationId?.name || null;
                     }
-                    if (!shelterUserLogo) {
-                        const { getShelterLogo } = await import('@/lib/api/logos');
-                        const logoRes = await getShelterLogo(user.shelterId);
-                        if (logoRes.data) shelterUserLogo = logoRes.data.logo || logoRes.data.file || null;
+                    if (!facilityUserLogo) {
+                        const { getFacilityLogo } = await import('@/lib/api/logos');
+                        const logoRes = await getFacilityLogo(user.facilityId);
+                        if (logoRes.data) facilityUserLogo = logoRes.data.logo || logoRes.data.file || null;
                     }
                 } catch (error) {
-                    console.error('Failed to fetch shelter for PDF:', error);
+                    console.error('Failed to fetch facility for PDF:', error);
                 }
             } else if (user?.role === 'employee' || user?.role === 'staff') {
                 try {
                     const meRes = await getMe();
-                    if (meRes.data?.shelterId && typeof meRes.data.shelterId === 'object') {
-                        const shelterId = meRes.data.shelterId as any;
-                        customShelter = shelterId;
-                        employeeOrganisationLogo = shelterId.organisationId?.logo || null;
-                        employeeShelterLogo = shelterId.logo || null;
-                        employeeOrganisationName = shelterId.organisationId?.name || null;
+                    if (meRes.data?.facilityId && typeof meRes.data.facilityId === 'object') {
+                        const facilityId = meRes.data.facilityId as any;
+                        customFacility = facilityId;
+                        employeeOrganisationLogo = facilityId.organisationId?.logo || null;
+                        employeeFacilityLogo = facilityId.logo || null;
+                        employeeOrganisationName = facilityId.organisationId?.name || null;
                     }
-                    if (!customShelter?.address && meRes.data?.shelterId) {
-                        const sid = typeof meRes.data.shelterId === 'object' ? (meRes.data.shelterId as any)._id : meRes.data.shelterId;
-                        const shelterRes = await getShelterById(sid);
-                        if (shelterRes.data) customShelter = shelterRes.data;
+                    if (!customFacility?.address && meRes.data?.facilityId) {
+                        const sid = typeof meRes.data.facilityId === 'object' ? (meRes.data.facilityId as any)._id : meRes.data.facilityId;
+                        const facilityRes = await getFacilityById(sid);
+                        if (facilityRes.data) customFacility = facilityRes.data;
                     }
                 } catch (error) {
                     console.error('Failed to fetch employee profile for PDF:', error);
                 }
             }
 
-            const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
+            const { yPos: headerYPos, currentFacility } = await setupPDFHeader({
                 doc,
                 user,
                 reportTitle: 'Complete Rooms & Beds Report',
@@ -242,17 +242,17 @@ export default function CompleteRoomsViewPage() {
                 pageHeight,
                 headerY: 15,
                 hideAdminLogo: true,
-                useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
+                useFacilityLogoOnLeft: user?.role === 'facility' || user?.role === 'employee' || user?.role === 'staff',
                 customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null,
-                customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || null,
-                customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
-                selectedShelterId: user?.role === 'admin' ? (selectedShelterId || undefined) : undefined,
-                customShelter: customShelter || undefined,
+                customRightLogo: adminFacilityLogo || employeeFacilityLogo || facilityUserLogo || null,
+                customOrganisationName: adminOrganisationName || employeeOrganisationName || facilityOrganisationName || null,
+                selectedFacilityId: user?.role === 'admin' ? (selectedFacilityId || undefined) : undefined,
+                customFacility: customFacility || undefined,
             });
 
             const organizationName = user?.role === 'admin'
                 ? 'Ezattain'
-                : (currentShelter?.name || 'Ezattain');
+                : (currentFacility?.name || 'Ezattain');
 
             // Report details section - small text (8pt, 5mm spacing)
             let yPos = headerYPos;

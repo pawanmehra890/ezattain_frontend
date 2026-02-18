@@ -5,14 +5,14 @@ import { useAuth } from '@/contexts/AuthContext';
 import toast from 'react-hot-toast';
 import {
     updateAdminPassword,
-    getShelterProfile,
-    updateShelterProfile,
+    getFacilityProfile,
+    updateFacilityProfile,
     getEmployeeProfile,
     updateEmployeeProfile,
-    type UpdateShelterProfileRequest,
+    type UpdateFacilityProfileRequest,
     type UpdateEmployeeProfileRequest,
 } from '@/lib/api/profile';
-import { uploadShelterLogo, getShelterLogo, uploadAdminLogo, getAdminLogo } from '@/lib/api/logos';
+import { uploadFacilityLogo, getFacilityLogo, uploadAdminLogo, getAdminLogo } from '@/lib/api/logos';
 import { getDepartments, type Department } from '@/lib/api/departments';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 import { filterNumbersFromName } from '@/lib/utils/nameValidation';
@@ -31,8 +31,8 @@ export default function ProfilePage() {
     const [adminProfilePicture, setAdminProfilePicture] = useState<string | null>(null);
     const [isUploadingAdminPicture, setIsUploadingAdminPicture] = useState(false);
 
-    // Shelter state
-    const [shelterData, setShelterData] = useState<UpdateShelterProfileRequest>({
+    // Facility state
+    const [facilityData, setFacilityData] = useState<UpdateFacilityProfileRequest>({
         name: '',
         address: '',
         city: '',
@@ -45,13 +45,13 @@ export default function ProfilePage() {
         customerId: '',
         dhsid: '',
     });
-    const [shelterCurrentPassword, setShelterCurrentPassword] = useState('');
-    const [shelterPassword, setShelterPassword] = useState('');
-    const [shelterConfirmPassword, setShelterConfirmPassword] = useState('');
+    const [facilityCurrentPassword, setFacilityCurrentPassword] = useState('');
+    const [facilityPassword, setFacilityPassword] = useState('');
+    const [facilityConfirmPassword, setFacilityConfirmPassword] = useState('');
     const [profileLogo, setProfileLogo] = useState<string | null>(null);
     const [isUploadingLogo, setIsUploadingLogo] = useState(false);
-    const [shelterLogo, setShelterLogo] = useState<string | null>(null);
-    const [isUploadingShelterLogo, setIsUploadingShelterLogo] = useState(false);
+    const [facilityLogo, setFacilityLogo] = useState<string | null>(null);
+    const [isUploadingFacilityLogo, setIsUploadingFacilityLogo] = useState(false);
 
     // Email Settings state
     const [emailSettings, setEmailSettings] = useState({
@@ -104,12 +104,12 @@ export default function ProfilePage() {
                     } catch (error) {
                         console.error('Failed to fetch admin logo:', error);
                     }
-                } else if (user.role === 'shelter') {
-                    const profile = await getShelterProfile();
+                } else if (user.role === 'facility') {
+                    const profile = await getFacilityProfile();
                     // Format phone number for display
                     const phoneValue = profile.phone || '';
                     const formattedPhone = phoneValue ? formatPhoneNumber(phoneValue) : '';
-                    setShelterData({
+                    setFacilityData({
                         name: profile.name || '',
                         address: profile.address || '',
                         city: profile.city || '',
@@ -131,28 +131,28 @@ export default function ProfilePage() {
                         setProfileLogo(logoData);
                     }
 
-                    // Set shelter logo if it exists in profile response (for shelter logo section)
+                    // Set facility logo if it exists in profile response (for facility logo section)
                     if (profile.logo) {
                         // Handle both URL and base64 formats
                         const logoData = profile.logo.startsWith('data:') || profile.logo.startsWith('http')
                             ? profile.logo
                             : `data:image/png;base64,${profile.logo}`;
-                        setShelterLogo(logoData);
-                    } else if (user.shelterId) {
+                        setFacilityLogo(logoData);
+                    } else if (user.facilityId) {
                         // If logo not in profile response, fetch it separately
                         try {
-                            const logoResponse = await getShelterLogo(user.shelterId);
+                            const logoResponse = await getFacilityLogo(user.facilityId);
                             if (logoResponse.data) {
                                 const logo = logoResponse.data.logo || logoResponse.data.file;
                                 if (logo) {
                                     const logoData = logo.startsWith('data:') || logo.startsWith('http')
                                         ? logo
                                         : `data:image/png;base64,${logo}`;
-                                    setShelterLogo(logoData);
+                                    setFacilityLogo(logoData);
                                 }
                             }
                         } catch (error) {
-                            console.error('Failed to fetch shelter logo:', error);
+                            console.error('Failed to fetch facility logo:', error);
                         }
                     }
 
@@ -239,27 +239,27 @@ export default function ProfilePage() {
         }
     };
 
-    const handleShelterProfileUpdate = async (e: React.FormEvent) => {
+    const handleFacilityProfileUpdate = async (e: React.FormEvent) => {
         e.preventDefault();
 
         setIsSaving(true);
         try {
-            const updateData: UpdateShelterProfileRequest = {
-                name: shelterData.name,
-                address: shelterData.address,
-                city: shelterData.city,
-                phone: removePhoneFormatting(shelterData.phone || ''),
-                state: shelterData.state,
-                zipCode: shelterData.zipCode,
-                email: shelterData.email,
-                billingEmail: shelterData.billingEmail,
-                token: shelterData.token,
-                customerId: shelterData.customerId,
-                dhsid: shelterData.dhsid,
+            const updateData: UpdateFacilityProfileRequest = {
+                name: facilityData.name,
+                address: facilityData.address,
+                city: facilityData.city,
+                phone: removePhoneFormatting(facilityData.phone || ''),
+                state: facilityData.state,
+                zipCode: facilityData.zipCode,
+                email: facilityData.email,
+                billingEmail: facilityData.billingEmail,
+                token: facilityData.token,
+                customerId: facilityData.customerId,
+                dhsid: facilityData.dhsid,
                 ...(profileLogo && { profileLogo }),
             };
 
-            await updateShelterProfile(updateData);
+            await updateFacilityProfile(updateData);
             toast.success('Profile updated successfully');
         } catch (error: any) {
             console.error('Failed to update profile:', error);
@@ -305,11 +305,11 @@ export default function ProfilePage() {
                     // If dimensions are more than 250px, allow upload
                     if (width > 250 || height > 250) {
                         try {
-                            await updateShelterProfile({ profileLogo: base64Data });
+                            await updateFacilityProfile({ profileLogo: base64Data });
                             setProfileLogo(base64String); // Store full data URL for display
                             // Update localStorage so it shows in profile button immediately
                             if (typeof window !== 'undefined') {
-                                localStorage.setItem('shelter_profile_logo', base64String);
+                                localStorage.setItem('facility_profile_logo', base64String);
                             }
                             toast.success('Profile image updated successfully!');
                         } catch (error: any) {
@@ -340,20 +340,20 @@ export default function ProfilePage() {
         }
     };
 
-    const handleShelterPasswordUpdate = async (e: React.FormEvent) => {
+    const handleFacilityPasswordUpdate = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (!shelterCurrentPassword || !shelterPassword || !shelterConfirmPassword) {
+        if (!facilityCurrentPassword || !facilityPassword || !facilityConfirmPassword) {
             toast.error('Please fill in all password fields');
             return;
         }
 
-        if (shelterPassword !== shelterConfirmPassword) {
+        if (facilityPassword !== facilityConfirmPassword) {
             toast.error('Passwords do not match');
             return;
         }
 
-        const validation = validatePasswordStrength(shelterPassword);
+        const validation = validatePasswordStrength(facilityPassword);
         if (!validation.isValid) {
             setPasswordValidation(validation);
             toast.error(validation.message);
@@ -362,11 +362,11 @@ export default function ProfilePage() {
 
         setIsUpdatingPassword(true);
         try {
-            await updateShelterProfile({ currentPassword: shelterCurrentPassword, password: shelterPassword });
+            await updateFacilityProfile({ currentPassword: facilityCurrentPassword, password: facilityPassword });
             toast.success('Password updated successfully');
-            setShelterCurrentPassword('');
-            setShelterPassword('');
-            setShelterConfirmPassword('');
+            setFacilityCurrentPassword('');
+            setFacilityPassword('');
+            setFacilityConfirmPassword('');
             setPasswordValidation(null);
         } catch (error: any) {
             console.error('Failed to update password:', error);
@@ -499,7 +499,7 @@ export default function ProfilePage() {
 
         setIsSavingEmailSettings(true);
         try {
-            await updateShelterProfile({
+            await updateFacilityProfile({
                 fromEmail: emailSettings.fromEmail,
                 fromName: emailSettings.fromName,
             });
@@ -587,8 +587,8 @@ export default function ProfilePage() {
         }
     };
 
-    // Handle shelter logo upload
-    const handleShelterLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    // Handle facility logo upload
+    const handleFacilityLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
 
@@ -605,12 +605,12 @@ export default function ProfilePage() {
             return;
         }
 
-        if (!user?.shelterId) {
-            toast.error('Shelter ID is required. Please refresh the page or contact support.');
+        if (!user?.facilityId) {
+            toast.error('Facility ID is required. Please refresh the page or contact support.');
             return;
         }
 
-        setIsUploadingShelterLogo(true);
+        setIsUploadingFacilityLogo(true);
         try {
             // Convert file to base64
             const reader = new FileReader();
@@ -628,42 +628,42 @@ export default function ProfilePage() {
                     // If dimensions are more than 250px, allow upload
                     if (width > 250 || height > 250) {
                         try {
-                            const response = await uploadShelterLogo(base64Data, user.shelterId);
+                            const response = await uploadFacilityLogo(base64Data, user.facilityId);
                             if (response.error) {
                                 toast.error(response.error);
                             } else {
-                                setShelterLogo(base64String); // Store full data URL for display
+                                setFacilityLogo(base64String); // Store full data URL for display
                                 // Update localStorage
                                 if (typeof window !== 'undefined') {
-                                    localStorage.setItem('shelter_logo', base64String);
+                                    localStorage.setItem('facility_logo', base64String);
                                 }
                                 toast.success('Logo uploaded successfully!');
                             }
                         } catch (error: any) {
-                            console.error('Failed to upload shelter logo:', error);
+                            console.error('Failed to upload facility logo:', error);
                             toast.error(error.message || 'Failed to upload logo');
                         } finally {
-                            setIsUploadingShelterLogo(false);
+                            setIsUploadingFacilityLogo(false);
                         }
                     } else {
                         toast.error('Image dimensions must be greater than 250px (width or height). Current size: ' + width + 'x' + height);
-                        setIsUploadingShelterLogo(false);
+                        setIsUploadingFacilityLogo(false);
                     }
                 };
                 img.onerror = () => {
                     toast.error('Failed to load image');
-                    setIsUploadingShelterLogo(false);
+                    setIsUploadingFacilityLogo(false);
                 };
                 img.src = base64String;
             };
             reader.onerror = () => {
                 toast.error('Failed to read image file');
-                setIsUploadingShelterLogo(false);
+                setIsUploadingFacilityLogo(false);
             };
             reader.readAsDataURL(file);
         } catch (error: any) {
             toast.error(error.message || 'Failed to upload image');
-            setIsUploadingShelterLogo(false);
+            setIsUploadingFacilityLogo(false);
         }
     };
 
@@ -827,11 +827,11 @@ export default function ProfilePage() {
                 </>
             )}
 
-            {/* Shelter Profile */}
-            {user.role === 'shelter' && (
+            {/* Facility Profile */}
+            {user.role === 'facility' && (
                 <>
                     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-                        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">Shelter Profile</h2>
+                        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">Facility Profile</h2>
 
                         {/* Profile Image Upload */}
                         <div className="mb-6 pb-6 border-b border-gray-200 dark:border-gray-700">
@@ -882,16 +882,16 @@ export default function ProfilePage() {
                             </div>
                         </div>
 
-                        <form onSubmit={handleShelterProfileUpdate} className="space-y-4">
+                        <form onSubmit={handleFacilityProfileUpdate} className="space-y-4">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                                        Shelter Name *
+                                        Facility Name *
                                     </label>
                                     <input
                                         type="text"
-                                        value={shelterData.name}
-                                        onChange={(e) => setShelterData({ ...shelterData, name: e.target.value })}
+                                        value={facilityData.name}
+                                        onChange={(e) => setFacilityData({ ...facilityData, name: e.target.value })}
                                         className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                         required
                                     />
@@ -902,7 +902,7 @@ export default function ProfilePage() {
                                     </label>
                                     <input
                                         type="email"
-                                        value={shelterData.email}
+                                        value={facilityData.email}
                                         disabled={true}
                                         className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400 cursor-not-allowed"
                                     />
@@ -913,8 +913,8 @@ export default function ProfilePage() {
                                     </label>
                                     <input
                                         type="text"
-                                        value={shelterData.phone}
-                                        onChange={(e) => setShelterData({ ...shelterData, phone: formatPhoneNumber(e.target.value) })}
+                                        value={facilityData.phone}
+                                        onChange={(e) => setFacilityData({ ...facilityData, phone: formatPhoneNumber(e.target.value) })}
                                         className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                         required
                                     />
@@ -925,8 +925,8 @@ export default function ProfilePage() {
                                     </label>
                                     <input
                                         type="email"
-                                        value={shelterData.billingEmail}
-                                        onChange={(e) => setShelterData({ ...shelterData, billingEmail: e.target.value })}
+                                        value={facilityData.billingEmail}
+                                        onChange={(e) => setFacilityData({ ...facilityData, billingEmail: e.target.value })}
                                         className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                     />
                                 </div>
@@ -936,8 +936,8 @@ export default function ProfilePage() {
                                     </label>
                                     <input
                                         type="text"
-                                        value={shelterData.address}
-                                        onChange={(e) => setShelterData({ ...shelterData, address: e.target.value })}
+                                        value={facilityData.address}
+                                        onChange={(e) => setFacilityData({ ...facilityData, address: e.target.value })}
                                         className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                         required
                                     />
@@ -948,8 +948,8 @@ export default function ProfilePage() {
                                     </label>
                                     <input
                                         type="text"
-                                        value={shelterData.city}
-                                        onChange={(e) => setShelterData({ ...shelterData, city: e.target.value })}
+                                        value={facilityData.city}
+                                        onChange={(e) => setFacilityData({ ...facilityData, city: e.target.value })}
                                         className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                         required
                                     />
@@ -961,8 +961,8 @@ export default function ProfilePage() {
                                     <input
                                         required
                                         type="text"
-                                        value={shelterData.state}
-                                        onChange={(e) => setShelterData({ ...shelterData, state: e.target.value })}
+                                        value={facilityData.state}
+                                        onChange={(e) => setFacilityData({ ...facilityData, state: e.target.value })}
                                         className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                     />
                                 </div>
@@ -973,11 +973,11 @@ export default function ProfilePage() {
                                     <input
                                         required
                                         type="text"
-                                        value={shelterData.zipCode}
+                                        value={facilityData.zipCode}
                                         onChange={(e) => {
                                             // Only allow numbers and limit to 5 digits
                                             const value = e.target.value.replace(/\D/g, '').slice(0, 5);
-                                            setShelterData({ ...shelterData, zipCode: value });
+                                            setFacilityData({ ...facilityData, zipCode: value });
                                         }}
 
 
@@ -990,8 +990,8 @@ export default function ProfilePage() {
                                     </label>
                                     <input
                                         type="text"
-                                        value={shelterData.token}
-                                        onChange={(e) => setShelterData({ ...shelterData, token: e.target.value })}
+                                        value={facilityData.token}
+                                        onChange={(e) => setFacilityData({ ...facilityData, token: e.target.value })}
                                         className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                     />
                                 </div>
@@ -1001,8 +1001,8 @@ export default function ProfilePage() {
                                     </label>
                                     <input
                                         type="text"
-                                        value={shelterData.customerId}
-                                        onChange={(e) => setShelterData({ ...shelterData, customerId: e.target.value })}
+                                        value={facilityData.customerId}
+                                        onChange={(e) => setFacilityData({ ...facilityData, customerId: e.target.value })}
                                         className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                     />
                                 </div> */}
@@ -1019,12 +1019,12 @@ export default function ProfilePage() {
                                     <input
                                         required
                                         type="text"
-                                        value={shelterData.dhsid}
+                                        value={facilityData.dhsid}
 
                                         onChange={(e) => {
                                             // Only allow numbers and limit to 6 digits
                                             const value = e.target.value.slice(0, 7);
-                                            setShelterData({ ...shelterData, dhsid: value });
+                                            setFacilityData({ ...facilityData, dhsid: value });
                                         }}
                                         className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                     />
@@ -1042,15 +1042,15 @@ export default function ProfilePage() {
 
                     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
                         <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">Change Password</h2>
-                        <form onSubmit={handleShelterPasswordUpdate} className="space-y-4">
+                        <form onSubmit={handleFacilityPasswordUpdate} className="space-y-4">
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                                     Current Password
                                 </label>
                                 <input
                                     type="password"
-                                    value={shelterCurrentPassword}
-                                    onChange={(e) => setShelterCurrentPassword(e.target.value)}
+                                    value={facilityCurrentPassword}
+                                    onChange={(e) => setFacilityCurrentPassword(e.target.value)}
                                     className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                     required
                                 />
@@ -1061,9 +1061,9 @@ export default function ProfilePage() {
                                 </label>
                                 <input
                                     type="password"
-                                    value={shelterPassword}
+                                    value={facilityPassword}
                                     onChange={(e) => {
-                                        setShelterPassword(e.target.value);
+                                        setFacilityPassword(e.target.value);
                                         if (e.target.value) {
                                             setPasswordValidation(validatePasswordStrength(e.target.value));
                                         } else {
@@ -1092,8 +1092,8 @@ export default function ProfilePage() {
                                 </label>
                                 <input
                                     type="password"
-                                    value={shelterConfirmPassword}
-                                    onChange={(e) => setShelterConfirmPassword(e.target.value)}
+                                    value={facilityConfirmPassword}
+                                    onChange={(e) => setFacilityConfirmPassword(e.target.value)}
                                     className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                     required
                                 />
@@ -1110,15 +1110,15 @@ export default function ProfilePage() {
 
                     {/* Logo Upload Section */}
                     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-                        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">Shelter Logo</h2>
+                        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">Facility Logo</h2>
                         <div className="space-y-4">
                             {/* Logo Preview */}
                             <div className="flex items-center justify-center p-4 border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-900/50">
-                                {shelterLogo ? (
+                                {facilityLogo ? (
                                     <div className="w-[250px] h-[250px] flex items-center justify-center">
                                         <img
-                                            src={shelterLogo}
-                                            alt="Shelter Logo"
+                                            src={facilityLogo}
+                                            alt="Facility Logo"
                                             className="w-full h-full object-cover rounded-lg"
                                         />
                                     </div>
@@ -1137,8 +1137,8 @@ export default function ProfilePage() {
                                 <input
                                     type="file"
                                     accept="image/*"
-                                    onChange={handleShelterLogoUpload}
-                                    disabled={isUploadingShelterLogo}
+                                    onChange={handleFacilityLogoUpload}
+                                    disabled={isUploadingFacilityLogo}
                                     className="block w-full text-sm text-gray-500 dark:text-gray-400
                                         file:mr-4 file:py-2 file:px-4
                                         file:rounded-md file:border-0
@@ -1152,7 +1152,7 @@ export default function ProfilePage() {
                                 <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
                                     Upload a logo image (Max 5MB). Image dimensions must be greater than 250px (width or height). Supported formats: JPG, PNG, GIF
                                 </p>
-                                {isUploadingShelterLogo && (
+                                {isUploadingFacilityLogo && (
                                     <p className="mt-2 text-sm text-blue-600 dark:text-blue-400">
                                         Uploading logo...
                                     </p>

@@ -24,7 +24,7 @@ export interface CreatePassResponse {
 export interface PassRecord {
   _id: string;
   clientId: { fullName?: string; email?: string; phone?: string } | string;
-  shelterId: { name?: string; code?: string } | string;
+  facilityId: { name?: string; code?: string } | string;
   startDate: string; // ISO
   startTime: string;
   endDate: string;

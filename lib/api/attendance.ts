@@ -33,9 +33,9 @@ export interface AttendanceRecord {
     assignedRoomNumber?: string; // Assigned room number
     assignedBedNumber?: string; // Assigned bed number
     entryType?: string; // e.g., "Manually Added"
-    shelterName?: string; // Shelter name
+    facilityName?: string; // Facility name
     createdByName?: string; // Who created the record
-    createdByType?: string; // "employee" | "shelter" | "admin"
+    createdByType?: string; // "employee" | "facility" | "admin"
 }
 
 export interface AttendanceResponse {
@@ -64,7 +64,7 @@ export interface GetAttendanceRecordsParams {
     checkIn?: boolean;
     bedNumber?: string; // Bed number filter
     roomNumber?: string; // Room number filter
-    shelterId?: string; // Shelter ID filter
+    facilityId?: string; // Facility ID filter
     roomId?: string; // Room ID filter
     meals?: boolean; // Add 'meals' query parameter when true
     atten?: boolean; // Add 'atten' query parameter when true
@@ -333,8 +333,8 @@ export async function getAttendanceRecords(
         if (params.roomNumber) {
             queryString += `&roomNumber=${encodeURIComponent(params.roomNumber)}`;
         }
-        if (params.shelterId) {
-            queryString += `&shelterId=${encodeURIComponent(params.shelterId)}`;
+        if (params.facilityId) {
+            queryString += `&facilityId=${encodeURIComponent(params.facilityId)}`;
         }
         if (params.roomId) {
             queryString += `&roomId=${encodeURIComponent(params.roomId)}`;
@@ -391,7 +391,7 @@ export async function getAttendanceRecords(
             entryType: row.entryType || undefined,
             createdByName: row.createdByName || undefined,
             createdByType: row.createdByType || undefined,
-            shelterName: row.shelterName || row.shelter?.name || row.shelter || row.shelterId?.name || undefined,
+            facilityName: row.facilityName || row.facility?.name || row.facility || row.facilityId?.name || undefined,
         }));
 
         return {
@@ -559,8 +559,8 @@ export async function getManualAttendanceRecords(
         if (params.roomNumber) {
             queryParams.append('roomNumber', params.roomNumber);
         }
-        if (params.shelterId) {
-            queryParams.append('shelterId', params.shelterId);
+        if (params.facilityId) {
+            queryParams.append('facilityId', params.facilityId);
         }
 
         // Call API endpoint /api/attendance/manual
@@ -609,7 +609,7 @@ export async function getManualAttendanceRecords(
                 entryType: row.entryType || undefined,
                 createdByName: row.createdByName || undefined,
                 createdByType: row.createdByType || undefined,
-                shelterName: row.shelterName || row.shelter?.name || row.shelter || row.shelterId?.name || undefined,
+                facilityName: row.facilityName || row.facility?.name || row.facility || row.facilityId?.name || undefined,
             }));
 
             return {

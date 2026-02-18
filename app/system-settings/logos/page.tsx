@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { getAdminLogo, uploadAdminLogo, getShelterLogo, uploadShelterLogo, getAllLogos, type LogoResponse } from '@/lib/api/logos';
-import { getShelters, type Shelter } from '@/lib/api/shelters';
+import { getAdminLogo, uploadAdminLogo, getFacilityLogo, uploadFacilityLogo, getAllLogos, type LogoResponse } from '@/lib/api/logos';
+import { getFacilities, type Facility } from '@/lib/api/facilities';
 import { getOrganisations, createOrganisation, updateOrganisation, deleteOrganisation, uploadOrganisationLogo, type Organisation } from '@/lib/api/organisations';
 import { useAuth } from '@/contexts/AuthContext';
 import toast from 'react-hot-toast';
@@ -11,13 +11,13 @@ import Modal from '@/components/Modal';
 export default function LogosPage() {
   const { user } = useAuth();
   const [adminLogo, setAdminLogo] = useState<string | null>(null);
-  const [shelterLogo, setShelterLogo] = useState<string | null>(null);
+  const [facilityLogo, setFacilityLogo] = useState<string | null>(null);
   const [isLoadingAdmin, setIsLoadingAdmin] = useState(false);
-  const [isLoadingShelter, setIsLoadingShelter] = useState(false);
+  const [isLoadingFacility, setIsLoadingFacility] = useState(false);
   const [isUploadingAdmin, setIsUploadingAdmin] = useState(false);
-  const [isUploadingShelter, setIsUploadingShelter] = useState(false);
-  const [shelters, setShelters] = useState<Shelter[]>([]);
-  const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+  const [isUploadingFacility, setIsUploadingFacility] = useState(false);
+  const [facilities, setFacilities] = useState<Facility[]>([]);
+  const [selectedFacilityId, setSelectedFacilityId] = useState<string>('');
   const [organisations, setOrganisations] = useState<Organisation[]>([]);
   const [isLoadingOrganisations, setIsLoadingOrganisations] = useState(false);
   const [isUploadingOrganisation, setIsUploadingOrganisation] = useState(false);
@@ -33,14 +33,14 @@ export default function LogosPage() {
   });
 
   const isAdmin = user?.role === 'admin';
-  const isShelter = user?.role === 'shelter';
+  const isFacility = user?.role === 'facility';
 
-  // Set shelterId immediately from user object if available
+  // Set facilityId immediately from user object if available
   useEffect(() => {
-    if (isShelter && user?.shelterId && !selectedShelterId) {
-      setSelectedShelterId(user.shelterId);
+    if (isFacility && user?.facilityId && !selectedFacilityId) {
+      setSelectedFacilityId(user.facilityId);
     }
-  }, [isShelter, user?.shelterId]);
+  }, [isFacility, user?.facilityId]);
 
   // Fetch organisations on mount (for admin only)
   useEffect(() => {
@@ -66,105 +66,105 @@ export default function LogosPage() {
     }
   }, [isAdmin]);
 
-  // Fetch shelters on mount (for admin and shelter users)
+  // Fetch facilities on mount (for admin and facility users)
   useEffect(() => {
-    const fetchShelters = async () => {
+    const fetchFacilities = async () => {
       try {
-        // First, try to use shelterId directly from user object
-        if (isShelter && user?.shelterId) {
-          setSelectedShelterId(user.shelterId);
+        // First, try to use facilityId directly from user object
+        if (isFacility && user?.facilityId) {
+          setSelectedFacilityId(user.facilityId);
         }
 
-        const response = await getShelters();
+        const response = await getFacilities();
         if (response.error) {
-          console.error('Failed to fetch shelters:', response.error);
-          // If we have shelterId from user, we can still proceed
-          if (isShelter && user?.shelterId) {
+          console.error('Failed to fetch facilities:', response.error);
+          // If we have facilityId from user, we can still proceed
+          if (isFacility && user?.facilityId) {
             // Try to fetch logo directly
-            fetchShelterLogo(user.shelterId);
+            fetchFacilityLogo(user.facilityId);
           }
         } else if (response.data?.data) {
-          const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
-          setShelters(sheltersData);
+          const facilitiesData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+          setFacilities(facilitiesData);
 
-          // For shelter users, prioritize shelterId from user object
-          if (isShelter) {
-            let shelterToUse: Shelter | undefined;
+          // For facility users, prioritize facilityId from user object
+          if (isFacility) {
+            let facilityToUse: Facility | undefined;
 
-            // First, try to find by shelterId from user object
-            if (user?.shelterId) {
-              shelterToUse = sheltersData.find(s => s._id === user.shelterId);
-              if (shelterToUse) {
-                setSelectedShelterId(shelterToUse._id);
-                if (shelterToUse.logo) {
-                  setShelterLogo(shelterToUse.logo);
+            // First, try to find by facilityId from user object
+            if (user?.facilityId) {
+              facilityToUse = facilitiesData.find(s => s._id === user.facilityId);
+              if (facilityToUse) {
+                setSelectedFacilityId(facilityToUse._id);
+                if (facilityToUse.logo) {
+                  setFacilityLogo(facilityToUse.logo);
                 }
               }
             }
 
             // If not found by ID, try matching by name
-            if (!shelterToUse && user?.name) {
-              const userShelter = sheltersData.find(
-                (shelter) => shelter.name.toLowerCase() === user.name.toLowerCase()
+            if (!facilityToUse && user?.name) {
+              const userFacility = facilitiesData.find(
+                (facility) => facility.name.toLowerCase() === user.name.toLowerCase()
               );
 
-              if (userShelter?._id) {
-                setSelectedShelterId(userShelter._id);
-                if (userShelter.logo) {
-                  setShelterLogo(userShelter.logo);
+              if (userFacility?._id) {
+                setSelectedFacilityId(userFacility._id);
+                if (userFacility.logo) {
+                  setFacilityLogo(userFacility.logo);
                 }
               } else {
-                console.warn('Could not find matching shelter for user:', user.name);
+                console.warn('Could not find matching facility for user:', user.name);
               }
             }
           }
         }
       } catch (error) {
-        console.error('Error fetching shelters:', error);
-        // If we have shelterId from user, we can still proceed
-        if (isShelter && user?.shelterId) {
-          fetchShelterLogo(user.shelterId);
+        console.error('Error fetching facilities:', error);
+        // If we have facilityId from user, we can still proceed
+        if (isFacility && user?.facilityId) {
+          fetchFacilityLogo(user.facilityId);
         }
       }
     };
 
-    if (isAdmin || isShelter) {
-      fetchShelters();
+    if (isAdmin || isFacility) {
+      fetchFacilities();
     }
-  }, [isAdmin, isShelter, user?.name, user?.shelterId]);
+  }, [isAdmin, isFacility, user?.name, user?.facilityId]);
 
   // Fetch logos on mount
   useEffect(() => {
     if (isAdmin) {
       fetchAllLogos();
-    } else if (isShelter) {
-      // Fetch admin logo for shelter users
+    } else if (isFacility) {
+      // Fetch admin logo for facility users
       fetchAdminLogo();
 
-      // Use shelterId from user object or selectedShelterId
-      const shelterIdToUse = user?.shelterId || selectedShelterId;
-      if (shelterIdToUse) {
-        // First check if shelter data has logo
-        const shelter = shelters.find(s => s._id === shelterIdToUse);
-        if (shelter?.logo) {
-          setShelterLogo(shelter.logo);
+      // Use facilityId from user object or selectedFacilityId
+      const facilityIdToUse = user?.facilityId || selectedFacilityId;
+      if (facilityIdToUse) {
+        // First check if facility data has logo
+        const facility = facilities.find(s => s._id === facilityIdToUse);
+        if (facility?.logo) {
+          setFacilityLogo(facility.logo);
         } else {
-          // If not in shelter data, fetch from API
-          fetchShelterLogo(shelterIdToUse);
+          // If not in facility data, fetch from API
+          fetchFacilityLogo(facilityIdToUse);
         }
       }
     }
-  }, [isAdmin, isShelter, selectedShelterId, shelters, user?.shelterId]);
+  }, [isAdmin, isFacility, selectedFacilityId, facilities, user?.facilityId]);
 
-  // Fetch shelter logo when admin selects a shelter
+  // Fetch facility logo when admin selects a facility
   useEffect(() => {
-    if (isAdmin && selectedShelterId) {
-      fetchShelterLogo(selectedShelterId);
-    } else if (isAdmin && !selectedShelterId) {
-      // Clear shelter logo when no shelter is selected
-      setShelterLogo(null);
+    if (isAdmin && selectedFacilityId) {
+      fetchFacilityLogo(selectedFacilityId);
+    } else if (isAdmin && !selectedFacilityId) {
+      // Clear facility logo when no facility is selected
+      setFacilityLogo(null);
     }
-  }, [isAdmin, selectedShelterId]);
+  }, [isAdmin, selectedFacilityId]);
 
   const fetchAllLogos = async () => {
     setIsLoadingAdmin(true);
@@ -173,7 +173,7 @@ export default function LogosPage() {
       if (response.error) {
         toast.error(response.error);
       } else if (response.data) {
-        // Handle new API response format: { adminLogo: "...", shelterLogo: null }
+        // Handle new API response format: { adminLogo: "...", facilityLogo: null }
         if (response.data.adminLogo) {
           setAdminLogo(response.data.adminLogo);
         } else if (response.data.admin?.logo) {
@@ -181,7 +181,7 @@ export default function LogosPage() {
         } else if (response.data.admin?.file) {
           setAdminLogo(response.data.admin.file);
         }
-        // Note: Shelter logo is not shown for admin users anymore
+        // Note: Facility logo is not shown for admin users anymore
       }
     } catch (error) {
       toast.error('Failed to fetch logos');
@@ -214,44 +214,44 @@ export default function LogosPage() {
     }
   };
 
-  const fetchShelterLogo = async (shelterId?: string) => {
-    setIsLoadingShelter(true);
+  const fetchFacilityLogo = async (facilityId?: string) => {
+    setIsLoadingFacility(true);
     try {
-      const shelterIdToUse = shelterId || selectedShelterId;
+      const facilityIdToUse = facilityId || selectedFacilityId;
 
-      // First, check if the shelter data already has a logo
-      const shelter = shelters.find(s => s._id === shelterIdToUse);
-      if (shelter?.logo) {
-        setShelterLogo(shelter.logo);
-        setIsLoadingShelter(false);
+      // First, check if the facility data already has a logo
+      const facility = facilities.find(s => s._id === facilityIdToUse);
+      if (facility?.logo) {
+        setFacilityLogo(facility.logo);
+        setIsLoadingFacility(false);
         return;
       }
 
-      // If not in shelter data, try fetching from the API
-      const response = await getShelterLogo(shelterIdToUse);
+      // If not in facility data, try fetching from the API
+      const response = await getFacilityLogo(facilityIdToUse);
       if (response.error) {
         // If no logo exists, that's okay
         if (response.error.includes('404') || response.error.includes('not found')) {
-          setShelterLogo(null);
+          setFacilityLogo(null);
         } else {
           toast.error(response.error);
         }
       } else if (response.data) {
         // Handle URL or base64 format
         if (response.data.logo) {
-          setShelterLogo(response.data.logo);
+          setFacilityLogo(response.data.logo);
         } else if (response.data.file) {
-          setShelterLogo(response.data.file);
+          setFacilityLogo(response.data.file);
         }
       }
     } catch (error) {
-      setShelterLogo(null);
+      setFacilityLogo(null);
     } finally {
-      setIsLoadingShelter(false);
+      setIsLoadingFacility(false);
     }
   };
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>, type: 'admin' | 'shelter' | 'organisation') => {
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>, type: 'admin' | 'facility' | 'organisation') => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -261,16 +261,16 @@ export default function LogosPage() {
       return;
     }
 
-    // Validate file size (max 2MB for shelter and organisation)
-    const maxSize = (type === 'shelter' || type === 'organisation') ? 2 * 1024 * 1024 : 5 * 1024 * 1024;
+    // Validate file size (max 2MB for facility and organisation)
+    const maxSize = (type === 'facility' || type === 'organisation') ? 2 * 1024 * 1024 : 5 * 1024 * 1024;
     if (file.size > maxSize) {
-      const sizeLimit = (type === 'shelter' || type === 'organisation') ? '2MB' : '5MB';
+      const sizeLimit = (type === 'facility' || type === 'organisation') ? '2MB' : '5MB';
       toast.error(`File size exceeds ${sizeLimit} limit. Please upload a smaller image.`);
       return;
     }
 
-    // Check image dimensions for shelter and organisation (max 250x250px)
-    if (type === 'shelter' || type === 'organisation') {
+    // Check image dimensions for facility and organisation (max 250x250px)
+    if (type === 'facility' || type === 'organisation') {
       const img = new Image();
       const objectUrl = URL.createObjectURL(file);
 
@@ -319,7 +319,7 @@ export default function LogosPage() {
     }
   };
 
-  const handleUpload = async (base64String: string, type: 'admin' | 'shelter' | 'organisation', organisationId?: string) => {
+  const handleUpload = async (base64String: string, type: 'admin' | 'facility' | 'organisation', organisationId?: string) => {
     if (type === 'admin') {
       setIsUploadingAdmin(true);
       try {
@@ -359,39 +359,39 @@ export default function LogosPage() {
         setIsUploadingOrganisation(false);
       }
     } else {
-      // For shelter logo, use shelterId from user object or selectedShelterId
-      const shelterIdToUse = user?.shelterId || selectedShelterId;
+      // For facility logo, use facilityId from user object or selectedFacilityId
+      const facilityIdToUse = user?.facilityId || selectedFacilityId;
 
-      if (!shelterIdToUse) {
+      if (!facilityIdToUse) {
         if (isAdmin) {
-          toast.error('Please select a shelter first');
+          toast.error('Please select a facility first');
         } else {
-          toast.error('Shelter ID is required. Please refresh the page or contact support.');
+          toast.error('Facility ID is required. Please refresh the page or contact support.');
         }
         return;
       }
 
-      setIsUploadingShelter(true);
+      setIsUploadingFacility(true);
       try {
-        const response = await uploadShelterLogo(base64String, shelterIdToUse);
+        const response = await uploadFacilityLogo(base64String, facilityIdToUse);
         if (response.error) {
           toast.error(response.error);
         } else {
-          toast.success('Shelter logo uploaded successfully');
-          setShelterLogo(base64String);
-          // Update selectedShelterId if it wasn't set
-          if (!selectedShelterId && shelterIdToUse) {
-            setSelectedShelterId(shelterIdToUse);
+          toast.success('Facility logo uploaded successfully');
+          setFacilityLogo(base64String);
+          // Update selectedFacilityId if it wasn't set
+          if (!selectedFacilityId && facilityIdToUse) {
+            setSelectedFacilityId(facilityIdToUse);
           }
-          // Update the shelter in the list if it exists
-          setShelters(prev => prev.map(s =>
-            s._id === shelterIdToUse ? { ...s, logo: base64String } : s
+          // Update the facility in the list if it exists
+          setFacilities(prev => prev.map(s =>
+            s._id === facilityIdToUse ? { ...s, logo: base64String } : s
           ));
         }
       } catch (error) {
-        toast.error('Failed to upload shelter logo');
+        toast.error('Failed to upload facility logo');
       } finally {
-        setIsUploadingShelter(false);
+        setIsUploadingFacility(false);
       }
     }
   };
@@ -569,8 +569,8 @@ export default function LogosPage() {
 
 
       <div className={`grid gap-6 ${isAdmin ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1 md:grid-cols-2'}`}>
-        {/* Admin Logo Section - For Admin and Shelter Users */}
-        {/* {(isAdmin || isShelter) && (
+        {/* Admin Logo Section - For Admin and Facility Users */}
+        {/* {(isAdmin || isFacility) && (
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
             <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
               Admin Report Logo
@@ -636,32 +636,32 @@ export default function LogosPage() {
           </div>
         )} */}
 
-        {/* Shelter Logo Section - For Admin Only (Shelter users manage logo from Profile page) */}
+        {/* Facility Logo Section - For Admin Only (Facility users manage logo from Profile page) */}
         {isAdmin && (
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
             <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
-              Shelter Logo
+              Facility Logo
             </h2>
 
-            {/* Shelter Dropdown for Admin */}
+            {/* Facility Dropdown for Admin */}
             {isAdmin && (
               <>
                 <div className="mb-4">
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    Select Shelter <span className="text-red-500">*</span>
+                    Select Facility <span className="text-red-500">*</span>
                   </label>
                   <select
-                    value={selectedShelterId}
+                    value={selectedFacilityId}
                     onChange={(e) => {
-                      setSelectedShelterId(e.target.value);
-                      setShelterLogo(null); // Clear logo when changing selection
+                      setSelectedFacilityId(e.target.value);
+                      setFacilityLogo(null); // Clear logo when changing selection
                     }}
                     className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                   >
-                    <option value="">-- Select a shelter --</option>
-                    {shelters.map((shelter) => (
-                      <option key={shelter._id} value={shelter._id}>
-                        {shelter.name} {shelter.code ? `(${shelter.code})` : ''}
+                    <option value="">-- Select a facility --</option>
+                    {facilities.map((facility) => (
+                      <option key={facility._id} value={facility._id}>
+                        {facility.name} {facility.code ? `(${facility.code})` : ''}
                       </option>
                     ))}
                   </select>
@@ -669,17 +669,17 @@ export default function LogosPage() {
               </>
             )}
 
-            {isLoadingShelter ? (
+            {isLoadingFacility ? (
               <div className="flex items-center justify-center h-48">
                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
               </div>
             ) : (
               <>
                 <div className="mb-4 flex items-center justify-center h-48 bg-gray-100 dark:bg-gray-700 rounded-lg">
-                  {shelterLogo ? (
+                  {facilityLogo ? (
                     <img
-                      src={shelterLogo}
-                      alt="Shelter Logo"
+                      src={facilityLogo}
+                      alt="Facility Logo"
                       className="max-h-full max-w-full object-contain"
                     />
                   ) : (
@@ -703,12 +703,12 @@ export default function LogosPage() {
                 </div>
 
                 <label className="block">
-                  <span className="sr-only">Choose shelter logo file</span>
+                  <span className="sr-only">Choose facility logo file</span>
                   <input
                     type="file"
                     accept="image/*"
-                    onChange={(e) => handleFileSelect(e, 'shelter')}
-                    disabled={isUploadingShelter || (!selectedShelterId && !user?.shelterId)}
+                    onChange={(e) => handleFileSelect(e, 'facility')}
+                    disabled={isUploadingFacility || (!selectedFacilityId && !user?.facilityId)}
                     className="block w-full text-sm text-gray-500 dark:text-gray-400
                       file:mr-4 file:py-2 file:px-4
                       file:rounded-md file:border-0
@@ -722,12 +722,12 @@ export default function LogosPage() {
                     Upload a logo image (Max 2MB, Max 250x250 pixels). Supported formats: JPG, PNG, GIF
                   </p>
                 </label>
-                {!selectedShelterId && !user?.shelterId && (
+                {!selectedFacilityId && !user?.facilityId && (
                   <p className="mt-2 text-sm text-yellow-600 dark:text-yellow-400">
-                    {isAdmin ? 'Please select a shelter first' : 'Please wait while your shelter is being loaded...'}
+                    {isAdmin ? 'Please select a facility first' : 'Please wait while your facility is being loaded...'}
                   </p>
                 )}
-                {isUploadingShelter && (
+                {isUploadingFacility && (
                   <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
                     Uploading...
                   </p>

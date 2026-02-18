@@ -76,11 +76,11 @@ export default function PassHistoryPage() {
         ? p.clientId
         : '—';
 
-  const shelterName = (p: PassRecord) =>
-    typeof p.shelterId === 'object' && p.shelterId?.name
-      ? p.shelterId.name
-      : typeof p.shelterId === 'string'
-        ? p.shelterId
+  const facilityName = (p: PassRecord) =>
+    typeof p.facilityId === 'object' && p.facilityId?.name
+      ? p.facilityId.name
+      : typeof p.facilityId === 'string'
+        ? p.facilityId
         : '—';
 
   const formatDate = (iso: string) =>
@@ -159,7 +159,7 @@ export default function PassHistoryPage() {
                   <thead className="bg-gray-50 dark:bg-gray-900">
                     <tr>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Client</th>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Shelter</th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Facility</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Start Date</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Start Time</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">End Date</th>
@@ -172,7 +172,7 @@ export default function PassHistoryPage() {
                     {filteredPasses.map((p) => (
                       <tr key={p._id} className="bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700/50">
                         <td className="px-4 py-3 text-sm text-gray-900 dark:text-white">{clientName(p)}</td>
-                        <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{shelterName(p)}</td>
+                        <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{facilityName(p)}</td>
                         <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{formatDate(p.startDate)}</td>
                         <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{p.startTime || '—'}</td>
                         <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{formatDate(p.endDate)}</td>
