@@ -35,7 +35,7 @@ export interface ResetPasswordResponse {
     email?: string;
 }
 
-// Login with OTP (e.g. when logging in from facility)
+// Login with OTP (e.g. when logging in from shelter)
 export interface VerifyLoginOTPRequest {
     email: string;
     otp: string;
@@ -58,9 +58,9 @@ interface LoginOTPResponseData {
     user: {
         email: string;
         role: string;
-        facilityCode?: string;
-        facilityId?: string;
-        facilityName?: string;
+        shelterCode?: string;
+        shelterId?: string;
+        shelterName?: string;
         logo?: string;
         profileLogo?: string;
         profilePicture?: string;

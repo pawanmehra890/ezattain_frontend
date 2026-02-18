@@ -110,8 +110,8 @@ export interface Room {
   roomNumber: string;
   floor: number;
   beds: Bed[];
-  facilityId?: string | null;
-  facility?: {
+  shelterId?: string | null;
+  shelter?: {
     _id: string;
     name: string;
   } | null;
@@ -154,7 +154,7 @@ export interface RoomsApiResponse {
  * Filters for getting rooms
  */
 export interface GetRoomsFilters {
-  facilityId?: string;
+  shelterId?: string;
   room?: string;
   status?: 'vacant' | 'out of order' | 'occupied';
 }
@@ -167,8 +167,8 @@ export async function getRooms(filters?: GetRoomsFilters): Promise<ApiResponse<R
     // Build query parameters using URLSearchParams
     const queryParams = new URLSearchParams();
 
-    if (filters?.facilityId) {
-      queryParams.append('facilityId', filters.facilityId);
+    if (filters?.shelterId) {
+      queryParams.append('shelterId', filters.shelterId);
     }
     if (filters?.room) {
       queryParams.append('room', filters.room);
@@ -297,9 +297,9 @@ export async function uploadRoomsExcel(file: string): Promise<ApiResponse<any>> 
 }
 
 /**
- * Upload Excel file for bulk room and bed import (Admin endpoint with facilityId)
+ * Upload Excel file for bulk room and bed import (Admin endpoint with shelterId)
  */
-export async function uploadRoomsExcelAdmin(file: string, facilityId: string): Promise<ApiResponse<any>> {
+export async function uploadRoomsExcelAdmin(file: string, shelterId: string): Promise<ApiResponse<any>> {
   try {
     const response = await axiosInstance.post<{
       statusCode: number;
@@ -308,7 +308,7 @@ export async function uploadRoomsExcelAdmin(file: string, facilityId: string): P
       data?: any;
     }>('/rooms/admin/upload-excel', {
       file,
-      facilityId,
+      shelterId,
     });
 
     // Handle success response
@@ -527,10 +527,10 @@ export async function getRoomsWithAssignments(): Promise<ApiResponse<RoomsWithAs
 /**
  * Get complete rooms data with summary
  */
-export async function getCompleteRoomsData(facilityId?: string): Promise<ApiResponse<CompleteRoomsData>> {
+export async function getCompleteRoomsData(shelterId?: string): Promise<ApiResponse<CompleteRoomsData>> {
   try {
     const url = getApiUrl(API_CONFIG.ENDPOINTS.ROOMS.COMPLETE_DATA);
-    const config = facilityId ? { params: { facilityId } } : {};
+    const config = shelterId ? { params: { shelterId } } : {};
 
     const response = await axiosInstance.get<{
       statusCode: number;
@@ -561,11 +561,11 @@ export async function getCompleteRoomsData(facilityId?: string): Promise<ApiResp
 /**
  * Get all beds
  */
-export async function getAllBeds(facilityId?: string): Promise<ApiResponse<BedsResponse>> {
+export async function getAllBeds(shelterId?: string): Promise<ApiResponse<BedsResponse>> {
   try {
-    // Use facility-specific endpoint if facilityId is provided
-    const endpoint = facilityId
-      ? getApiUrl(API_CONFIG.ENDPOINTS.ROOMS.GET_BEDS_BY_SHELTER(facilityId))
+    // Use shelter-specific endpoint if shelterId is provided
+    const endpoint = shelterId
+      ? getApiUrl(API_CONFIG.ENDPOINTS.ROOMS.GET_BEDS_BY_SHELTER(shelterId))
       : getApiUrl(API_CONFIG.ENDPOINTS.ROOMS.GET_BEDS);
 
     const response = await axiosInstance.get<{

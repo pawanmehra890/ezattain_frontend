@@ -4,7 +4,7 @@ import { AxiosError } from 'axios';
 import { extractApiErrorMessage } from './errorHandler';
 
 // Dashboard Summary Interfaces
-export interface FacilitySummary {
+export interface ShelterSummary {
   total: number;
   active: number;
 }
@@ -59,7 +59,7 @@ export interface MyClientsSummary {
 
 // Admin Dashboard Response
 export interface AdminDashboardSummary {
-  facilities: FacilitySummary;
+  shelters: ShelterSummary;
   employees: EmployeeSummary;
   clients: ClientSummary;
   devices: DeviceSummary;
@@ -74,8 +74,8 @@ export interface AdminDashboardResponse {
   summary: AdminDashboardSummary;
 }
 
-// Facility Dashboard Response
-export interface FacilityDashboardSummary {
+// Shelter Dashboard Response
+export interface ShelterDashboardSummary {
   employees: EmployeeSummary;
   clients: ClientSummary;
   devices: DeviceSummary;
@@ -85,10 +85,10 @@ export interface FacilityDashboardSummary {
   workOrders?: WorkOrderSummary;
 }
 
-export interface FacilityDashboardResponse {
-  role: 'facility';
-  facilityId: string;
-  summary: FacilityDashboardSummary;
+export interface ShelterDashboardResponse {
+  role: 'shelter';
+  shelterId: string;
+  summary: ShelterDashboardSummary;
 }
 
 // Employee Dashboard Response
@@ -102,12 +102,12 @@ export interface EmployeeDashboardSummary {
 export interface EmployeeDashboardResponse {
   role: 'employee';
   employeeId: string;
-  facilityId: string;
+  shelterId: string;
   summary: EmployeeDashboardSummary;
 }
 
 // Union type for all dashboard responses
-export type DashboardResponse = AdminDashboardResponse | FacilityDashboardResponse | EmployeeDashboardResponse;
+export type DashboardResponse = AdminDashboardResponse | ShelterDashboardResponse | EmployeeDashboardResponse;
 
 export interface ApiResponse<T> {
   data?: T;
@@ -158,9 +158,9 @@ export interface OccupancyStats {
   occupancyRate: number;
 }
 
-export interface FacilityBreakdown {
+export interface ShelterBreakdown {
   _id: string;
-  facilityId: string;
+  shelterId: string;
   name: string;
   totalCapacity: number;
   occupied: number;
@@ -179,8 +179,8 @@ export interface RoomBreakdown {
   _id: string;
   roomNumber: string;
   floor: number;
-  facilityId: string;
-  facilityName: string;
+  shelterId: string;
+  shelterName: string;
   totalBeds: number;
   occupiedBeds: number;
   outOfOrderBeds: number;
@@ -197,7 +197,7 @@ export interface OccupancyReportData {
   period: string;
   stats: OccupancyStats;
   breakdown: {
-    byFacility: FacilityBreakdown[];
+    byShelter: ShelterBreakdown[];
     byRoom: RoomBreakdown[];
   };
   trend: OccupancyTrend[];

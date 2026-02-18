@@ -22,8 +22,8 @@ export interface WorkOrder {
   completedDate?: string;
   completedWorkInspected?: boolean;
   completedWorkInspectedDate?: string;
-  facilityId?: string | { _id: string; name: string; code?: string };
-  facilityName?: string;
+  shelterId?: string | { _id: string; name: string; code?: string };
+  shelterName?: string;
   createdAt?: string;
   updatedAt?: string;
   history?: WorkOrderHistory[];
@@ -62,7 +62,7 @@ export interface UpdateWorkOrderRequest {
 export interface GetWorkOrdersParams {
   page?: number;
   limit?: number;
-  facilityId?: string;
+  shelterId?: string;
   startDate?: string;
   endDate?: string;
 }
@@ -79,7 +79,7 @@ export interface WorkOrderHistory {
   _id: string;
   workOrderId: string;
   workOrderNumber?: string;
-  facilityId?: string | { _id: string; name: string; code?: string };
+  shelterId?: string | { _id: string; name: string; code?: string };
   fromStatus?: 'pending' | 'in_progress' | 'completed' | 'cancelled';
   toStatus?: 'pending' | 'in_progress' | 'completed' | 'cancelled';
   changedAt: string;
@@ -120,7 +120,7 @@ export async function getWorkOrders(params?: GetWorkOrdersParams): Promise<ApiRe
     const queryParams = new URLSearchParams();
     if (params?.page) queryParams.append('page', params.page.toString());
     if (params?.limit) queryParams.append('limit', params.limit.toString());
-    if (params?.facilityId) queryParams.append('facilityId', params.facilityId);
+    if (params?.shelterId) queryParams.append('shelterId', params.shelterId);
     if (params?.startDate) queryParams.append('startDate', params.startDate);
     if (params?.endDate) queryParams.append('endDate', params.endDate);
 
@@ -413,7 +413,7 @@ export interface WorkOrderEmail {
   name?: string;
   categoryId?: string | { _id: string; name: string };
   category?: string;
-  facilityId?: string | null | { _id: string; name: string; code?: string };
+  shelterId?: string | null | { _id: string; name: string; code?: string };
   createdAt?: string;
   updatedAt?: string;
 }
@@ -613,7 +613,7 @@ export interface WorkOrderCategory {
   name: string;
   description?: string;
   isActive?: boolean;
-  facilityId?: string | null | { _id: string; name: string; code?: string };
+  shelterId?: string | null | { _id: string; name: string; code?: string };
   createdAt?: string;
   updatedAt?: string;
 }

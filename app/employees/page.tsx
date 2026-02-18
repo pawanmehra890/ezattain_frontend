@@ -14,7 +14,7 @@ import {
   type UpdateEmployeePasswordRequest,
   type UpdateEmployeeRequest,
 } from '@/lib/api/employees';
-import { getFacilities, getCurrentFacility, getFacilityById, type Facility } from '@/lib/api/facilities';
+import { getShelters, getCurrentShelter, getShelterById, type Shelter } from '@/lib/api/shelters';
 import { getDepartments as getDepartmentsApi, syncDepartments, type Department as DepartmentApi } from '@/lib/api/departments';
 import { formatDateMDY } from '@/lib/utils/date';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
@@ -34,8 +34,8 @@ export default function EmployeesPage() {
   const permissions = getPermissions(user);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [facilities, setFacilities] = useState<Facility[]>([]);
-  const [selectedFacilityId, setSelectedFacilityId] = useState<string>('');
+  const [shelters, setShelters] = useState<Shelter[]>([]);
+  const [selectedShelterId, setSelectedShelterId] = useState<string>('');
   const [selectedDepartmentId, setSelectedDepartmentId] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -106,7 +106,7 @@ export default function EmployeesPage() {
     password: '',
   });
 
-  // Fetch employees and facilities on mount
+  // Fetch employees and shelters on mount
   useEffect(() => {
     // Sync departments first, then fetch data
     const initializeData = async () => {
@@ -120,9 +120,9 @@ export default function EmployeesPage() {
       }
       // Fetch data after sync - await to ensure departments are loaded before rendering
       await fetchDepartments();
-      // Only fetch facilities if user is admin
+      // Only fetch shelters if user is admin
       if (user?.role === 'admin') {
-        await fetchFacilities();
+        await fetchShelters();
       }
       // Fetch employees once after all initialization is complete
       await fetchEmployees();
@@ -131,27 +131,27 @@ export default function EmployeesPage() {
     initializeData();
   }, [user?.role]);
 
-  // Fetch employees when search query, facility, or department changes (with debounce for search)
+  // Fetch employees when search query, shelter, or department changes (with debounce for search)
   // Only run after initialization is complete
   useEffect(() => {
     if (isInitializing) return; // Don't run during initialization
 
     const timeoutId = setTimeout(() => {
       fetchEmployees({
-        facilityId: selectedFacilityId || undefined,
+        shelterId: selectedShelterId || undefined,
         departmentId: selectedDepartmentId ? Number(selectedDepartmentId) : undefined,
         search: searchQuery || undefined,
       });
     }, searchQuery ? 500 : 0); // 500ms debounce only for search, immediate for filters
 
     return () => clearTimeout(timeoutId);
-  }, [searchQuery, selectedFacilityId, selectedDepartmentId, isInitializing]);
+  }, [searchQuery, selectedShelterId, selectedDepartmentId, isInitializing]);
 
-  const fetchEmployees = async (filters?: { facilityId?: string; departmentId?: string | number; search?: string }) => {
+  const fetchEmployees = async (filters?: { shelterId?: string; departmentId?: string | number; search?: string }) => {
     setIsLoading(true);
     try {
       const response = await getEmployees({
-        facilityId: filters?.facilityId,
+        shelterId: filters?.shelterId,
         departmentId: filters?.departmentId,
         search: filters?.search,
       });
@@ -170,19 +170,19 @@ export default function EmployeesPage() {
     }
   };
 
-  const fetchFacilities = async () => {
+  const fetchShelters = async () => {
     try {
-      const response = await getFacilities();
+      const response = await getShelters();
       if (response.error) {
         toast.error(response.error);
         return;
       }
-      const facilitiesData = response.data?.data;
-      if (facilitiesData) {
-        setFacilities(Array.isArray(facilitiesData) ? facilitiesData : [facilitiesData]);
+      const sheltersData = response.data?.data;
+      if (sheltersData) {
+        setShelters(Array.isArray(sheltersData) ? sheltersData : [sheltersData]);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to fetch facilities');
+      toast.error(err instanceof Error ? err.message : 'Failed to fetch shelters');
     }
   };
 
@@ -280,9 +280,9 @@ export default function EmployeesPage() {
     }
   };
 
-  const getFacilityName = (facilityId: Employee['facilityId']): string => {
-    if (typeof facilityId === 'object' && facilityId !== null) {
-      return facilityId.name || '-';
+  const getShelterName = (shelterId: Employee['shelterId']): string => {
+    if (typeof shelterId === 'object' && shelterId !== null) {
+      return shelterId.name || '-';
     }
     return '-';
   };
@@ -483,69 +483,69 @@ export default function EmployeesPage() {
       // Get user name from context
       const generatedByName = user?.name || 'Admin';
 
-      // Fetch facility details for PDF header center (same as attendance) and logos
-      let customFacility: Facility | undefined;
+      // Fetch shelter details for PDF header center (same as attendance) and logos
+      let customShelter: Shelter | undefined;
       let adminOrganisationLogo: string | null = null;
-      let adminFacilityLogo: string | null = null;
+      let adminShelterLogo: string | null = null;
       let adminOrganisationName: string | null = null;
       let employeeOrganisationLogo: string | null = null;
-      let employeeFacilityLogo: string | null = null;
+      let employeeShelterLogo: string | null = null;
       let employeeOrganisationName: string | null = null;
-      let facilityUserLogo: string | null = null;
-      let facilityOrganisationName: string | null = null;
+      let shelterUserLogo: string | null = null;
+      let shelterOrganisationName: string | null = null;
 
-      if (user?.role === 'admin' && selectedFacilityId) {
+      if (user?.role === 'admin' && selectedShelterId) {
         try {
-          const facilityRes = await getFacilityById(selectedFacilityId);
-          if (facilityRes.data) customFacility = facilityRes.data;
-          const { getFacilityLogo } = await import('@/lib/api/logos');
-          const facilityLogoResponse = await getFacilityLogo(selectedFacilityId);
-          if (facilityLogoResponse.data) {
-            adminOrganisationLogo = (facilityLogoResponse.data as any).organisationLogo || null;
-            adminFacilityLogo = facilityLogoResponse.data.logo || facilityLogoResponse.data.file || null;
-            adminOrganisationName = (facilityLogoResponse.data as any).organisationName || null;
+          const shelterRes = await getShelterById(selectedShelterId);
+          if (shelterRes.data) customShelter = shelterRes.data;
+          const { getShelterLogo } = await import('@/lib/api/logos');
+          const shelterLogoResponse = await getShelterLogo(selectedShelterId);
+          if (shelterLogoResponse.data) {
+            adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
+            adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
+            adminOrganisationName = (shelterLogoResponse.data as any).organisationName || null;
           }
         } catch (error) {
-          console.error('Failed to fetch facility details/logos for PDF:', error);
+          console.error('Failed to fetch shelter details/logos for PDF:', error);
         }
-      } else if (user?.role === 'facility' && user?.facilityId) {
+      } else if (user?.role === 'shelter' && user?.shelterId) {
         try {
-          const facilityResponse = await getCurrentFacility();
-          if (facilityResponse.data) {
-            customFacility = facilityResponse.data;
-            facilityUserLogo = (facilityResponse.data as any).logo || null;
-            facilityOrganisationName = (facilityResponse.data as any).organisationId?.name || null;
+          const shelterResponse = await getCurrentShelter();
+          if (shelterResponse.data) {
+            customShelter = shelterResponse.data;
+            shelterUserLogo = (shelterResponse.data as any).logo || null;
+            shelterOrganisationName = (shelterResponse.data as any).organisationId?.name || null;
           }
-          if (!facilityUserLogo) {
-            const { getFacilityLogo } = await import('@/lib/api/logos');
-            const logoRes = await getFacilityLogo(user.facilityId);
-            if (logoRes.data) facilityUserLogo = logoRes.data.logo || logoRes.data.file || null;
+          if (!shelterUserLogo) {
+            const { getShelterLogo } = await import('@/lib/api/logos');
+            const logoRes = await getShelterLogo(user.shelterId);
+            if (logoRes.data) shelterUserLogo = logoRes.data.logo || logoRes.data.file || null;
           }
         } catch (error) {
-          console.error('Failed to fetch facility for PDF:', error);
+          console.error('Failed to fetch shelter for PDF:', error);
         }
       } else if (user?.role === 'employee' || user?.role === 'staff') {
         try {
           const meRes = await getMe();
-          if (meRes.data?.facilityId && typeof meRes.data.facilityId === 'object') {
-            const facilityId = meRes.data.facilityId as any;
-            customFacility = facilityId; // may have full details
-            employeeOrganisationLogo = facilityId.organisationId?.logo || null;
-            employeeFacilityLogo = facilityId.logo || null;
-            employeeOrganisationName = facilityId.organisationId?.name || null;
+          if (meRes.data?.shelterId && typeof meRes.data.shelterId === 'object') {
+            const shelterId = meRes.data.shelterId as any;
+            customShelter = shelterId; // may have full details
+            employeeOrganisationLogo = shelterId.organisationId?.logo || null;
+            employeeShelterLogo = shelterId.logo || null;
+            employeeOrganisationName = shelterId.organisationId?.name || null;
           }
-          if (!customFacility?.address && meRes.data?.facilityId) {
-            const sid = typeof meRes.data.facilityId === 'object' ? (meRes.data.facilityId as any)._id : meRes.data.facilityId;
-            const facilityRes = await getFacilityById(sid);
-            if (facilityRes.data) customFacility = facilityRes.data;
+          if (!customShelter?.address && meRes.data?.shelterId) {
+            const sid = typeof meRes.data.shelterId === 'object' ? (meRes.data.shelterId as any)._id : meRes.data.shelterId;
+            const shelterRes = await getShelterById(sid);
+            if (shelterRes.data) customShelter = shelterRes.data;
           }
         } catch (error) {
           console.error('Failed to fetch employee profile for PDF:', error);
         }
       }
 
-      // Setup PDF header with logos and facility info (same as attendance)
-      const { yPos: headerYPos, currentFacility } = await setupPDFHeader({
+      // Setup PDF header with logos and shelter info (same as attendance)
+      const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
         doc,
         user,
         reportTitle: 'Employees Report',
@@ -553,20 +553,20 @@ export default function EmployeesPage() {
         pageHeight,
         headerY: 15,
         hideAdminLogo: true,
-        useFacilityLogoOnLeft: user?.role === 'facility' || user?.role === 'employee' || user?.role === 'staff',
+        useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
         customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null,
-        customRightLogo: adminFacilityLogo || employeeFacilityLogo || facilityUserLogo || null,
-        customOrganisationName: adminOrganisationName || employeeOrganisationName || facilityOrganisationName || null,
-        selectedFacilityId: user?.role === 'admin' ? (selectedFacilityId || undefined) : undefined,
-        customFacility: customFacility || undefined,
+        customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || null,
+        customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
+        selectedShelterId: user?.role === 'admin' ? (selectedShelterId || undefined) : undefined,
+        customShelter: customShelter || undefined,
       });
 
-      let companyName = currentFacility?.name || 'Company';
+      let companyName = currentShelter?.name || 'Company';
 
       // Get organization name for footer
       const organizationName = user?.role === 'admin'
         ? 'Ezattain'
-        : (currentFacility?.name || companyName || 'Ezattain');
+        : (currentShelter?.name || companyName || 'Ezattain');
 
       // Report details section - small text, real-PDF style (same as attendance)
       let yPos = headerYPos;
@@ -598,9 +598,9 @@ export default function EmployeesPage() {
           employee.email || '-', // Login Email
           employee.departmentName || '-', // Department
         ];
-        // Add facility name for admin users
+        // Add shelter name for admin users
         if (isAdmin) {
-          baseRow.push(getFacilityName(employee.facilityId)); // Facility
+          baseRow.push(getShelterName(employee.shelterId)); // Shelter
         }
         return baseRow;
       });
@@ -619,7 +619,7 @@ export default function EmployeesPage() {
 
       // Headers based on user role
       const headers = isAdmin
-        ? [['S. No', 'Employee Name', 'Phone', 'Login Email', 'Department', 'Facility']]
+        ? [['S. No', 'Employee Name', 'Phone', 'Login Email', 'Department', 'Shelter']]
         : [['S. No', 'Employee Name', 'Phone', 'Login Email', 'Department']];
 
       const columnStylesAdmin: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
@@ -721,7 +721,7 @@ export default function EmployeesPage() {
                   setSelectedDepartmentId(value);
                   await fetchEmployees({
                     departmentId: value ? Number(value) : undefined,
-                    facilityId: selectedFacilityId || undefined,
+                    shelterId: selectedShelterId || undefined,
                     search: searchQuery || undefined,
                   });
                 }}
@@ -739,26 +739,26 @@ export default function EmployeesPage() {
             {user?.role === 'admin' && (
               <div className="w-full sm:w-60">
                 <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Facility
+                  Shelter
                 </label>
                 <select
-                  value={selectedFacilityId}
+                  value={selectedShelterId}
                   onChange={async (e) => {
                     const value = e.target.value;
-                    setSelectedFacilityId(value);
+                    setSelectedShelterId(value);
                     await fetchEmployees({
                       departmentId: selectedDepartmentId || undefined,
-                      facilityId: value || undefined,
+                      shelterId: value || undefined,
                       search: searchQuery || undefined,
                     });
                   }}
                   className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                 >
 
-                  <option value="">All Facilities</option>
-                  {facilities.map((facility) => (
-                    <option key={facility._id} value={facility._id}>
-                      {facility.name}
+                  <option value="">All Shelters</option>
+                  {shelters.map((shelter) => (
+                    <option key={shelter._id} value={shelter._id}>
+                      {shelter.name}
                     </option>
                   ))}
                 </select>
@@ -768,9 +768,9 @@ export default function EmployeesPage() {
           <div className="flex gap-2">
             <button
               onClick={handleExportPDF}
-              disabled={isLoading || employees.length === 0 || (user?.role === 'admin' && !selectedFacilityId)}
+              disabled={isLoading || employees.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
               className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              title={user?.role === 'admin' && !selectedFacilityId ? 'Please select a facility first' : ''}
+              title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
@@ -815,7 +815,7 @@ export default function EmployeesPage() {
                 </th>
                 {user?.role === 'admin' && (
                   <th className="px-6 py-3 text-left text-xs font-bold whitespace-nowrap tracking-wider">
-                    Facility
+                    Shelter
                   </th>
                 )}
                 <th className="px-6 py-3 text-left text-xs font-bold whitespace-nowrap tracking-wider">
@@ -861,7 +861,7 @@ export default function EmployeesPage() {
                     </td>
                     {user?.role === 'admin' && (
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {getFacilityName(employee.facilityId)}
+                        {getShelterName(employee.shelterId)}
                       </td>
                     )}
                     <td className="px-6 py-4 whitespace-nowrap">
@@ -1092,7 +1092,7 @@ export default function EmployeesPage() {
               </button>
             </div>
             <input
-              type={user?.role === 'admin' || user?.role === 'facility' ? 'text' : 'password'}
+              type={user?.role === 'admin' || user?.role === 'shelter' ? 'text' : 'password'}
               required
               value={formData.password}
               onChange={(e) => {
@@ -1395,7 +1395,7 @@ export default function EmployeesPage() {
               </button>
             </div>
             <input
-              type={user?.role === 'admin' || user?.role === 'facility' ? 'text' : 'password'}
+              type={user?.role === 'admin' || user?.role === 'shelter' ? 'text' : 'password'}
               value={updateFormData.password}
               onChange={(e) => {
                 setUpdateFormData({ ...updateFormData, password: e.target.value });

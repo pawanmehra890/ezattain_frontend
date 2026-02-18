@@ -50,9 +50,9 @@ export const API_CONFIG = {
       SYNC: '/month-reports/sync-now',
     },
     SHELTERS: {
-      BASE: '/facilities',
-      CREDENTIALS: (id: string) => `/facilities/${id}/credentials`,
-      ME: '/facilities/me',
+      BASE: '/shelters',
+      CREDENTIALS: (id: string) => `/shelters/${id}/credentials`,
+      ME: '/shelters/me',
     },
     EMPLOYEES: {
       BASE: '/employees',
@@ -78,7 +78,7 @@ export const API_CONFIG = {
       GET_ASSIGNMENTS: '/rooms/assignments',
       COMPLETE_DATA: '/rooms/complete-data',
       GET_BEDS: '/rooms/beds',
-      GET_BEDS_BY_SHELTER: (facilityId: string) => `/rooms/facility/${facilityId}/beds`,
+      GET_BEDS_BY_SHELTER: (shelterId: string) => `/rooms/shelter/${shelterId}/beds`,
       UNASSIGNED_CLIENTS: '/rooms/unassigned-clients',
     },
     CHECK_IN_OUT: {
@@ -94,7 +94,7 @@ export const API_CONFIG = {
     },
     LOGOS: {
       ADMIN: '/logo/admin',
-      SHELTER: (facilityId?: string) => facilityId ? `/logo/facility/${facilityId}` : '/logo/facility',
+      SHELTER: (shelterId?: string) => shelterId ? `/logo/shelter/${shelterId}` : '/logo/shelter',
       ALL: '/logo/all',
     },
     WORK_ORDERS: {

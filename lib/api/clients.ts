@@ -42,7 +42,7 @@ export interface AddEmployeeRequest {
     punchPwd?: string;
     sex?: number; // 0 for male, 1 for female (kept for backward compatibility)
     gender?: 'male' | 'female'; // Gender as string: "male" or "female"
-    facilityId?: string; // Facility ID for the client
+    shelterId?: string; // Shelter ID for the client
     email: string; // Email address (required)
     phone: string; // Phone number (required, digits only)
     caresId?: string; // CARES ID
@@ -80,7 +80,7 @@ export interface UpdateUserRequest {
     email: string;
     phone: string;
     gender?: 'male' | 'female'; // Gender as string: "male" or "female"
-    facilityId?: string;
+    shelterId?: string;
     caresId?: string; // CARES ID
 }
 
@@ -279,8 +279,8 @@ export interface ExtendedClient extends Client {
     photo?: string;
     customerId?: number;
     remark?: string;
-    facilityId?: string;
-    facilityName?: string;
+    shelterId?: string;
+    shelterName?: string;
 }
 
 /**
@@ -387,7 +387,7 @@ export async function addEmployee(employeeData: AddEmployeeRequest): Promise<Api
             name: employeeData.name,
             departmentId: employeeData.departmentId,
             ...(employeeData.punchPwd && { punchPwd: employeeData.punchPwd }),
-            ...(employeeData.facilityId && { facilityId: employeeData.facilityId }),
+            ...(employeeData.shelterId && { shelterId: employeeData.shelterId }),
             email: employeeData.email,
             phone: employeeData.phone,
         };
@@ -483,7 +483,7 @@ export async function updateUser(userData: UpdateUserRequest): Promise<ApiRespon
             staffNumber: userData.staffNumber,
             departmentId: userData.departmentId,
             ...(userData.punchPwd && { punchPwd: userData.punchPwd }),
-            ...(userData.facilityId && { facilityId: userData.facilityId }),
+            ...(userData.shelterId && { shelterId: userData.shelterId }),
             email: userData.email,
             phone: userData.phone,
         };
@@ -777,7 +777,7 @@ export async function syncUsers(): Promise<ApiResponse<{ success: boolean; messa
     }
 }
 
-export async function getAllClients(params: GetEmployeesParams & { clientId?: string; bedNumber?: string; roomNumber?: string; facilityId?: string } = {}): Promise<ApiResponse<ExtendedClient[]>> {
+export async function getAllClients(params: GetEmployeesParams & { clientId?: string; bedNumber?: string; roomNumber?: string; shelterId?: string } = {}): Promise<ApiResponse<ExtendedClient[]>> {
     try {
         // Build query parameters
         const queryParams = new URLSearchParams();
@@ -809,8 +809,8 @@ export async function getAllClients(params: GetEmployeesParams & { clientId?: st
         if (params.roomNumber && params.roomNumber.trim() !== '') {
             queryParams.append('roomNumber', params.roomNumber.trim());
         }
-        if (params.facilityId && params.facilityId.trim() !== '') {
-            queryParams.append('facilityId', params.facilityId.trim());
+        if (params.shelterId && params.shelterId.trim() !== '') {
+            queryParams.append('shelterId', params.shelterId.trim());
         }
         if (params.pageNum) {
             queryParams.append('pageNum', params.pageNum.toString());
@@ -903,8 +903,8 @@ export async function getAllClients(params: GetEmployeesParams & { clientId?: st
                 photo: user.photo,
                 customerId: user.customerId,
                 remark: user.remark,
-                facilityId: user.facilityId,
-                facilityName: user.facilityName,
+                shelterId: user.shelterId,
+                shelterName: user.shelterName,
             };
         });
 

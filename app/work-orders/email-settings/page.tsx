@@ -33,7 +33,7 @@ export default function WorkOrderEmailSettingsPage() {
     const [isDeleting, setIsDeleting] = useState(false);
 
     const isAdmin = user?.role === 'admin';
-    const isFacility = user?.role === 'facility';
+    const isShelter = user?.role === 'shelter';
 
     // Redirect admin users away from this page
     useEffect(() => {
@@ -50,11 +50,11 @@ export default function WorkOrderEmailSettingsPage() {
     });
 
     useEffect(() => {
-        if (!isAdmin && isFacility) {
+        if (!isAdmin && isShelter) {
             fetchEmails();
             fetchCategories();
         }
-    }, [isAdmin, isFacility]);
+    }, [isAdmin, isShelter]);
 
     const fetchEmails = async () => {
         setIsLoading(true);
@@ -245,18 +245,18 @@ export default function WorkOrderEmailSettingsPage() {
         }
     };
 
-    // Helper to get facilityId as string
-    const getFacilityIdString = (facilityId: string | null | { _id: string; name: string; code?: string } | undefined): string | null => {
-        if (!facilityId) return null;
-        if (typeof facilityId === 'string') return facilityId;
-        return facilityId._id;
+    // Helper to get shelterId as string
+    const getShelterIdString = (shelterId: string | null | { _id: string; name: string; code?: string } | undefined): string | null => {
+        if (!shelterId) return null;
+        if (typeof shelterId === 'string') return shelterId;
+        return shelterId._id;
     };
 
-    // Filter emails - facility sees global emails (facilityId is null) + their own
+    // Filter emails - shelter sees global emails (shelterId is null) + their own
     const filteredEmails = emails.filter((email) => {
-        if (isFacility) {
-            const emailFacilityId = getFacilityIdString(email.facilityId);
-            return !emailFacilityId || emailFacilityId === user?.facilityId;
+        if (isShelter) {
+            const emailShelterId = getShelterIdString(email.shelterId);
+            return !emailShelterId || emailShelterId === user?.shelterId;
         }
         return false;
     });

@@ -4,7 +4,7 @@ import { createContext, useContext, useState, useEffect, ReactNode } from 'react
 import type { AxiosError } from 'axios';
 import { API_CONFIG } from '@/lib/config';
 import axiosInstance from '@/lib/api/interceptor';
-import { getFacilityLogo } from '@/lib/api/logos';
+import { getShelterLogo } from '@/lib/api/logos';
 import { verifyLoginOTP } from '@/lib/api/auth';
 import type { LoginRequest, LoginResponse, AuthUser } from '@/types/auth';
 
@@ -46,8 +46,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                         localStorage.removeItem('isAuthenticated');
                         localStorage.removeItem('user');
                         localStorage.removeItem('access_token');
-                        localStorage.removeItem('facility_logo');
-                        localStorage.removeItem('facility_profile_logo');
+                        localStorage.removeItem('shelter_logo');
+                        localStorage.removeItem('shelter_profile_logo');
                     }
                 }
             } catch (error) {
@@ -93,9 +93,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     role: apiUser.role,
                     name: apiUser.email.split('@')[0].replace(/\./g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()),
                     initials: userInitials,
-                    facilityCode: apiUser.facilityCode,
-                    facilityId: apiUser.facilityId,
-                    facilityName: apiUser.facilityName,
+                    shelterCode: apiUser.shelterCode,
+                    shelterId: apiUser.shelterId,
+                    shelterName: apiUser.shelterName,
                 };
 
                 setIsAuthenticated(true);
@@ -106,39 +106,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     localStorage.setItem('isAuthenticated', 'true');
                     localStorage.setItem('user', JSON.stringify(userData));
                     localStorage.setItem('access_token', access_token);
-                    // Store facility name separately for easy access
-                    if (apiUser.facilityName) {
-                        localStorage.setItem('facility_name', apiUser.facilityName);
+                    // Store shelter name separately for easy access
+                    if (apiUser.shelterName) {
+                        localStorage.setItem('shelter_name', apiUser.shelterName);
                     }
 
                     // Store profile/logo images based on role for use in header/profile button
-                    if (apiUser.role === 'facility') {
+                    if (apiUser.role === 'shelter') {
                         // Store profile logo (for profile button on right side)
                         if ((apiUser as any).profileLogo) {
                             const profileLogo = (apiUser as any).profileLogo;
                             const profileLogoData = typeof profileLogo === 'string' && profileLogo.startsWith('data:')
                                 ? profileLogo
                                 : `data:image/png;base64,${profileLogo}`;
-                            localStorage.setItem('facility_profile_logo', profileLogoData);
+                            localStorage.setItem('shelter_profile_logo', profileLogoData);
                         }
 
                         // Store regular logo (for sidebar/header)
                         if ((apiUser as any).logo) {
                             const logo = (apiUser as any).logo;
                             if (typeof logo === 'string' && (logo.startsWith('data:') || logo.startsWith('http'))) {
-                                localStorage.setItem('facility_logo', logo);
+                                localStorage.setItem('shelter_logo', logo);
                             }
-                        } else if (apiUser.facilityId) {
+                        } else if (apiUser.shelterId) {
                             // If logo not in response, fetch it
-                            getFacilityLogo(apiUser.facilityId).then((response) => {
+                            getShelterLogo(apiUser.shelterId).then((response) => {
                                 if (response.data) {
                                     const logo = response.data.logo || response.data.file;
                                     if (logo) {
-                                        localStorage.setItem('facility_logo', logo);
+                                        localStorage.setItem('shelter_logo', logo);
                                     }
                                 }
                             }).catch((error) => {
-                                console.error('Failed to fetch facility logo:', error);
+                                console.error('Failed to fetch shelter logo:', error);
                             });
                         }
                     } else if (apiUser.role === 'staff' || apiUser.role === 'employee') {
@@ -190,9 +190,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 role: apiUser.role,
                 name: apiUser.email.split('@')[0].replace(/\./g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()),
                 initials: userInitials,
-                facilityCode: apiUser.facilityCode,
-                facilityId: apiUser.facilityId,
-                facilityName: apiUser.facilityName,
+                shelterCode: apiUser.shelterCode,
+                shelterId: apiUser.shelterId,
+                shelterName: apiUser.shelterName,
             };
 
             setIsAuthenticated(true);
@@ -203,30 +203,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 localStorage.setItem('isAuthenticated', 'true');
                 localStorage.setItem('user', JSON.stringify(userData));
                 localStorage.setItem('access_token', access_token);
-                if (apiUser.facilityName) {
-                    localStorage.setItem('facility_name', apiUser.facilityName);
+                if (apiUser.shelterName) {
+                    localStorage.setItem('shelter_name', apiUser.shelterName);
                 }
 
-                if (apiUser.role === 'facility') {
+                if (apiUser.role === 'shelter') {
                     if ((apiUser as any).profileLogo) {
                         const profileLogo = (apiUser as any).profileLogo;
                         const profileLogoData = typeof profileLogo === 'string' && profileLogo.startsWith('data:')
                             ? profileLogo
                             : `data:image/png;base64,${profileLogo}`;
-                        localStorage.setItem('facility_profile_logo', profileLogoData);
+                        localStorage.setItem('shelter_profile_logo', profileLogoData);
                     }
                     if ((apiUser as any).logo) {
                         const logo = (apiUser as any).logo;
                         if (typeof logo === 'string' && (logo.startsWith('data:') || logo.startsWith('http'))) {
-                            localStorage.setItem('facility_logo', logo);
+                            localStorage.setItem('shelter_logo', logo);
                         }
-                    } else if (apiUser.facilityId) {
-                        getFacilityLogo(apiUser.facilityId).then((response) => {
+                    } else if (apiUser.shelterId) {
+                        getShelterLogo(apiUser.shelterId).then((response) => {
                             if (response.data) {
                                 const logo = response.data.logo || response.data.file;
-                                if (logo) localStorage.setItem('facility_logo', logo);
+                                if (logo) localStorage.setItem('shelter_logo', logo);
                             }
-                        }).catch((err) => console.error('Failed to fetch facility logo:', err));
+                        }).catch((err) => console.error('Failed to fetch shelter logo:', err));
                     }
                 } else if (apiUser.role === 'staff' || apiUser.role === 'employee') {
                     if ((apiUser as any).profilePicture) {
@@ -260,9 +260,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             localStorage.removeItem('isAuthenticated');
             localStorage.removeItem('user');
             localStorage.removeItem('access_token');
-            localStorage.removeItem('facility_logo');
-            localStorage.removeItem('facility_profile_logo');
-            localStorage.removeItem('facility_name');
+            localStorage.removeItem('shelter_logo');
+            localStorage.removeItem('shelter_profile_logo');
+            localStorage.removeItem('shelter_name');
             localStorage.removeItem('employee_profile_picture');
         }
     };

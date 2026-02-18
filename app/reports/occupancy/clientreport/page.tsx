@@ -3,7 +3,7 @@
 import { Download, Users, UserCheck, UserX, Clock, TrendingUp } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { getFacilities, type Facility } from "@/lib/api/facilities";
+import { getShelters, type Shelter } from "@/lib/api/shelters";
 
 interface ReportData {
   data: {
@@ -26,32 +26,32 @@ interface ReportData {
 const ClientsReport = () => {
   const { user, isLoading: authLoading } = useAuth();
   const [selectedPeriod, setSelectedPeriod] = useState("month");
-  const [selectedFacility, setSelectedFacility] = useState("all");
-  const [facilities, setFacilities] = useState<Facility[]>([]);
+  const [selectedShelter, setSelectedShelter] = useState("all");
+  const [shelters, setShelters] = useState<Shelter[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<ReportData | null>(null);
 
   useEffect(() => {
-    const fetchFacilities = async () => {
+    const fetchShelters = async () => {
       if (user?.role === 'admin') {
-        const response = await getFacilities();
+        const response = await getShelters();
         if (response.data && Array.isArray(response.data.data)) {
-          setFacilities(response.data.data);
+          setShelters(response.data.data);
         }
       }
     };
 
     if (!authLoading) {
-      fetchFacilities();
+      fetchShelters();
     }
   }, [user, authLoading]);
 
   useEffect(() => {
     if (authLoading) return;
 
-    if (user?.role !== 'admin' && user?.facilityId) {
-      setSelectedFacility(user.facilityId);
+    if (user?.role !== 'admin' && user?.shelterId) {
+      setSelectedShelter(user.shelterId);
     }
   }, [user, authLoading]);
 
@@ -76,8 +76,8 @@ const ClientsReport = () => {
 
 
 
-        if (selectedFacility && selectedFacility !== 'all') {
-          url += `&facilityId=${selectedFacility}`;
+        if (selectedShelter && selectedShelter !== 'all') {
+          url += `&shelterId=${selectedShelter}`;
         }
 
         const response = await fetch(url, { headers });
@@ -95,7 +95,7 @@ const ClientsReport = () => {
     };
 
     fetchData();
-  }, [selectedPeriod, selectedFacility, authLoading]);
+  }, [selectedPeriod, selectedShelter, authLoading]);
   console.log(data?.data?.stats?.currentlyCheckedIn, 'data?.stats?.currentlyCheckedIn')
 
   const stats = [
@@ -136,11 +136,11 @@ const ClientsReport = () => {
   ];
 
   const recentActivity = [
-    { name: "John Doe", action: "Checked In", date: "Jan 25, 2024", facility: "Downtown Facility" },
-    { name: "Jane Smith", action: "Checked Out", date: "Jan 24, 2024", facility: "Eastside Haven" },
-    { name: "Robert Johnson", action: "Checked In", date: "Jan 24, 2024", facility: "Downtown Facility" },
-    { name: "Emily Davis", action: "Checked In", date: "Jan 23, 2024", facility: "Community Care" },
-    { name: "Michael Brown", action: "Checked Out", date: "Jan 22, 2024", facility: "Eastside Haven" },
+    { name: "John Doe", action: "Checked In", date: "Jan 25, 2024", shelter: "Downtown Shelter" },
+    { name: "Jane Smith", action: "Checked Out", date: "Jan 24, 2024", shelter: "Eastside Haven" },
+    { name: "Robert Johnson", action: "Checked In", date: "Jan 24, 2024", shelter: "Downtown Shelter" },
+    { name: "Emily Davis", action: "Checked In", date: "Jan 23, 2024", shelter: "Community Care" },
+    { name: "Michael Brown", action: "Checked Out", date: "Jan 22, 2024", shelter: "Eastside Haven" },
   ];
 
   const stayDurationData = [
@@ -176,14 +176,14 @@ const ClientsReport = () => {
         <div className="flex items-center gap-3">
           {user?.role === 'admin' && (
             <select
-              value={selectedFacility}
-              onChange={(e) => setSelectedFacility(e.target.value)}
+              value={selectedShelter}
+              onChange={(e) => setSelectedShelter(e.target.value)}
               className="bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 w-40"
             >
-              <option value="all">All Facilities</option>
-              {facilities.map((facility) => (
-                <option key={facility._id} value={facility._id}>
-                  {facility.name}
+              <option value="all">All Shelters</option>
+              {shelters.map((shelter) => (
+                <option key={shelter._id} value={shelter._id}>
+                  {shelter.name}
                 </option>
               ))}
             </select>
@@ -274,7 +274,7 @@ const ClientsReport = () => {
                   </div>
                   <div>
                     <p className="font-medium text-gray-900 dark:text-white">{activity.name}</p>
-                    <p className="text-sm text-gray-500 dark:text-gray-400">{activity.facility}</p>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">{activity.shelter}</p>
                   </div>
                 </div>
                 <div className="text-right">

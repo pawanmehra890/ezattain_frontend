@@ -7,7 +7,7 @@ export const routes = {
 
     // Protected routes
     dashboard: '/dashboard',
-    facilities: '/facilities',
+    shelters: '/shelters',
     employees: '/employees',
     clients: '/clients',
     passHistory: '/clients/pass-history',
@@ -90,16 +90,16 @@ export const navigationItems: NavItem[] = [
         icon: 'grid',
     },
     {
-        label: 'Facilities',
-        path: routes.facilities,
+        label: 'Shelters',
+        path: routes.shelters,
         icon: 'building',
-        roles: ['admin'], // Only admin can create/manage facilities
+        roles: ['admin'], // Only admin can create/manage shelters
     },
     {
         label: 'Employees',
         path: routes.employees,
         icon: 'users',
-        roles: ['admin', 'facility'], // Admin and facility can manage employees
+        roles: ['admin', 'shelter'], // Admin and shelter can manage employees
     },
     {
         label: 'Attendance',
@@ -138,7 +138,7 @@ export const navigationItems: NavItem[] = [
         label: 'Clients',
         path: routes.clients,
         icon: 'user-check',
-        roles: ['admin', 'facility', 'staff'], // All roles can view clients, but only facility can add
+        roles: ['admin', 'shelter', 'staff'], // All roles can view clients, but only shelter can add
     },
     {
         label: 'Rooms & Beds',
@@ -149,7 +149,7 @@ export const navigationItems: NavItem[] = [
         label: 'Manual Punch',
         path: routes.clientList,
         icon: 'clipboard-check',
-        roles: ['admin', 'facility', 'staff'], // All roles can see manual punch
+        roles: ['admin', 'shelter', 'staff'], // All roles can see manual punch
     },
     // {
     //     label: 'Meals',
@@ -187,13 +187,13 @@ export const navigationItems: NavItem[] = [
                 label: 'Categories',
                 path: routes.workOrderCategories,
                 icon: 'tag',
-                roles: ['facility'],
+                roles: ['shelter'],
             },
             {
                 label: 'Email Settings',
                 path: routes.workOrderEmailSettings,
                 icon: 'mail',
-                roles: ['facility'],
+                roles: ['shelter'],
             },
         ],
     },
@@ -206,7 +206,7 @@ export const navigationItems: NavItem[] = [
         label: 'Devices',
         path: routes.machines,
         icon: 'cpu',
-        roles: ['admin', 'facility'], // All roles can view devices, but only facility can manage
+        roles: ['admin', 'shelter'], // All roles can view devices, but only shelter can manage
     },
     // {
     //     label: 'Stock Management',
@@ -284,13 +284,13 @@ export const navigationItems: NavItem[] = [
         label: 'System Settings',
         path: '#',
         icon: 'settings',
-        roles: ['admin', 'facility', 'staff'], // Admin, facility, and staff can access system settings
+        roles: ['admin', 'shelter', 'staff'], // Admin, shelter, and staff can access system settings
         children: [
             {
                 label: 'Departments',
                 path: routes.departments,
                 icon: 'building',
-                roles: ['admin', 'facility'],
+                roles: ['admin', 'shelter'],
             },
             {
                 label: 'Logos',
@@ -302,7 +302,7 @@ export const navigationItems: NavItem[] = [
                 label: 'Profile',
                 path: routes.profile,
                 icon: 'user',
-                roles: ['admin', 'facility', 'staff'],
+                roles: ['admin', 'shelter', 'staff'],
             },
         ],
     },

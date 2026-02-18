@@ -21,7 +21,7 @@ import {
 } from '@/lib/api/clients';
 import { createPass, getPassesByClient, type PassRecord } from '@/lib/api/passes';
 import { getDepartments, syncDepartments } from '@/lib/api/departments';
-import { getFacilities, getFacilityById, getCurrentFacility, type Facility as FacilityApi } from '@/lib/api/facilities';
+import { getShelters, getShelterById, getCurrentShelter, type Shelter as ShelterApi } from '@/lib/api/shelters';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 import { filterNumbersFromName } from '@/lib/utils/nameValidation';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
@@ -93,8 +93,8 @@ interface Client {
   photo?: string;
   customerId?: number;
   remark?: string;
-  facilityId?: string;
-  facilityName?: string;
+  shelterId?: string;
+  shelterName?: string;
 }
 
 export default function ClientsPage() {
@@ -104,12 +104,12 @@ export default function ClientsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [filters, setFilters] = useState<GetEmployeesParams & { facilityId?: string }>({
+  const [filters, setFilters] = useState<GetEmployeesParams & { shelterId?: string }>({
     pageNum: 1,
     limit: 50,
   });
-  const [selectedFacilityId, setSelectedFacilityId] = useState<string>('');
-  const [selectedFacilityDetails, setSelectedFacilityDetails] = useState<FacilityApi | null>(null);
+  const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+  const [selectedShelterDetails, setSelectedShelterDetails] = useState<ShelterApi | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -133,10 +133,10 @@ export default function ClientsPage() {
     endTime: '10:00',
   });
   const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([]);
-  const [facilities, setFacilities] = useState<Array<{ _id: string; name: string; customerId?: number }>>([]);
+  const [shelters, setShelters] = useState<Array<{ _id: string; name: string; customerId?: number }>>([]);
   const [formData, setFormData] = useState({
     enrollId: '',
-    enrollIdManual: '', // Manual 3 digits part (for facility users)
+    enrollIdManual: '', // Manual 3 digits part (for shelter users)
     staffNumber: '',
     firstName: '',
     lastName: '',
@@ -144,7 +144,7 @@ export default function ClientsPage() {
     departmentId: '28581', // Default department ID
     punchPwd: '',
     sex: '' as '' | '0' | '1',
-    facilityId: '',
+    shelterId: '',
     email: '',
     phone: '',
     caresId: '',
@@ -157,7 +157,7 @@ export default function ClientsPage() {
     { id: 'MACH-003', name: 'MACH-003 (192.168.1.102)' },
   ];
 
-  // Fetch clients, departments, and facilities on mount
+  // Fetch clients, departments, and shelters on mount
   useEffect(() => {
     // Sync departments first, then fetch clients and departments
     const initializeData = async () => {
@@ -171,7 +171,7 @@ export default function ClientsPage() {
       // Fetch data after sync - await to ensure departments are loaded before rendering
       await fetchDepartments();
       fetchClients();
-      fetchFacilities();
+      fetchShelters();
     };
     initializeData();
   }, []);
@@ -202,45 +202,45 @@ export default function ClientsPage() {
     }
   };
 
-  const fetchFacilities = async () => {
+  const fetchShelters = async () => {
     try {
-      const response = await getFacilities();
+      const response = await getShelters();
       if (response.data && response.data.data) {
-        const facilitiesData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
-        setFacilities(facilitiesData.map((s: any) => ({ _id: s._id, name: s.name, customerId: s.customerId })));
+        const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+        setShelters(sheltersData.map((s: any) => ({ _id: s._id, name: s.name, customerId: s.customerId })));
       }
     } catch (err) {
-      console.error('Failed to fetch facilities:', err);
+      console.error('Failed to fetch shelters:', err);
     }
   };
 
-  // Fetch full facility details when admin selects a facility (for PDF header center)
+  // Fetch full shelter details when admin selects a shelter (for PDF header center)
   useEffect(() => {
-    if (!selectedFacilityId || user?.role !== 'admin') {
-      setSelectedFacilityDetails(null);
+    if (!selectedShelterId || user?.role !== 'admin') {
+      setSelectedShelterDetails(null);
       return;
     }
     (async () => {
       try {
-        const res = await getFacilityById(selectedFacilityId);
-        if (res.data) setSelectedFacilityDetails(res.data);
-        else setSelectedFacilityDetails(null);
+        const res = await getShelterById(selectedShelterId);
+        if (res.data) setSelectedShelterDetails(res.data);
+        else setSelectedShelterDetails(null);
       } catch {
-        setSelectedFacilityDetails(null);
+        setSelectedShelterDetails(null);
       }
     })();
-  }, [selectedFacilityId, user?.role]);
+  }, [selectedShelterId, user?.role]);
 
   const fetchClients = async () => {
     setIsLoading(true);
     setError(null);
     try {
       // Build filter params with search
-      const filterParams: GetEmployeesParams & { facilityId?: string } = {
+      const filterParams: GetEmployeesParams & { shelterId?: string } = {
         pageNum: filters.pageNum || 1,
         limit: filters.limit || 50,
         ...(searchQuery.trim() !== '' && { search: searchQuery.trim() }),
-        ...(selectedFacilityId && { facilityId: selectedFacilityId }),
+        ...(selectedShelterId && { shelterId: selectedShelterId }),
       };
 
       const response = await getAllClients(filterParams);
@@ -294,8 +294,8 @@ export default function ClientsPage() {
           photo: client.photo,
           customerId: client.customerId,
           remark: client.remark,
-          facilityId: client.facilityId,
-          facilityName: client.facilityName,
+          shelterId: client.shelterId,
+          shelterName: client.shelterName,
         }));
         setClients(transformedClients);
       }
@@ -321,8 +321,8 @@ export default function ClientsPage() {
 
   const handleResetSearch = () => {
     setSearchQuery('');
-    setSelectedFacilityId('');
-    setFilters({ pageNum: 1, limit: 50, facilityId: undefined });
+    setSelectedShelterId('');
+    setFilters({ pageNum: 1, limit: 50, shelterId: undefined });
     fetchClients();
   };
 
@@ -414,27 +414,27 @@ export default function ClientsPage() {
         lastName = nameParts.slice(1).join(' ') || '';
       }
 
-      // Use facilityId directly from client data, or find from customerId if not available
-      let facilityId = client.facilityId || '';
-      if (!facilityId && client.customerId) {
-        const matchingFacility = facilities.find(s => s.customerId === client.customerId);
-        facilityId = matchingFacility?._id || '';
+      // Use shelterId directly from client data, or find from customerId if not available
+      let shelterId = client.shelterId || '';
+      if (!shelterId && client.customerId) {
+        const matchingShelter = shelters.find(s => s.customerId === client.customerId);
+        shelterId = matchingShelter?._id || '';
       }
-      // For facility/staff users, auto-select their facility
-      if ((user?.role === 'facility' || user?.role === 'staff') && !facilityId) {
-        const userFacility = facilities.find(s => s.name === user.name);
-        facilityId = userFacility?._id || '';
+      // For shelter/staff users, auto-select their shelter
+      if ((user?.role === 'shelter' || user?.role === 'staff') && !shelterId) {
+        const userShelter = shelters.find(s => s.name === user.name);
+        shelterId = userShelter?._id || '';
       }
       // Format phone number for display
       const phoneValue = client.phone || client.mobile || '';
       const formattedPhone = phoneValue ? formatPhoneNumber(phoneValue) : '';
 
-      // Split enrollId if it's 6 digits and user is facility/staff (first 3 = facility code, last 3 = manual)
+      // Split enrollId if it's 6 digits and user is shelter/staff (first 3 = shelter code, last 3 = manual)
       let enrollIdFull = client.enrollId?.toString() || '';
       let enrollIdManual = '';
-      if ((user?.role === 'facility' || user?.role === 'staff') && user?.facilityCode && enrollIdFull.length === 6) {
-        const facilityCode = user.facilityCode.padStart(3, '0'); // Ensure 3 digits
-        if (enrollIdFull.startsWith(facilityCode)) {
+      if ((user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode && enrollIdFull.length === 6) {
+        const shelterCode = user.shelterCode.padStart(3, '0'); // Ensure 3 digits
+        if (enrollIdFull.startsWith(shelterCode)) {
           enrollIdManual = enrollIdFull.slice(3);
         } else {
           enrollIdFull = client.enrollId?.toString() || '';
@@ -472,18 +472,18 @@ export default function ClientsPage() {
         departmentId: client.departmentId?.toString() || '28581', // Use client's departmentId or default
         punchPwd: client.punchPwd || '',
         sex: sexValue, // Set gender field by default
-        facilityId: facilityId,
+        shelterId: shelterId,
         email: client.email || '',
         phone: formattedPhone,
         caresId: client.caresId ?? '', // Use nullish coalescing to ensure it's always a string
       });
     } else {
       setEditingClient(null);
-      // For facility/staff users, auto-select their facility
-      let facilityId = '';
-      if (user?.role === 'facility' || user?.role === 'staff') {
-        const userFacility = facilities.find(s => s.name === user.name);
-        facilityId = userFacility?._id || '';
+      // For shelter/staff users, auto-select their shelter
+      let shelterId = '';
+      if (user?.role === 'shelter' || user?.role === 'staff') {
+        const userShelter = shelters.find(s => s.name === user.name);
+        shelterId = userShelter?._id || '';
       }
       setFormData({
         enrollId: '',
@@ -495,7 +495,7 @@ export default function ClientsPage() {
         departmentId: '28581', // Default department ID
         punchPwd: '',
         sex: '',
-        facilityId: facilityId,
+        shelterId: shelterId,
         email: '',
         phone: '',
         caresId: '',
@@ -642,11 +642,11 @@ export default function ClientsPage() {
   const handleCloseModal = () => {
     setIsModalOpen(false);
     setEditingClient(null);
-    // For facility/staff users, auto-select their facility
-    let facilityId = '';
-    if (user?.role === 'facility' || user?.role === 'staff') {
-      const userFacility = facilities.find(s => s.name === user.name);
-      facilityId = userFacility?._id || '';
+    // For shelter/staff users, auto-select their shelter
+    let shelterId = '';
+    if (user?.role === 'shelter' || user?.role === 'staff') {
+      const userShelter = shelters.find(s => s.name === user.name);
+      shelterId = userShelter?._id || '';
     }
     setFormData({
       enrollId: '',
@@ -658,7 +658,7 @@ export default function ClientsPage() {
       departmentId: '28581', // Default department ID
       punchPwd: '',
       sex: '',
-      facilityId: facilityId,
+      shelterId: shelterId,
       email: '',
       phone: '',
       caresId: '',
@@ -674,10 +674,10 @@ export default function ClientsPage() {
       // Concatenate firstName and lastName into name
       const fullName = `${formData.firstName} ${formData.lastName}`.trim();
 
-      // For facility/staff users, combine facility code + manual part for enrollId
+      // For shelter/staff users, combine shelter code + manual part for enrollId
       let finalEnrollId = formData.enrollId;
-      if ((user?.role === 'facility' || user?.role === 'staff') && user?.facilityCode && !editingClient) {
-        const facilityCode = (user.facilityCode || '').padStart(3, '0'); // Ensure 3 digits
+      if ((user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode && !editingClient) {
+        const shelterCode = (user.shelterCode || '').padStart(3, '0'); // Ensure 3 digits
         if (formData.enrollIdManual.length < 3) {
           setError('Enroll ID manual part must be exactly 3 digits');
           setIsSubmitting(false);
@@ -689,7 +689,7 @@ export default function ClientsPage() {
           return;
         }
         const manualPart = formData.enrollIdManual.padStart(3, '0'); // Ensure 3 digits
-        finalEnrollId = facilityCode + manualPart;
+        finalEnrollId = shelterCode + manualPart;
       }
 
       // Validate required fields
@@ -745,7 +745,7 @@ export default function ClientsPage() {
           departmentId: parseInt(formData.departmentId),
           punchPwd: formData.punchPwd, // Required field
           gender: genderValue, // Send as "male" or "female" string
-          ...(formData.facilityId && { facilityId: formData.facilityId }),
+          ...(formData.shelterId && { shelterId: formData.shelterId }),
           email: formData.email,
           phone: removePhoneFormatting(formData.phone.trim()),
           caresId: formData.caresId?.trim() || '', // Always include caresId (empty string if not provided)
@@ -775,7 +775,7 @@ export default function ClientsPage() {
         departmentId: parseInt(formData.departmentId),
         punchPwd: formData.punchPwd, // Required field
         gender: genderValue, // Send as "male" or "female" string
-        ...(formData.facilityId && { facilityId: formData.facilityId }),
+        ...(formData.shelterId && { shelterId: formData.shelterId }),
         email: formData.email,
         phone: removePhoneFormatting(formData.phone.trim()),
         caresId: formData.caresId?.trim() || '', // Always include caresId (empty string if not provided)
@@ -883,29 +883,29 @@ export default function ClientsPage() {
       // Get user name from context
       const generatedByName = user?.name || 'Admin';
 
-      let employeeFacilityLogo: string | null = null;
+      let employeeShelterLogo: string | null = null;
       let employeeOrganisationLogo: string | null = null;
       let employeeOrganisationName: string | null = null;
-      let employeeFacilityDetails: FacilityApi | null = null;
+      let employeeShelterDetails: ShelterApi | null = null;
       if (user?.role === 'employee' || user?.role === 'staff') {
         try {
           const employeeProfileResponse = await getMe();
-          if (employeeProfileResponse.data?.facilityId && typeof employeeProfileResponse.data.facilityId === 'object') {
-            const facilityId = employeeProfileResponse.data.facilityId as any;
-            employeeFacilityLogo = facilityId.logo || null;
-            employeeOrganisationLogo = facilityId.organisationId?.logo || null;
-            employeeOrganisationName = facilityId.organisationId?.name || null;
-            // Fetch full facility details so header shows facility name/address/phone/email on top (same as facility user)
-            if (facilityId._id) {
+          if (employeeProfileResponse.data?.shelterId && typeof employeeProfileResponse.data.shelterId === 'object') {
+            const shelterId = employeeProfileResponse.data.shelterId as any;
+            employeeShelterLogo = shelterId.logo || null;
+            employeeOrganisationLogo = shelterId.organisationId?.logo || null;
+            employeeOrganisationName = shelterId.organisationId?.name || null;
+            // Fetch full shelter details so header shows shelter name/address/phone/email on top (same as shelter user)
+            if (shelterId._id) {
               try {
-                const facilityRes = await getFacilityById(facilityId._id);
-                if (facilityRes.data) employeeFacilityDetails = facilityRes.data as FacilityApi;
+                const shelterRes = await getShelterById(shelterId._id);
+                if (shelterRes.data) employeeShelterDetails = shelterRes.data as ShelterApi;
               } catch {
-                // Use facilityId as fallback if it has name, address, etc.
-                if (facilityId.name) employeeFacilityDetails = facilityId as FacilityApi;
+                // Use shelterId as fallback if it has name, address, etc.
+                if (shelterId.name) employeeShelterDetails = shelterId as ShelterApi;
               }
-            } else if (facilityId.name) {
-              employeeFacilityDetails = facilityId as FacilityApi;
+            } else if (shelterId.name) {
+              employeeShelterDetails = shelterId as ShelterApi;
             }
           }
         } catch (error) {
@@ -914,45 +914,45 @@ export default function ClientsPage() {
       }
 
       let adminOrganisationLogo: string | null = null;
-      let adminFacilityLogo: string | null = null;
+      let adminShelterLogo: string | null = null;
       let adminOrganisationName: string | null = null;
-      if (user?.role === 'admin' && selectedFacilityId) {
+      if (user?.role === 'admin' && selectedShelterId) {
         try {
-          const { getFacilityLogo } = await import('@/lib/api/logos');
-          const facilityLogoResponse = await getFacilityLogo(selectedFacilityId);
-          if (facilityLogoResponse.data) {
-            adminOrganisationLogo = (facilityLogoResponse.data as any).organisationLogo || null;
-            adminFacilityLogo = facilityLogoResponse.data.logo || facilityLogoResponse.data.file || null;
-            adminOrganisationName = (facilityLogoResponse.data as any).organisationName || null;
+          const { getShelterLogo } = await import('@/lib/api/logos');
+          const shelterLogoResponse = await getShelterLogo(selectedShelterId);
+          if (shelterLogoResponse.data) {
+            adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
+            adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
+            adminOrganisationName = (shelterLogoResponse.data as any).organisationName || null;
           }
         } catch (error) {
-          console.error('Failed to fetch facility logos for admin:', error);
+          console.error('Failed to fetch shelter logos for admin:', error);
         }
       }
 
-      // Facility user: fetch facility details, right-side logo, and organisation name (from organisationId) for PDF
-      let facilityUserLogo: string | null = null;
-      let facilityUserDetails: FacilityApi | null = null;
-      let facilityOrganisationName: string | null = null;
-      if (user?.role === 'facility' && user?.facilityId) {
+      // Shelter user: fetch shelter details, right-side logo, and organisation name (from organisationId) for PDF
+      let shelterUserLogo: string | null = null;
+      let shelterUserDetails: ShelterApi | null = null;
+      let shelterOrganisationName: string | null = null;
+      if (user?.role === 'shelter' && user?.shelterId) {
         try {
-          const facilityRes = await getCurrentFacility();
-          if (facilityRes.data) {
-            facilityUserDetails = facilityRes.data as FacilityApi;
-            facilityUserLogo = (facilityRes.data as any).logo || null;
-            facilityOrganisationName = (facilityRes.data as any).organisationId?.name || null;
+          const shelterRes = await getCurrentShelter();
+          if (shelterRes.data) {
+            shelterUserDetails = shelterRes.data as ShelterApi;
+            shelterUserLogo = (shelterRes.data as any).logo || null;
+            shelterOrganisationName = (shelterRes.data as any).organisationId?.name || null;
           }
-          if (!facilityUserLogo && user.facilityId) {
-            const { getFacilityLogo } = await import('@/lib/api/logos');
-            const logoRes = await getFacilityLogo(user.facilityId);
-            if (logoRes.data) facilityUserLogo = logoRes.data.logo || logoRes.data.file || null;
+          if (!shelterUserLogo && user.shelterId) {
+            const { getShelterLogo } = await import('@/lib/api/logos');
+            const logoRes = await getShelterLogo(user.shelterId);
+            if (logoRes.data) shelterUserLogo = logoRes.data.logo || logoRes.data.file || null;
           }
         } catch (error) {
-          console.error('Failed to fetch facility logo for PDF:', error);
+          console.error('Failed to fetch shelter logo for PDF:', error);
         }
       }
 
-      const { yPos: headerYPos, currentFacility } = await setupPDFHeader({
+      const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
         doc,
         user,
         reportTitle: 'Clients Report',
@@ -960,18 +960,18 @@ export default function ClientsPage() {
         pageHeight,
         headerY: 15,
         hideAdminLogo: true,
-        useFacilityLogoOnLeft: user?.role === 'facility' || user?.role === 'employee' || user?.role === 'staff',
+        useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
         customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null,
-        customRightLogo: adminFacilityLogo || employeeFacilityLogo || facilityUserLogo || null,
-        customOrganisationName: adminOrganisationName || employeeOrganisationName || facilityOrganisationName || null,
-        selectedFacilityId: selectedFacilityId || undefined,
-        customFacility: selectedFacilityDetails || facilityUserDetails || employeeFacilityDetails || undefined,
+        customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || null,
+        customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
+        selectedShelterId: selectedShelterId || undefined,
+        customShelter: selectedShelterDetails || shelterUserDetails || employeeShelterDetails || undefined,
       });
 
       // Get organization name for footer
       const organizationName = user?.role === 'admin'
         ? 'Ezattain'
-        : (currentFacility?.name || 'Ezattain');
+        : (currentShelter?.name || 'Ezattain');
 
       // Report details section – right-aligned (same as attendance)
       const rightMargin = 20;
@@ -1002,7 +1002,7 @@ export default function ClientsPage() {
         const email = client.email || '-';
         const roomNumber = client.bed?.roomNumber || '-';
         const bedNumber = client.bed?.bedNumber || client.bedNumber || '-';
-        const facilityName = client.facilityName || '-';
+        const shelterName = client.shelterName || '-';
 
         const row: any[] = [
           index + 1, // S. No
@@ -1011,10 +1011,10 @@ export default function ClientsPage() {
           name, // Client Name
         ];
 
-        // Add Client ID and Facility only for admin
+        // Add Client ID and Shelter only for admin
         if (user?.role === 'admin') {
           row.push(client.enrollId || '-'); // Client ID
-          row.push(facilityName); // Facility
+          row.push(shelterName); // Shelter
         } else {
           row.push(client.enrollId || '-'); // Client ID
         }
@@ -1030,7 +1030,7 @@ export default function ClientsPage() {
       // Define column headers - Room No, Bed No, Client Name first
       const headers: string[] = ['S. No', 'Room no.', 'Bed no.', 'Client Name'];
       if (user?.role === 'admin') {
-        headers.push('Client ID', 'Facility');
+        headers.push('Client ID', 'Shelter');
       } else {
         headers.push('Client ID');
       }
@@ -1170,28 +1170,28 @@ export default function ClientsPage() {
             )}
           </div>
 
-          {/* Facility filter for admin users */}
+          {/* Shelter filter for admin users */}
           {user?.role === 'admin' && (
             <div className="w-56">
 
               <select
-                value={selectedFacilityId}
+                value={selectedShelterId}
                 onChange={(e) => {
                   const value = e.target.value;
-                  setSelectedFacilityId(value);
+                  setSelectedShelterId(value);
                   setFilters((prev) => ({
                     ...prev,
                     pageNum: 1,
-                    facilityId: value || undefined,
+                    shelterId: value || undefined,
                   }));
                   fetchClients();
                 }}
                 className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               >
-                <option value="">All Facilities</option>
-                {facilities.map((facility) => (
-                  <option key={facility._id} value={facility._id}>
-                    {facility.name}
+                <option value="">All Shelters</option>
+                {shelters.map((shelter) => (
+                  <option key={shelter._id} value={shelter._id}>
+                    {shelter.name}
                   </option>
                 ))}
               </select>
@@ -1217,9 +1217,9 @@ export default function ClientsPage() {
             )}
             <button
               onClick={handleExportPDF}
-              disabled={isLoading || filteredClients.length === 0 || (user?.role === 'admin' && !selectedFacilityId)}
+              disabled={isLoading || filteredClients.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
               className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              title={user?.role === 'admin' && !selectedFacilityId ? 'Please select a facility first' : ''}
+              title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -1268,7 +1268,7 @@ export default function ClientsPage() {
                   </th>
                   {user?.role === 'admin' && (
                     <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
-                      Facility
+                      Shelter
                     </th>
                   )}
                   <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
@@ -1309,7 +1309,7 @@ export default function ClientsPage() {
                       </td>
                       {user?.role === 'admin' && (
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                          {client.facilityName || '-'}
+                          {client.shelterName || '-'}
                         </td>
                       )}
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
@@ -1359,7 +1359,7 @@ export default function ClientsPage() {
                               />
                             </svg>
                           </Link>
-                          {(user?.role === 'facility' || user?.role === 'admin') && (
+                          {(user?.role === 'shelter' || user?.role === 'admin') && (
                             <button
                               onClick={() => handleOpenPassModal(client)}
                               disabled={!client.enrollId}
@@ -1512,17 +1512,17 @@ export default function ClientsPage() {
         <form onSubmit={handleSubmit} className="space-y-4 max-h-[80vh] overflow-y-auto pr-2">
           {/* Required Fields */}
           <div className="grid grid-cols-2 gap-4">
-            {(user?.role === 'facility' || user?.role === 'staff') && user?.facilityCode && !editingClient ? (
-              // Split Enroll ID for facility/staff users (facility code + manual 3 digits)
+            {(user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode && !editingClient ? (
+              // Split Enroll ID for shelter/staff users (shelter code + manual 3 digits)
               <div className="w-full">
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                   Enroll ID <span className="text-red-500">*</span>
                 </label>
                 <div className="flex items-center gap-2 w-full">
-                  {/* Facility Code (disabled, 3 digits) */}
+                  {/* Shelter Code (disabled, 3 digits) */}
                   <input
                     type="text"
-                    value={(user?.facilityCode || '').padStart(3, '0')}
+                    value={(user?.shelterCode || '').padStart(3, '0')}
                     disabled
                     readOnly
                     maxLength={3}
@@ -1535,8 +1535,8 @@ export default function ClientsPage() {
                     onChange={(e) => {
                       // Only allow numbers, max 3 digits
                       const value = e.target.value.replace(/\D/g, '').slice(0, 3);
-                      const facilityCode = (user?.facilityCode || '').padStart(3, '0');
-                      const combinedEnrollId = value.length === 3 ? facilityCode + value : '';
+                      const shelterCode = (user?.shelterCode || '').padStart(3, '0');
+                      const combinedEnrollId = value.length === 3 ? shelterCode + value : '';
                       setFormData({
                         ...formData,
                         enrollIdManual: value,
@@ -1770,32 +1770,32 @@ export default function ClientsPage() {
           {user?.role === 'admin' && (
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Facility
+                Shelter
               </label>
               <select
-                value={formData.facilityId}
-                onChange={(e) => setFormData({ ...formData, facilityId: e.target.value })}
+                value={formData.shelterId}
+                onChange={(e) => setFormData({ ...formData, shelterId: e.target.value })}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               >
 
-                <option value="">Select Facility</option>
-                {facilities.map((facility) => (
-                  <option key={facility._id} value={facility._id}>
-                    {facility.name}
+                <option value="">Select Shelter</option>
+                {shelters.map((shelter) => (
+                  <option key={shelter._id} value={shelter._id}>
+                    {shelter.name}
                   </option>
                 ))}
               </select>
             </div>
           )}
 
-          {(user?.role === 'facility' || user?.role === 'staff') && formData.facilityId && (
+          {(user?.role === 'shelter' || user?.role === 'staff') && formData.shelterId && (
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Facility
+                Shelter
               </label>
               <input
                 type="text"
-                value={facilities.find(s => s._id === formData.facilityId)?.name || ''}
+                value={shelters.find(s => s._id === formData.shelterId)?.name || ''}
                 disabled
                 readOnly
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
@@ -1895,8 +1895,8 @@ export default function ClientsPage() {
                     : passListFilter === 'expired'
                       ? passList.filter((p) => p.isExpired)
                       : passList.filter((p) => !p.isExpired);
-                const facilityName = (p: PassRecord) =>
-                  typeof p.facilityId === 'object' && p.facilityId?.name ? p.facilityId.name : typeof p.facilityId === 'string' ? p.facilityId : '—';
+                const shelterName = (p: PassRecord) =>
+                  typeof p.shelterId === 'object' && p.shelterId?.name ? p.shelterId.name : typeof p.shelterId === 'string' ? p.shelterId : '—';
                 const formatPassDate = (iso: string) => (iso ? moment(iso).format('MM/DD/YYYY') : '—');
                 if (filtered.length === 0) {
                   return (
@@ -1910,7 +1910,7 @@ export default function ClientsPage() {
                     <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700 text-sm">
                       <thead className="bg-gray-50 dark:bg-gray-900 sticky top-0">
                         <tr>
-                          <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Facility</th>
+                          <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Shelter</th>
                           <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Start</th>
                           <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">End</th>
                           <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Created</th>
@@ -1920,7 +1920,7 @@ export default function ClientsPage() {
                       <tbody className="divide-y divide-gray-200 dark:divide-gray-700 bg-white dark:bg-gray-800">
                         {filtered.map((p) => (
                           <tr key={p._id}>
-                            <td className="px-3 py-2 text-gray-900 dark:text-white">{facilityName(p)}</td>
+                            <td className="px-3 py-2 text-gray-900 dark:text-white">{shelterName(p)}</td>
                             <td className="px-3 py-2 text-gray-600 dark:text-gray-300">{formatPassDate(p.startDate)} {p.startTime || ''}</td>
                             <td className="px-3 py-2 text-gray-600 dark:text-gray-300">{formatPassDate(p.endDate)} {p.endTime || ''}</td>
                             <td className="px-3 py-2 text-gray-600 dark:text-gray-300">{p.createdAt ? formatPassDate(p.createdAt) : '—'}</td>

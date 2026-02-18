@@ -8,12 +8,12 @@ export interface Employee {
     email: string;
     phone: string;
     department: string;
-    facilityId: {
+    shelterId: {
         _id: string;
         name: string;
         code: string;
-        logo?: string; // Facility logo URL
-        profileLogo?: string; // Facility profile logo (base64)
+        logo?: string; // Shelter logo URL
+        profileLogo?: string; // Shelter profile logo (base64)
         organisationId?: {
             _id: string;
             logo?: string; // Organisation logo URL
@@ -36,7 +36,7 @@ export interface CreateEmployeeRequest {
     email: string;
     phone: string;
     department: string;
-    facilityId?: string; // Optional - will be set by backend based on logged-in user
+    shelterId?: string; // Optional - will be set by backend based on logged-in user
     status: string;
     sex?: number; // 0 or 1
     password: string;
@@ -54,7 +54,7 @@ export interface ApiResponse<T> {
 }
 
 export interface GetEmployeesParams {
-    facilityId?: string;
+    shelterId?: string;
     departmentId?: string | number;
     search?: string;
 }
@@ -92,10 +92,10 @@ export interface ActiveEmployeeEmailsResponse {
  * Get active employee emails only - for admin announcements dropdown
  * Returns only employees with active status and valid email
  */
-export async function getActiveEmployeeEmails(facilityId?: string): Promise<ApiResponse<ActiveEmployeeEmailsResponse>> {
+export async function getActiveEmployeeEmails(shelterId?: string): Promise<ApiResponse<ActiveEmployeeEmailsResponse>> {
     try {
         const params: Record<string, string> = {};
-        if (facilityId) params.facilityId = facilityId;
+        if (shelterId) params.shelterId = shelterId;
 
         const response = await axiosInstance.get<{ data?: ActiveEmployeeEmailsResponse; employees?: ActiveEmployeeEmail[]; count?: number }>(
             getApiUrl(API_CONFIG.ENDPOINTS.EMPLOYEES.ACTIVE_EMAILS),
@@ -132,8 +132,8 @@ export async function getEmployees(params?: GetEmployeesParams): Promise<ApiResp
     try {
         const queryParams: Record<string, string | number> = {};
 
-        if (params?.facilityId) {
-            queryParams.facilityId = params.facilityId;
+        if (params?.shelterId) {
+            queryParams.shelterId = params.shelterId;
         }
         if (params?.departmentId !== undefined && params?.departmentId !== null) {
             queryParams.departmentId = params.departmentId;
@@ -173,9 +173,9 @@ export async function getEmployees(params?: GetEmployeesParams): Promise<ApiResp
  */
 export async function createEmployee(employeeData: CreateEmployeeRequest): Promise<ApiResponse<EmployeeApiResponse>> {
     try {
-        // Remove facilityId from request if it's empty - backend will set it based on logged-in user
-        const { facilityId, ...requestData } = employeeData;
-        const payload = facilityId ? employeeData : requestData;
+        // Remove shelterId from request if it's empty - backend will set it based on logged-in user
+        const { shelterId, ...requestData } = employeeData;
+        const payload = shelterId ? employeeData : requestData;
 
         const response = await axiosInstance.post<EmployeeApiResponse>(
             getApiUrl(API_CONFIG.ENDPOINTS.EMPLOYEES.BASE),

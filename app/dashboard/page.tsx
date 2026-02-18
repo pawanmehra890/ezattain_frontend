@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { getDashboard, type DashboardResponse, type AdminDashboardResponse, type FacilityDashboardResponse, type EmployeeDashboardResponse } from '@/lib/api/dashboard';
+import { getDashboard, type DashboardResponse, type AdminDashboardResponse, type ShelterDashboardResponse, type EmployeeDashboardResponse } from '@/lib/api/dashboard';
 import toast from 'react-hot-toast';
 import { StatCard } from '@/components/dashboard/StatCard';
 import { OccupancyChart } from '@/components/dashboard/OccupancyChart';
@@ -113,9 +113,9 @@ export default function DashboardPage() {
         return (
             <>
                 <StatCard
-                    title="Total Facilities"
-                    value={summary.facilities.total}
-                    change={`${summary.facilities.active} active`}
+                    title="Total Shelters"
+                    value={summary.shelters.total}
+                    change={`${summary.shelters.active} active`}
                     changeType="positive"
                     icon={Building2}
                     gradient="bg-linear-to-br from-blue-500 to-indigo-600"
@@ -179,7 +179,7 @@ export default function DashboardPage() {
         );
     };
 
-    const renderFacilityDashboard = (data: FacilityDashboardResponse) => {
+    const renderShelterDashboard = (data: ShelterDashboardResponse) => {
         const { summary } = data;
         return (
             <>
@@ -250,9 +250,9 @@ export default function DashboardPage() {
         );
     };
 
-    const renderEmployeeDashboard = (data: EmployeeDashboardResponse | FacilityDashboardResponse) => {
-        // Employee dashboard uses the same structure as facility dashboard
-        const summary = (data as FacilityDashboardResponse).summary;
+    const renderEmployeeDashboard = (data: EmployeeDashboardResponse | ShelterDashboardResponse) => {
+        // Employee dashboard uses the same structure as shelter dashboard
+        const summary = (data as ShelterDashboardResponse).summary;
         return (
             <>
                 <StatCard
@@ -318,8 +318,8 @@ export default function DashboardPage() {
 
         if (dashboardData.role === 'admin') {
             return renderAdminDashboard(dashboardData as AdminDashboardResponse);
-        } else if (dashboardData.role === 'facility') {
-            return renderFacilityDashboard(dashboardData as FacilityDashboardResponse);
+        } else if (dashboardData.role === 'shelter') {
+            return renderShelterDashboard(dashboardData as ShelterDashboardResponse);
         } else if (dashboardData.role === 'employee') {
             return renderEmployeeDashboard(dashboardData as EmployeeDashboardResponse);
         }
@@ -334,8 +334,8 @@ export default function DashboardPage() {
                 <div>
                     <h1 className="text-2xl lg:text-3xl font-bold text-white">Dashboard</h1>
                     <p className="text-white/80 mt-1">
-                        {user?.role === 'admin' && 'Overall statistics across all facilities'}
-                        {user?.role === 'facility' && 'Welcome back! Here\'s your facility overview.'}
+                        {user?.role === 'admin' && 'Overall statistics across all shelters'}
+                        {user?.role === 'shelter' && 'Welcome back! Here\'s your shelter overview.'}
                         {user?.role === 'staff' && 'Your personal dashboard'}
                     </p>
                 </div>
@@ -365,7 +365,7 @@ export default function DashboardPage() {
                         {renderDashboard()}
                     </div>
 
-                    {/* Bed Occupancy Chart - Only show for facility and admin roles */}
+                    {/* Bed Occupancy Chart - Only show for shelter and admin roles */}
                     {dashboardData && 'rooms' in dashboardData.summary && (
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                             <div className="lg:col-span-1 bg-green-300 rounded-xl p-6 shadow-sm border border-border">
@@ -423,7 +423,7 @@ export default function DashboardPage() {
                             </div>
                         </div>
                     </div>
-                    {/* Work Orders Chart - Only show for facility and admin roles */}
+                    {/* Work Orders Chart - Only show for shelter and admin roles */}
 
                 </>
             )}

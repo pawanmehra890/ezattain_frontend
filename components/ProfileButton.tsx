@@ -62,7 +62,7 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
     if (!user?.role) return '';
     const roleMap: Record<string, string> = {
       admin: 'Super Admin',
-      facility: 'Ezattain Admin',
+      shelter: 'Ezattain Admin',
       staff: 'Staff Member',
       employee: 'Employee',
     };
@@ -108,7 +108,7 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
 
         <div className="hidden md:block">
           <p className="text-sm font-medium text-gray-700 dark:text-gray-200">
-            {user?.facilityName || user?.name || 'Admin User'}
+            {user?.shelterName || user?.name || 'Admin User'}
           </p>
           <p className="text-xs text-gray-400">
             {getRoleDisplay()}
@@ -140,7 +140,7 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold text-card-foreground truncate">
-                  {user?.facilityName || user?.name || 'Admin User'}
+                  {user?.shelterName || user?.name || 'Admin User'}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {getRoleDisplay()}

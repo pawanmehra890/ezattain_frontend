@@ -25,7 +25,7 @@ import {
 } from '@/lib/api/workOrders';
 import { getRooms, type Room } from '@/lib/api/rooms';
 import { getRoomBeds, type BedUser } from '@/lib/api/checkInOut';
-import { getFacilities, getFacilityById, getCurrentFacility, type Facility } from '@/lib/api/facilities';
+import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import { getMe } from '@/lib/api/employees';
 import jsPDF from 'jspdf';
@@ -60,10 +60,10 @@ export default function WorkOrdersPage() {
     const [isLoadingRooms, setIsLoadingRooms] = useState(false);
     const [isLoadingBeds, setIsLoadingBeds] = useState(false);
 
-    // Facility filter state (for admin)
-    const [facilities, setFacilities] = useState<Facility[]>([]);
-    const [selectedFacilityId, setSelectedFacilityId] = useState<string>('');
-    const [selectedFacilityDetails, setSelectedFacilityDetails] = useState<Facility | null>(null);
+    // Shelter filter state (for admin)
+    const [shelters, setShelters] = useState<Shelter[]>([]);
+    const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+    const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
 
     // Date filter states
     const [startDate, setStartDate] = useState<string>('');
@@ -123,17 +123,17 @@ export default function WorkOrdersPage() {
         description: '',
     });
 
-    const isFacility = user?.role === 'facility';
+    const isShelter = user?.role === 'shelter';
     const isAdmin = user?.role === 'admin';
     const Staff = user?.role === 'staff';
 
-    // Helper function to get facility name
-    const getFacilityName = (order: WorkOrder): string => {
-        if (order.facilityName) {
-            return order.facilityName;
+    // Helper function to get shelter name
+    const getShelterName = (order: WorkOrder): string => {
+        if (order.shelterName) {
+            return order.shelterName;
         }
-        if (typeof order.facilityId === 'object' && order.facilityId?.name) {
-            return order.facilityId.name;
+        if (typeof order.shelterId === 'object' && order.shelterId?.name) {
+            return order.shelterId.name;
         }
         return '-';
     };
@@ -151,46 +151,46 @@ export default function WorkOrdersPage() {
         return moment(dateStr).format('MM-DD-YYYY HH:mm');
     };
 
-    // Fetch facilities on mount (for admin users)
+    // Fetch shelters on mount (for admin users)
     useEffect(() => {
         if (isAdmin) {
-            const fetchFacilities = async () => {
+            const fetchShelters = async () => {
                 try {
-                    const response = await getFacilities();
+                    const response = await getShelters();
                     if (response.error) {
-                        console.error('Failed to fetch facilities:', response.error);
+                        console.error('Failed to fetch shelters:', response.error);
                     } else if (response.data?.data) {
-                        const facilitiesData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
-                        setFacilities(facilitiesData);
+                        const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+                        setShelters(sheltersData);
                     }
                 } catch (error) {
-                    console.error('Error fetching facilities:', error);
+                    console.error('Error fetching shelters:', error);
                 }
             };
-            fetchFacilities();
+            fetchShelters();
         }
     }, [isAdmin]);
 
     useEffect(() => {
         fetchWorkOrders();
-    }, [currentPage, selectedFacilityId, startDate, endDate]);
+    }, [currentPage, selectedShelterId, startDate, endDate]);
 
-    // Fetch full facility details when admin selects a facility (for PDF header center)
+    // Fetch full shelter details when admin selects a shelter (for PDF header center)
     useEffect(() => {
-        if (!selectedFacilityId || user?.role !== 'admin') {
-            setSelectedFacilityDetails(null);
+        if (!selectedShelterId || user?.role !== 'admin') {
+            setSelectedShelterDetails(null);
             return;
         }
         (async () => {
             try {
-                const res = await getFacilityById(selectedFacilityId);
-                if (res.data) setSelectedFacilityDetails(res.data);
-                else setSelectedFacilityDetails(null);
+                const res = await getShelterById(selectedShelterId);
+                if (res.data) setSelectedShelterDetails(res.data);
+                else setSelectedShelterDetails(null);
             } catch {
-                setSelectedFacilityDetails(null);
+                setSelectedShelterDetails(null);
             }
         })();
-    }, [selectedFacilityId, user?.role]);
+    }, [selectedShelterId, user?.role]);
 
     // Fetch rooms and categories when create modal opens
     useEffect(() => {
@@ -325,12 +325,12 @@ export default function WorkOrdersPage() {
     const fetchWorkOrders = async () => {
         setIsLoading(true);
         try {
-            const params: { page: number; limit: number; facilityId?: string; startDate?: string; endDate?: string } = {
+            const params: { page: number; limit: number; shelterId?: string; startDate?: string; endDate?: string } = {
                 page: currentPage,
                 limit,
             };
-            if (isAdmin && selectedFacilityId) {
-                params.facilityId = selectedFacilityId;
+            if (isAdmin && selectedShelterId) {
+                params.shelterId = selectedShelterId;
             }
             if (startDate) {
                 params.startDate = startDate;
@@ -719,17 +719,17 @@ export default function WorkOrdersPage() {
             // Get user name from context
             const generatedByName = user?.name || 'Admin';
 
-            let employeeFacilityLogo: string | null = null;
+            let employeeShelterLogo: string | null = null;
             let employeeOrganisationLogo: string | null = null;
             let employeeOrganisationName: string | null = null;
             if (user?.role === 'employee' || user?.role === 'staff') {
                 try {
                     const employeeProfileResponse = await getMe();
-                    if (employeeProfileResponse.data?.facilityId && typeof employeeProfileResponse.data.facilityId === 'object') {
-                        const facilityId = employeeProfileResponse.data.facilityId as any;
-                        employeeFacilityLogo = facilityId.logo || null;
-                        employeeOrganisationLogo = facilityId.organisationId?.logo || null;
-                        employeeOrganisationName = facilityId.organisationId?.name || null;
+                    if (employeeProfileResponse.data?.shelterId && typeof employeeProfileResponse.data.shelterId === 'object') {
+                        const shelterId = employeeProfileResponse.data.shelterId as any;
+                        employeeShelterLogo = shelterId.logo || null;
+                        employeeOrganisationLogo = shelterId.organisationId?.logo || null;
+                        employeeOrganisationName = shelterId.organisationId?.name || null;
                     }
                 } catch (error) {
                     console.error('Failed to fetch employee profile for logo:', error);
@@ -737,45 +737,45 @@ export default function WorkOrdersPage() {
             }
 
             let adminOrganisationLogo: string | null = null;
-            let adminFacilityLogo: string | null = null;
+            let adminShelterLogo: string | null = null;
             let adminOrganisationName: string | null = null;
-            if (user?.role === 'admin' && selectedFacilityId) {
+            if (user?.role === 'admin' && selectedShelterId) {
                 try {
-                    const { getFacilityLogo } = await import('@/lib/api/logos');
-                    const facilityLogoResponse = await getFacilityLogo(selectedFacilityId);
-                    if (facilityLogoResponse.data) {
-                        adminOrganisationLogo = (facilityLogoResponse.data as any).organisationLogo || null;
-                        adminFacilityLogo = facilityLogoResponse.data.logo || facilityLogoResponse.data.file || null;
-                        adminOrganisationName = (facilityLogoResponse.data as any).organisationName || null;
+                    const { getShelterLogo } = await import('@/lib/api/logos');
+                    const shelterLogoResponse = await getShelterLogo(selectedShelterId);
+                    if (shelterLogoResponse.data) {
+                        adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
+                        adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
+                        adminOrganisationName = (shelterLogoResponse.data as any).organisationName || null;
                     }
                 } catch (error) {
-                    console.error('Failed to fetch facility logos for admin:', error);
+                    console.error('Failed to fetch shelter logos for admin:', error);
                 }
             }
 
-            // Facility user: fetch facility details, right-side logo, and organisation name (from organisationId) for PDF
-            let facilityUserLogo: string | null = null;
-            let facilityUserDetails: Facility | null = null;
-            let facilityOrganisationName: string | null = null;
-            if (user?.role === 'facility' && user?.facilityId) {
+            // Shelter user: fetch shelter details, right-side logo, and organisation name (from organisationId) for PDF
+            let shelterUserLogo: string | null = null;
+            let shelterUserDetails: Shelter | null = null;
+            let shelterOrganisationName: string | null = null;
+            if (user?.role === 'shelter' && user?.shelterId) {
                 try {
-                    const facilityRes = await getCurrentFacility();
-                    if (facilityRes.data) {
-                        facilityUserDetails = facilityRes.data;
-                        facilityUserLogo = facilityRes.data.logo || null;
-                        facilityOrganisationName = (facilityRes.data as any).organisationId?.name || null;
+                    const shelterRes = await getCurrentShelter();
+                    if (shelterRes.data) {
+                        shelterUserDetails = shelterRes.data;
+                        shelterUserLogo = shelterRes.data.logo || null;
+                        shelterOrganisationName = (shelterRes.data as any).organisationId?.name || null;
                     }
-                    if (!facilityUserLogo && user.facilityId) {
-                        const { getFacilityLogo } = await import('@/lib/api/logos');
-                        const logoRes = await getFacilityLogo(user.facilityId);
-                        if (logoRes.data) facilityUserLogo = logoRes.data.logo || logoRes.data.file || null;
+                    if (!shelterUserLogo && user.shelterId) {
+                        const { getShelterLogo } = await import('@/lib/api/logos');
+                        const logoRes = await getShelterLogo(user.shelterId);
+                        if (logoRes.data) shelterUserLogo = logoRes.data.logo || logoRes.data.file || null;
                     }
                 } catch (error) {
-                    console.error('Failed to fetch facility logo for PDF:', error);
+                    console.error('Failed to fetch shelter logo for PDF:', error);
                 }
             }
 
-            const { yPos: headerYPos, currentFacility } = await setupPDFHeader({
+            const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
                 doc,
                 user,
                 reportTitle: 'Work Orders Report',
@@ -783,18 +783,18 @@ export default function WorkOrdersPage() {
                 pageHeight,
                 headerY: 15,
                 hideAdminLogo: true,
-                useFacilityLogoOnLeft: user?.role === 'facility' || user?.role === 'employee' || user?.role === 'staff',
+                useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
                 customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null,
-                customRightLogo: adminFacilityLogo || employeeFacilityLogo || facilityUserLogo || null,
-                customOrganisationName: adminOrganisationName || employeeOrganisationName || facilityOrganisationName || null,
-                selectedFacilityId: selectedFacilityId || undefined,
-                customFacility: selectedFacilityDetails || facilityUserDetails || undefined,
+                customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || null,
+                customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
+                selectedShelterId: selectedShelterId || undefined,
+                customShelter: selectedShelterDetails || shelterUserDetails || undefined,
             });
 
             // Get organization name for footer
             const organizationName = user?.role === 'admin'
                 ? 'Ezattain'
-                : (currentFacility?.name || 'Ezattain');
+                : (currentShelter?.name || 'Ezattain');
 
             // Report details section - small text (same as attendance)
             let yPos = headerYPos;
@@ -835,9 +835,9 @@ export default function WorkOrdersPage() {
                     requestDate, // Request Date
                 ];
 
-                // Add Facility column for admin
+                // Add Shelter column for admin
                 if (isAdmin) {
-                    row.push(getFacilityName(order)); // Facility
+                    row.push(getShelterName(order)); // Shelter
                 }
 
                 return row;
@@ -846,7 +846,7 @@ export default function WorkOrdersPage() {
             // Define column headers
             const headers = ['S. No', 'Work Order ID', 'Work Order Title', 'Requester Name', 'Location', 'Status', 'Priority', 'Request Date'];
             if (isAdmin) {
-                headers.push('Facility');
+                headers.push('Shelter');
             }
 
             // Max table width 175mm, centered (same as attendance)
@@ -936,9 +936,9 @@ export default function WorkOrdersPage() {
                     </button>
                     <button
                         onClick={handleExportPDF}
-                        disabled={isLoading || filteredWorkOrders.length === 0 || (user?.role === 'admin' && !selectedFacilityId)}
+                        disabled={isLoading || filteredWorkOrders.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
                         className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                        title={user?.role === 'admin' && !selectedFacilityId ? 'Please select a facility first' : ''}
+                        title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -963,17 +963,17 @@ export default function WorkOrdersPage() {
 
                 {isAdmin && (
                     <select
-                        value={selectedFacilityId}
+                        value={selectedShelterId}
                         onChange={(e) => {
-                            setSelectedFacilityId(e.target.value);
+                            setSelectedShelterId(e.target.value);
                             setCurrentPage(1); // Reset to first page when filter changes
                         }}
                         className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none min-w-[200px]"
                     >
-                        <option value="">All Facilities</option>
-                        {facilities.map((facility) => (
-                            <option key={facility._id} value={facility._id}>
-                                {facility.name}
+                        <option value="">All Shelters</option>
+                        {shelters.map((shelter) => (
+                            <option key={shelter._id} value={shelter._id}>
+                                {shelter.name}
                             </option>
                         ))}
                     </select>
@@ -1068,7 +1068,7 @@ export default function WorkOrdersPage() {
                                     </th>
                                     {isAdmin && (
                                         <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
-                                            Facility
+                                            Shelter
                                         </th>
                                     )}
                                     <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
@@ -1125,7 +1125,7 @@ export default function WorkOrdersPage() {
                                             </td>
                                             {isAdmin && (
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                    {getFacilityName(order)}
+                                                    {getShelterName(order)}
                                                 </td>
                                             )}
                                             <td className="px-4 py-3 whitespace-nowrap text-sm">

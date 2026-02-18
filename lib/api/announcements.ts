@@ -8,8 +8,8 @@ export interface Announcement {
     subject: string;
     message: string;
     emails: string[];
-    facilityId?: string | { _id: string; name: string; code?: string };
-    facilityName?: string;
+    shelterId?: string | { _id: string; name: string; code?: string };
+    shelterName?: string;
     createdBy?: string | { _id: string; name: string; email: string };
     createdAt: string;
     updatedAt: string;
@@ -32,7 +32,7 @@ export interface GetAnnouncementsParams {
     limit?: number;
     startDate?: string;
     endDate?: string;
-    facilityId?: string;
+    shelterId?: string;
 }
 
 export interface AnnouncementsResponse {
@@ -75,7 +75,7 @@ export async function getAnnouncements(params?: GetAnnouncementsParams): Promise
         if (params?.limit) queryParams.append('limit', params.limit.toString());
         if (params?.startDate) queryParams.append('startDate', params.startDate);
         if (params?.endDate) queryParams.append('endDate', params.endDate);
-        if (params?.facilityId) queryParams.append('facilityId', params.facilityId);
+        if (params?.shelterId) queryParams.append('shelterId', params.shelterId);
 
         const url = `${getApiUrl('/announcements')}${queryParams.toString() ? `?${queryParams.toString()}` : ''}`;
         const response = await axiosInstance.get<any>(url);

@@ -35,8 +35,8 @@ export async function updateAdminPassword(
   }
 }
 
-// Facility Profile APIs
-export interface FacilityProfile {
+// Shelter Profile APIs
+export interface ShelterProfile {
   _id: string;
   name: string;
   code: string;
@@ -52,7 +52,7 @@ export interface FacilityProfile {
   dhsid?: string;
   role?: string;
   isActive?: boolean;
-  logo?: string; // Facility logo (URL or base64)
+  logo?: string; // Shelter logo (URL or base64)
   profileLogo?: string; // Base64 encoded profile image
   fromEmail?: string; // Email for email settings
   fromName?: string; // Name for email settings
@@ -60,7 +60,7 @@ export interface FacilityProfile {
   updatedAt?: string;
 }
 
-export interface UpdateFacilityProfileRequest {
+export interface UpdateShelterProfileRequest {
   name?: string;
   address?: string;
   city?: string;
@@ -79,45 +79,45 @@ export interface UpdateFacilityProfileRequest {
   fromName?: string; // Name for email settings
 }
 
-export interface FacilityProfileResponse {
+export interface ShelterProfileResponse {
   statusCode: number;
   message: string;
-  data: FacilityProfile;
+  data: ShelterProfile;
 }
 
 /**
- * Get current facility profile
+ * Get current shelter profile
  */
-export async function getFacilityProfile(): Promise<FacilityProfile> {
+export async function getShelterProfile(): Promise<ShelterProfile> {
   try {
-    const response = await axiosInstance.get<FacilityProfileResponse>(
-      `${API_BASE_URL}/facilities/me`
+    const response = await axiosInstance.get<ShelterProfileResponse>(
+      `${API_BASE_URL}/shelters/me`
     );
     return response.data.data;
   } catch (error) {
     const axiosError = error as AxiosError<{ message?: string }>;
     throw new Error(
-      axiosError.response?.data?.message || 'Failed to fetch facility profile'
+      axiosError.response?.data?.message || 'Failed to fetch shelter profile'
     );
   }
 }
 
 /**
- * Update facility profile
+ * Update shelter profile
  */
-export async function updateFacilityProfile(
-  data: UpdateFacilityProfileRequest
-): Promise<FacilityProfileResponse> {
+export async function updateShelterProfile(
+  data: UpdateShelterProfileRequest
+): Promise<ShelterProfileResponse> {
   try {
-    const response = await axiosInstance.patch<FacilityProfileResponse>(
-      `${API_BASE_URL}/facilities/me`,
+    const response = await axiosInstance.patch<ShelterProfileResponse>(
+      `${API_BASE_URL}/shelters/me`,
       data
     );
     return response.data;
   } catch (error) {
     const axiosError = error as AxiosError<{ message?: string }>;
     throw new Error(
-      axiosError.response?.data?.message || 'Failed to update facility profile'
+      axiosError.response?.data?.message || 'Failed to update shelter profile'
     );
   }
 }
@@ -134,7 +134,7 @@ export interface EmployeeProfile {
   sex?: number; // 0 or 1
   status?: string;
   profilePicture?: string; // Base64 encoded profile image or URL
-  facilityId?: string | {
+  shelterId?: string | {
     _id: string;
     name: string;
     code: string;

@@ -26,7 +26,7 @@ export default function WorkOrderCategoriesPage() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
 
-    const isFacility = user?.role === 'facility';
+    const isShelter = user?.role === 'shelter';
 
     const [formData, setFormData] = useState<CreateWorkOrderCategoryRequest>({
         name: '',
@@ -35,10 +35,10 @@ export default function WorkOrderCategoriesPage() {
     });
 
     useEffect(() => {
-        if (isFacility) {
+        if (isShelter) {
             fetchCategories();
         }
-    }, [isFacility]);
+    }, [isShelter]);
 
     const fetchCategories = async () => {
         setIsLoading(true);
@@ -193,7 +193,7 @@ export default function WorkOrderCategoriesPage() {
         }
     };
 
-    if (!isFacility) {
+    if (!isShelter) {
         return (
             <div className="text-center py-8">
                 <p className="text-gray-600 dark:text-gray-400">You don't have permission to access this page.</p>

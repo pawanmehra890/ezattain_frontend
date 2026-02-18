@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
-import { getFacilities, createFacility, updateFacilityCredentials, deleteFacility, type Facility, type CreateFacilityRequest } from '@/lib/api/facilities';
+import { getShelters, createShelter, updateShelterCredentials, deleteShelter, type Shelter, type CreateShelterRequest } from '@/lib/api/shelters';
 import { getOrganisations, type Organisation } from '@/lib/api/organisations';
 import { formatDateMDY } from '@/lib/utils/date';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
@@ -18,21 +18,21 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import moment from 'moment';
 
-export default function FacilitiesPage() {
+export default function SheltersPage() {
     const { user } = useAuth();
     const permissions = getPermissions(user);
-    const [facilities, setFacilities] = useState<Facility[]>([]);
+    const [shelters, setShelters] = useState<Shelter[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isCredentialsModalOpen, setIsCredentialsModalOpen] = useState(false);
     const [isTokenModalOpen, setIsTokenModalOpen] = useState(false);
-    const [selectedFacility, setSelectedFacility] = useState<Facility | null>(null);
-    const [editingFacilityId, setEditingFacilityId] = useState<string | null>(null);
+    const [selectedShelter, setSelectedShelter] = useState<Shelter | null>(null);
+    const [editingShelterId, setEditingShelterId] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isUpdatingCredentials, setIsUpdatingCredentials] = useState(false);
     const [isUpdatingToken, setIsUpdatingToken] = useState(false);
-    const [formData, setFormData] = useState<CreateFacilityRequest>({
+    const [formData, setFormData] = useState<CreateShelterRequest>({
         name: '',
         code: '',
         address: '',
@@ -60,16 +60,16 @@ export default function FacilitiesPage() {
         customerId: '',
     });
 
-    // Design-only: per-facility route visibility (UI only for now)
+    // Design-only: per-shelter route visibility (UI only for now)
     const [isPermissionsModalOpen, setIsPermissionsModalOpen] = useState(false);
-    const [permissionsFacility, setPermissionsFacility] = useState<Facility | null>(null);
+    const [permissionsShelter, setPermissionsShelter] = useState<Shelter | null>(null);
     const [selectedRoutes, setSelectedRoutes] = useState<string[]>([]);
 
     // Upload Excel modal states
     const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
     const [uploadError, setUploadError] = useState<string | null>(null);
-    const [uploadFacility, setUploadFacility] = useState<Facility | null>(null);
+    const [uploadShelter, setUploadShelter] = useState<Shelter | null>(null);
 
     // Flattened list of routes from navigation config for checkbox UI
     const routeOptions = navigationItems.flatMap((item) => {
@@ -82,9 +82,9 @@ export default function FacilitiesPage() {
         return [...base, ...children];
     });
 
-    // Fetch facilities and organisations on mount
+    // Fetch shelters and organisations on mount
     useEffect(() => {
-        fetchFacilities();
+        fetchShelters();
         fetchOrganisations();
     }, []);
 
@@ -101,40 +101,40 @@ export default function FacilitiesPage() {
         }
     };
 
-    const fetchFacilities = async () => {
+    const fetchShelters = async () => {
         setIsLoading(true);
         try {
-            const response = await getFacilities();
+            const response = await getShelters();
             if (response.error) {
                 toast.error(response.error);
                 return;
             }
             if (response.data?.data) {
-                const facilitiesData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
-                setFacilities(facilitiesData);
+                const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+                setShelters(sheltersData);
             }
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Failed to fetch facilities');
+            toast.error(err instanceof Error ? err.message : 'Failed to fetch shelters');
         } finally {
             setIsLoading(false);
         }
     };
 
-    const filteredFacilities = facilities.filter(
-        (facility) =>
-            facility.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            facility.city.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            (facility.state && facility.state.toLowerCase().includes(searchQuery.toLowerCase())) ||
-            facility.phone.includes(searchQuery) ||
-            facility.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            (facility.dhsid && facility.dhsid.toLowerCase().includes(searchQuery.toLowerCase())) ||
-            (facility.zipCode && facility.zipCode.toLowerCase().includes(searchQuery.toLowerCase())) ||
-            (facility.email && facility.email.toLowerCase().includes(searchQuery.toLowerCase()))
+    const filteredShelters = shelters.filter(
+        (shelter) =>
+            shelter.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            shelter.city.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            (shelter.state && shelter.state.toLowerCase().includes(searchQuery.toLowerCase())) ||
+            shelter.phone.includes(searchQuery) ||
+            shelter.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            (shelter.dhsid && shelter.dhsid.toLowerCase().includes(searchQuery.toLowerCase())) ||
+            (shelter.zipCode && shelter.zipCode.toLowerCase().includes(searchQuery.toLowerCase())) ||
+            (shelter.email && shelter.email.toLowerCase().includes(searchQuery.toLowerCase()))
     );
 
     const handleOpenModal = () => {
         // Open in "create" mode
-        setEditingFacilityId(null);
+        setEditingShelterId(null);
         setFormData({
             name: '',
             code: '',
@@ -152,7 +152,7 @@ export default function FacilitiesPage() {
 
     const handleCloseModal = () => {
         setIsModalOpen(false);
-        setEditingFacilityId(null);
+        setEditingShelterId(null);
         setFormData({
             name: '',
             code: '',
@@ -168,30 +168,30 @@ export default function FacilitiesPage() {
         });
     };
 
-    const handleOpenEditModal = (facility: Facility) => {
-        // Extract organisationId from facility if it exists
-        const organisationId = (facility as any).organisationId || '';
-        // Open same modal in "edit" mode with existing facility data
-        setEditingFacilityId(facility._id);
+    const handleOpenEditModal = (shelter: Shelter) => {
+        // Extract organisationId from shelter if it exists
+        const organisationId = (shelter as any).organisationId || '';
+        // Open same modal in "edit" mode with existing shelter data
+        setEditingShelterId(shelter._id);
         setFormData({
-            name: facility.name,
-            code: facility.code,
-            address: facility.address || '',
-            city: facility.city,
-            state: facility.state || '',
-            phone: formatPhoneNumber(facility.phone), // Format phone with dashes
-            dhsid: facility.dhsid || '',
-            zipCode: facility.zipCode || '',
-            billingEmail: facility.billingEmail || '',
-            isActive: facility.isActive ?? true,
+            name: shelter.name,
+            code: shelter.code,
+            address: shelter.address || '',
+            city: shelter.city,
+            state: shelter.state || '',
+            phone: formatPhoneNumber(shelter.phone), // Format phone with dashes
+            dhsid: shelter.dhsid || '',
+            zipCode: shelter.zipCode || '',
+            billingEmail: shelter.billingEmail || '',
+            isActive: shelter.isActive ?? true,
         });
         setIsModalOpen(true);
     };
 
-    const handleOpenCredentialsModal = (facility: Facility) => {
-        setSelectedFacility(facility);
+    const handleOpenCredentialsModal = (shelter: Shelter) => {
+        setSelectedShelter(shelter);
         setCredentialsData({
-            email: facility.email || '',
+            email: shelter.email || '',
             password: '',
         });
         setIsCredentialsModalOpen(true);
@@ -199,7 +199,7 @@ export default function FacilitiesPage() {
 
     const handleCloseCredentialsModal = () => {
         setIsCredentialsModalOpen(false);
-        setSelectedFacility(null);
+        setSelectedShelter(null);
         setCredentialsData({
             email: '',
             password: '',
@@ -207,34 +207,34 @@ export default function FacilitiesPage() {
         setPasswordValidation(null);
     };
 
-    const handleOpenTokenModal = (facility: Facility) => {
-        setSelectedFacility(facility);
+    const handleOpenTokenModal = (shelter: Shelter) => {
+        setSelectedShelter(shelter);
         setTokenData({
-            token: facility.token || '',
-            customerId: facility.customerId?.toString() || '',
+            token: shelter.token || '',
+            customerId: shelter.customerId?.toString() || '',
         });
         setIsTokenModalOpen(true);
     };
 
     const handleCloseTokenModal = () => {
         setIsTokenModalOpen(false);
-        setSelectedFacility(null);
+        setSelectedShelter(null);
         setTokenData({
             token: '',
             customerId: '',
         });
     };
 
-    const handleOpenPermissionsModal = (facility: Facility) => {
+    const handleOpenPermissionsModal = (shelter: Shelter) => {
         // For now we only focus on UI design: start with all routes unchecked
-        setPermissionsFacility(facility);
+        setPermissionsShelter(shelter);
         setSelectedRoutes([]);
         setIsPermissionsModalOpen(true);
     };
 
     const handleClosePermissionsModal = () => {
         setIsPermissionsModalOpen(false);
-        setPermissionsFacility(null);
+        setPermissionsShelter(null);
         setSelectedRoutes([]);
     };
 
@@ -244,21 +244,21 @@ export default function FacilitiesPage() {
         );
     };
 
-    const handleOpenUploadModal = (facility: Facility) => {
-        setUploadFacility(facility);
+    const handleOpenUploadModal = (shelter: Shelter) => {
+        setUploadShelter(shelter);
         setUploadError(null);
         setIsUploadModalOpen(true);
     };
 
     const handleCloseUploadModal = () => {
         setIsUploadModalOpen(false);
-        setUploadFacility(null);
+        setUploadShelter(null);
         setUploadError(null);
     };
 
     const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
-        if (!file || !uploadFacility) return;
+        if (!file || !uploadShelter) return;
 
         // Check file size (10MB limit)
         const maxSize = 10 * 1024 * 1024; // 10MB
@@ -279,14 +279,14 @@ export default function FacilitiesPage() {
                 // Remove data URL prefix if present
                 const base64Data = base64String.includes(',') ? base64String.split(',')[1] : base64String;
 
-                const response = await uploadRoomsExcelAdmin(base64Data, uploadFacility._id);
+                const response = await uploadRoomsExcelAdmin(base64Data, uploadShelter._id);
                 if (response.error) {
                     setUploadError(response.error);
                     toast.error(response.error);
                 } else {
                     setIsUploadModalOpen(false);
                     toast.success('Rooms and beds uploaded successfully!');
-                    setUploadFacility(null);
+                    setUploadShelter(null);
                 }
                 setIsUploading(false);
             };
@@ -299,22 +299,22 @@ export default function FacilitiesPage() {
         }
     };
 
-    const handleDeleteFacility = async (facility: Facility) => {
-        if (!window.confirm(`Are you sure you want to delete facility "${facility.name}"?`)) {
+    const handleDeleteShelter = async (shelter: Shelter) => {
+        if (!window.confirm(`Are you sure you want to delete shelter "${shelter.name}"?`)) {
             return;
         }
 
         try {
-            const response = await deleteFacility(facility._id);
+            const response = await deleteShelter(shelter._id);
             if (response.error) {
                 toast.error(response.error);
                 return;
             }
 
-            toast.success('Facility deleted successfully!');
-            await fetchFacilities();
+            toast.success('Shelter deleted successfully!');
+            await fetchShelters();
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Failed to delete facility');
+            toast.error(err instanceof Error ? err.message : 'Failed to delete shelter');
         }
     };
 
@@ -323,10 +323,10 @@ export default function FacilitiesPage() {
         setIsSubmitting(true);
 
         try {
-            // Validate Facility ID: must be exactly 3 digits
+            // Validate Shelter ID: must be exactly 3 digits
             const codeRegex = /^\d{3}$/;
             if (!codeRegex.test(formData.code)) {
-                toast.error('Facility ID must be exactly 3 digits');
+                toast.error('Shelter ID must be exactly 3 digits');
                 setIsSubmitting(false);
                 return;
             }
@@ -397,22 +397,22 @@ export default function FacilitiesPage() {
             console.log('Phone digits after formatting removal:', phoneDigits);
             console.log('Full payload:', payload);
 
-            if (editingFacilityId) {
-                payload.id = editingFacilityId;
+            if (editingShelterId) {
+                payload.id = editingShelterId;
             }
 
-            const response = await createFacility(payload);
+            const response = await createShelter(payload);
             if (response.error) {
                 toast.error(response.error);
                 return;
             }
 
-            toast.success(editingFacilityId ? 'Facility updated successfully!' : 'Facility created successfully!');
+            toast.success(editingShelterId ? 'Shelter updated successfully!' : 'Shelter created successfully!');
 
             handleCloseModal();
-            await fetchFacilities();
+            await fetchShelters();
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Failed to save facility');
+            toast.error(err instanceof Error ? err.message : 'Failed to save shelter');
         } finally {
             setIsSubmitting(false);
         }
@@ -420,7 +420,7 @@ export default function FacilitiesPage() {
 
     const handleUpdateCredentials = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!selectedFacility) return;
+        if (!selectedShelter) return;
 
         if (!credentialsData.email || !credentialsData.password) {
             toast.error('Please fill in both email and password');
@@ -439,7 +439,7 @@ export default function FacilitiesPage() {
         setIsUpdatingCredentials(true);
 
         try {
-            const response = await updateFacilityCredentials(selectedFacility._id, credentialsData);
+            const response = await updateShelterCredentials(selectedShelter._id, credentialsData);
             if (response.error) {
                 toast.error(response.error);
                 return;
@@ -447,7 +447,7 @@ export default function FacilitiesPage() {
 
             toast.success('Credentials updated successfully!');
             handleCloseCredentialsModal();
-            await fetchFacilities();
+            await fetchShelters();
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Failed to update credentials');
         } finally {
@@ -460,8 +460,8 @@ export default function FacilitiesPage() {
             setIsLoading(true);
             toast.loading('Generating PDF...', { id: 'pdf-export' });
 
-            if (filteredFacilities.length === 0) {
-                toast.error('No facilities to export', { id: 'pdf-export' });
+            if (filteredShelters.length === 0) {
+                toast.error('No shelters to export', { id: 'pdf-export' });
                 setIsLoading(false);
                 return;
             }
@@ -533,7 +533,7 @@ export default function FacilitiesPage() {
             // Title centered
             doc.setFontSize(16);
             doc.setFont('helvetica', 'bold');
-            const title = 'Facilities Report';
+            const title = 'Shelters Report';
             const titleWidth = doc.getTextWidth(title);
             const titleX = (pageWidth - titleWidth) / 2;
             doc.text(title, titleX, headerY);
@@ -548,10 +548,10 @@ export default function FacilitiesPage() {
             doc.setFontSize(8);
             doc.setFont('helvetica', 'normal');
 
-            doc.text(`Report type: Facilities Report`, 20, yPos);
+            doc.text(`Report type: Shelters Report`, 20, yPos);
             yPos += 5;
 
-            doc.text(`Total Records: ${filteredFacilities.length}`, 20, yPos);
+            doc.text(`Total Records: ${filteredShelters.length}`, 20, yPos);
 
             // Generated timestamp on the same line, aligned right
             const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
@@ -564,18 +564,18 @@ export default function FacilitiesPage() {
             yPos += 8;
 
             // Prepare table data
-            const tableData = filteredFacilities.map((facility, index) => {
-                const emailLogin = facility.email || '-';
-                const status = facility.isActive ? 'Active' : 'Inactive';
+            const tableData = filteredShelters.map((shelter, index) => {
+                const emailLogin = shelter.email || '-';
+                const status = shelter.isActive ? 'Active' : 'Inactive';
 
                 return [
                     index + 1, // S.no
-                    facility.name || '-', // Facility Name
-                    facility.code || '-', // SID
-                    facility.dhsid || '-', // DHSID
-                    facility.phone || '-', // Phone
-                    facility.city || '-', // City
-                    facility.state || '-', // State
+                    shelter.name || '-', // Shelter Name
+                    shelter.code || '-', // SID
+                    shelter.dhsid || '-', // DHSID
+                    shelter.phone || '-', // Phone
+                    shelter.city || '-', // City
+                    shelter.state || '-', // State
                     emailLogin, // Email Login
                 ];
             });
@@ -593,7 +593,7 @@ export default function FacilitiesPage() {
             // Add table: small text, max width, centered
             autoTable(doc, {
                 startY: yPos,
-                head: [['S.no', 'Facility Name', 'SID', 'DHS ID', 'Phone', 'City', 'State', 'Email Login']],
+                head: [['S.no', 'Shelter Name', 'SID', 'DHS ID', 'Phone', 'City', 'State', 'Email Login']],
                 body: tableData,
                 theme: 'grid',
                 tableWidth: maxTableWidth,
@@ -638,14 +638,14 @@ export default function FacilitiesPage() {
             });
 
             // Add Footer
-            // For facilities report, always use Ezattain as organization name
+            // For shelters report, always use Ezattain as organization name
             addPDFFooter(doc, {
                 organizationName: 'Ezattain',
-                reportType: 'Facilities Report',
+                reportType: 'Shelters Report',
             });
 
             // Save PDF
-            const fileName = `facilities-report-${moment().format('YYYY-MM-DD-HHmmss')}.pdf`;
+            const fileName = `shelters-report-${moment().format('YYYY-MM-DD-HHmmss')}.pdf`;
             doc.save(fileName);
 
             toast.success('PDF exported successfully!', { id: 'pdf-export' });
@@ -659,7 +659,7 @@ export default function FacilitiesPage() {
 
     const handleUpdateToken = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!selectedFacility) return;
+        if (!selectedShelter) return;
 
         if (!tokenData.token || !tokenData.customerId) {
             toast.error('Please fill in both Token and Customer ID');
@@ -671,12 +671,12 @@ export default function FacilitiesPage() {
         try {
             // Use same POST API with only id, token, and customerId
             const payload: any = {
-                id: selectedFacility._id,
+                id: selectedShelter._id,
                 token: tokenData.token,
                 customerId: tokenData.customerId,
             };
 
-            const response = await createFacility(payload);
+            const response = await createShelter(payload);
             if (response.error) {
                 toast.error(response.error);
                 return;
@@ -684,7 +684,7 @@ export default function FacilitiesPage() {
 
             toast.success('Token and Customer ID updated successfully!');
             handleCloseTokenModal();
-            await fetchFacilities();
+            await fetchShelters();
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Failed to update token and customer ID');
         } finally {
@@ -695,8 +695,8 @@ export default function FacilitiesPage() {
     return (
         <div>
             <div className="mb-6">
-                <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Facilities</h1>
-                <p className="text-gray-600 dark:text-gray-400">Manage all facility facilities</p>
+                <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Shelters</h1>
+                <p className="text-gray-600 dark:text-gray-400">Manage all shelter facilities</p>
             </div>
 
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
@@ -719,7 +719,7 @@ export default function FacilitiesPage() {
                         </div>
                         <input
                             type="text"
-                            placeholder="Search facilities..."
+                            placeholder="Search shelters..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             className="block w-full pl-10 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
@@ -728,7 +728,7 @@ export default function FacilitiesPage() {
                     <div className="flex items-center gap-3">
                         <button
                             onClick={handleExportPDF}
-                            disabled={isLoading || filteredFacilities.length === 0}
+                            disabled={isLoading || filteredShelters.length === 0}
                             className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -743,7 +743,7 @@ export default function FacilitiesPage() {
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
                             </svg>
-                            Add Facility
+                            Add Shelter
                         </button>
                     </div>
                 </div>
@@ -762,7 +762,7 @@ export default function FacilitiesPage() {
                                     DHS ID
                                 </th>
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">
-                                    Facility Name
+                                    Shelter Name
                                 </th>
 
 
@@ -790,56 +790,56 @@ export default function FacilitiesPage() {
                             {isLoading ? (
                                 <tr>
                                     <td colSpan={10} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
-                                        Loading facilities...
+                                        Loading shelters...
                                     </td>
                                 </tr>
-                            ) : filteredFacilities.length === 0 ? (
+                            ) : filteredShelters.length === 0 ? (
                                 <tr>
                                     <td colSpan={10} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
-                                        No facilities found
+                                        No shelters found
                                     </td>
                                 </tr>
                             ) : (
-                                filteredFacilities.map((facility, index) => (
-                                    <tr key={facility._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                                filteredShelters.map((shelter, index) => (
+                                    <tr key={shelter._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {index + 1}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                            {facility.code}
+                                            {shelter.code}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                            {facility.dhsid || '-'}
+                                            {shelter.dhsid || '-'}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
-                                            {facility.name}
+                                            {shelter.name}
                                         </td>
 
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                            {facility.phone}
+                                            {shelter.phone}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                            {facility.city}
+                                            {shelter.city}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                            {facility.state || '-'}
+                                            {shelter.state || '-'}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                            {facility.email || '-'}
+                                            {shelter.email || '-'}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                            <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${facility.isActive ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                                            <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${shelter.isActive ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
                                                 }`}>
-                                                {facility.isActive ? 'Active' : 'Inactive'}
+                                                {shelter.isActive ? 'Active' : 'Inactive'}
                                             </span>
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                                             <div className="flex items-center gap-3">
-                                                {permissions.canManageFacilities && (
+                                                {permissions.canManageShelters && (
                                                     <button
-                                                        onClick={() => handleOpenEditModal(facility)}
+                                                        onClick={() => handleOpenEditModal(shelter)}
                                                         className="text-yellow-600 dark:text-yellow-400 hover:text-yellow-800 dark:hover:text-yellow-600"
-                                                        title="Update Facility"
+                                                        title="Update Shelter"
                                                     >
                                                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                             <path
@@ -852,7 +852,7 @@ export default function FacilitiesPage() {
                                                     </button>
                                                 )}
                                                 <button
-                                                    onClick={() => handleOpenCredentialsModal(facility)}
+                                                    onClick={() => handleOpenCredentialsModal(shelter)}
                                                     className="text-green-600 dark:text-green-400 hover:text-green-800 dark:hover:text-green-600"
                                                     title="Create/Update Credentials"
                                                 >
@@ -866,7 +866,7 @@ export default function FacilitiesPage() {
                                                     </svg>
                                                 </button>
                                                 <button
-                                                    onClick={() => handleOpenTokenModal(facility)}
+                                                    onClick={() => handleOpenTokenModal(shelter)}
                                                     className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600"
                                                     title="Manage Token & Customer ID"
                                                 >
@@ -880,7 +880,7 @@ export default function FacilitiesPage() {
                                                     </svg>
                                                 </button>
                                                 <button
-                                                    onClick={() => handleOpenPermissionsModal(facility)}
+                                                    onClick={() => handleOpenPermissionsModal(shelter)}
                                                     className="text-purple-600 dark:text-purple-400 hover:text-purple-800 dark:hover:text-purple-600"
                                                     title="Manage Route Permissions"
                                                 >
@@ -899,7 +899,7 @@ export default function FacilitiesPage() {
                                                     </svg>
                                                 </button>
                                                 <button
-                                                    onClick={() => handleOpenUploadModal(facility)}
+                                                    onClick={() => handleOpenUploadModal(shelter)}
                                                     className="text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-600"
                                                     title="Upload Rooms & Beds Excel"
                                                 >
@@ -927,31 +927,31 @@ export default function FacilitiesPage() {
                 </div>
             </div>
 
-            {/* Add / Update Facility Modal */}
+            {/* Add / Update Shelter Modal */}
             <Modal
                 isOpen={isModalOpen}
                 onClose={handleCloseModal}
-                title={editingFacilityId ? 'Update Facility' : 'Add New Facility'}
-                description={editingFacilityId ? 'Update the facility information below' : 'Enter the facility information below'}
+                title={editingShelterId ? 'Update Shelter' : 'Add New Shelter'}
+                description={editingShelterId ? 'Update the shelter information below' : 'Enter the shelter information below'}
             >
                 <form onSubmit={handleSubmit} className="space-y-4">
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Facility Name <span className="text-red-500">*</span>
+                            Shelter Name <span className="text-red-500">*</span>
                         </label>
                         <input
                             type="text"
                             required
                             value={formData.name}
                             onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                            placeholder="e.g., Downtown Facility"
+                            placeholder="e.g., Downtown Shelter"
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                     </div>
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Facility ID <span className="text-red-500">*</span>
+                            Shelter ID <span className="text-red-500">*</span>
                         </label>
                         <input
                             type="text"
@@ -967,7 +967,7 @@ export default function FacilitiesPage() {
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                         {formData.code && formData.code.length !== 3 && (
-                            <p className="mt-1 text-xs text-red-500">Facility ID must be exactly 3 digits</p>
+                            <p className="mt-1 text-xs text-red-500">Shelter ID must be exactly 3 digits</p>
                         )}
                     </div>
 
@@ -1103,7 +1103,7 @@ export default function FacilitiesPage() {
                             type="email"
                             value={formData.billingEmail || ''}
                             onChange={(e) => setFormData({ ...formData, billingEmail: e.target.value })}
-                            placeholder="e.g., billing@facility.com"
+                            placeholder="e.g., billing@shelter.com"
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                         {formData.billingEmail && formData.billingEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.billingEmail.trim()) && (
@@ -1160,12 +1160,12 @@ export default function FacilitiesPage() {
                             className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {isSubmitting
-                                ? editingFacilityId
+                                ? editingShelterId
                                     ? 'Updating...'
                                     : 'Creating...'
-                                : editingFacilityId
-                                    ? 'Update Facility'
-                                    : 'Create Facility'}
+                                : editingShelterId
+                                    ? 'Update Shelter'
+                                    : 'Create Shelter'}
                         </button>
                     </div>
                 </form>
@@ -1175,8 +1175,8 @@ export default function FacilitiesPage() {
             <Modal
                 isOpen={isCredentialsModalOpen}
                 onClose={handleCloseCredentialsModal}
-                title={selectedFacility ? `Manage Credentials - ${selectedFacility.name}` : 'Manage Credentials'}
-                description="Update email and password for this facility"
+                title={selectedShelter ? `Manage Credentials - ${selectedShelter.name}` : 'Manage Credentials'}
+                description="Update email and password for this shelter"
             >
                 <form onSubmit={handleUpdateCredentials} className="space-y-4">
                     <div>
@@ -1188,7 +1188,7 @@ export default function FacilitiesPage() {
                             required
                             value={credentialsData.email}
                             onChange={(e) => setCredentialsData({ ...credentialsData, email: e.target.value })}
-                            placeholder="facility@example.com"
+                            placeholder="shelter@example.com"
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                     </div>
@@ -1266,8 +1266,8 @@ export default function FacilitiesPage() {
             <Modal
                 isOpen={isTokenModalOpen}
                 onClose={handleCloseTokenModal}
-                title={selectedFacility ? `Manage Token & Customer ID - ${selectedFacility.name}` : 'Manage Token & Customer ID'}
-                description="Update token and customer ID for this facility"
+                title={selectedShelter ? `Manage Token & Customer ID - ${selectedShelter.name}` : 'Manage Token & Customer ID'}
+                description="Update token and customer ID for this shelter"
             >
                 <form onSubmit={handleUpdateToken} className="space-y-4">
                     <div>
@@ -1323,11 +1323,11 @@ export default function FacilitiesPage() {
                 isOpen={isPermissionsModalOpen}
                 onClose={handleClosePermissionsModal}
                 title={
-                    permissionsFacility
-                        ? `Manage Permissions - ${permissionsFacility.name}`
+                    permissionsShelter
+                        ? `Manage Permissions - ${permissionsShelter.name}`
                         : 'Manage Permissions'
                 }
-                description="Choose which pages this facility user can see. (Design only, not yet connected to backend.)"
+                description="Choose which pages this shelter user can see. (Design only, not yet connected to backend.)"
             >
                 <div className="space-y-4">
                     <div className="max-h-80 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-md p-3 bg-gray-50 dark:bg-gray-900">
@@ -1380,8 +1380,8 @@ export default function FacilitiesPage() {
             <Modal
                 isOpen={isUploadModalOpen}
                 onClose={handleCloseUploadModal}
-                title={uploadFacility ? `Upload Rooms & Beds - ${uploadFacility.name}` : 'Upload Rooms & Beds'}
-                description="Upload an Excel file to import rooms and beds in bulk for this facility"
+                title={uploadShelter ? `Upload Rooms & Beds - ${uploadShelter.name}` : 'Upload Rooms & Beds'}
+                description="Upload an Excel file to import rooms and beds in bulk for this shelter"
             >
                 <div className="space-y-4">
                     {/* Download Template Button */}

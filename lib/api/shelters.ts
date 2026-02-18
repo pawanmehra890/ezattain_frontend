@@ -2,7 +2,7 @@ import { AxiosError } from 'axios';
 import { API_CONFIG, getApiUrl } from '../config';
 import axiosInstance from './interceptor';
 
-export interface Facility {
+export interface Shelter {
     _id: string;
     name: string;
     code: string;
@@ -26,7 +26,7 @@ export interface Facility {
     status?: string;
 }
 
-export interface CreateFacilityRequest {
+export interface CreateShelterRequest {
     name: string;
     code: string;
     address: string;
@@ -41,23 +41,23 @@ export interface CreateFacilityRequest {
     token?: string;
     customerId?: string | number;
     id?: string; // For update operations
-    organisationId?: string; // Organisation ID for linking facility to organisation
+    organisationId?: string; // Organisation ID for linking shelter to organisation
 }
 
-export interface UpdateFacilityCredentialsRequest {
+export interface UpdateShelterCredentialsRequest {
     email: string;
     password: string;
 }
 
-export interface UpdateFacilityTokenRequest {
+export interface UpdateShelterTokenRequest {
     token: string;
     customerId: string | number;
 }
 
-export interface FacilityApiResponse {
+export interface ShelterApiResponse {
     statusCode: number;
     message: string;
-    data: Facility | Facility[];
+    data: Shelter | Shelter[];
 }
 
 export interface ApiResponse<T> {
@@ -66,17 +66,17 @@ export interface ApiResponse<T> {
 }
 
 /**
- * Get all facilities from API
+ * Get all shelters from API
  */
-export async function getFacilities(): Promise<ApiResponse<FacilityApiResponse>> {
+export async function getShelters(): Promise<ApiResponse<ShelterApiResponse>> {
     try {
-        const response = await axiosInstance.get<FacilityApiResponse>(
+        const response = await axiosInstance.get<ShelterApiResponse>(
             getApiUrl(API_CONFIG.ENDPOINTS.SHELTERS.BASE)
         );
 
         if (response.data.statusCode !== 200) {
             return {
-                error: response.data.message || 'Failed to fetch facilities',
+                error: response.data.message || 'Failed to fetch shelters',
             };
         }
 
@@ -88,25 +88,25 @@ export async function getFacilities(): Promise<ApiResponse<FacilityApiResponse>>
                 axiosError.response?.data?.message ||
                 axiosError.response?.data?.error ||
                 axiosError.message ||
-                'Failed to fetch facilities',
+                'Failed to fetch shelters',
         };
     }
 }
 
 /**
- * Create a new facility
+ * Create a new shelter
  */
-export async function createFacility(facilityData: CreateFacilityRequest): Promise<ApiResponse<FacilityApiResponse>> {
+export async function createShelter(shelterData: CreateShelterRequest): Promise<ApiResponse<ShelterApiResponse>> {
     try {
-        const response = await axiosInstance.post<FacilityApiResponse>(
+        const response = await axiosInstance.post<ShelterApiResponse>(
             getApiUrl(API_CONFIG.ENDPOINTS.SHELTERS.BASE),
-            facilityData
+            shelterData
         );
 
         // Accept both 200 and 201 as success status codes
         if (response.data.statusCode !== 200 && response.data.statusCode !== 201) {
             return {
-                error: response.data.message || 'Failed to create facility',
+                error: response.data.message || 'Failed to create shelter',
             };
         }
 
@@ -118,21 +118,21 @@ export async function createFacility(facilityData: CreateFacilityRequest): Promi
                 axiosError.response?.data?.message ||
                 axiosError.response?.data?.error ||
                 axiosError.message ||
-                'Failed to create facility',
+                'Failed to create shelter',
         };
     }
 }
 
 /**
- * Update facility credentials (email and password)
+ * Update shelter credentials (email and password)
  */
-export async function updateFacilityCredentials(
-    facilityId: string,
-    credentials: UpdateFacilityCredentialsRequest
-): Promise<ApiResponse<FacilityApiResponse>> {
+export async function updateShelterCredentials(
+    shelterId: string,
+    credentials: UpdateShelterCredentialsRequest
+): Promise<ApiResponse<ShelterApiResponse>> {
     try {
-        const response = await axiosInstance.put<FacilityApiResponse>(
-            getApiUrl(API_CONFIG.ENDPOINTS.SHELTERS.CREDENTIALS(facilityId)),
+        const response = await axiosInstance.put<ShelterApiResponse>(
+            getApiUrl(API_CONFIG.ENDPOINTS.SHELTERS.CREDENTIALS(shelterId)),
             credentials
         );
 
@@ -156,17 +156,17 @@ export async function updateFacilityCredentials(
 }
 
 /**
- * Update facility token and customer ID
+ * Update shelter token and customer ID
  */
-export async function updateFacilityToken(
-    facilityId: string,
-    tokenData: UpdateFacilityTokenRequest
-): Promise<ApiResponse<FacilityApiResponse>> {
+export async function updateShelterToken(
+    shelterId: string,
+    tokenData: UpdateShelterTokenRequest
+): Promise<ApiResponse<ShelterApiResponse>> {
     try {
         // TODO: Update this endpoint when the API endpoint is available
         // For now, using a PUT request to the same credentials endpoint pattern
-        const response = await axiosInstance.put<FacilityApiResponse>(
-            getApiUrl(`${API_CONFIG.ENDPOINTS.SHELTERS.BASE}/${facilityId}/token`),
+        const response = await axiosInstance.put<ShelterApiResponse>(
+            getApiUrl(`${API_CONFIG.ENDPOINTS.SHELTERS.BASE}/${shelterId}/token`),
             tokenData
         );
 
@@ -190,17 +190,17 @@ export async function updateFacilityToken(
 }
 
 /**
- * Delete a facility
+ * Delete a shelter
  */
-export async function deleteFacility(facilityId: string): Promise<ApiResponse<FacilityApiResponse>> {
+export async function deleteShelter(shelterId: string): Promise<ApiResponse<ShelterApiResponse>> {
     try {
-        const response = await axiosInstance.delete<FacilityApiResponse>(
-            getApiUrl(`${API_CONFIG.ENDPOINTS.SHELTERS.BASE}/${facilityId}`)
+        const response = await axiosInstance.delete<ShelterApiResponse>(
+            getApiUrl(`${API_CONFIG.ENDPOINTS.SHELTERS.BASE}/${shelterId}`)
         );
 
         if (response.data.statusCode !== 200) {
             return {
-                error: response.data.message || 'Failed to delete facility',
+                error: response.data.message || 'Failed to delete shelter',
             };
         }
 
@@ -212,28 +212,28 @@ export async function deleteFacility(facilityId: string): Promise<ApiResponse<Fa
                 axiosError.response?.data?.message ||
                 axiosError.response?.data?.error ||
                 axiosError.message ||
-                'Failed to delete facility',
+                'Failed to delete shelter',
         };
     }
 }
 
 /**
- * Get facility by ID (for admin when facility is selected)
+ * Get shelter by ID (for admin when shelter is selected)
  */
-export async function getFacilityById(facilityId: string): Promise<ApiResponse<Facility>> {
+export async function getShelterById(shelterId: string): Promise<ApiResponse<Shelter>> {
     try {
         const response = await axiosInstance.get<{
             statusCode: number;
             message: string;
-            data: Facility;
-        }>(getApiUrl(`${API_CONFIG.ENDPOINTS.SHELTERS.BASE}/${facilityId}`));
+            data: Shelter;
+        }>(getApiUrl(`${API_CONFIG.ENDPOINTS.SHELTERS.BASE}/${shelterId}`));
 
         if (response.data.statusCode === 200 && response.data.data) {
             return { data: response.data.data };
         }
 
         return {
-            error: response.data.message || 'Failed to fetch facility details',
+            error: response.data.message || 'Failed to fetch shelter details',
         };
     } catch (error) {
         const axiosError = error as AxiosError<{ message?: string; error?: string }>;
@@ -242,20 +242,20 @@ export async function getFacilityById(facilityId: string): Promise<ApiResponse<F
                 axiosError.response?.data?.message ||
                 axiosError.response?.data?.error ||
                 axiosError.message ||
-                'Failed to fetch facility details',
+                'Failed to fetch shelter details',
         };
     }
 }
 
 /**
- * Get current facility details (for logged-in facility user)
+ * Get current shelter details (for logged-in shelter user)
  */
-export async function getCurrentFacility(): Promise<ApiResponse<Facility>> {
+export async function getCurrentShelter(): Promise<ApiResponse<Shelter>> {
     try {
         const response = await axiosInstance.get<{
             statusCode: number;
             message: string;
-            data: Facility;
+            data: Shelter;
         }>(getApiUrl(API_CONFIG.ENDPOINTS.SHELTERS.ME));
 
         if (response.data.statusCode === 200 && response.data.data) {
@@ -263,7 +263,7 @@ export async function getCurrentFacility(): Promise<ApiResponse<Facility>> {
         }
 
         return {
-            error: response.data.message || 'Failed to fetch facility details',
+            error: response.data.message || 'Failed to fetch shelter details',
         };
     } catch (error) {
         const axiosError = error as AxiosError<{ message?: string; error?: string }>;
@@ -272,7 +272,7 @@ export async function getCurrentFacility(): Promise<ApiResponse<Facility>> {
                 axiosError.response?.data?.message ||
                 axiosError.response?.data?.error ||
                 axiosError.message ||
-                'Failed to fetch facility details',
+                'Failed to fetch shelter details',
         };
     }
 }

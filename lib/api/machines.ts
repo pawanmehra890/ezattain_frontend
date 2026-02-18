@@ -20,7 +20,7 @@ export interface UpdateDeviceRequest {
     machineFor?: string;
     location?: string;
     remark?: string;
-    facilityId?: string;
+    shelterId?: string;
     departmentIds?: number[];
 }
 
@@ -37,8 +37,8 @@ export interface Device {
     machineType?: string; // Type/category of machine (e.g., "check in", "check out")
     machineFor?: string; // What the machine is used for (e.g., "client", "staff", "visitor")
     customerId: number;
-    facilityId?: string; // Facility ID from API
-    facilityName?: string; // Facility name from API
+    shelterId?: string; // Shelter ID from API
+    shelterName?: string; // Shelter name from API
     createdAt: string;
     updatedAt: string;
     __v: number;
@@ -144,13 +144,13 @@ export async function addDevice(deviceData: AddDeviceRequest): Promise<ApiRespon
 /**
  * Get all devices from API
  */
-export async function getDevices(facilityId?: string): Promise<ApiResponse<DevicesListResponse>> {
+export async function getDevices(shelterId?: string): Promise<ApiResponse<DevicesListResponse>> {
     try {
         // Build query parameters using URLSearchParams
         const queryParams = new URLSearchParams();
 
-        if (facilityId) {
-            queryParams.append('facilityId', facilityId);
+        if (shelterId) {
+            queryParams.append('shelterId', shelterId);
         }
 
         const url = getApiUrl(API_CONFIG.ENDPOINTS.DEVICES.BASE);
@@ -218,7 +218,7 @@ export async function updateDevice(series: string, deviceData: UpdateDeviceReque
         if (deviceData.machineFor !== undefined) requestBody.machineFor = deviceData.machineFor;
         if (deviceData.location !== undefined) requestBody.location = deviceData.location;
         if (deviceData.remark !== undefined) requestBody.remark = deviceData.remark;
-        if (deviceData.facilityId !== undefined) requestBody.facilityId = deviceData.facilityId;
+        if (deviceData.shelterId !== undefined) requestBody.shelterId = deviceData.shelterId;
         if (deviceData.departmentIds !== undefined) requestBody.departmentIds = deviceData.departmentIds;
 
         const response = await axiosInstance.put<DeviceApiResponse>(
@@ -276,7 +276,7 @@ export async function deleteDevice(series: string): Promise<ApiResponse<DeviceAp
 }
 
 /**
- * Request device deletion (Facility only) - sends email to admin for review
+ * Request device deletion (Shelter only) - sends email to admin for review
  */
 export async function requestDeviceDeletion(series: string): Promise<ApiResponse<DeviceApiResponse>> {
     try {

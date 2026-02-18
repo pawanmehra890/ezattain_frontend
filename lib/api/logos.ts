@@ -82,11 +82,11 @@ export async function uploadAdminLogo(file: string): Promise<ApiResponse<LogoRes
 }
 
 /**
- * Get facility logo
+ * Get shelter logo
  */
-export async function getFacilityLogo(facilityId?: string): Promise<ApiResponse<LogoResponse & { organisationLogo?: string; organisationName?: string }>> {
+export async function getShelterLogo(shelterId?: string): Promise<ApiResponse<LogoResponse & { organisationLogo?: string; organisationName?: string }>> {
   try {
-    const endpoint = API_CONFIG.ENDPOINTS.LOGOS.SHELTER(facilityId);
+    const endpoint = API_CONFIG.ENDPOINTS.LOGOS.SHELTER(shelterId);
     const response = await axiosInstance.get<{
       statusCode?: number;
       message?: string;
@@ -118,21 +118,21 @@ export async function getFacilityLogo(facilityId?: string): Promise<ApiResponse<
     }
 
     return {
-      error: response.data.error || response.data.message || 'Failed to get facility logo',
+      error: response.data.error || response.data.message || 'Failed to get shelter logo',
     };
   } catch (error) {
     return {
-      error: extractApiErrorMessage(error, 'Failed to get facility logo'),
+      error: extractApiErrorMessage(error, 'Failed to get shelter logo'),
     };
   }
 }
 
 /**
- * Upload facility logo
+ * Upload shelter logo
  */
-export async function uploadFacilityLogo(file: string, facilityId?: string): Promise<ApiResponse<LogoResponse>> {
+export async function uploadShelterLogo(file: string, shelterId?: string): Promise<ApiResponse<LogoResponse>> {
   try {
-    const endpoint = API_CONFIG.ENDPOINTS.LOGOS.SHELTER(facilityId);
+    const endpoint = API_CONFIG.ENDPOINTS.LOGOS.SHELTER(shelterId);
     const response = await axiosInstance.post<{
       statusCode?: number;
       message?: string;
@@ -150,11 +150,11 @@ export async function uploadFacilityLogo(file: string, facilityId?: string): Pro
     }
 
     return {
-      error: response.data.error || response.data.message || 'Failed to upload facility logo',
+      error: response.data.error || response.data.message || 'Failed to upload shelter logo',
     };
   } catch (error) {
     return {
-      error: extractApiErrorMessage(error, 'Failed to upload facility logo'),
+      error: extractApiErrorMessage(error, 'Failed to upload shelter logo'),
     };
   }
 }
@@ -164,9 +164,9 @@ export async function uploadFacilityLogo(file: string, facilityId?: string): Pro
  */
 export interface AllLogosResponse {
   admin?: LogoResponse;
-  facility?: LogoResponse;
+  shelter?: LogoResponse;
   adminLogo?: string; // Direct admin logo URL from API
-  facilityLogo?: string | null; // Direct facility logo URL from API
+  shelterLogo?: string | null; // Direct shelter logo URL from API
 }
 
 export async function getAllLogos(): Promise<ApiResponse<AllLogosResponse>> {
@@ -177,22 +177,22 @@ export async function getAllLogos(): Promise<ApiResponse<AllLogosResponse>> {
       error?: string;
       data?: AllLogosResponse | {
         adminLogo?: string;
-        facilityLogo?: string | null;
+        shelterLogo?: string | null;
       };
     }>(getApiUrl(API_CONFIG.ENDPOINTS.LOGOS.ALL));
 
     if (response.data.statusCode === 200 || response.data.statusCode === 201) {
       // Handle both response formats:
-      // 1. { data: { admin: { logo: "..." }, facility: { logo: "..." } } }
-      // 2. { data: { adminLogo: "...", facilityLogo: null } }
+      // 1. { data: { admin: { logo: "..." }, shelter: { logo: "..." } } }
+      // 2. { data: { adminLogo: "...", shelterLogo: null } }
       const responseData = response.data.data;
       if (responseData) {
-        // Check if it's the new format with adminLogo/facilityLogo directly
-        if ('adminLogo' in responseData || 'facilityLogo' in responseData) {
+        // Check if it's the new format with adminLogo/shelterLogo directly
+        if ('adminLogo' in responseData || 'shelterLogo' in responseData) {
           return {
             data: {
               adminLogo: responseData.adminLogo,
-              facilityLogo: responseData.facilityLogo || null,
+              shelterLogo: responseData.shelterLogo || null,
             },
             message: response.data.message || 'Logos retrieved successfully',
           };
