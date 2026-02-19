@@ -891,7 +891,7 @@ export default function MealsPage() {
             const selectedShelter = selectedShelterId
                 ? shelters.find(s => s._id === selectedShelterId)
                 : null;
-            const shelterName = selectedShelter?.name || (user?.role === 'admin' ? 'Admin' : 'All Shelters');
+            const shelterName = selectedShelter?.name || (user?.role === 'admin' ? 'Admin' : 'All Facilities');
 
             // Create PDF in portrait mode
             const doc = new jsPDF('portrait', 'mm', 'a4');
@@ -1082,7 +1082,7 @@ export default function MealsPage() {
             const tableFontSize = 7;
 
             const headers = isAdmin
-                ? [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Shelter', 'Arrival Date', 'Arrival Time', 'Departure Date', 'Departure Time', 'Mode']]
+                ? [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Facility', 'Arrival Date', 'Arrival Time', 'Departure Date', 'Departure Time', 'Mode']]
                 : [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Arrival Date', 'Arrival Time', 'Departure Date', 'Departure Time', 'Mode']];
 
             const columnStylesAdmin: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
@@ -1160,7 +1160,7 @@ export default function MealsPage() {
                     <div className="flex items-center">
                         <img
                             src={selectedShelterLogo}
-                            alt="Shelter Logo"
+                            alt="Facility Logo"
                             className="h-16 w-16 object-contain"
                             onError={(e) => {
                                 // Hide image if it fails to load
@@ -1184,7 +1184,7 @@ export default function MealsPage() {
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
                         <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Shelter
+                                Facility
                             </label>
                             <select
                                 value={selectedShelterId}
@@ -1204,12 +1204,12 @@ export default function MealsPage() {
                                             </option>
                                         ))
                                     ) : (
-                                        <option value="">No shelter found</option>
+                                        <option value="">No facility found</option>
                                     )
                                 ) : (
                                     // For admin/other users, show all shelters with "All Shelters" option
                                     <>
-                                        <option value="">All Shelters</option>
+                                        <option value="">All Facilities</option>
                                         {shelters.map((shelter) => (
                                             <option key={shelter._id} value={shelter._id}>
                                                 {shelter.name}
@@ -1365,7 +1365,7 @@ export default function MealsPage() {
                                 onClick={handleExportPDF}
                                 disabled={isLoading || !canExport || (user?.role === 'admin' && !selectedShelterId)}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : 'Export Attendance Report as PDF'}
+                                title={user?.role === 'admin' && !selectedShelterId ? 'Please select a facility first' : 'Export Attendance Report as PDF'}
                             >
                                 <svg
                                     className="w-4 h-4"
@@ -1464,7 +1464,7 @@ export default function MealsPage() {
                                         </th>
                                         {user?.role === 'admin' && (
                                             <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                                Shelter
+                                                Facility
                                             </th>
                                         )}
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">

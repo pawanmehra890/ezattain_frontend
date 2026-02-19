@@ -265,7 +265,7 @@ const BedsReport = () => {
                             onChange={(e) => setSelectedShelter(e.target.value)}
                             className="bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 w-48"
                         >
-                            <option value="all">All Shelters</option>
+                            <option value="all">All Facilities</option>
                             {shelters.map(shelter => (
                                 <option key={shelter._id} value={shelter._id}>{shelter.name}</option>
                             ))}

@@ -60,7 +60,7 @@ const OccupancyReport = () => {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
                     <h1 className="text-2xl lg:text-3xl font-bold text-gray-900 dark:text-white">Occupancy Report</h1>
-                    <p className="text-gray-500 dark:text-gray-400 mt-1">Shelter occupancy analytics and trends</p>
+                    <p className="text-gray-500 dark:text-gray-400 mt-1">Facility occupancy analytics and trends</p>
                 </div>
                 {/* <div className="flex items-center gap-3">
                     <select
@@ -68,7 +68,7 @@ const OccupancyReport = () => {
                         onChange={(e) => setSelectedShelter(e.target.value)}
                         className="bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 w-40"
                     >
-                        <option value="all">All Shelters</option>
+                        <option value="all">All Facilities</option>
                         {data?.breakdown.byShelter.map((shelter: ShelterBreakdown) => (
                             <option key={shelter._id} value={shelter._id}>{shelter.name}</option>
                         ))}

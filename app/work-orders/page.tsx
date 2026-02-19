@@ -970,7 +970,7 @@ export default function WorkOrdersPage() {
                         }}
                         className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none min-w-[200px]"
                     >
-                        <option value="">All Shelters</option>
+                        <option value="">All Facilities</option>
                         {shelters.map((shelter) => (
                             <option key={shelter._id} value={shelter._id}>
                                 {shelter.name}

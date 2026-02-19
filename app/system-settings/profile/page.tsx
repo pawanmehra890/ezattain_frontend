@@ -827,11 +827,11 @@ export default function ProfilePage() {
                 </>
             )}
 
-            {/* Shelter Profile */}
+            {/* Facility Profile */}
             {user.role === 'shelter' && (
                 <>
                     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-                        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">Shelter Profile</h2>
+                        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">Facility Profile</h2>
 
                         {/* Profile Image Upload */}
                         <div className="mb-6 pb-6 border-b border-gray-200 dark:border-gray-700">
@@ -1110,7 +1110,7 @@ export default function ProfilePage() {
 
                     {/* Logo Upload Section */}
                     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-                        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">Shelter Logo</h2>
+                        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">Facility Logo</h2>
                         <div className="space-y-4">
                             {/* Logo Preview */}
                             <div className="flex items-center justify-center p-4 border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-900/50">
@@ -1118,7 +1118,7 @@ export default function ProfilePage() {
                                     <div className="w-[250px] h-[250px] flex items-center justify-center">
                                         <img
                                             src={shelterLogo}
-                                            alt="Shelter Logo"
+                                            alt="Facility Logo"
                                             className="w-full h-full object-cover rounded-lg"
                                         />
                                     </div>

@@ -717,7 +717,7 @@ export default function ClockListPage() {
             const selectedShelter = selectedShelterId
                 ? shelters.find(s => s._id === selectedShelterId)
                 : null;
-            const shelterName = selectedShelter?.name || (user?.role === 'admin' ? 'Admin' : 'All Shelters');
+            const shelterName = selectedShelter?.name || (user?.role === 'admin' ? 'Admin' : 'All Facilities');
 
             // Create PDF in portrait mode
             const doc = new jsPDF('portrait', 'mm', 'a4');
@@ -986,7 +986,7 @@ export default function ClockListPage() {
                         <div className="flex items-center">
                             <img
                                 src={selectedShelterLogo}
-                                alt="Shelter Logo"
+                                alt="Facility Logo"
                                 className="h-16 w-16 object-contain"
                                 onError={(e) => {
                                     // Hide image if it fails to load
@@ -1060,9 +1060,9 @@ export default function ClockListPage() {
                                         <option value="">No shelter found</option>
                                     )
                                 ) : (
-                                    // For admin/other users, show all shelters with "All Shelters" option
+                                    // For admin/other users, show all shelters with "All Facilities" option
                                     <>
-                                        <option value="">All Shelters</option>
+                                        <option value="">All Facilities</option>
                                         {shelters.map((shelter) => (
                                             <option key={shelter._id} value={shelter._id}>
                                                 {shelter.name}

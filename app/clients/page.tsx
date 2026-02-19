@@ -1188,7 +1188,7 @@ export default function ClientsPage() {
                 }}
                 className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               >
-                <option value="">All Shelters</option>
+                <option value="">All Facilities</option>
                 {shelters.map((shelter) => (
                   <option key={shelter._id} value={shelter._id}>
                     {shelter.name}
@@ -1778,7 +1778,7 @@ export default function ClientsPage() {
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               >
 
-                <option value="">Select Shelter</option>
+                <option value="">Select Facility</option>
                 {shelters.map((shelter) => (
                   <option key={shelter._id} value={shelter._id}>
                     {shelter.name}
@@ -1910,7 +1910,7 @@ export default function ClientsPage() {
                     <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700 text-sm">
                       <thead className="bg-gray-50 dark:bg-gray-900 sticky top-0">
                         <tr>
-                          <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Shelter</th>
+                          <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Facility</th>
                           <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Start</th>
                           <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">End</th>
                           <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Created</th>

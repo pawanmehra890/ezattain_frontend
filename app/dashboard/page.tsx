@@ -113,7 +113,7 @@ export default function DashboardPage() {
         return (
             <>
                 <StatCard
-                    title="Total Shelters"
+                    title="Total Facilities"
                     value={summary.shelters.total}
                     change={`${summary.shelters.active} active`}
                     changeType="positive"

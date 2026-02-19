@@ -197,9 +197,15 @@ export default function EmployeesPage() {
       if (departmentsData && Array.isArray(departmentsData)) {
         // Filter to show only sub-departments (those WITH a parentId)
         // This excludes the root/parent department
+        const seen = new Set();
         const subDepartments = departmentsData
           .filter((dept: any) => dept.parentId)
-          .map((dept: any) => ({ ...dept, id: dept.id, name: dept.name })); // ensure consistent shape
+          .map((dept: any) => ({ ...dept, id: dept.id, name: dept.name }))
+          .filter((dept: any) => {
+            if (seen.has(dept.id)) return false;
+            seen.add(dept.id);
+            return true;
+          });
 
         setDepartments(subDepartments);
       }
@@ -728,8 +734,8 @@ export default function EmployeesPage() {
                 className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               >
                 <option value="">All Departments</option>
-                {departments.map((dept) => (
-                  <option key={dept.id} value={dept.id}>
+                {departments.map((dept, index) => (
+                  <option key={`${dept.id}-${index}`} value={dept.id}>
                     {dept.name}
                   </option>
                 ))}
@@ -755,7 +761,7 @@ export default function EmployeesPage() {
                   className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                 >
 
-                  <option value="">All Shelters</option>
+                  <option value="">All Facilities</option>
                   {shelters.map((shelter) => (
                     <option key={shelter._id} value={shelter._id}>
                       {shelter.name}

@@ -408,7 +408,7 @@ export default function MachinesPage() {
                                 onChange={(e) => setSelectedShelterId(e.target.value)}
                                 className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                             >
-                                <option value="">All Shelters</option>
+                                <option value="">All Facilities</option>
                                 {shelters.map((shelter) => (
                                     <option key={shelter._id} value={shelter._id}>
                                         {shelter.name}
@@ -1012,7 +1012,7 @@ export default function MachinesPage() {
                                 onChange={(e) => setUpdateFormData({ ...updateFormData, shelterId: e.target.value })}
                                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                             >
-                                <option value="">Select Shelter</option>
+                                <option value="">Select Facility</option>
                                 {shelters.map((shelter) => (
                                     <option key={shelter._id} value={shelter._id}>
                                         {shelter.name}

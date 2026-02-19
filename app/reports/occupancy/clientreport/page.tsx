@@ -136,9 +136,9 @@ const ClientsReport = () => {
   ];
 
   const recentActivity = [
-    { name: "John Doe", action: "Checked In", date: "Jan 25, 2024", shelter: "Downtown Shelter" },
+    { name: "John Doe", action: "Checked In", date: "Jan 25, 2024", shelter: "Downtown Facility" },
     { name: "Jane Smith", action: "Checked Out", date: "Jan 24, 2024", shelter: "Eastside Haven" },
-    { name: "Robert Johnson", action: "Checked In", date: "Jan 24, 2024", shelter: "Downtown Shelter" },
+    { name: "Robert Johnson", action: "Checked In", date: "Jan 24, 2024", shelter: "Downtown Facility" },
     { name: "Emily Davis", action: "Checked In", date: "Jan 23, 2024", shelter: "Community Care" },
     { name: "Michael Brown", action: "Checked Out", date: "Jan 22, 2024", shelter: "Eastside Haven" },
   ];
@@ -180,7 +180,7 @@ const ClientsReport = () => {
               onChange={(e) => setSelectedShelter(e.target.value)}
               className="bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 w-40"
             >
-              <option value="all">All Shelters</option>
+              <option value="all">All Facilities</option>
               {shelters.map((shelter) => (
                 <option key={shelter._id} value={shelter._id}>
                   {shelter.name}

@@ -115,7 +115,7 @@ export default function LoginPage() {
                         </button>
                     )}
                     <div className="mx-auto mb-4 flex justify-center">
-                        <img src="./logo.png" alt="Shelter Logo" className="w-[250px]" />
+                        <img src="./logo.png" alt="Facility Logo" className="w-[250px]" />
                     </div>
                     {step === 'otp' ? (
                         <>

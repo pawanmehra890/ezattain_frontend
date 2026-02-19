@@ -636,11 +636,11 @@ export default function LogosPage() {
           </div>
         )} */}
 
-        {/* Shelter Logo Section - For Admin Only (Shelter users manage logo from Profile page) */}
+        {/* Facility Logo Section - For Admin Only (Shelter users manage logo from Profile page) */}
         {isAdmin && (
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
             <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
-              Shelter Logo
+              Facility Logo
             </h2>
 
             {/* Shelter Dropdown for Admin */}
@@ -648,7 +648,7 @@ export default function LogosPage() {
               <>
                 <div className="mb-4">
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    Select Shelter <span className="text-red-500">*</span>
+                    Select Facility <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={selectedShelterId}
@@ -679,7 +679,7 @@ export default function LogosPage() {
                   {shelterLogo ? (
                     <img
                       src={shelterLogo}
-                      alt="Shelter Logo"
+                      alt="Facility Logo"
                       className="max-h-full max-w-full object-contain"
                     />
                   ) : (

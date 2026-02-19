@@ -663,7 +663,7 @@ export default function AnnouncementsPage() {
               }}
               className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             >
-              <option value="">All Shelters</option>
+              <option value="">All Facilities</option>
               {shelters.map((shelter) => (
                 <option key={shelter._id} value={shelter._id}>
                   {shelter.name}
@@ -882,14 +882,14 @@ export default function AnnouncementsPage() {
                   {user?.role === 'admin' && (
                     <div>
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                        Select Shelter <span className="text-gray-500 font-normal">(Required to load employee emails)</span>
+                        Select Facility <span className="text-gray-500 font-normal">(Required to load employee emails)</span>
                       </label>
                       <select
                         value={formData.selectedShelterId}
                         onChange={(e) => handleShelterChange(e.target.value)}
                         className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                       >
-                        <option value="">-- All Shelters --</option>
+                        <option value="">-- All Facilities --</option>
                         {shelters.map((shelter) => (
                           <option key={shelter._id} value={shelter._id}>
                             {shelter.name}

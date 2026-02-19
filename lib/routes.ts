@@ -7,7 +7,7 @@ export const routes = {
 
     // Protected routes
     dashboard: '/dashboard',
-    shelters: '/shelters',
+    shelters: '/facilities',
     employees: '/employees',
     clients: '/clients',
     passHistory: '/clients/pass-history',
@@ -90,7 +90,7 @@ export const navigationItems: NavItem[] = [
         icon: 'grid',
     },
     {
-        label: 'Shelters',
+        label: 'Facilities',
         path: routes.shelters,
         icon: 'building',
         roles: ['admin'], // Only admin can create/manage shelters

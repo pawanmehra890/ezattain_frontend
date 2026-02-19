@@ -198,7 +198,7 @@ export default function AttendancePage() {
           }
         }
       } catch (error) {
-        console.error('Error fetching shelters:', error);
+        console.error('Error fetching facilities:', error);
       }
     };
 
@@ -900,7 +900,7 @@ export default function AttendancePage() {
       // Sort records by room number, then bed number
       allRecords = sortRecords(allRecords);
 
-      const shelterName = selectedShelter?.name || (user?.role === 'admin' ? 'Admin' : 'All Shelters');
+      const shelterName = selectedShelter?.name || (user?.role === 'admin' ? 'Admin' : 'All Facilities');
 
       // Create PDF in portrait mode
       const doc = new jsPDF('portrait', 'mm', 'a4');
@@ -1216,9 +1216,9 @@ export default function AttendancePage() {
                     <option value="">No shelter found</option>
                   )
                 ) : (
-                  // For admin/other users, show all shelters with "All Shelters" option
+                  // For admin/other users, show all shelters with "All Facilities" option
                   <>
-                    <option value="">All Shelters</option>
+                    <option value="">All Facilities</option>
                     {shelters.map((shelter) => (
                       <option key={shelter._id} value={shelter._id}>
                         {shelter.name}
