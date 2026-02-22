@@ -74,7 +74,7 @@ export default function RoomsBedsPage() {
             setShelters(sheltersData);
           }
         } catch (error) {
-          console.error('Failed to fetch shelters:', error);
+          console.error('Failed to fetch facilities:', error);
         }
       };
       fetchShelters();

@@ -149,7 +149,7 @@ export default function AttendancePage() {
       try {
         const response = await getShelters();
         if (response.error) {
-          console.error('Failed to fetch shelters:', response.error);
+          console.error('Failed to fetch facilities:', response.error);
         } else if (response.data?.data) {
           const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
 

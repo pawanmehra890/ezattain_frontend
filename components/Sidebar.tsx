@@ -229,6 +229,19 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
         setExpandedItems(prev => ({ ...prev, [label]: !prev[label] }));
     };
 
+    // Get user role display text
+    const getRoleDisplay = () => {
+        if (!user?.role) return '';
+        const roleMap: Record<string, string> = {
+            admin: 'Super Admin',
+            shelter: 'Ezattain Admin',
+            staff: 'Staff Member',
+            employee: 'Employee',
+        };
+        console.log(roleMap[user.role], user.role)
+        return roleMap[user.role] || user.role;
+    };
+
     // 🔹 Initial route redirect (idle / session timeout is handled by InactivityHandler in root layout) - only run once when pathname is '/'
     useEffect(() => {
         if (hasRedirected.current) return;
@@ -293,7 +306,7 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
                             </div>
                             <div>
                                 <p className="text-sm font-medium">{user?.shelterName || user?.name || 'Admin User'}</p>
-                                <p className="text-xs text-gray-400">{user?.role || 'Super Admin'}</p>
+                                <p className="text-xs text-gray-400">{getRoleDisplay()}</p>
                             </div>
                         </div>
                         <button

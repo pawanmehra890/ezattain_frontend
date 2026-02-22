@@ -182,7 +182,7 @@ export default function EmployeesPage() {
         setShelters(Array.isArray(sheltersData) ? sheltersData : [sheltersData]);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to fetch shelters');
+      toast.error(err instanceof Error ? err.message : 'Failed to fetch facilities');
     }
   };
 

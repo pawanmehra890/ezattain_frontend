@@ -138,7 +138,7 @@ export default function MachinesPage() {
                 setShelters(sheltersData.map(s => ({ _id: s._id, name: s.name })));
             }
         } catch (err) {
-            console.error('Failed to fetch shelters:', err);
+            console.error('Failed to fetch facilities:', err);
         }
     };
 

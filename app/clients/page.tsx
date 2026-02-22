@@ -210,7 +210,7 @@ export default function ClientsPage() {
         setShelters(sheltersData.map((s: any) => ({ _id: s._id, name: s.name, customerId: s.customerId })));
       }
     } catch (err) {
-      console.error('Failed to fetch shelters:', err);
+      console.error('Failed to fetch facilities:', err);
     }
   };
 

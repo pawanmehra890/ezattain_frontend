@@ -334,8 +334,8 @@ export default function DashboardPage() {
                 <div>
                     <h1 className="text-2xl lg:text-3xl font-bold text-white">Dashboard</h1>
                     <p className="text-white/80 mt-1">
-                        {user?.role === 'admin' && 'Overall statistics across all shelters'}
-                        {user?.role === 'shelter' && 'Welcome back! Here\'s your shelter overview.'}
+                        {user?.role === 'admin' && 'Overall statistics across all facilities'}
+                        {user?.role === 'shelter' && 'Welcome back! Here\'s your facility overview.'}
                         {user?.role === 'staff' && 'Your personal dashboard'}
                     </p>
                 </div>

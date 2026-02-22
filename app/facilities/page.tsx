@@ -114,7 +114,7 @@ export default function SheltersPage() {
                 setShelters(sheltersData);
             }
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Failed to fetch shelters');
+            toast.error(err instanceof Error ? err.message : 'Failed to fetch facilities');
         } finally {
             setIsLoading(false);
         }
@@ -461,7 +461,7 @@ export default function SheltersPage() {
             toast.loading('Generating PDF...', { id: 'pdf-export' });
 
             if (filteredShelters.length === 0) {
-                toast.error('No shelters to export', { id: 'pdf-export' });
+                toast.error('No facilities to export', { id: 'pdf-export' });
                 setIsLoading(false);
                 return;
             }
@@ -533,7 +533,7 @@ export default function SheltersPage() {
             // Title centered
             doc.setFontSize(16);
             doc.setFont('helvetica', 'bold');
-            const title = 'Shelters Report';
+            const title = 'Facilities Report';
             const titleWidth = doc.getTextWidth(title);
             const titleX = (pageWidth - titleWidth) / 2;
             doc.text(title, titleX, headerY);
@@ -548,7 +548,7 @@ export default function SheltersPage() {
             doc.setFontSize(8);
             doc.setFont('helvetica', 'normal');
 
-            doc.text(`Report type: Shelters Report`, 20, yPos);
+            doc.text(`Report type: Facilities Report`, 20, yPos);
             yPos += 5;
 
             doc.text(`Total Records: ${filteredShelters.length}`, 20, yPos);
@@ -641,11 +641,11 @@ export default function SheltersPage() {
             // For shelters report, always use Ezattain as organization name
             addPDFFooter(doc, {
                 organizationName: 'Ezattain',
-                reportType: 'Shelters Report',
+                reportType: 'Facilities Report',
             });
 
             // Save PDF
-            const fileName = `shelters-report-${moment().format('YYYY-MM-DD-HHmmss')}.pdf`;
+            const fileName = `facilities-report-${moment().format('YYYY-MM-DD-HHmmss')}.pdf`;
             doc.save(fileName);
 
             toast.success('PDF exported successfully!', { id: 'pdf-export' });
@@ -743,7 +743,7 @@ export default function SheltersPage() {
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
                             </svg>
-                            Add Shelter
+                            Add Facility
                         </button>
                     </div>
                 </div>

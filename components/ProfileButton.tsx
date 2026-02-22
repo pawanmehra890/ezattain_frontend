@@ -66,6 +66,7 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
       staff: 'Staff Member',
       employee: 'Employee',
     };
+    console.log(roleMap[user.role], user.role)
     return roleMap[user.role] || user.role;
   };
 

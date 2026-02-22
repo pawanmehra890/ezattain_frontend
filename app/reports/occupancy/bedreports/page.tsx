@@ -62,7 +62,7 @@ const BedsReport = () => {
                 setShelters(sheltersData);
             }
         } catch (error) {
-            console.error('Error fetching shelters:', error);
+            console.error('Error fetching facilities:', error);
         }
     };
 
@@ -121,10 +121,10 @@ const BedsReport = () => {
                 headerY: 15,
                 selectedShelterId: selectedShelter !== 'all' ? selectedShelter : undefined,
             });
-            
+
             // Get organization name for footer
-            const organizationName = user?.role === 'admin' 
-                ? 'Ezattain' 
+            const organizationName = user?.role === 'admin'
+                ? 'Ezattain'
                 : (currentShelter?.name || 'Ezattain');
 
             let yPos = headerYPos;
