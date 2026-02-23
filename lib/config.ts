@@ -1,6 +1,6 @@
 // API Configuration
 export const API_CONFIG = {
-  BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3003',
+  BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL || 'http://api.ezattain.com',
   ENDPOINTS: {
     AUTH: {
       LOGIN: '/auth/login',
