@@ -71,12 +71,14 @@ axiosInstance.interceptors.response.use(
           localStorage.removeItem('access_token');
           localStorage.removeItem('isAuthenticated');
           localStorage.removeItem('user');
+          localStorage.removeItem('shelter_logo');
+          localStorage.removeItem('shelter_profile_logo');
+          localStorage.removeItem('shelter_name');
+          localStorage.removeItem('employee_profile_picture');
         } catch (error) {
-          // Handle cases where localStorage is unavailable
           console.error('Error clearing localStorage:', error);
         }
-        // Optionally redirect to login page
-        // window.location.href = '/login';
+        window.location.href = '/login';
       }
     }
 

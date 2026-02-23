@@ -156,7 +156,18 @@ interface NavItemProps {
 function NavItemComponent({ item, pathname, isOpen, onToggle }: NavItemProps) {
 
     const hasChildren = item.children && item.children.length > 0;
-    const isActive = pathname === item.path || (hasChildren && item.children?.some(child => pathname === child.path));
+
+    // A top-level item with children is only active if the current path matches
+    // one of its children AND no other top-level item (without children) also claims that path.
+    // This prevents "Reports" from lighting up when you're on /employees just because
+    // "Employee Report" shares the same path as the top-level Employees item.
+    const isActive = pathname === item.path || (
+        hasChildren &&
+        item.children?.some(child => pathname === child.path) &&
+        !navigationItems.some(
+            topLevel => !topLevel.children && topLevel.path === pathname
+        )
+    );
     const isExpanded = isOpen;
 
     if (hasChildren) {

@@ -57,6 +57,7 @@ export interface GetEmployeesParams {
     shelterId?: string;
     departmentId?: string | number;
     search?: string;
+    isDeleted?: boolean;
 }
 
 export interface BulkUploadRequest {
@@ -140,6 +141,9 @@ export async function getEmployees(params?: GetEmployeesParams): Promise<ApiResp
         }
         if (params?.search && params.search.trim() !== '') {
             queryParams.search = params.search.trim();
+        }
+        if (params?.isDeleted !== undefined) {
+            queryParams.isDeleted = params.isDeleted ? 'true' : 'false';
         }
 
         const response = await axiosInstance.get<EmployeeApiResponse>(
