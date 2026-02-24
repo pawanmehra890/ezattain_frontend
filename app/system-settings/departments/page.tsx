@@ -113,8 +113,8 @@ export default function DepartmentsPage() {
         const hasChildren = children.length > 0;
 
         return (
-            <>
-                <tr key={dept.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+            <React.Fragment key={dept.id}>
+                <tr className="hover:bg-gray-50 dark:hover:bg-gray-700">
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         {serialNumber}
                     </td>
@@ -145,7 +145,7 @@ export default function DepartmentsPage() {
                     </td>
                 </tr>
                 {hasChildren && children.map((child, index) => renderDepartmentRow(child, level + 1, serialNumber + index + 1))}
-            </>
+            </React.Fragment>
         );
     };
 

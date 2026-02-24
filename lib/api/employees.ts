@@ -45,7 +45,12 @@ export interface CreateEmployeeRequest {
 export interface EmployeeApiResponse {
     statusCode: number;
     message: string;
-    data: Employee | Employee[];
+    data: {
+        data: Employee[];
+        total: number;
+        page: number;
+        limit: number;
+    };
 }
 
 export interface ApiResponse<T> {
@@ -58,6 +63,9 @@ export interface GetEmployeesParams {
     departmentId?: string | number;
     search?: string;
     isDeleted?: boolean;
+    page?: number;
+    limit?: number;
+}
 }
 
 export interface BulkUploadRequest {
@@ -144,6 +152,12 @@ export async function getEmployees(params?: GetEmployeesParams): Promise<ApiResp
         }
         if (params?.isDeleted !== undefined) {
             queryParams.isDeleted = params.isDeleted ? 'true' : 'false';
+        }
+        if (params?.page !== undefined) {
+            queryParams.page = params.page;
+        }
+        if (params?.limit !== undefined) {
+            queryParams.limit = params.limit;
         }
 
         const response = await axiosInstance.get<EmployeeApiResponse>(

@@ -25,6 +25,7 @@ export interface DepartmentResponse {
 export interface GetDepartmentsParams {
     deptId?: number;
     deptName?: string;
+    shelterId?: string;
 }
 
 export interface ApiResponse<T> {
@@ -125,7 +126,9 @@ export async function getDepartments(
             statusCode: number;
             message: string;
             data: any[];
-        }>(API_CONFIG.ENDPOINTS.DEPARTMENTS.BASE);
+        }>(API_CONFIG.ENDPOINTS.DEPARTMENTS.BASE, {
+            params: params.shelterId ? { shelterId: params.shelterId } : undefined,
+        });
 
         if (response.data.statusCode !== 200 || !response.data.data) {
             return {

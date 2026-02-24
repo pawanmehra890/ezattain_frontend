@@ -37,7 +37,6 @@ export default function EmployeesPage() {
   const [shelters, setShelters] = useState<Shelter[]>([]);
   const [selectedShelterId, setSelectedShelterId] = useState<string>('');
   const [selectedDepartmentId, setSelectedDepartmentId] = useState<string>('');
-  const [selectedParentDepartmentId, setSelectedParentDepartmentId] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
@@ -75,8 +74,10 @@ export default function EmployeesPage() {
     password: '',
   });
   const [departments, setDepartments] = useState<DepartmentApi[]>([]);
-  const [parentDepartments, setParentDepartments] = useState<DepartmentApi[]>([]);
   const [activeTab, setActiveTab] = useState<'active' | 'deleted'>('active');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const PAGE_LIMIT = 10;
   const [isInitializing, setIsInitializing] = useState(true);
 
   // Name split states
@@ -110,22 +111,24 @@ export default function EmployeesPage() {
   });
 
   // fetchEmployees must be defined before the useEffects that call it
-  const fetchEmployees = async (filters?: { shelterId?: string; departmentId?: string | number; search?: string; isDeleted?: boolean }) => {
+  const fetchEmployees = async (filters?: { shelterId?: string; departmentId?: string | number; search?: string; isDeleted?: boolean; page?: number }) => {
     setIsLoading(true);
     try {
+      const page = filters?.page ?? 1;
       const response = await getEmployees({
         shelterId: filters?.shelterId,
         departmentId: filters?.departmentId,
         search: filters?.search,
         isDeleted: filters?.isDeleted,
+        page,
+        limit: PAGE_LIMIT,
       });
       if (response.error) {
         toast.error(response.error);
         return;
       }
       if (response.data?.data) {
-        const employeesData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
-        // Client-side safety filter: ensure only employees matching the tab are shown
+        const { data: employeesData, total } = response.data.data;
         const isDeletedFilter = filters?.isDeleted;
         const filtered = isDeletedFilter === undefined
           ? employeesData
@@ -134,6 +137,8 @@ export default function EmployeesPage() {
               return isDeletedFilter ? isDeleted : !isDeleted;
             });
         setEmployees(filtered);
+        setTotalCount(total);
+        setCurrentPage(page);
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to fetch employees');
@@ -154,8 +159,12 @@ export default function EmployeesPage() {
         console.error('Failed to sync departments:', err);
         // Continue even if sync fails
       }
-      // Fetch data after sync - await to ensure departments are loaded before rendering
-      await fetchDepartments();
+      // Fetch data after sync
+      // For non-admin users, fetch their departments (scoped by JWT on BE)
+      // For admin, departments start empty until a facility is selected
+      if (user?.role !== 'admin') {
+        await fetchDepartments();
+      }
       // Only fetch shelters if user is admin
       if (user?.role === 'admin') {
         await fetchShelters();
@@ -179,7 +188,9 @@ export default function EmployeesPage() {
         departmentId: selectedDepartmentId ? Number(selectedDepartmentId) : undefined,
         search: searchQuery || undefined,
         isDeleted: activeTab === 'deleted',
+        page: 1,
       });
+      setCurrentPage(1);
     }, searchQuery ? 500 : 0); // 500ms debounce only for search, immediate for filters
 
     return () => clearTimeout(timeoutId);
@@ -195,45 +206,39 @@ export default function EmployeesPage() {
       }
       const sheltersData = response.data?.data;
       if (sheltersData) {
-        setShelters(Array.isArray(sheltersData) ? sheltersData : [sheltersData]);
+        const all = Array.isArray(sheltersData) ? sheltersData : [sheltersData];
+        // Only show facilities that have both token and customerId configured
+        const withDepartments = all.filter(
+          (s) => s.token && s.token.trim() !== '' && s.customerId
+        );
+        setShelters(withDepartments);
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to fetch facilities');
     }
   };
 
-  const fetchDepartments = async () => {
+  const fetchDepartments = async (shelterId?: string) => {
     try {
-      const response = await getDepartmentsApi();
+      const response = await getDepartmentsApi({ shelterId });
       if (response.error) {
         toast.error(response.error);
         return;
       }
       const departmentsData = response.data?.data;
-      console.log("departments", departmentsData)
       if (departmentsData && Array.isArray(departmentsData)) {
-        // Parents: no parentId
-        const seenParents = new Set();
-        const parents = departmentsData
-          .filter((dept: any) => !dept.parentId)
-          .filter((dept: any) => {
-            if (seenParents.has(dept.id)) return false;
-            seenParents.add(dept.id);
-            return true;
-          });
-        setParentDepartments(parents);
-
-        // Sub-departments: have parentId (deduplicated by id)
+        // Deduplicate by id
         const seen = new Set();
-        const subDepartments = departmentsData
-          .filter((dept: any) => dept.parentId)
+        const unique = departmentsData
+          .filter((dept: any) => dept.parentId) // exclude parent departments
           .filter((dept: any) => {
             if (seen.has(dept.id)) return false;
             seen.add(dept.id);
             return true;
           });
-        console.log("subDepartments", subDepartments)
-        setDepartments(subDepartments);
+        setDepartments(unique);
+      } else {
+        setDepartments([]);
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to fetch departments');
@@ -759,117 +764,30 @@ export default function EmployeesPage() {
               />
             </div>
 
-            {/* Admin: two-level Department → Sub Department dropdowns */}
-            {user?.role === 'admin' ? (
-              <>
-                <div className="w-full sm:w-60">
-                  <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Department
-                  </label>
-                  <select
-                    value={selectedParentDepartmentId}
-                    onChange={async (e) => {
-                      const value = e.target.value;
-                      setSelectedParentDepartmentId(value);
-                      setSelectedDepartmentId(''); // reset sub-department
-                      await fetchEmployees({
-                        departmentId: value ? Number(value) : undefined,
-                        shelterId: selectedShelterId || undefined,
-                        search: searchQuery || undefined,
-                        isDeleted: activeTab === 'deleted',
-                      });
-                    }}
-                    className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                  >
-                    <option value="">All Departments</option>
-                    {parentDepartments.map((dept, index) => (
-                      <option key={`parent-${dept.id}-${index}`} value={dept.id}>
-                        {dept.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="w-full sm:w-60">
-                  <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Sub Department
-                  </label>
-                  <select
-                    value={selectedDepartmentId}
-                    disabled={!selectedParentDepartmentId}
-                    onChange={async (e) => {
-                      const value = e.target.value;
-                      setSelectedDepartmentId(value);
-                      await fetchEmployees({
-                        departmentId: value ? Number(value) : (selectedParentDepartmentId ? Number(selectedParentDepartmentId) : undefined),
-                        shelterId: selectedShelterId || undefined,
-                        search: searchQuery || undefined,
-                        isDeleted: activeTab === 'deleted',
-                      });
-                    }}
-                    className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <option value="">All Sub Departments</option>
-                    {departments
-                      .filter((dept: any) => !selectedParentDepartmentId || dept.parentId === Number(selectedParentDepartmentId))
-                      .map((dept, index) => (
-                        <option key={`sub-${dept.id}-${index}`} value={dept.id}>
-                          {dept.name}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-              </>
-            ) : (
-              /* Non-admin: single Department dropdown (sub-departments only, unchanged) */
-              <div className="w-full sm:w-60">
-                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Department
-                </label>
-                <select
-                  value={selectedDepartmentId}
-                  onChange={async (e) => {
-                    const value = e.target.value;
-                    setSelectedDepartmentId(value);
-                    await fetchEmployees({
-                      departmentId: value ? Number(value) : undefined,
-                      shelterId: selectedShelterId || undefined,
-                      search: searchQuery || undefined,
-                      isDeleted: activeTab === 'deleted',
-                    });
-                  }}
-                  className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                >
-                  <option value="">All Departments</option>
-                  {departments.map((dept, index) => (
-                    <option key={`${dept.id}-${index}`} value={dept.id}>
-                      {dept.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
+            {/* Facilities filter - admin only */}
             {user?.role === 'admin' && (
               <div className="w-full sm:w-60">
                 <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Facility
+                  Facilities
                 </label>
                 <select
                   value={selectedShelterId}
                   onChange={async (e) => {
                     const value = e.target.value;
                     setSelectedShelterId(value);
+                    setSelectedDepartmentId(''); // reset department when facility changes
+                    // Refetch departments scoped to the selected facility
+                    await fetchDepartments(value || undefined);
                     await fetchEmployees({
-                      departmentId: selectedDepartmentId || undefined,
+                      departmentId: undefined,
                       shelterId: value || undefined,
                       search: searchQuery || undefined,
                       isDeleted: activeTab === 'deleted',
+                      page: 1,
                     });
                   }}
                   className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                 >
-
                   <option value="">All Facilities</option>
                   {shelters.map((shelter) => (
                     <option key={shelter._id} value={shelter._id}>
@@ -879,6 +797,36 @@ export default function EmployeesPage() {
                 </select>
               </div>
             )}
+
+            {/* Departments - single dropdown for all roles */}
+            <div className="w-full sm:w-60">
+              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Departments
+              </label>
+              <select
+                value={selectedDepartmentId}
+                disabled={user?.role === 'admin' && !selectedShelterId}
+                onChange={async (e) => {
+                  const value = e.target.value;
+                  setSelectedDepartmentId(value);
+                  await fetchEmployees({
+                    departmentId: value ? Number(value) : undefined,
+                    shelterId: selectedShelterId || undefined,
+                    search: searchQuery || undefined,
+                    isDeleted: activeTab === 'deleted',
+                    page: 1,
+                  });
+                }}
+                className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <option value="">{user?.role === 'admin' && !selectedShelterId ? 'Select a facility first' : 'All Departments'}</option>
+                {departments.map((dept, index) => (
+                  <option key={`${dept.id}-${index}`} value={dept.id}>
+                    {dept.name}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
           <div className="flex gap-2">
             <button
@@ -1014,7 +962,7 @@ export default function EmployeesPage() {
                           </button>
                         )}
 
-                        {permissions.canDeleteEmployee && (
+                        {permissions.canDeleteEmployee && !employee.isDeleted && employee.status !== 'deleted' && (
                           <button
                             onClick={() => handleDeleteEmployee(employee)}
                             className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600"
@@ -1060,6 +1008,62 @@ export default function EmployeesPage() {
             </tbody>
           </table>
         </div>
+
+        {/* Pagination */}
+        {totalCount > PAGE_LIMIT && (
+          <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex items-center justify-between">
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              Showing {((currentPage - 1) * PAGE_LIMIT) + 1}–{Math.min(currentPage * PAGE_LIMIT, totalCount)} of {totalCount}
+            </p>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => {
+                  const prev = currentPage - 1;
+                  fetchEmployees({ shelterId: selectedShelterId || undefined, departmentId: selectedDepartmentId ? Number(selectedDepartmentId) : undefined, search: searchQuery || undefined, isDeleted: activeTab === 'deleted', page: prev });
+                }}
+                disabled={currentPage === 1 || isLoading}
+                className="px-3 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                Previous
+              </button>
+
+              {Array.from({ length: Math.ceil(totalCount / PAGE_LIMIT) }, (_, i) => i + 1)
+                .filter(p => p === 1 || p === Math.ceil(totalCount / PAGE_LIMIT) || Math.abs(p - currentPage) <= 1)
+                .reduce<(number | '...')[]>((acc, p, idx, arr) => {
+                  if (idx > 0 && p - (arr[idx - 1] as number) > 1) acc.push('...');
+                  acc.push(p);
+                  return acc;
+                }, [])
+                .map((p, idx) =>
+                  p === '...' ? (
+                    <span key={`ellipsis-${idx}`} className="px-2 text-gray-400">…</span>
+                  ) : (
+                    <button
+                      key={p}
+                      onClick={() => {
+                        fetchEmployees({ shelterId: selectedShelterId || undefined, departmentId: selectedDepartmentId ? Number(selectedDepartmentId) : undefined, search: searchQuery || undefined, isDeleted: activeTab === 'deleted', page: p as number });
+                      }}
+                      disabled={isLoading}
+                      className={`px-3 py-1.5 text-sm rounded-md border ${currentPage === p ? 'bg-blue-600 border-blue-600 text-white' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'} disabled:cursor-not-allowed`}
+                    >
+                      {p}
+                    </button>
+                  )
+                )}
+
+              <button
+                onClick={() => {
+                  const next = currentPage + 1;
+                  fetchEmployees({ shelterId: selectedShelterId || undefined, departmentId: selectedDepartmentId ? Number(selectedDepartmentId) : undefined, search: searchQuery || undefined, isDeleted: activeTab === 'deleted', page: next });
+                }}
+                disabled={currentPage === Math.ceil(totalCount / PAGE_LIMIT) || isLoading}
+                className="px-3 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Add Employee Modal */}
