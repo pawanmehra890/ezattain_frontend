@@ -484,32 +484,23 @@ export default function AnnouncementsPage() {
 
       const tableData = announcements.map((announcement, index) => {
         const createdBy = typeof announcement.createdBy === 'object' ? announcement.createdBy.name : 'System';
-        const recipientCount = announcement.emails.length.toString();
-        const shelterName = getShelterName(announcement);
 
         const row: any[] = [
           index + 1,
+          formatDate(announcement.createdAt),
           announcement.subject,
         ];
 
-        // Add Shelter column for admin
-        if (isAdmin) {
-          row.push(shelterName);
-        }
-
         row.push(
           announcement.message,
-          recipientCount,
           createdBy,
-          formatDate(announcement.createdAt)
         );
 
         return row;
       });
 
-      const headers: string[] = ['S. No', 'Subject'];
-      if (isAdmin) headers.push('Shelter');
-      headers.push('Message', 'Recipients', 'Created By', 'Date');
+      const headers: string[] = ['S. No', 'Date & Time', 'Subject'];
+      headers.push('Message', 'Created By');
 
       // Max table width 175mm, centered (same as attendance)
       const maxTableWidth = 175;
@@ -653,7 +644,7 @@ export default function AnnouncementsPage() {
         {user?.role === 'admin' && (
           <div className="flex gap-2 items-center">
             <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
-              Shelter:
+              Facility:
             </label>
             <select
               value={selectedShelterId}
@@ -688,11 +679,14 @@ export default function AnnouncementsPage() {
                     S. No
                   </th>
                   <th scope="col" className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-300   tracking-wider">
+                    Date & Time
+                  </th>
+                  <th scope="col" className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-300   tracking-wider">
                     Subject
                   </th>
                   {user?.role === 'admin' && (
                     <th scope="col" className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-300   tracking-wider">
-                      Shelter
+                      Facility
                     </th>
                   )}
                   <th scope="col" className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-300   tracking-wider">
@@ -703,9 +697,6 @@ export default function AnnouncementsPage() {
                   </th>
                   <th scope="col" className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-300   tracking-wider">
                     Created By
-                  </th>
-                  <th scope="col" className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-300   tracking-wider">
-                    Date
                   </th>
                   <th scope="col" className="px-6 py-3 text-right text-xs font-bold text-gray-500 dark:text-gray-300   tracking-wider">
                     Actions
@@ -733,6 +724,9 @@ export default function AnnouncementsPage() {
                       <tr key={announcement._id} className="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
                           {(pagination.page - 1) * pagination.limit + index + 1}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                          {formatDate(announcement.createdAt)}
                         </td>
                         <td className="px-6 py-4 text-sm font-bold text-gray-900 dark:text-white">
                           {announcement.subject}
@@ -764,9 +758,6 @@ export default function AnnouncementsPage() {
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
                           {typeof announcement.createdBy === 'object' ? announcement.createdBy.name : 'System'}
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                          {formatDate(announcement.createdAt)}
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-bold">
                           <div className="flex justify-end gap-3">

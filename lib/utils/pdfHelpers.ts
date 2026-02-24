@@ -195,22 +195,22 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
       doc.circle(leftLogoX + logoSize / 2, yPos, logoSize / 2, 'S');
     }
     // Organisation name below left logo (e.g. "NYC DHS") – clean, readable
-    if (customOrganisationName && customOrganisationName.trim()) {
-      doc.setFontSize(9);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(50, 50, 50);
-      const orgName = customOrganisationName.trim();
-      const maxWidth = 36; // mm – enough for "NYC DHS" and similar; wrap if longer
-      if (doc.getTextWidth(orgName) <= maxWidth) {
-        doc.text(orgName, leftLogoX, yPos + logoSize / 2 + 5);
-      } else {
-        const lines = doc.splitTextToSize(orgName, maxWidth);
-        lines.slice(0, 2).forEach((line: string, i: number) => {
-          doc.text(line, leftLogoX, yPos + logoSize / 2 + 5 + i * 4);
-        });
-      }
-      doc.setTextColor(0, 0, 0);
-    }
+    // if (customOrganisationName && customOrganisationName.trim()) {
+    //   doc.setFontSize(9);
+    //   doc.setFont('helvetica', 'bold');
+    //   doc.setTextColor(50, 50, 50);
+    //   const orgName = customOrganisationName.trim();
+    //   const maxWidth = 36; // mm – enough for "NYC DHS" and similar; wrap if longer
+    //   if (doc.getTextWidth(orgName) <= maxWidth) {
+    //     doc.text(orgName, leftLogoX, yPos + logoSize / 2 + 5);
+    //   } else {
+    //     const lines = doc.splitTextToSize(orgName, maxWidth);
+    //     lines.slice(0, 2).forEach((line: string, i: number) => {
+    //       doc.text(line, leftLogoX, yPos + logoSize / 2 + 5 + i * 4);
+    //     });
+    //   }
+    //   doc.setTextColor(0, 0, 0);
+    // }
   } else if (!hideAdminLogo && !useShelterLogoOnLeft) {
     // Placeholder if admin logo was expected but failed
     doc.setDrawColor(200, 200, 200);

@@ -803,18 +803,18 @@ export default function RoomsBedsPage() {
         ];
 
         // Add Shelter column only for admin
-        if (user?.role === 'admin') {
-          row.push(shelterName);
-        }
+        // if (user?.role === 'admin') {
+        //   row.push(shelterName);
+        // }
 
         return row;
       });
 
       // Define column headers
       const headers: string[] = ['S. No', 'Room no.', 'Bed no.', 'Client Name', 'Floor', 'Status'];
-      if (user?.role === 'admin') {
-        headers.push('Shelter');
-      }
+      // if (user?.role === 'admin') {
+      //   headers.push('Shelter');
+      // }
 
       // Max table width 175mm, centered (same as attendance)
       const isAdmin = user?.role === 'admin';
@@ -1078,7 +1078,7 @@ export default function RoomsBedsPage() {
                       </th>
                       {user?.role === 'admin' && (
                         <th className="px-4 py-2 text-left text-xs font-bold tracking-wider whitespace-nowrap">
-                          Shelter
+                          Facility
                         </th>
                       )}
 

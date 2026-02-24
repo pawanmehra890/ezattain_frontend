@@ -66,7 +66,6 @@ export interface GetEmployeesParams {
     page?: number;
     limit?: number;
 }
-}
 
 export interface BulkUploadRequest {
     file: string; // base64 encoded file

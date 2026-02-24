@@ -1153,7 +1153,7 @@ export default function MealsPage() {
         <div>
             <div className="mb-6 flex items-center justify-between">
                 <div>
-                    <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Curfew late comming</h1>
+                    <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Curfew Violations</h1>
                     <p className="text-gray-600 dark:text-gray-400">View and filter client attendance records</p>
                 </div>
                 {/* {selectedShelterLogo && (
@@ -1482,9 +1482,9 @@ export default function MealsPage() {
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                             Device Type
                                         </th>
-                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                        {/* <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                             Category
-                                        </th>
+                                        </th> */}
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                             Mode
                                         </th>
@@ -1557,9 +1557,9 @@ export default function MealsPage() {
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {displayMachineType}
                                                 </td>
-                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {/* <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {record.machineFor || 'attendance'}
-                                                </td>
+                                                </td> */}
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {getModeDisplayLabel(record.mode)}
                                                 </td>

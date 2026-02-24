@@ -117,7 +117,7 @@ export const navigationItems: NavItem[] = [
                 icon: 'list',
             },
             {
-                label: 'Curfew Late Comming',
+                label: 'Curfew Violations',
                 path: routes.curfewLateComing,
                 icon: 'list',
             },

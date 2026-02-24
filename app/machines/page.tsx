@@ -469,14 +469,14 @@ export default function MachinesPage() {
                                 <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                     Device Type
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                {/* <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                     Category
-                                </th>
+                                </th> */}
                                 <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                     Departments
                                 </th>
                                 <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                    Shelter
+                                    Facility
                                 </th>
                                 <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                     Status
@@ -531,9 +531,9 @@ export default function MachinesPage() {
                                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {device.machineType || '-'}
                                             </td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            {/* <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {device.machineFor || '-'}
-                                            </td>
+                                            </td> */}
                                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {device.departmentIds.length > 0 ? device.departmentIds.join(', ') : '-'}
                                             </td>
@@ -902,6 +902,25 @@ export default function MachinesPage() {
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                     </div>
+                    {user?.role === 'admin' && (
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Facility
+                            </label>
+                            <select
+                                value={updateFormData.shelterId || ''}
+                                onChange={(e) => setUpdateFormData({ ...updateFormData, shelterId: e.target.value })}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            >
+                                <option value="">Select Facility</option>
+                                {shelters.map((shelter) => (
+                                    <option key={shelter._id} value={shelter._id}>
+                                        {shelter.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
                     {/* Departments - multi-select checkboxes using synced department list */}
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -1001,26 +1020,6 @@ export default function MachinesPage() {
                     </div>
 
 
-
-                    {user?.role === 'admin' && (
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Shelter
-                            </label>
-                            <select
-                                value={updateFormData.shelterId || ''}
-                                onChange={(e) => setUpdateFormData({ ...updateFormData, shelterId: e.target.value })}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                            >
-                                <option value="">Select Facility</option>
-                                {shelters.map((shelter) => (
-                                    <option key={shelter._id} value={shelter._id}>
-                                        {shelter.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                    )}
 
                     <div className="flex justify-end gap-3 pt-4">
                         <button

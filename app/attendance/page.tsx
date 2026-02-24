@@ -1471,7 +1471,7 @@ export default function AttendancePage() {
                     </th>
                     {user?.role === 'admin' && (
                       <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                        Shelter
+                        Facility
                       </th>
                     )}
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">

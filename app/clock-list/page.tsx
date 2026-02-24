@@ -875,21 +875,15 @@ export default function ClockListPage() {
                     clientName, // Client Name
                 ];
 
-                if (showCreatedByColumn) {
-                    row.push(createdByLabel); // Created By
-                }
-
-                if (showShelterColumn) {
-                    row.push(record.shelterName || '-'); // Shelter Name
-                }
-
                 row.push(
                     formattedDate, // Date
                     displayTime, // Time
                     normalizedMachineType || '-', // Device Type
-                    record.machineFor || 'attendance', // Category
                     modeDisplay || '-' // Mode
                 );
+                if (showCreatedByColumn) {
+                    row.push(createdByLabel); // Created By
+                }
 
                 return row;
             });
@@ -907,9 +901,8 @@ export default function ClockListPage() {
             const tableFontSize = 7;
 
             const headerArray = ['Sr no.', 'Room no.', 'Bed no.', 'Client Name'];
+            headerArray.push('Date', 'Time', 'Device Type', 'Mode');
             if (showCreatedByColumn) headerArray.push('Created By');
-            if (showShelterColumn) headerArray.push('Shelter Name');
-            headerArray.push('Date', 'Time', 'Device Type', 'Category', 'Mode');
 
             const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
             colWidths.forEach((w, i) => {
@@ -1037,7 +1030,7 @@ export default function ClockListPage() {
                     <div className="flex flex-wrap items-end gap-4 mb-4">
                         <div className="flex-1 min-w-[150px]">
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Shelter
+                                Facility
                             </label>
                             <select
                                 value={selectedShelterId}
@@ -1211,16 +1204,7 @@ export default function ClockListPage() {
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                             Client Name
                                         </th>
-                                        {user?.role !== 'staff' && (
-                                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                                Created By
-                                            </th>
-                                        )}
-                                        {user?.role === 'admin' && (
-                                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                                Shelter Name
-                                            </th>
-                                        )}
+
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                             Date
                                         </th>
@@ -1231,13 +1215,22 @@ export default function ClockListPage() {
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                             Device Type
                                         </th>
-                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                        {/* <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                             Category
-                                        </th>
+                                        </th> */}
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                                             Mode
                                         </th>
-
+                                        {user?.role === 'admin' && (
+                                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                                Facility Name
+                                            </th>
+                                        )}
+                                        {user?.role !== 'staff' && (
+                                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                                Created By
+                                            </th>
+                                        )}
                                     </tr>
                                 </thead>
                                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
@@ -1271,20 +1264,7 @@ export default function ClockListPage() {
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                                                     {record.staffName}
                                                 </td>
-                                                {user?.role !== 'staff' && (
-                                                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                        {record.createdByName
-                                                            ? record.createdByType
-                                                                ? `${record.createdByName} (${record.createdByType})`
-                                                                : record.createdByName
-                                                            : '-'}
-                                                    </td>
-                                                )}
-                                                {user?.role === 'admin' && (
-                                                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                        {record.shelterName || '-'}
-                                                    </td>
-                                                )}
+
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {displayDate}
                                                 </td>
@@ -1295,13 +1275,26 @@ export default function ClockListPage() {
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {displayMachineType}
                                                 </td>
-                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {/* <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {record.machineFor || 'attendance'}
-                                                </td>
+                                                </td> */}
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {record.entryType || '-'}
                                                 </td>
-
+                                                {user?.role === 'admin' && (
+                                                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                        {record.shelterName || '-'}
+                                                    </td>
+                                                )}
+                                                {user?.role !== 'staff' && (
+                                                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                        {record.createdByName
+                                                            ? record.createdByType
+                                                                ? `${record.createdByName} (${record.createdByType})`
+                                                                : record.createdByName
+                                                            : '-'}
+                                                    </td>
+                                                )}
                                             </tr>
                                         );
                                     })}

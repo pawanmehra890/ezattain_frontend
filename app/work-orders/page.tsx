@@ -828,26 +828,21 @@ export default function WorkOrdersPage() {
                     index + 1, // S. No
                     workOrderId, // Work Order ID
                     order.title || '-', // Work Title
-                    getRequesterDisplay(order), // Requester
                     location, // Location
                     status, // Status
                     priority, // Priority
                     requestDate, // Request Date
+                    getRequesterDisplay(order), // Requester
                 ];
-
-                // Add Shelter column for admin
-                if (isAdmin) {
-                    row.push(getShelterName(order)); // Shelter
-                }
 
                 return row;
             });
 
             // Define column headers
-            const headers = ['S. No', 'Work Order ID', 'Work Order Title', 'Requester Name', 'Location', 'Status', 'Priority', 'Request Date'];
-            if (isAdmin) {
-                headers.push('Shelter');
-            }
+            const headers = ['S. No', 'Work Order ID', 'Work Order Title', 'Location', 'Status', 'Priority', 'Request Date', 'Requested By'];
+            // if (isAdmin) {
+            //     headers.push('Shelter');
+            // }
 
             // Max table width 175mm, centered (same as attendance)
             const maxTableWidth = 175;
@@ -1051,9 +1046,7 @@ export default function WorkOrdersPage() {
                                     <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
                                         Work  Order    Title
                                     </th>
-                                    <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
-                                        Requester Name
-                                    </th>
+
                                     <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
                                         Location
                                     </th>
@@ -1066,9 +1059,12 @@ export default function WorkOrdersPage() {
                                     <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
                                         Request Date
                                     </th>
+                                    <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                                        Requested By
+                                    </th>
                                     {isAdmin && (
                                         <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
-                                            Shelter
+                                            Facility
                                         </th>
                                     )}
                                     <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
@@ -1099,9 +1095,6 @@ export default function WorkOrdersPage() {
                                                 {order.title}
                                             </td>
                                             <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                {getRequesterDisplay(order)}
-                                            </td>
-                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {order.roomNo && `Room ${order.roomNo}`}
                                                 {order.bedNo && `, Bed ${order.bedNo}`}
                                                 {!order.floor && !order.roomNo && !order.bedNo && '-'}
@@ -1122,6 +1115,9 @@ export default function WorkOrdersPage() {
                                             </td>
                                             <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {formatRequestDate(order.requestDate)}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {getRequesterDisplay(order)}
                                             </td>
                                             {isAdmin && (
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">

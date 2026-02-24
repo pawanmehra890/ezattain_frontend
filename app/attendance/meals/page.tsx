@@ -1314,7 +1314,7 @@ export default function MealsPage() {
                             </select>
                         </div>
                         {/* Device Type */}
-                        <div>
+                        {/* <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 Device Type
                             </label>
@@ -1327,7 +1327,7 @@ export default function MealsPage() {
                                 <option value="arrival">Arrival</option>
                                 <option value="departure">Departure</option>
                             </select>
-                        </div>
+                        </div> */}
 
                         {/* Category */}
                         {/* <div>
@@ -1480,10 +1480,13 @@ export default function MealsPage() {
                                             </th>
                                         )}
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                            Arrive Date
+                                            Meal Type
                                         </th>
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                            Arrive Time
+                                            Meal Arrive Date
+                                        </th>
+                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                            Meal Arrive Time
                                         </th>
 
                                         <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
@@ -1547,6 +1550,9 @@ export default function MealsPage() {
                                                         {record.shelterName || '-'}
                                                     </td>
                                                 )}
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                    {record.event === 1 ? 'Breakfast' : record.event === 2 ? 'Lunch' : record.event === 3 ? 'Dinner' : '-'}
+                                                </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {arriveDate}
                                                 </td>

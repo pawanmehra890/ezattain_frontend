@@ -157,7 +157,7 @@ export default function ForgotPasswordPage() {
     };
 
     const getDescription = () => {
-        if (step === 'request') return 'Enter your email address and we\'ll send you a 6-digit OTP to reset your password';
+        if (step === 'request') return 'Enter your email to receive a 6-digit password reset code';
         if (step === 'verify') return `We've sent a 6-digit code to ${email}`;
         return 'Create a new strong password for your account';
     };
@@ -361,7 +361,7 @@ export default function ForgotPasswordPage() {
 
             {/* Footer */}
             <div className="absolute bottom-4 left-4 right-4 text-center text-primary-foreground/80 text-sm z-10">
-                © 2024 Ezattain Management System. All rights reserved.
+                © {new Date().getFullYear()} Ezattain Management System. All rights reserved.
             </div>
         </div>
     );

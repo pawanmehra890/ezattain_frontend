@@ -1009,32 +1009,16 @@ export default function ClientsPage() {
           roomNumber, // Room Number
           bedNumber, // Bed Number
           name, // Client Name
-        ];
-
-        // Add Client ID and Shelter only for admin
-        if (user?.role === 'admin') {
-          row.push(client.enrollId || '-'); // Client ID
-          row.push(shelterName); // Shelter
-        } else {
-          row.push(client.enrollId || '-'); // Client ID
-        }
-
-        row.push(
+          client.enrollId || '-',
           mobile, // Mobile Number
           email, // Email
-        );
+        ];
 
         return row;
       });
 
       // Define column headers - Room No, Bed No, Client Name first
-      const headers: string[] = ['S. No', 'Room no.', 'Bed no.', 'Client Name'];
-      if (user?.role === 'admin') {
-        headers.push('Client ID', 'Shelter');
-      } else {
-        headers.push('Client ID');
-      }
-      headers.push('Mobile Number', 'Email');
+      const headers: string[] = ['S. No', 'Room no.', 'Bed no.', 'Client Name', 'Client ID', 'Mobile Number', 'Email'];
 
       // Max table width 175mm, centered (same as attendance)
       const isAdmin = user?.role === 'admin';
@@ -1268,7 +1252,7 @@ export default function ClientsPage() {
                   </th>
                   {user?.role === 'admin' && (
                     <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
-                      Shelter
+                      Facility
                     </th>
                   )}
                   <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
@@ -1330,21 +1314,6 @@ export default function ClientsPage() {
                       </td> */}
                       <td className=" py-3 whitespace-nowrap text-sm flex justify-center">
                         <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => handleOpenModal(client)}
-                            disabled={!client.enrollId}
-                            className="inline-flex items-center gap-1  py-1.5 text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                            title={client.enrollId ? 'Update client' : 'Cannot update: No Enroll ID'}
-                          >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                              />
-                            </svg>
-                          </button>
                           <Link
                             href={`/clients/bed-history/${client.enrollId || client.id || client._id}`}
                             className="inline-flex items-center gap-1  py-1.5 text-sm font-medium text-purple-600 dark:text-purple-400 hover:text-purple-800 dark:hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-900/20 rounded-md transition-colors"
@@ -1371,21 +1340,38 @@ export default function ClientsPage() {
                               </svg>
                             </button>
                           )}
-                          <button
-                            onClick={() => handleDeleteClick(client)}
-                            disabled={!client.enrollId}
-                            className="inline-flex items-center gap-1  py-1.5 text-sm font-medium text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                            title={client.enrollId ? 'Delete client' : 'Cannot delete: No Enroll ID'}
-                          >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                              />
-                            </svg>
-                          </button>
+                          {user?.role !== 'admin' && (
+                            <><button
+                              onClick={() => handleOpenModal(client)}
+                              disabled={!client.enrollId}
+                              className="inline-flex items-center gap-1  py-1.5 text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                              title={client.enrollId ? 'Update client' : 'Cannot update: No Enroll ID'}
+                            >
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  strokeWidth={2}
+                                  d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                                />
+                              </svg>
+                            </button>
+                              <button
+                                onClick={() => handleDeleteClick(client)}
+                                disabled={!client.enrollId}
+                                className="inline-flex items-center gap-1  py-1.5 text-sm font-medium text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                title={client.enrollId ? 'Delete client' : 'Cannot delete: No Enroll ID'}
+                              >
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    strokeWidth={2}
+                                    d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                                  />
+                                </svg>
+                              </button></>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -1689,6 +1675,7 @@ export default function ClientsPage() {
             <input
               type="text"
               value={formData.caresId}
+              minLength={7}
               maxLength={7}
               onChange={(e) => {
                 // Only allow numbers and limit to 6 digits
@@ -1770,7 +1757,7 @@ export default function ClientsPage() {
           {user?.role === 'admin' && (
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Shelter
+                Facility
               </label>
               <select
                 value={formData.shelterId}

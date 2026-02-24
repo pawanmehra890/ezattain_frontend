@@ -762,7 +762,7 @@ export default function SheltersPage() {
                                     DHS ID
                                 </th>
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">
-                                    Shelter Name
+                                    Facility Name
                                 </th>
 
 
@@ -931,13 +931,13 @@ export default function SheltersPage() {
             <Modal
                 isOpen={isModalOpen}
                 onClose={handleCloseModal}
-                title={editingShelterId ? 'Update Shelter' : 'Add New Shelter'}
-                description={editingShelterId ? 'Update the shelter information below' : 'Enter the shelter information below'}
+                title={editingShelterId ? 'Update Facility' : 'Add New Facility'}
+                description={editingShelterId ? 'Update the facility information below' : 'Enter the facility information below'}
             >
                 <form onSubmit={handleSubmit} className="space-y-4">
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Shelter Name <span className="text-red-500">*</span>
+                            Facility Name <span className="text-red-500">*</span>
                         </label>
                         <input
                             type="text"
@@ -951,7 +951,7 @@ export default function SheltersPage() {
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Shelter ID <span className="text-red-500">*</span>
+                            Facility ID <span className="text-red-500">*</span>
                         </label>
                         <input
                             type="text"
@@ -1103,7 +1103,7 @@ export default function SheltersPage() {
                             type="email"
                             value={formData.billingEmail || ''}
                             onChange={(e) => setFormData({ ...formData, billingEmail: e.target.value })}
-                            placeholder="e.g., billing@shelter.com"
+                            placeholder="e.g., billing@facility.com"
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                         {formData.billingEmail && formData.billingEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.billingEmail.trim()) && (
