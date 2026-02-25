@@ -214,7 +214,7 @@ export default function ClientsPage() {
     try {
       const response = await getShelters({ noPagination: true });
       if (response.data && response.data.data) {
-        const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+        const sheltersData: ShelterApi[] = Array.isArray(response.data.data) ? response.data.data as ShelterApi[] : [response.data.data as ShelterApi];
         setShelters(sheltersData.map((s: any) => ({ _id: s._id, name: s.name, customerId: s.customerId })));
       }
     } catch (err) {

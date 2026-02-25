@@ -96,7 +96,7 @@ export default function AttendancePage() {
   const [hasSearched, setHasSearched] = useState(false);
 
   // State for shelter and bed filters
-  const [shelters, setShelters] = useState<Array<{ _id: string; name: string; customerId?: number }>>([]);
+  const [shelters, setShelters] = useState<Shelter[]>([]);
   const [selectedShelterId, setSelectedShelterId] = useState<string>('');
   const [selectedShelterLogo, setSelectedShelterLogo] = useState<string | null>(null);
   const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
@@ -105,8 +105,8 @@ export default function AttendancePage() {
     try {
       const response = await getShelters({ noPagination: true });
       if (response.data && response.data.data) {
-        const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
-        setShelters(sheltersData.map((s: any) => ({ _id: s._id, name: s.name, customerId: s.customerId })));
+        const sheltersData: Shelter[] = Array.isArray(response.data.data) ? response.data.data as Shelter[] : [response.data.data as Shelter];
+        setShelters(sheltersData);
       }
     } catch (err) {
       console.error('Failed to fetch facilities:', err);

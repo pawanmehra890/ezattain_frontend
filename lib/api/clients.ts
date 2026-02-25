@@ -845,10 +845,10 @@ export async function getAllClients(params: GetEmployeesParams & { clientId?: st
             // New backend: wrapped response { statusCode, data: [...], pagination }
             usersArray = response.data.data;
             paginationData = response.data.pagination;
-        } else if (response.data.statusCode === 200 && response.data.data && typeof response.data.data === 'object' && Array.isArray(response.data.data.data)) {
+        } else if (response.data.statusCode === 200 && response.data.data && typeof response.data.data === 'object' && Array.isArray((response.data.data as any).data)) {
             // Double-nested response: { statusCode, data: { statusCode, data: [...], pagination } }
-            usersArray = response.data.data.data;
-            paginationData = response.data.data.pagination;
+            usersArray = (response.data.data as any).data;
+            paginationData = (response.data.data as any).pagination;
         } else {
             return {
                 error: (response.data as any).message || 'Failed to fetch users',

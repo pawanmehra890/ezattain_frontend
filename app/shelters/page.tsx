@@ -110,7 +110,7 @@ export default function SheltersPage() {
                 return;
             }
             if (response.data?.data) {
-                const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+                const sheltersData: Shelter[] = Array.isArray(response.data.data) ? response.data.data as Shelter[] : [response.data.data as Shelter];
                 setShelters(sheltersData);
             }
         } catch (err) {
