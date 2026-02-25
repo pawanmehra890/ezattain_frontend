@@ -27,6 +27,7 @@ export default function AttendancePage() {
   const [totalRecords, setTotalRecords] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const isInitialMount = useRef(true);
   const fetchTimerRef = useRef<NodeJS.Timeout | null>(null);
   const isAutoSyncingRef = useRef(false);
@@ -46,64 +47,21 @@ export default function AttendancePage() {
     return dateStr;
   };
 
-  // Helper function to extract numeric part from room/bed number for sorting
-  const extractNumericPart = (str: string): number => {
-    if (!str || str === '-') return 0;
-    const match = str.match(/\d+/);
-    return match ? parseInt(match[0], 10) : 0;
-  };
-
-  // Helper function to sort bed numbers (handles formats like "101-A", "752-101-A")
-  const sortBedNumbers = (a: string, b: string): number => {
-    if (!a || a === '-') return 1;
-    if (!b || b === '-') return -1;
-
-    // Extract room number part if bed number includes it (e.g., "752-101-A")
-    const aParts = a.split('-');
-    const bParts = b.split('-');
-
-    // Compare numeric parts first
-    for (let i = 0; i < Math.max(aParts.length, bParts.length); i++) {
-      const aPart = aParts[i] || '';
-      const bPart = bParts[i] || '';
-
-      const aNum = extractNumericPart(aPart);
-      const bNum = extractNumericPart(bPart);
-
-      if (aNum !== bNum) {
-        return aNum - bNum;
-      }
-
-      // If numeric parts are equal, compare alphabetically
-      if (aPart !== bPart) {
-        return aPart.localeCompare(bPart);
-      }
-    }
-
-    return 0;
-  };
-
-  // Sort records by room number, then bed number
-  const sortRecords = (recordsToSort: AttendanceRecord[]): AttendanceRecord[] => {
+  // Sort records by latest time (arriveTime/arriveTimeStr), with direction support
+  const sortRecords = (recordsToSort: AttendanceRecord[], direction: 'asc' | 'desc' = 'desc'): AttendanceRecord[] => {
     return [...recordsToSort].sort((a, b) => {
-      // First sort by room number
-      const aRoomNum = extractNumericPart(a.assignedRoomNumber || '');
-      const bRoomNum = extractNumericPart(b.assignedRoomNumber || '');
+      const aTimeStr = a.arriveTimeStr || a.arriveTime || '';
+      const bTimeStr = b.arriveTimeStr || b.arriveTime || '';
 
-      if (aRoomNum !== bRoomNum) {
-        return aRoomNum - bRoomNum;
-      }
+      const aTime = aTimeStr ? moment(aTimeStr).valueOf() : 0;
+      const bTime = bTimeStr ? moment(bTimeStr).valueOf() : 0;
 
-      // If room numbers are equal, sort alphabetically by room number string
-      const aRoomStr = a.assignedRoomNumber || '';
-      const bRoomStr = b.assignedRoomNumber || '';
-      const roomCompare = aRoomStr.localeCompare(bRoomStr);
-      if (roomCompare !== 0) {
-        return roomCompare;
-      }
+      // Records with no time go to the bottom regardless of direction
+      if (!aTime && !bTime) return 0;
+      if (!aTime) return 1;
+      if (!bTime) return -1;
 
-      // If room numbers are equal, sort by bed number
-      return sortBedNumbers(a.assignedBedNumber || '', b.assignedBedNumber || '');
+      return direction === 'desc' ? bTime - aTime : aTime - bTime;
     });
   };
 
@@ -138,70 +96,25 @@ export default function AttendancePage() {
   const [hasSearched, setHasSearched] = useState(false);
 
   // State for shelter and bed filters
-  const [shelters, setShelters] = useState<Shelter[]>([]);
+  const [shelters, setShelters] = useState<Array<{ _id: string; name: string; customerId?: number }>>([]);
   const [selectedShelterId, setSelectedShelterId] = useState<string>('');
   const [selectedShelterLogo, setSelectedShelterLogo] = useState<string | null>(null);
   const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
 
+  const fetchShelters = async () => {
+    try {
+      const response = await getShelters({ noPagination: true });
+      if (response.data && response.data.data) {
+        const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+        setShelters(sheltersData.map((s: any) => ({ _id: s._id, name: s.name, customerId: s.customerId })));
+      }
+    } catch (err) {
+      console.error('Failed to fetch facilities:', err);
+    }
+  };
+
   // Fetch shelters on mount
   useEffect(() => {
-    const fetchShelters = async () => {
-      try {
-        const response = await getShelters();
-        if (response.error) {
-          console.error('Failed to fetch facilities:', response.error);
-        } else if (response.data?.data) {
-          const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
-
-          // If user is a shelter or employee, filter to only show their shelter and auto-select it
-          if ((user?.role === 'shelter' || user?.role === 'employee') && user?.shelterId) {
-            // Find shelter by ID from user data
-            const userShelter = sheltersData.find(
-              (shelter) => shelter._id === user.shelterId
-            );
-
-            if (userShelter) {
-              // Only show the user's shelter
-              setShelters([userShelter]);
-              // Auto-select the shelter
-              setSelectedShelterId(user.shelterId);
-              // Fetch logo for shelter/employee user
-              const fetchShelterLogo = async () => {
-                try {
-                  const logoResponse = await getShelterLogo(user.shelterId);
-                  if (logoResponse.data) {
-                    const logoUrl = logoResponse.data.logo || logoResponse.data.file || null;
-                    setSelectedShelterLogo(logoUrl);
-                  }
-                } catch (error) {
-                  console.error('Error fetching shelter logo:', error);
-                }
-              };
-              fetchShelterLogo();
-            } else {
-              // Fallback: try to match by name
-              const shelterByName = sheltersData.find(
-                (shelter) => shelter.name.toLowerCase() === user.name.toLowerCase()
-              );
-
-              if (shelterByName) {
-                setShelters([shelterByName]);
-                setSelectedShelterId(shelterByName._id);
-              } else {
-                console.warn('Could not find matching shelter for user:', user.name);
-                setShelters(sheltersData);
-              }
-            }
-          } else {
-            // Admin or other roles see all shelters
-            setShelters(sheltersData);
-          }
-        }
-      } catch (error) {
-        console.error('Error fetching facilities:', error);
-      }
-    };
-
     fetchShelters();
   }, [user?.role, user?.name, user?.shelterId]);
 
@@ -897,8 +810,8 @@ export default function AttendancePage() {
         return;
       }
 
-      // Sort records by room number, then bed number
-      allRecords = sortRecords(allRecords);
+      // Sort records by time
+      allRecords = sortRecords(allRecords, sortOrder);
 
       const shelterName = selectedShelter?.name || (user?.role === 'admin' ? 'Admin' : 'All Facilities');
 
@@ -1193,13 +1106,16 @@ export default function AttendancePage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Shelter
+                Facility
               </label>
               <select
                 value={selectedShelterId}
                 onChange={(e) => {
                   setSelectedShelterId(e.target.value);
                   setRooms([]);
+                  if (e.target.value !== '') {
+                    setHasSearched(true);
+                  }
                 }}
                 disabled={user?.role === 'shelter' || user?.role === 'employee'}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-60 disabled:cursor-not-allowed"
@@ -1387,7 +1303,7 @@ export default function AttendancePage() {
                     d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
                   />
                 </svg>
-                {isLoading ? 'Exporting...' : 'Exporting PDF'}
+                {isLoading ? 'Exporting...' : 'Export PDF'}
               </button>
             )}
           </div>
@@ -1426,6 +1342,13 @@ export default function AttendancePage() {
               <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">
                 per page
               </span>
+              <button
+                onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
+                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                title={`Sort by time: ${sortOrder === 'desc' ? 'Newest first' : 'Oldest first'}`}
+              >
+                {sortOrder === 'desc' ? '↓' : '↑'} {sortOrder === 'desc' ? 'Newest' : 'Oldest'}
+              </button>
             </div>
           </div>
         </div>
@@ -1499,7 +1422,7 @@ export default function AttendancePage() {
                   </tr>
                 </thead>
                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                  {sortRecords(records).map((record, index) => {
+                  {sortRecords(records, sortOrder).map((record, index) => {
                     const machineType = record.machineType || '';
                     const dateTime = parseArriveTime(record.arriveTimeStr, record.arriveTime);
 

@@ -57,7 +57,15 @@ export interface UpdateShelterTokenRequest {
 export interface ShelterApiResponse {
     statusCode: number;
     message: string;
-    data: Shelter | Shelter[];
+    data: Shelter | Shelter[] | { data: Shelter[]; total: number; page: number; limit: number };
+}
+
+export interface GetSheltersParams {
+    search?: string;
+    organisationId?: string;
+    page?: number;
+    limit?: number;
+    noPagination?: boolean;
 }
 
 export interface ApiResponse<T> {
@@ -66,12 +74,20 @@ export interface ApiResponse<T> {
 }
 
 /**
- * Get all shelters from API
+ * Get all shelters from API (with optional server-side pagination, search and org filter)
  */
-export async function getShelters(): Promise<ApiResponse<ShelterApiResponse>> {
+export async function getShelters(params?: GetSheltersParams): Promise<ApiResponse<ShelterApiResponse>> {
     try {
+        const queryParams: Record<string, string | number> = {};
+        if (params?.search && params.search.trim()) queryParams.search = params.search.trim();
+        if (params?.organisationId) queryParams.organisationId = params.organisationId;
+        if (params?.page !== undefined) queryParams.page = params.page;
+        if (params?.limit !== undefined) queryParams.limit = params.limit;
+        if (params?.noPagination) queryParams.noPagination = 'true';
+
         const response = await axiosInstance.get<ShelterApiResponse>(
-            getApiUrl(API_CONFIG.ENDPOINTS.SHELTERS.BASE)
+            getApiUrl(API_CONFIG.ENDPOINTS.SHELTERS.BASE),
+            { params: queryParams }
         );
 
         if (response.data.statusCode !== 200) {

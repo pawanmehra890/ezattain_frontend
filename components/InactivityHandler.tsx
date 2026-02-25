@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { routes } from '@/lib/routes';
 
-const IDLE_MINUTES = 15;
+const IDLE_MINUTES = 5;
 const IDLE_MS = IDLE_MINUTES * 60 * 1000;
 const WARNING_SECONDS = 15;
 

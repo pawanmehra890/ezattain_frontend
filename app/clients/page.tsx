@@ -106,7 +106,13 @@ export default function ClientsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [filters, setFilters] = useState<GetEmployeesParams & { shelterId?: string }>({
     pageNum: 1,
-    limit: 50,
+    limit: 10,
+  });
+  const [pagination, setPagination] = useState({
+    total: 0,
+    page: 1,
+    limit: 10,
+    totalPages: 1,
   });
   const [selectedShelterId, setSelectedShelterId] = useState<string>('');
   const [selectedShelterDetails, setSelectedShelterDetails] = useState<ShelterApi | null>(null);
@@ -176,14 +182,16 @@ export default function ClientsPage() {
     initializeData();
   }, []);
 
-  // Auto-search when searchQuery changes (with debounce effect)
+  // Auto-search when searchQuery or shelter changes (with debounce effect)
   useEffect(() => {
+    const delay = searchQuery ? 500 : 0; // debounce only for search, immediate for shelter filter
     const delayDebounceFn = setTimeout(() => {
-      fetchClients();
-    }, 500); // 500ms delay after user stops typing
+      setFilters(prev => ({ ...prev, pageNum: 1 }));
+      fetchClients({ page: 1 });
+    }, delay);
 
     return () => clearTimeout(delayDebounceFn);
-  }, [searchQuery]);
+  }, [searchQuery, selectedShelterId]);
 
   const fetchDepartments = async () => {
     try {
@@ -204,7 +212,7 @@ export default function ClientsPage() {
 
   const fetchShelters = async () => {
     try {
-      const response = await getShelters();
+      const response = await getShelters({ noPagination: true });
       if (response.data && response.data.data) {
         const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
         setShelters(sheltersData.map((s: any) => ({ _id: s._id, name: s.name, customerId: s.customerId })));
@@ -231,16 +239,20 @@ export default function ClientsPage() {
     })();
   }, [selectedShelterId, user?.role]);
 
-  const fetchClients = async () => {
+  const fetchClients = async (overrides?: { shelterId?: string; search?: string; page?: number }) => {
     setIsLoading(true);
     setError(null);
     try {
+      const effectiveShelterId = overrides && 'shelterId' in overrides ? overrides.shelterId : selectedShelterId;
+      const effectiveSearch = overrides && 'search' in overrides ? overrides.search : searchQuery;
+      const effectivePage = overrides?.page ?? filters.pageNum ?? 1;
+
       // Build filter params with search
       const filterParams: GetEmployeesParams & { shelterId?: string } = {
-        pageNum: filters.pageNum || 1,
-        limit: filters.limit || 50,
-        ...(searchQuery.trim() !== '' && { search: searchQuery.trim() }),
-        ...(selectedShelterId && { shelterId: selectedShelterId }),
+        pageNum: effectivePage,
+        limit: filters.limit || 10,
+        ...(effectiveSearch && effectiveSearch.trim() !== '' && { search: effectiveSearch.trim() }),
+        ...(effectiveShelterId && { shelterId: effectiveShelterId }),
       };
 
       const response = await getAllClients(filterParams);
@@ -298,6 +310,9 @@ export default function ClientsPage() {
           shelterName: client.shelterName,
         }));
         setClients(transformedClients);
+        if (response.pagination) {
+          setPagination(response.pagination);
+        };
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch clients');
@@ -316,14 +331,14 @@ export default function ClientsPage() {
 
   const handleSearch = () => {
     setFilters((prev) => ({ ...prev, pageNum: 1 }));
-    fetchClients();
+    fetchClients({ shelterId: selectedShelterId, search: searchQuery });
   };
 
   const handleResetSearch = () => {
     setSearchQuery('');
     setSelectedShelterId('');
-    setFilters({ pageNum: 1, limit: 50, shelterId: undefined });
-    fetchClients();
+    setFilters({ pageNum: 1, limit: 10, shelterId: undefined });
+    fetchClients({ shelterId: '', search: '', page: 1 });
   };
 
   const handleSyncUsers = async () => {
@@ -1161,14 +1176,7 @@ export default function ClientsPage() {
               <select
                 value={selectedShelterId}
                 onChange={(e) => {
-                  const value = e.target.value;
-                  setSelectedShelterId(value);
-                  setFilters((prev) => ({
-                    ...prev,
-                    pageNum: 1,
-                    shelterId: value || undefined,
-                  }));
-                  fetchClients();
+                  setSelectedShelterId(e.target.value);
                 }}
                 className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               >
@@ -1381,6 +1389,83 @@ export default function ClientsPage() {
             </table>
           )}
         </div>
+
+        {/* Pagination */}
+        {pagination.totalPages > 1 && (
+          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-200 dark:border-gray-700">
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              Showing <span className="font-medium">{((pagination.page - 1) * pagination.limit) + 1}</span>–<span className="font-medium">{Math.min(pagination.page * pagination.limit, pagination.total)}</span> of <span className="font-medium">{pagination.total}</span> clients
+            </p>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => {
+                  const newPage = 1;
+                  setFilters(prev => ({ ...prev, pageNum: newPage }));
+                  fetchClients({ page: newPage });
+                }}
+                disabled={pagination.page === 1}
+                className="px-2 py-1.5 rounded text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                title="First page"
+              >«</button>
+              <button
+                onClick={() => {
+                  const newPage = pagination.page - 1;
+                  setFilters(prev => ({ ...prev, pageNum: newPage }));
+                  fetchClients({ page: newPage });
+                }}
+                disabled={pagination.page === 1}
+                className="px-2 py-1.5 rounded text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              >‹</button>
+
+              {/* Page number buttons */}
+              {Array.from({ length: pagination.totalPages }, (_, i) => i + 1)
+                .filter(p => p === 1 || p === pagination.totalPages || Math.abs(p - pagination.page) <= 2)
+                .reduce<(number | 'ellipsis')[]>((acc, p, idx, arr) => {
+                  if (idx > 0 && p - (arr[idx - 1] as number) > 1) acc.push('ellipsis');
+                  acc.push(p);
+                  return acc;
+                }, [])
+                .map((item, idx) =>
+                  item === 'ellipsis' ? (
+                    <span key={`ellipsis-${idx}`} className="px-2 py-1.5 text-sm text-gray-400">…</span>
+                  ) : (
+                    <button
+                      key={item}
+                      onClick={() => {
+                        setFilters(prev => ({ ...prev, pageNum: item as number }));
+                        fetchClients({ page: item as number });
+                      }}
+                      className={`px-3 py-1.5 rounded text-sm font-medium transition-colors ${
+                        pagination.page === item
+                          ? 'bg-blue-600 text-white'
+                          : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
+                      }`}
+                    >{item}</button>
+                  )
+                )}
+
+              <button
+                onClick={() => {
+                  const newPage = pagination.page + 1;
+                  setFilters(prev => ({ ...prev, pageNum: newPage }));
+                  fetchClients({ page: newPage });
+                }}
+                disabled={pagination.page === pagination.totalPages}
+                className="px-2 py-1.5 rounded text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              >›</button>
+              <button
+                onClick={() => {
+                  const newPage = pagination.totalPages;
+                  setFilters(prev => ({ ...prev, pageNum: newPage }));
+                  fetchClients({ page: newPage });
+                }}
+                disabled={pagination.page === pagination.totalPages}
+                className="px-2 py-1.5 rounded text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                title="Last page"
+              >»</button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Upload Excel Modal */}

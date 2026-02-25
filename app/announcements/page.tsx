@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { getAnnouncements, createAnnouncement, deleteAnnouncement, Announcement } from '@/lib/api/announcements';
 import { getActiveEmployeeEmails, getEmployees, getMe } from '@/lib/api/employees';
 import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
@@ -22,6 +23,7 @@ interface Recipient {
 
 export default function AnnouncementsPage() {
   const { user } = useAuth();
+  const searchParams = useSearchParams();
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
   const [recipients, setRecipients] = useState<Recipient[]>([]);
@@ -61,6 +63,13 @@ export default function AnnouncementsPage() {
   // Shelter filter state (for admin)
   const [selectedShelterId, setSelectedShelterId] = useState<string>('');
   const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
+
+  // Auto-open create modal when navigated with ?create=true
+  useEffect(() => {
+    if (searchParams.get('create') === 'true') {
+      setIsModalOpen(true);
+    }
+  }, [searchParams]);
 
   const fetchData = async () => {
     setLoading(true);

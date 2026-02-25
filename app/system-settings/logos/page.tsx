@@ -75,7 +75,7 @@ export default function LogosPage() {
           setSelectedShelterId(user.shelterId);
         }
 
-        const response = await getShelters();
+        const response = await getShelters({ noPagination: true });
         if (response.error) {
           console.error('Failed to fetch shelters:', response.error);
           // If we have shelterId from user, we can still proceed

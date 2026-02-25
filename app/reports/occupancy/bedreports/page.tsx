@@ -56,7 +56,7 @@ const BedsReport = () => {
 
     const fetchShelters = async () => {
         try {
-            const response = await getShelters();
+            const response = await getShelters({ noPagination: true });
             if (response.data?.data) {
                 const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
                 setShelters(sheltersData);

@@ -777,7 +777,7 @@ export async function syncUsers(): Promise<ApiResponse<{ success: boolean; messa
     }
 }
 
-export async function getAllClients(params: GetEmployeesParams & { clientId?: string; bedNumber?: string; roomNumber?: string; shelterId?: string } = {}): Promise<ApiResponse<ExtendedClient[]>> {
+export async function getAllClients(params: GetEmployeesParams & { clientId?: string; bedNumber?: string; roomNumber?: string; shelterId?: string } = {}): Promise<ApiResponse<ExtendedClient[]> & { pagination?: { total: number; page: number; limit: number; totalPages: number } }> {
     try {
         // Build query parameters
         const queryParams = new URLSearchParams();
@@ -827,20 +827,36 @@ export async function getAllClients(params: GetEmployeesParams & { clientId?: st
             ? `${API_CONFIG.ENDPOINTS.CLIENTS.BASE}?${queryParams.toString()}`
             : API_CONFIG.ENDPOINTS.CLIENTS.BASE;
 
-        const response = await axiosInstance.get<{
-            statusCode: number;
-            message: string;
-            data: any[];
-        }>(endpoint);
+        const response = await axiosInstance.get<
+            { statusCode: number; message: string; data: any[]; pagination?: { total: number; page: number; limit: number; totalPages: number } }
+            | any[]
+        >(endpoint);
 
-        if (response.data.statusCode !== 200 || !response.data.data) {
+        // Handle both response shapes:
+        // New shape: { statusCode: 200, message: '...', data: [...], pagination: {...} }
+        // Old shape (array directly): [...]
+        let usersArray: any[];
+        let paginationData: { total: number; page: number; limit: number; totalPages: number } | undefined;
+
+        if (Array.isArray(response.data)) {
+            // Old backend: returned array directly
+            usersArray = response.data;
+        } else if (response.data.statusCode === 200 && Array.isArray(response.data.data)) {
+            // New backend: wrapped response { statusCode, data: [...], pagination }
+            usersArray = response.data.data;
+            paginationData = response.data.pagination;
+        } else if (response.data.statusCode === 200 && response.data.data && typeof response.data.data === 'object' && Array.isArray(response.data.data.data)) {
+            // Double-nested response: { statusCode, data: { statusCode, data: [...], pagination } }
+            usersArray = response.data.data.data;
+            paginationData = response.data.data.pagination;
+        } else {
             return {
-                error: response.data.message || 'Failed to fetch users',
+                error: (response.data as any).message || 'Failed to fetch users',
             };
         }
 
         // Map API response to ExtendedClient format
-        const users = response.data.data;
+        const users = usersArray;
         const clients: ExtendedClient[] = users.map((user: any) => {
             // Split name into firstName and lastName
             const nameParts = (user.name || '').trim().split(' ');
@@ -908,39 +924,10 @@ export async function getAllClients(params: GetEmployeesParams & { clientId?: st
             };
         });
 
-        // Filter clients based on parameters
-        let filteredClients = clients;
-
-        if (params.enrollId !== undefined && params.enrollId !== null) {
-            filteredClients = filteredClients.filter((c) => c.enrollId === params.enrollId?.toString());
-        }
-        if (params.staffNumber) {
-            const staffNumberLower = params.staffNumber.toLowerCase();
-            filteredClients = filteredClients.filter((c) =>
-                c.staffNumber?.toLowerCase().includes(staffNumberLower)
-            );
-        }
-        if (params.name) {
-            const nameLower = params.name.toLowerCase();
-            filteredClients = filteredClients.filter((c) =>
-                `${c.firstName} ${c.lastName}`.toLowerCase().includes(nameLower)
-            );
-        }
-        if (params.mobile) {
-            const mobileLower = params.mobile.toLowerCase();
-            filteredClients = filteredClients.filter((c) =>
-                c.phone?.toLowerCase().includes(mobileLower)
-            );
-        }
-
-        // Apply pagination
-        const pageNum = params.pageNum || 1;
-        const limit = params.limit || filteredClients.length;
-        const startIndex = (pageNum - 1) * limit;
-        const endIndex = startIndex + limit;
-        const paginatedClients = filteredClients.slice(startIndex, endIndex);
-
-        return { data: paginatedClients };
+        return {
+            data: clients,
+            pagination: paginationData,
+        };
     } catch (error) {
         const axiosError = error as AxiosError<{ error?: string; message?: string }>;
         return {

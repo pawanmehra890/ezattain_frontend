@@ -46,6 +46,10 @@ export default function SheltersPage() {
         organisationId: '',
     });
     const [organisations, setOrganisations] = useState<Organisation[]>([]);
+    const [selectedOrganisationId, setSelectedOrganisationId] = useState<string>('');
+    const [currentPage, setCurrentPage] = useState(1);
+    const [totalCount, setTotalCount] = useState(0);
+    const PAGE_LIMIT = 10;
     const [credentialsData, setCredentialsData] = useState({
         email: '',
         password: '',
@@ -84,9 +88,19 @@ export default function SheltersPage() {
 
     // Fetch shelters and organisations on mount
     useEffect(() => {
-        fetchShelters();
+        fetchShelters({ page: 1 });
         fetchOrganisations();
     }, []);
+
+    // Re-fetch when search, org filter, or page changes (debounce search)
+    useEffect(() => {
+        const timeoutId = setTimeout(() => {
+            fetchShelters({ page: 1 });
+            setCurrentPage(1);
+        }, searchQuery ? 500 : 0);
+        return () => clearTimeout(timeoutId);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [searchQuery, selectedOrganisationId]);
 
     const fetchOrganisations = async () => {
         try {
@@ -101,17 +115,34 @@ export default function SheltersPage() {
         }
     };
 
-    const fetchShelters = async () => {
+    const fetchShelters = async (opts?: { page?: number }) => {
         setIsLoading(true);
+        const page = opts?.page ?? currentPage;
         try {
-            const response = await getShelters();
+            const response = await getShelters({
+                search: searchQuery || undefined,
+                organisationId: selectedOrganisationId || undefined,
+                page,
+                limit: PAGE_LIMIT,
+            });
             if (response.error) {
                 toast.error(response.error);
                 return;
             }
-            if (response.data?.data) {
-                const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
-                setShelters(sheltersData);
+            const raw = response.data?.data as any;
+            if (raw && typeof raw === 'object' && 'data' in raw && Array.isArray(raw.data)) {
+                // Paginated response: { data: [...], total, page, limit }
+                setShelters(raw.data);
+                setTotalCount(raw.total ?? 0);
+                setCurrentPage(raw.page ?? page);
+            } else if (Array.isArray(raw)) {
+                setShelters(raw);
+                setTotalCount(raw.length);
+                setCurrentPage(page);
+            } else if (raw) {
+                setShelters([raw]);
+                setTotalCount(1);
+                setCurrentPage(page);
             }
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Failed to fetch facilities');
@@ -120,17 +151,9 @@ export default function SheltersPage() {
         }
     };
 
-    const filteredShelters = shelters.filter(
-        (shelter) =>
-            shelter.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            shelter.city.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            (shelter.state && shelter.state.toLowerCase().includes(searchQuery.toLowerCase())) ||
-            shelter.phone.includes(searchQuery) ||
-            shelter.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            (shelter.dhsid && shelter.dhsid.toLowerCase().includes(searchQuery.toLowerCase())) ||
-            (shelter.zipCode && shelter.zipCode.toLowerCase().includes(searchQuery.toLowerCase())) ||
-            (shelter.email && shelter.email.toLowerCase().includes(searchQuery.toLowerCase()))
-    );
+    // shelters already contains the current page's data from the server
+    const filteredShelters = shelters;
+    const paginatedShelters = shelters;
 
     const handleOpenModal = () => {
         // Open in "create" mode
@@ -460,7 +483,19 @@ export default function SheltersPage() {
             setIsLoading(true);
             toast.loading('Generating PDF...', { id: 'pdf-export' });
 
-            if (filteredShelters.length === 0) {
+            // Fetch ALL matching records (no page limit) for the export
+            const exportResponse = await getShelters({
+                search: searchQuery || undefined,
+                organisationId: selectedOrganisationId || undefined,
+                page: 1,
+                limit: 10000,
+            });
+            const exportRaw = exportResponse.data?.data as any;
+            const exportShelters: Shelter[] = exportRaw && typeof exportRaw === 'object' && 'data' in exportRaw
+                ? exportRaw.data
+                : Array.isArray(exportRaw) ? exportRaw : exportRaw ? [exportRaw] : [];
+
+            if (exportShelters.length === 0) {
                 toast.error('No facilities to export', { id: 'pdf-export' });
                 setIsLoading(false);
                 return;
@@ -551,7 +586,7 @@ export default function SheltersPage() {
             doc.text(`Report type: Facilities Report`, 20, yPos);
             yPos += 5;
 
-            doc.text(`Total Records: ${filteredShelters.length}`, 20, yPos);
+            doc.text(`Total Records: ${exportShelters.length}`, 20, yPos);
 
             // Generated timestamp on the same line, aligned right
             const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
@@ -564,7 +599,7 @@ export default function SheltersPage() {
             yPos += 8;
 
             // Prepare table data
-            const tableData = filteredShelters.map((shelter, index) => {
+            const tableData = exportShelters.map((shelter, index) => {
                 const emailLogin = shelter.email || '-';
                 const status = shelter.isActive ? 'Active' : 'Inactive';
 
@@ -725,10 +760,29 @@ export default function SheltersPage() {
                             className="block w-full pl-10 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                     </div>
+                    <div className="relative">
+                        <select
+                            value={selectedOrganisationId}
+                            onChange={(e) => setSelectedOrganisationId(e.target.value)}
+                            className="block w-full pl-3 pr-8 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none appearance-none min-w-[180px]"
+                        >
+                            <option value="">All Organizations</option>
+                            {organisations.map((org) => (
+                                <option key={org._id} value={org._id}>
+                                    {org.name}
+                                </option>
+                            ))}
+                        </select>
+                        <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2 text-gray-400">
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </div>
+                    </div>
                     <div className="flex items-center gap-3">
                         <button
                             onClick={handleExportPDF}
-                            disabled={isLoading || filteredShelters.length === 0}
+                            disabled={isLoading || totalCount === 0}
                             className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -800,10 +854,10 @@ export default function SheltersPage() {
                                     </td>
                                 </tr>
                             ) : (
-                                filteredShelters.map((shelter, index) => (
+                                paginatedShelters.map((shelter, index) => (
                                     <tr key={shelter._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                            {index + 1}
+                                            {(currentPage - 1) * PAGE_LIMIT + index + 1}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {shelter.code}
@@ -925,6 +979,54 @@ export default function SheltersPage() {
                         </tbody>
                     </table>
                 </div>
+
+                {/* Pagination */}
+                {totalCount > PAGE_LIMIT && (
+                    <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex items-center justify-between">
+                        <p className="text-sm text-gray-600 dark:text-gray-400">
+                            Showing {((currentPage - 1) * PAGE_LIMIT) + 1}–{Math.min(currentPage * PAGE_LIMIT, totalCount)} of {totalCount}
+                        </p>
+                        <div className="flex items-center gap-1">
+                            <button
+                                onClick={() => fetchShelters({ page: currentPage - 1 })}
+                                disabled={currentPage === 1 || isLoading}
+                                className="px-3 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                                Previous
+                            </button>
+
+                            {Array.from({ length: Math.ceil(totalCount / PAGE_LIMIT) }, (_, i) => i + 1)
+                                .filter(p => p === 1 || p === Math.ceil(totalCount / PAGE_LIMIT) || Math.abs(p - currentPage) <= 1)
+                                .reduce<(number | '...')[]>((acc, p, idx, arr) => {
+                                    if (idx > 0 && p - (arr[idx - 1] as number) > 1) acc.push('...');
+                                    acc.push(p);
+                                    return acc;
+                                }, [])
+                                .map((p, idx) =>
+                                    p === '...' ? (
+                                        <span key={`ellipsis-${idx}`} className="px-2 text-gray-400">…</span>
+                                    ) : (
+                                        <button
+                                            key={p}
+                                            onClick={() => fetchShelters({ page: p as number })}
+                                            disabled={isLoading}
+                                            className={`px-3 py-1.5 text-sm rounded-md border ${currentPage === p ? 'bg-blue-600 border-blue-600 text-white' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'} disabled:cursor-not-allowed`}
+                                        >
+                                            {p}
+                                        </button>
+                                    )
+                                )}
+
+                            <button
+                                onClick={() => fetchShelters({ page: currentPage + 1 })}
+                                disabled={currentPage === Math.ceil(totalCount / PAGE_LIMIT) || isLoading}
+                                className="px-3 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                                Next
+                            </button>
+                        </div>
+                    </div>
+                )}
             </div>
 
             {/* Add / Update Shelter Modal */}

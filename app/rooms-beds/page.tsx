@@ -68,9 +68,9 @@ export default function RoomsBedsPage() {
     if (user?.role === 'admin') {
       const fetchShelters = async () => {
         try {
-          const response = await getShelters();
+          const response = await getShelters({ noPagination: true });
           if (response.data?.data) {
-            const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+            const sheltersData = Array.isArray(response.data.data) ? response.data.data : [];
             setShelters(sheltersData);
           }
         } catch (error) {
@@ -141,6 +141,7 @@ export default function RoomsBedsPage() {
       if (response.error) {
         toast.error(response.error);
       } else if (response.data) {
+        console.log("response.data", response.data);
         setRooms(response.data);
       }
     } catch (error) {
@@ -1093,9 +1094,9 @@ export default function RoomsBedsPage() {
                     {allBeds.map((item, index) => {
                       const { room, bed } = item;
                       // Status logic: Occupied if assigned, otherwise use status from API (vacant or out of order)
-                      const bedStatus = bed.status === 'occupied' || bed.assignedUserId
+                      const bedStatus = bed.status === 'occupied'
                         ? 'Occupied'
-                        : bed.status === 'vacant' || (bed.status === undefined && bed.isActive)
+                        : bed.status === 'vacant'
                           ? 'Vacant'
                           : 'Out of Order';
                       const roomStatus = room.beds.filter((b) => b.isActive).length > 0 ? 'Active' : 'Inactive';
@@ -1103,7 +1104,7 @@ export default function RoomsBedsPage() {
                       const assignedClient = bed.assignedClientName || bed.assignedUser?.name || '-';
                       // Get shelter name
                       const shelterName = room.shelter?.name || (room.shelterId && shelters.find(s => s._id === room.shelterId)?.name) || '-';
-
+                      console.log("Bed", bed)
                       return (
                         <tr key={`${room._id}-${bed.bedNumber}-${index}`} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                           <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
@@ -1123,9 +1124,9 @@ export default function RoomsBedsPage() {
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
                             <span
-                              className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${bed.status === 'occupied' || bed.assignedUserId
+                              className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${bed.status === 'occupied'
                                 ? 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
-                                : bed.status === 'vacant' || (bed.status === undefined && bed.isActive)
+                                : bed.status === 'vacant'
                                   ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
                                   : 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200'
                                 }`}

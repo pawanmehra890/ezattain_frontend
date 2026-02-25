@@ -195,18 +195,18 @@ export default function EmployeesPage() {
 
     return () => clearTimeout(timeoutId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchQuery, selectedShelterId, selectedDepartmentId, activeTab, isInitializing]);
+  }, [searchQuery, selectedShelterId, selectedDepartmentId, activeTab]);
 
   const fetchShelters = async () => {
     try {
-      const response = await getShelters();
+      const response = await getShelters({ noPagination: true });
       if (response.error) {
         toast.error(response.error);
         return;
       }
       const sheltersData = response.data?.data;
-      if (sheltersData) {
-        const all = Array.isArray(sheltersData) ? sheltersData : [sheltersData];
+      if (sheltersData && Array.isArray(sheltersData)) {
+        const all = sheltersData as Shelter[];
         // Only show facilities that have both token and customerId configured
         const withDepartments = all.filter(
           (s) => s.token && s.token.trim() !== '' && s.customerId
@@ -753,13 +753,13 @@ export default function EmployeesPage() {
           <div className="flex flex-col sm:flex-row gap-4 w-full lg:w-auto">
             <div className="w-full sm:w-60">
               <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Search (Phone/Email)
+                Search (Phone/Email/Name)
               </label>
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by phone or email"
+                placeholder="Search by name, phone or email"
                 className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               />
             </div>
@@ -774,17 +774,12 @@ export default function EmployeesPage() {
                   value={selectedShelterId}
                   onChange={async (e) => {
                     const value = e.target.value;
-                    setSelectedShelterId(value);
                     setSelectedDepartmentId(''); // reset department when facility changes
                     // Refetch departments scoped to the selected facility
                     await fetchDepartments(value || undefined);
-                    await fetchEmployees({
-                      departmentId: undefined,
-                      shelterId: value || undefined,
-                      search: searchQuery || undefined,
-                      isDeleted: activeTab === 'deleted',
-                      page: 1,
-                    });
+                    // Setting this last so the useEffect fires with both the new
+                    // shelterId AND the already-reset departmentId in one go
+                    setSelectedShelterId(value);
                   }}
                   className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                 >
@@ -806,16 +801,9 @@ export default function EmployeesPage() {
               <select
                 value={selectedDepartmentId}
                 disabled={user?.role === 'admin' && !selectedShelterId}
-                onChange={async (e) => {
-                  const value = e.target.value;
-                  setSelectedDepartmentId(value);
-                  await fetchEmployees({
-                    departmentId: value ? Number(value) : undefined,
-                    shelterId: selectedShelterId || undefined,
-                    search: searchQuery || undefined,
-                    isDeleted: activeTab === 'deleted',
-                    page: 1,
-                  });
+                onChange={(e) => {
+                  setSelectedDepartmentId(e.target.value);
+                  // useEffect handles the fetch when selectedDepartmentId changes
                 }}
                 className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
               >

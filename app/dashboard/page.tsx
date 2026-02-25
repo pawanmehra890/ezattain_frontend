@@ -22,6 +22,10 @@ import {
     LogIn,
     Smartphone,
     Wrench,
+    ClipboardList,
+    Megaphone,
+    History,
+    LogOut,
 } from 'lucide-react';
 
 
@@ -393,32 +397,46 @@ export default function DashboardPage() {
                     )}
                     <div className="lg:col-span-1">
                         <div className="bg-linear-to-br from-card to-secondary rounded-xl p-6 shadow-sm border border-border">
-                            <h3 className="text-lg font-semibold text-card-foreground mb-4">Quick Buttons</h3>
-                            <div className="grid grid-cols-2 gap-3">
+                            <h3 className="text-lg font-semibold text-card-foreground mb-4 flex items-center gap-2">
+                                <span className="w-1.5 h-5 bg-primary rounded-full inline-block"></span>
+                                Quick Actions
+                            </h3>
+                            <div className="grid grid-cols-4 gap-3">
                                 <Link
-                                    href={routes.checkIn}
-                                    className="p-4 rounded-lg bg-linear-to-br from-primary/20 to-primary/10 hover:from-primary/30 hover:to-primary/20 text-primary text-sm font-medium transition-all text-center border border-primary/20"
+                                    href={routes.clientList}
+                                    className="group flex flex-col items-center gap-2.5 p-4 rounded-xl bg-primary/5 hover:bg-primary/15 border border-primary/20 hover:border-primary/40 text-primary transition-all duration-200 hover:shadow-md hover:-translate-y-0.5"
                                 >
-                                    Manual Punch In
-                                </Link>
-                                <Link
-                                    href={routes.checkOut}
-                                    className="p-4 rounded-lg bg-linear-to-br from-success/20 to-success/10 hover:from-success/30 hover:to-success/20 text-success text-sm font-medium transition-all text-center border border-success/20"
-                                >
-                                    Manual Punch Out
-
+                                    <span className="w-10 h-10 flex items-center justify-center rounded-full bg-primary/10 group-hover:bg-primary/20 transition-colors">
+                                        <LogIn className="w-5 h-5" />
+                                    </span>
+                                    <span className="text-xs font-semibold text-center leading-tight">Manual Punch In/Out</span>
                                 </Link>
                                 <Link
                                     href={routes.workOrders}
-                                    className="p-4 rounded-lg bg-linear-to-br from-warning/20 to-warning/10 hover:from-warning/30 hover:to-warning/20 text-warning text-sm font-medium transition-all text-center border border-warning/20"
+                                    className="group flex flex-col items-center gap-2.5 p-4 rounded-xl bg-amber-500/5 hover:bg-amber-500/15 border border-amber-500/20 hover:border-amber-500/40 text-amber-600 dark:text-amber-400 transition-all duration-200 hover:shadow-md hover:-translate-y-0.5"
                                 >
-                                    Work Order
+                                    <span className="w-10 h-10 flex items-center justify-center rounded-full bg-amber-500/10 group-hover:bg-amber-500/20 transition-colors">
+                                        <Wrench className="w-5 h-5" />
+                                    </span>
+                                    <span className="text-xs font-semibold text-center leading-tight">Create Work Order</span>
                                 </Link>
                                 <Link
-                                    href={routes.clients}
-                                    className="p-4 rounded-lg bg-linear-to-br from-chart-4/20 to-chart-4/10 hover:from-chart-4/30 hover:to-chart-4/20 text-chart-4 text-sm font-medium transition-all text-center border border-chart-4/20"
+                                    href={`${routes.announcements}?create=true`}
+                                    className="group flex flex-col items-center gap-2.5 p-4 rounded-xl bg-violet-500/5 hover:bg-violet-500/15 border border-violet-500/20 hover:border-violet-500/40 text-violet-600 dark:text-violet-400 transition-all duration-200 hover:shadow-md hover:-translate-y-0.5"
                                 >
-                                    Clients
+                                    <span className="w-10 h-10 flex items-center justify-center rounded-full bg-violet-500/10 group-hover:bg-violet-500/20 transition-colors">
+                                        <Megaphone className="w-5 h-5" />
+                                    </span>
+                                    <span className="text-xs font-semibold text-center leading-tight">Create Announcement</span>
+                                </Link>
+                                <Link
+                                    href={routes.attendance}
+                                    className="group flex flex-col items-center gap-2.5 p-4 rounded-xl bg-emerald-500/5 hover:bg-emerald-500/15 border border-emerald-500/20 hover:border-emerald-500/40 text-emerald-600 dark:text-emerald-400 transition-all duration-200 hover:shadow-md hover:-translate-y-0.5"
+                                >
+                                    <span className="w-10 h-10 flex items-center justify-center rounded-full bg-emerald-500/10 group-hover:bg-emerald-500/20 transition-colors">
+                                        <History className="w-5 h-5" />
+                                    </span>
+                                    <span className="text-xs font-semibold text-center leading-tight">Attendance History</span>
                                 </Link>
                             </div>
                         </div>

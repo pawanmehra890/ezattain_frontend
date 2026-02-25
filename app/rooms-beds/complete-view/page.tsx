@@ -26,11 +26,11 @@ export default function CompleteRoomsViewPage() {
     useEffect(() => {
         const fetchShelters = async () => {
             try {
-                const response = await getShelters();
+                const response = await getShelters({ noPagination: true });
                 if (response.error) {
                     console.error('Failed to fetch facilities:', response.error);
                 } else if (response.data?.data) {
-                    const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+                    const sheltersData = Array.isArray(response.data.data) ? response.data.data : [];
                     setShelters(sheltersData);
 
                     // For shelter users, find and set their shelter

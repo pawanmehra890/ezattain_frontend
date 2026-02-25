@@ -35,9 +35,10 @@ const ClientsReport = () => {
   useEffect(() => {
     const fetchShelters = async () => {
       if (user?.role === 'admin') {
-        const response = await getShelters();
-        if (response.data && Array.isArray(response.data.data)) {
-          setShelters(response.data.data);
+        const response = await getShelters({ noPagination: true });
+        if (response.data && response.data.data) {
+          const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+          setShelters(sheltersData);
         }
       }
     };
