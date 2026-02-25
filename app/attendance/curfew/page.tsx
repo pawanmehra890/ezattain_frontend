@@ -149,7 +149,7 @@ export default function MealsPage() {
                 if (response.error) {
                     console.error('Failed to fetch facilities:', response.error);
                 } else if (response.data?.data) {
-                    const sheltersData = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+                    const sheltersData: Shelter[] = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
 
                     // If user is a shelter or employee, filter to only show their shelter and auto-select it
                     if ((user?.role === 'shelter' || user?.role === 'employee') && user?.shelterId) {
