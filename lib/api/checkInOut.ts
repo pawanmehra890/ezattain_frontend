@@ -65,14 +65,16 @@ export interface ApiResponse<T> {
 /**
  * Get beds for a specific room
  */
-export async function getRoomBeds(roomNumber: string): Promise<ApiResponse<BedUser[]>> {
+export async function getRoomBeds(roomNumber: string, shelterId?: string): Promise<ApiResponse<BedUser[]>> {
   try {
+    const url = API_CONFIG.ENDPOINTS.CHECK_IN_OUT.GET_ROOM_BEDS(roomNumber);
+    const fullUrl = shelterId ? `${url}?shelterId=${shelterId}` : url;
     const response = await axiosInstance.get<{
       statusCode: number;
       message: string;
       data?: RoomBedsResponse | BedUser[];
       error?: string;
-    }>(API_CONFIG.ENDPOINTS.CHECK_IN_OUT.GET_ROOM_BEDS(roomNumber));
+    }>(fullUrl);
 
     if (response.data.statusCode === 200 && response.data.data) {
       // Handle nested structure: data.beds or direct array

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import Modal from '@/components/Modal';
@@ -21,6 +21,7 @@ import {
     type WorkOrderCategory,
     type WorkOrderEmail,
     type WorkOrderHistory,
+    type GetWorkOrdersParams,
     createWorkOrderHistory,
 } from '@/lib/api/workOrders';
 import { getRooms, type Room } from '@/lib/api/rooms';
@@ -50,6 +51,7 @@ export default function WorkOrdersPage() {
     const [emailAddress, setEmailAddress] = useState<string>('');
     const [currentPage, setCurrentPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
+    const [totalCount, setTotalCount] = useState(0);
     const [limit] = useState(10);
 
     // Room and bed dropdown states
@@ -69,7 +71,13 @@ export default function WorkOrdersPage() {
     const [startDate, setStartDate] = useState<string>('');
     const [endDate, setEndDate] = useState<string>('');
 
-    // Category and email states
+    // Status and priority filter states
+    const [statusFilter, setStatusFilter] = useState<string>('');
+    const [priorityFilter, setPriorityFilter] = useState<string>('');
+    const [debouncedSearch, setDebouncedSearch] = useState<string>('');
+    const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    // Tracks the shelterId of the work order being edited (needed for admin users who have no shelterId in JWT)
+    const [editShelterId, setEditShelterId] = useState<string | undefined>(undefined);    // Category and email states
     const [categories, setCategories] = useState<WorkOrderCategory[]>([]);
     const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
     const [categoryEmails, setCategoryEmails] = useState<WorkOrderEmail[]>([]);
@@ -173,7 +181,19 @@ export default function WorkOrdersPage() {
 
     useEffect(() => {
         fetchWorkOrders();
-    }, [currentPage, selectedShelterId, startDate, endDate]);
+    }, [currentPage, selectedShelterId, startDate, endDate, statusFilter, priorityFilter, debouncedSearch]);
+
+    // Debounce search query — wait 500ms after user stops typing before triggering fetch
+    useEffect(() => {
+        if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+        searchDebounceRef.current = setTimeout(() => {
+            setDebouncedSearch(searchQuery);
+            setCurrentPage(1);
+        }, 500);
+        return () => {
+            if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+        };
+    }, [searchQuery]);
 
     // Fetch full shelter details when admin selects a shelter (for PDF header center)
     useEffect(() => {
@@ -203,6 +223,7 @@ export default function WorkOrdersPage() {
             setBeds([]);
             setSelectedRoom('');
             setSelectedBed('');
+            setEditShelterId(undefined);
             setSelectedCategoryId('');
             setCategoryEmails([]);
             setSelectedEmails([]);
@@ -212,7 +233,7 @@ export default function WorkOrdersPage() {
     // Fetch beds when room is selected
     useEffect(() => {
         if (selectedRoom) {
-            fetchBeds(selectedRoom);
+            fetchBeds(selectedRoom, editShelterId);
             // Update form data with room number and floor
             const room = rooms.find(r => r.roomNumber === selectedRoom);
             if (room) {
@@ -285,10 +306,10 @@ export default function WorkOrdersPage() {
         }
     };
 
-    const fetchRooms = async () => {
+    const fetchRooms = async (shelterId?: string) => {
         setIsLoadingRooms(true);
         try {
-            const response = await getRooms();
+            const response = await getRooms(shelterId ? { shelterId } : undefined);
             if (response.error) {
                 toast.error(response.error);
             } else if (response.data) {
@@ -301,10 +322,10 @@ export default function WorkOrdersPage() {
         }
     };
 
-    const fetchBeds = async (roomNumber: string) => {
+    const fetchBeds = async (roomNumber: string, shelterId?: string) => {
         setIsLoadingBeds(true);
         try {
-            const response = await getRoomBeds(roomNumber);
+            const response = await getRoomBeds(roomNumber, shelterId);
             if (response.error) {
                 toast.error(response.error);
                 setBeds([]);
@@ -325,19 +346,18 @@ export default function WorkOrdersPage() {
     const fetchWorkOrders = async () => {
         setIsLoading(true);
         try {
-            const params: { page: number; limit: number; shelterId?: string; startDate?: string; endDate?: string } = {
+            const params: GetWorkOrdersParams = {
                 page: currentPage,
                 limit,
             };
             if (isAdmin && selectedShelterId) {
                 params.shelterId = selectedShelterId;
             }
-            if (startDate) {
-                params.startDate = startDate;
-            }
-            if (endDate) {
-                params.endDate = endDate;
-            }
+            if (startDate) params.startDate = startDate;
+            if (endDate) params.endDate = endDate;
+            if (statusFilter) params.status = statusFilter;
+            if (priorityFilter) params.priority = priorityFilter;
+            if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
             const response = await getWorkOrders(params);
             if (response.error) {
                 toast.error(response.error);
@@ -345,7 +365,9 @@ export default function WorkOrdersPage() {
             }
             if (response.data) {
                 setWorkOrders(response.data.data || []);
-                setTotalPages(Math.ceil((response.data.total || 0) / limit));
+                const total = response.data.total || 0;
+                setTotalCount(total);
+                setTotalPages(Math.ceil(total / limit));
             }
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Failed to fetch work orders');
@@ -558,12 +580,17 @@ export default function WorkOrdersPage() {
         setSelectedRoom(workOrder.roomNo || '');
         setSelectedBed(workOrder.bedNo || '');
 
-        // Fetch rooms for dropdown
-        await fetchRooms();
+        // Fetch rooms for dropdown — pass shelterId so admin users get the right shelter's rooms
+        const workOrderShelterId = typeof workOrder.shelterId === 'object'
+            ? (workOrder.shelterId as any)?._id
+            : workOrder.shelterId as string | undefined;
+
+        setEditShelterId(workOrderShelterId);
+        await fetchRooms(workOrderShelterId);
 
         // If room exists, fetch beds for that room
         if (workOrder.roomNo) {
-            await fetchBeds(workOrder.roomNo);
+            await fetchBeds(workOrder.roomNo, workOrderShelterId);
         }
 
         setIsFullEditModalOpen(true);
@@ -683,22 +710,8 @@ export default function WorkOrdersPage() {
         }
     };
 
-    const filteredWorkOrders = workOrders.filter((order) => {
-        const query = searchQuery.toLowerCase().trim();
-        if (!query) return true;
-        return (
-            order.workOrderNumber?.toLowerCase().includes(query) ||
-            order._id?.toLowerCase().includes(query) ||
-            order.title.toLowerCase().includes(query) ||
-            (order.requesterName?.toLowerCase().includes(query)) ||
-            (order.firstName?.toLowerCase().includes(query)) ||
-            (order.lastName?.toLowerCase().includes(query)) ||
-            getRequesterDisplay(order).toLowerCase().includes(query) ||
-            order.roomNo?.toLowerCase().includes(query) ||
-            order.bedNo?.toLowerCase().includes(query) ||
-            order.description?.toLowerCase().includes(query)
-        );
-    });
+    // All filtering is now server-side; workOrders contains the filtered+paginated results
+    const filteredWorkOrders = workOrders;
 
     const handleExportPDF = async () => {
         try {
@@ -954,76 +967,107 @@ export default function WorkOrdersPage() {
                 </div>
             </div>
 
-            <div className="mb-4 flex gap-4 flex-wrap">
+            <div className="mb-4 flex gap-3 flex-wrap items-end">
 
                 {isAdmin && (
-                    <select
-                        value={selectedShelterId}
-                        onChange={(e) => {
-                            setSelectedShelterId(e.target.value);
-                            setCurrentPage(1); // Reset to first page when filter changes
-                        }}
-                        className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none min-w-[200px]"
-                    >
-                        <option value="">All Facilities</option>
-                        {shelters.map((shelter) => (
-                            <option key={shelter._id} value={shelter._id}>
-                                {shelter.name}
-                            </option>
-                        ))}
-                    </select>
+                    <div className="flex flex-col gap-1">
+                        <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Facility</label>
+                        <select
+                            value={selectedShelterId}
+                            onChange={(e) => {
+                                setSelectedShelterId(e.target.value);
+                                setCurrentPage(1);
+                            }}
+                            className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none min-w-[180px]"
+                        >
+                            <option value="">All Facilities</option>
+                            {shelters.map((shelter) => (
+                                <option key={shelter._id} value={shelter._id}>
+                                    {shelter.name}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
                 )}
 
-                <div className="flex gap-2 items-center">
-                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                        Start Date:
-                    </label>
+                <div className="flex flex-col gap-1">
+                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Status</label>
+                    <select
+                        value={statusFilter}
+                        onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}
+                        className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none min-w-[140px]"
+                    >
+                        <option value="">All Statuses</option>
+                        <option value="pending">Pending</option>
+                        <option value="in_progress">In Progress</option>
+                        <option value="completed">Completed</option>
+                        <option value="cancelled">Cancelled</option>
+                    </select>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Priority</label>
+                    <select
+                        value={priorityFilter}
+                        onChange={(e) => { setPriorityFilter(e.target.value); setCurrentPage(1); }}
+                        className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none min-w-[140px]"
+                    >
+                        <option value="">All Priorities</option>
+                        <option value="low">Low</option>
+                        <option value="medium">Medium</option>
+                        <option value="high">High</option>
+                        <option value="urgent">Urgent</option>
+                    </select>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Start Date</label>
                     <input
                         type="date"
                         value={startDate}
-                        onChange={(e) => {
-                            setStartDate(e.target.value);
-                            setCurrentPage(1); // Reset to first page when filter changes
-                        }}
-                        className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        onChange={(e) => { setStartDate(e.target.value); setCurrentPage(1); }}
+                        className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                     />
                 </div>
 
-                <div className="flex gap-2 items-center">
-                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                        End Date:
-                    </label>
+                <div className="flex flex-col gap-1">
+                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300">End Date</label>
                     <input
                         type="date"
                         value={endDate}
-                        onChange={(e) => {
-                            setEndDate(e.target.value);
-                            setCurrentPage(1); // Reset to first page when filter changes
-                        }}
-                        className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        onChange={(e) => { setEndDate(e.target.value); setCurrentPage(1); }}
+                        className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                     />
                 </div>
 
-                {(startDate || endDate) && (
+                <div className="flex flex-col gap-1 flex-1 min-w-[200px]">
+                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Search</label>
+                    <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
+                        placeholder="ID, title, requester, room..."
+                        className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                    />
+                </div>
+
+                {(selectedShelterId || statusFilter || priorityFilter || startDate || endDate || searchQuery) && (
                     <button
                         onClick={() => {
+                            setSelectedShelterId('');
+                            setStatusFilter('');
+                            setPriorityFilter('');
                             setStartDate('');
                             setEndDate('');
+                            setSearchQuery('');
+                            setDebouncedSearch('');
                             setCurrentPage(1);
                         }}
-                        className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded-md transition-colors"
+                        className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded-md transition-colors self-end"
                     >
-                        Clear Dates
+                        Reset
                     </button>
                 )}
-
-                <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search by work order ID"
-                    className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none min-w-[220px]"
-                />
             </div>
 
             {isLoading ? (
@@ -1086,7 +1130,7 @@ export default function WorkOrdersPage() {
                                     filteredWorkOrders.map((order, index) => (
                                         <tr key={order._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                                             <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                {index + 1}
+                                                {(currentPage - 1) * limit + index + 1}
                                             </td>
                                             <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400 font-mono">
                                                 {order.workOrderNumber || order._id}
@@ -1201,25 +1245,48 @@ export default function WorkOrdersPage() {
                         </table>
                     </div>
 
-                    {totalPages > 1 && (
-                        <div className="mt-4 flex justify-center items-center gap-2">
-                            <button
-                                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                                disabled={currentPage === 1}
-                                className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                                Previous
-                            </button>
-                            <span className="text-gray-600 dark:text-gray-400">
-                                Page {currentPage} of {totalPages}
-                            </span>
-                            <button
-                                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                                disabled={currentPage === totalPages}
-                                className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                                Next
-                            </button>
+                    {totalCount > limit && (
+                        <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex items-center justify-between">
+                            <p className="text-sm text-gray-600 dark:text-gray-400">
+                                Showing {((currentPage - 1) * limit) + 1}–{Math.min(currentPage * limit, totalCount)} of {totalCount}
+                            </p>
+                            <div className="flex items-center gap-1">
+                                <button
+                                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                                    disabled={currentPage === 1 || isLoading}
+                                    className="px-3 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                                >
+                                    Previous
+                                </button>
+                                {Array.from({ length: totalPages }, (_, i) => i + 1)
+                                    .filter(p => p === 1 || p === totalPages || Math.abs(p - currentPage) <= 1)
+                                    .reduce<(number | '...')[]>((acc, p, idx, arr) => {
+                                        if (idx > 0 && p - (arr[idx - 1] as number) > 1) acc.push('...');
+                                        acc.push(p);
+                                        return acc;
+                                    }, [])
+                                    .map((p, idx) =>
+                                        p === '...' ? (
+                                            <span key={`ellipsis-${idx}`} className="px-2 text-gray-400">…</span>
+                                        ) : (
+                                            <button
+                                                key={p}
+                                                onClick={() => setCurrentPage(p as number)}
+                                                disabled={isLoading}
+                                                className={`px-3 py-1.5 text-sm rounded-md border ${currentPage === p ? 'bg-blue-600 border-blue-600 text-white' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'} disabled:cursor-not-allowed`}
+                                            >
+                                                {p}
+                                            </button>
+                                        )
+                                    )}
+                                <button
+                                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                                    disabled={currentPage === totalPages || isLoading}
+                                    className="px-3 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                                >
+                                    Next
+                                </button>
+                            </div>
                         </div>
                     )}
                 </>

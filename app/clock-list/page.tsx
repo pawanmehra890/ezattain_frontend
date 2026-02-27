@@ -8,7 +8,6 @@ import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/
 import { getShelterLogo } from '@/lib/api/logos';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import { getMe } from '@/lib/api/employees';
-import Pagination from '@/components/Pagination';
 import Modal from '@/components/Modal';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import toast from 'react-hot-toast';
@@ -212,18 +211,15 @@ export default function ClockListPage() {
 
             setIsLoadingRooms(true);
             try {
-                const response = await getAllBeds(selectedShelterId);
+                const response = await getRooms({ shelterId: selectedShelterId });
                 if (response.error) {
                     console.error('Failed to fetch rooms:', response.error);
                     setRooms([]);
-                } else if (response.data?.bedrooms) {
-                    const roomNumbers: string[] = [];
-                    response.data.bedrooms.forEach((bedroom: { roomNumber?: string }) => {
-                        if (bedroom.roomNumber && !roomNumbers.includes(bedroom.roomNumber)) {
-                            roomNumbers.push(bedroom.roomNumber);
-                        }
-                    });
-                    roomNumbers.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+                } else if (response.data) {
+                    const roomNumbers = response.data
+                        .map(r => r.roomNumber)
+                        .filter(Boolean)
+                        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
                     setRooms(roomNumbers);
                 } else {
                     setRooms([]);
@@ -285,23 +281,28 @@ export default function ClockListPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // Fetch records when page, page size, or selected shelter changes (but not on initial mount)
-    useEffect(() => {
-        if (!isInitialMount.current) {
-            fetchRecords();
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [currentPage, pageSize, selectedShelterId]);
+    const handlePageChange = (page: number) => {
+        setCurrentPage(page);
+        fetchRecordsWithParams(filters, page, selectedShelterId);
+    };
 
     const fetchRecords = async () => {
+        await fetchRecordsWithParams(filters, currentPage, selectedShelterId);
+    };
+
+    const fetchRecordsWithParams = async (
+        activeFilters: GetAttendanceRecordsParams,
+        page: number,
+        shelterId: string
+    ) => {
         setIsLoading(true);
         setError(null);
 
         try {
             // Validate dates before making API call
-            if (filters.startdate && filters.enddate) {
-                const startDate = moment(filters.startdate, 'MM-DD-YYYY');
-                const endDate = moment(filters.enddate, 'MM-DD-YYYY');
+            if (activeFilters.startdate && activeFilters.enddate) {
+                const startDate = moment(activeFilters.startdate, 'MM-DD-YYYY');
+                const endDate = moment(activeFilters.enddate, 'MM-DD-YYYY');
 
                 if (!startDate.isValid() || !endDate.isValid()) {
                     const errorMsg = 'Please enter valid dates in MM-DD-YYYY format';
@@ -322,12 +323,12 @@ export default function ClockListPage() {
 
             // Convert dates from MM-DD-YYYY to YYYY-MM-DD for API (only if user set them)
             const params: any = {
-                ...filters,
-                startdate: filters.startdate ? convertDateForAPI(filters.startdate) : undefined,
-                enddate: filters.enddate ? convertDateForAPI(filters.enddate) : undefined,
-                pageNum: currentPage,
+                ...activeFilters,
+                startdate: activeFilters.startdate ? convertDateForAPI(activeFilters.startdate) : undefined,
+                enddate: activeFilters.enddate ? convertDateForAPI(activeFilters.enddate) : undefined,
+                pageNum: page,
                 limit: pageSize,
-                shelterId: selectedShelterId || undefined,
+                shelterId: shelterId || undefined,
             };
 
             console.log('[Manual Punch Page] Fetching records with params:', params);
@@ -397,7 +398,7 @@ export default function ClockListPage() {
 
     const handleApplyFilters = () => {
         setCurrentPage(1);
-        fetchRecords();
+        fetchRecordsWithParams(filters, 1, selectedShelterId);
     };
 
     const handleResetFilters = () => {
@@ -420,8 +421,18 @@ export default function ClockListPage() {
         };
         setFilters(defaultFilters);
         setCurrentPage(1);
-        setSelectedShelterId('');
-        setRooms([]);
+
+        // Admin: clear shelter selection too. Non-admin: preserve their shelter context
+        if (user?.role === 'admin') {
+            setSelectedShelterId('');
+            setRooms([]);
+            // Fetch records with cleared filters directly (no shelter)
+            fetchRecordsWithParams(defaultFilters, 1, '');
+        } else {
+            // Shelter/staff: keep selectedShelterId, just reset rooms dropdown selection
+            setFilters(prev => ({ ...defaultFilters, roomNumber: '' }));
+            fetchRecordsWithParams(defaultFilters, 1, selectedShelterId);
+        }
     };
 
     const getModeDisplayLabel = (mode: number) => {
@@ -1035,8 +1046,13 @@ export default function ClockListPage() {
                             <select
                                 value={selectedShelterId}
                                 onChange={(e) => {
-                                    setSelectedShelterId(e.target.value);
+                                    const newShelterId = e.target.value;
+                                    setSelectedShelterId(newShelterId);
                                     setRooms([]);
+                                    const newFilters = { ...filters, roomNumber: '' };
+                                    setFilters(newFilters);
+                                    setCurrentPage(1);
+                                    fetchRecordsWithParams(newFilters, 1, newShelterId);
                                 }}
                                 disabled={user?.role === 'shelter'}
                                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-60 disabled:cursor-not-allowed"
@@ -1073,12 +1089,11 @@ export default function ClockListPage() {
                             <DatePicker
                                 selected={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : null}
                                 onChange={(date: Date | null) => {
-                                    if (date) {
-                                        const formattedDate = moment(date).format('MM-DD-YYYY');
-                                        handleFilterChange('startdate', formattedDate);
-                                    } else {
-                                        handleFilterChange('startdate', '');
-                                    }
+                                    const formattedDate = date ? moment(date).format('MM-DD-YYYY') : undefined;
+                                    const newFilters = { ...filters, startdate: formattedDate };
+                                    setFilters(newFilters);
+                                    setCurrentPage(1);
+                                    fetchRecordsWithParams(newFilters, 1, selectedShelterId);
                                 }}
                                 dateFormat="MM-dd-yyyy"
                                 placeholderText="MM-DD-YYYY"
@@ -1095,12 +1110,11 @@ export default function ClockListPage() {
                             <DatePicker
                                 selected={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : null}
                                 onChange={(date: Date | null) => {
-                                    if (date) {
-                                        const formattedDate = moment(date).format('MM-DD-YYYY');
-                                        handleFilterChange('enddate', formattedDate);
-                                    } else {
-                                        handleFilterChange('enddate', '');
-                                    }
+                                    const formattedDate = date ? moment(date).format('MM-DD-YYYY') : undefined;
+                                    const newFilters = { ...filters, enddate: formattedDate };
+                                    setFilters(newFilters);
+                                    setCurrentPage(1);
+                                    fetchRecordsWithParams(newFilters, 1, selectedShelterId);
                                 }}
                                 dateFormat="MM-dd-yyyy"
                                 placeholderText="MM-DD-YYYY"
@@ -1116,21 +1130,47 @@ export default function ClockListPage() {
                             </label>
                             <select
                                 value={filters.roomNumber || ''}
-                                onChange={(e) => handleFilterChange('roomNumber', e.target.value)}
+                                onChange={(e) => {
+                                    const newFilters = { ...filters, roomNumber: e.target.value || undefined };
+                                    setFilters(newFilters);
+                                    setCurrentPage(1);
+                                    fetchRecordsWithParams(newFilters, 1, selectedShelterId);
+                                }}
                                 disabled={isLoadingRooms || !selectedShelterId}
                                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                                 <option value="">All Rooms</option>
-                                {rooms.map((roomNumber) => (
+                                {[...new Set(rooms)].map((roomNumber) => (
                                     <option key={roomNumber} value={roomNumber}>
                                         {roomNumber}
                                     </option>
                                 ))}
                             </select>
                         </div>
+
+                        {/* Device Type */}
+                        <div className="flex-1 min-w-[150px]">
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Device Type
+                            </label>
+                            <select
+                                value={filters.machineType || ''}
+                                onChange={(e) => {
+                                    const newFilters = { ...filters, machineType: e.target.value || '' };
+                                    setFilters(newFilters);
+                                    setCurrentPage(1);
+                                    fetchRecordsWithParams(newFilters, 1, selectedShelterId);
+                                }}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            >
+                                <option value="">All Types</option>
+                                <option value="arrival">Arrival</option>
+                                <option value="departure">Departure</option>
+                            </select>
+                        </div>
                     </div>
 
-                    {/* Filter Actions - Reset and Search buttons in one row */}
+                    {/* Filter Actions - Reset button only */}
                     <div className="flex gap-3">
                         <button
                             onClick={handleResetFilters}
@@ -1140,15 +1180,6 @@ export default function ClockListPage() {
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                             </svg>
                             Reset
-                        </button>
-                        <button
-                            onClick={handleApplyFilters}
-                            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
-                        >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                            </svg>
-                            Search
                         </button>
                     </div>
                 </div>
@@ -1160,7 +1191,7 @@ export default function ClockListPage() {
                     <div>
                         <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Manual Attendance Records</h2>
                         <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                            Total: {totalRecords} records | Page {currentPage} of {totalPages}
+                            {totalRecords} records total
                         </p>
                     </div>
                 </div>
@@ -1302,15 +1333,50 @@ export default function ClockListPage() {
                             </table>
 
                             {/* Pagination */}
-                            {totalPages > 0 && (
-                                <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700">
-                                    <Pagination
-                                        currentPage={currentPage}
-                                        totalPages={totalPages}
-                                        onPageChange={setCurrentPage}
-                                        pageSize={pageSize}
-                                        total={totalRecords}
-                                    />
+                            {totalRecords > pageSize && (
+                                <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex items-center justify-between">
+                                    <p className="text-sm text-gray-600 dark:text-gray-400">
+                                        Showing {((currentPage - 1) * pageSize) + 1}–{Math.min(currentPage * pageSize, totalRecords)} of {totalRecords}
+                                    </p>
+                                    <div className="flex items-center gap-1">
+                                        <button
+                                            onClick={() => handlePageChange(currentPage - 1)}
+                                            disabled={currentPage === 1 || isLoading}
+                                            className="px-3 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                                        >
+                                            Previous
+                                        </button>
+
+                                        {Array.from({ length: totalPages }, (_, i) => i + 1)
+                                            .filter(p => p === 1 || p === totalPages || Math.abs(p - currentPage) <= 1)
+                                            .reduce<(number | '...')[]>((acc, p, idx, arr) => {
+                                                if (idx > 0 && p - (arr[idx - 1] as number) > 1) acc.push('...');
+                                                acc.push(p);
+                                                return acc;
+                                            }, [])
+                                            .map((p, idx) =>
+                                                p === '...' ? (
+                                                    <span key={`ellipsis-${idx}`} className="px-2 text-gray-400">…</span>
+                                                ) : (
+                                                    <button
+                                                        key={p}
+                                                        onClick={() => handlePageChange(p as number)}
+                                                        disabled={isLoading}
+                                                        className={`px-3 py-1.5 text-sm rounded-md border ${currentPage === p ? 'bg-blue-600 border-blue-600 text-white' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'} disabled:cursor-not-allowed`}
+                                                    >
+                                                        {p}
+                                                    </button>
+                                                )
+                                            )}
+
+                                        <button
+                                            onClick={() => handlePageChange(currentPage + 1)}
+                                            disabled={currentPage === totalPages || isLoading}
+                                            className="px-3 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                                        >
+                                            Next
+                                        </button>
+                                    </div>
                                 </div>
                             )}
                         </>

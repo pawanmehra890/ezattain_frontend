@@ -133,9 +133,9 @@ export default function EmployeesPage() {
         const filtered = isDeletedFilter === undefined
           ? employeesData
           : employeesData.filter((emp) => {
-              const isDeleted = emp.isDeleted === true || emp.status === 'deleted';
-              return isDeletedFilter ? isDeleted : !isDeleted;
-            });
+            const isDeleted = emp.isDeleted === true || emp.status === 'deleted';
+            return isDeletedFilter ? isDeleted : !isDeleted;
+          });
         setEmployees(filtered);
         setTotalCount(total);
         setCurrentPage(page);
@@ -739,11 +739,10 @@ export default function EmployeesPage() {
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
-              className={`px-6 py-3 text-sm font-medium capitalize transition-colors border-b-2 -mb-px ${
-                activeTab === tab
+              className={`px-6 py-3 text-sm font-medium capitalize transition-colors border-b-2 -mb-px ${activeTab === tab
                   ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400'
                   : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
-              }`}
+                }`}
             >
               {tab === 'active' ? 'Active' : 'Deleted'} Employees
             </button>
@@ -866,7 +865,7 @@ export default function EmployeesPage() {
                 </th>
                 {user?.role === 'admin' && (
                   <th className="px-6 py-3 text-left text-xs font-bold whitespace-nowrap tracking-wider">
-                    Shelter
+                    Facility
                   </th>
                 )}
                 <th className="px-6 py-3 text-left text-xs font-bold whitespace-nowrap tracking-wider">
