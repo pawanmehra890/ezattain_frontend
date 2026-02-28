@@ -55,11 +55,11 @@ export default function CheckInCheckOutPage() {
   const fetchRooms = async () => {
     setIsLoadingRooms(true);
     try {
-      const response = await getRooms();
+      const response = await getRooms({ noPagination: true });
       if (response.error) {
         toast.error(response.error);
       } else if (response.data) {
-        setRooms(response.data);
+        setRooms(response.data.data);
       }
     } catch (error) {
       toast.error('Failed to fetch rooms');

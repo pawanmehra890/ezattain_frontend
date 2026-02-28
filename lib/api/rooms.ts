@@ -145,7 +145,15 @@ export interface ApiResponse<T> {
 export interface RoomsApiResponse {
   statusCode: number;
   message: string;
-  data: Room[];
+  data: {
+    data: Room[];
+    pagination: {
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    };
+  };
 }
 
 /**
@@ -157,12 +165,25 @@ export interface GetRoomsFilters {
   shelterId?: string;
   room?: string;
   status?: 'vacant' | 'out of order' | 'occupied';
+  page?: number;
+  limit?: number;
+  noPagination?: boolean;
+}
+
+export interface RoomsPaginatedResponse {
+  data: Room[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
 }
 
 /**
  * Get all rooms
  */
-export async function getRooms(filters?: GetRoomsFilters): Promise<ApiResponse<Room[]>> {
+export async function getRooms(filters?: GetRoomsFilters): Promise<ApiResponse<RoomsPaginatedResponse>> {
   try {
     // Build query parameters using URLSearchParams
     const queryParams = new URLSearchParams();
@@ -175,6 +196,15 @@ export async function getRooms(filters?: GetRoomsFilters): Promise<ApiResponse<R
     }
     if (filters?.status) {
       queryParams.append('status', filters.status);
+    }
+    if (filters?.page) {
+      queryParams.append('page', String(filters.page));
+    }
+    if (filters?.limit) {
+      queryParams.append('limit', String(filters.limit));
+    }
+    if (filters?.noPagination) {
+      queryParams.append('noPagination', 'true');
     }
 
     const url = getApiUrl(API_CONFIG.ENDPOINTS.ROOMS.BASE);

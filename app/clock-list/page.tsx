@@ -10,6 +10,7 @@ import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import { getMe } from '@/lib/api/employees';
 import Modal from '@/components/Modal';
 import ConfirmationModal from '@/components/ConfirmationModal';
+import Pagination from '@/components/Pagination';
 import toast from 'react-hot-toast';
 import moment from 'moment';
 import DatePicker from 'react-datepicker';
@@ -211,12 +212,12 @@ export default function ClockListPage() {
 
             setIsLoadingRooms(true);
             try {
-                const response = await getRooms({ shelterId: selectedShelterId });
+                const response = await getRooms({ shelterId: selectedShelterId, noPagination: true });
                 if (response.error) {
                     console.error('Failed to fetch rooms:', response.error);
                     setRooms([]);
                 } else if (response.data) {
-                    const roomNumbers = response.data
+                    const roomNumbers = response.data.data
                         .map(r => r.roomNumber)
                         .filter(Boolean)
                         .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -899,8 +900,9 @@ export default function ClockListPage() {
                 return row;
             });
 
-            // Max table width 175mm, centered (same as attendance)
-            const maxTableWidth = 175;
+            // Table spans full page width with 10mm margins on each side
+            const pageMargin = 10;
+            const maxTableWidth = pageWidth - pageMargin * 2;
             const rawWidthsWithShelter = [10, 12, 12, 20, 20, 20, 16, 12, 18, 18, 18]; // admin: Created By + Shelter
             const rawWidthsWithCreatedBy = [10, 12, 12, 28, 25, 16, 12, 18, 18, 18]; // shelter: Created By, no Shelter
             const rawWidthsStaff = [10, 12, 12, 28, 16, 12, 18, 18, 18]; // staff: no Created By, no Shelter
@@ -908,7 +910,7 @@ export default function ClockListPage() {
             const rawSum = rawWidths.reduce((a, b) => a + b, 0);
             const scale = maxTableWidth / rawSum;
             const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
-            const equalMargin = (pageWidth - maxTableWidth) / 2;
+            const equalMargin = pageMargin;
             const tableFontSize = 7;
 
             const headerArray = ['Sr no.', 'Room no.', 'Bed no.', 'Client Name'];
@@ -1333,51 +1335,13 @@ export default function ClockListPage() {
                             </table>
 
                             {/* Pagination */}
-                            {totalRecords > pageSize && (
-                                <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex items-center justify-between">
-                                    <p className="text-sm text-gray-600 dark:text-gray-400">
-                                        Showing {((currentPage - 1) * pageSize) + 1}–{Math.min(currentPage * pageSize, totalRecords)} of {totalRecords}
-                                    </p>
-                                    <div className="flex items-center gap-1">
-                                        <button
-                                            onClick={() => handlePageChange(currentPage - 1)}
-                                            disabled={currentPage === 1 || isLoading}
-                                            className="px-3 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
-                                        >
-                                            Previous
-                                        </button>
-
-                                        {Array.from({ length: totalPages }, (_, i) => i + 1)
-                                            .filter(p => p === 1 || p === totalPages || Math.abs(p - currentPage) <= 1)
-                                            .reduce<(number | '...')[]>((acc, p, idx, arr) => {
-                                                if (idx > 0 && p - (arr[idx - 1] as number) > 1) acc.push('...');
-                                                acc.push(p);
-                                                return acc;
-                                            }, [])
-                                            .map((p, idx) =>
-                                                p === '...' ? (
-                                                    <span key={`ellipsis-${idx}`} className="px-2 text-gray-400">…</span>
-                                                ) : (
-                                                    <button
-                                                        key={p}
-                                                        onClick={() => handlePageChange(p as number)}
-                                                        disabled={isLoading}
-                                                        className={`px-3 py-1.5 text-sm rounded-md border ${currentPage === p ? 'bg-blue-600 border-blue-600 text-white' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'} disabled:cursor-not-allowed`}
-                                                    >
-                                                        {p}
-                                                    </button>
-                                                )
-                                            )}
-
-                                        <button
-                                            onClick={() => handlePageChange(currentPage + 1)}
-                                            disabled={currentPage === totalPages || isLoading}
-                                            className="px-3 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
-                                        >
-                                            Next
-                                        </button>
-                                    </div>
-                                </div>
+                            {totalRecords > 0 && (
+                                <Pagination
+                                    currentPage={currentPage}
+                                    total={totalRecords}
+                                    pageSize={pageSize}
+                                    onPageChange={handlePageChange}
+                                />
                             )}
                         </>
                     )}

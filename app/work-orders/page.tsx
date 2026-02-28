@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import Modal from '@/components/Modal';
 import ConfirmationModal from '@/components/ConfirmationModal';
+import Pagination from '@/components/Pagination';
 import { useAuth } from '@/contexts/AuthContext';
 import {
     getWorkOrders,
@@ -309,11 +310,11 @@ export default function WorkOrdersPage() {
     const fetchRooms = async (shelterId?: string) => {
         setIsLoadingRooms(true);
         try {
-            const response = await getRooms(shelterId ? { shelterId } : undefined);
+            const response = await getRooms(shelterId ? { shelterId, noPagination: true } : { noPagination: true });
             if (response.error) {
                 toast.error(response.error);
             } else if (response.data) {
-                setRooms(response.data);
+                setRooms(response.data.data);
             }
         } catch (error) {
             toast.error('Failed to fetch rooms');
@@ -857,8 +858,9 @@ export default function WorkOrdersPage() {
             //     headers.push('Shelter');
             // }
 
-            // Max table width 175mm, centered (same as attendance)
-            const maxTableWidth = 175;
+            // Table spans full page width with 10mm margins on each side
+            const pageMargin = 10;
+            const maxTableWidth = pageWidth - pageMargin * 2;
             const rawWidthsAdmin = [12, 22, 35, 28, 22, 18, 22, 28, 28];
             const rawWidthsNonAdmin = [12, 22, 35, 28, 22, 18, 22, 28];
             const rawSum = isAdmin ? rawWidthsAdmin.reduce((a, b) => a + b, 0) : rawWidthsNonAdmin.reduce((a, b) => a + b, 0);
@@ -866,7 +868,7 @@ export default function WorkOrdersPage() {
             const colWidths = isAdmin
                 ? rawWidthsAdmin.map((w) => Math.round(w * scale * 10) / 10)
                 : rawWidthsNonAdmin.map((w) => Math.round(w * scale * 10) / 10);
-            const equalMargin = (pageWidth - maxTableWidth) / 2;
+            const equalMargin = pageMargin;
             const tableFontSize = 7;
 
             const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
@@ -1245,49 +1247,13 @@ export default function WorkOrdersPage() {
                         </table>
                     </div>
 
-                    {totalCount > limit && (
-                        <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex items-center justify-between">
-                            <p className="text-sm text-gray-600 dark:text-gray-400">
-                                Showing {((currentPage - 1) * limit) + 1}–{Math.min(currentPage * limit, totalCount)} of {totalCount}
-                            </p>
-                            <div className="flex items-center gap-1">
-                                <button
-                                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                                    disabled={currentPage === 1 || isLoading}
-                                    className="px-3 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
-                                >
-                                    Previous
-                                </button>
-                                {Array.from({ length: totalPages }, (_, i) => i + 1)
-                                    .filter(p => p === 1 || p === totalPages || Math.abs(p - currentPage) <= 1)
-                                    .reduce<(number | '...')[]>((acc, p, idx, arr) => {
-                                        if (idx > 0 && p - (arr[idx - 1] as number) > 1) acc.push('...');
-                                        acc.push(p);
-                                        return acc;
-                                    }, [])
-                                    .map((p, idx) =>
-                                        p === '...' ? (
-                                            <span key={`ellipsis-${idx}`} className="px-2 text-gray-400">…</span>
-                                        ) : (
-                                            <button
-                                                key={p}
-                                                onClick={() => setCurrentPage(p as number)}
-                                                disabled={isLoading}
-                                                className={`px-3 py-1.5 text-sm rounded-md border ${currentPage === p ? 'bg-blue-600 border-blue-600 text-white' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'} disabled:cursor-not-allowed`}
-                                            >
-                                                {p}
-                                            </button>
-                                        )
-                                    )}
-                                <button
-                                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                                    disabled={currentPage === totalPages || isLoading}
-                                    className="px-3 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
-                                >
-                                    Next
-                                </button>
-                            </div>
-                        </div>
+                    {totalCount > 0 && (
+                        <Pagination
+                            currentPage={currentPage}
+                            total={totalCount}
+                            pageSize={limit}
+                            onPageChange={setCurrentPage}
+                        />
                     )}
                 </>
             )}
@@ -1463,7 +1429,16 @@ export default function WorkOrdersPage() {
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Status</label>
                         <select
                             value={editFormData.status}
-                            onChange={(e) => setEditFormData({ ...editFormData, status: e.target.value as any })}
+                            onChange={(e) => {
+                                const newStatus = e.target.value as any;
+                                setEditFormData({
+                                    ...editFormData,
+                                    status: newStatus,
+                                    completedDate: newStatus === 'completed'
+                                        ? moment().format('YYYY-MM-DDTHH:mm')
+                                        : editFormData.completedDate,
+                                });
+                            }}
                             className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         >
                             <option value="Select">Select status</option>
@@ -1479,8 +1454,8 @@ export default function WorkOrdersPage() {
                             <input
                                 type="datetime-local"
                                 value={editFormData.completedDate}
-                                onChange={(e) => setEditFormData({ ...editFormData, completedDate: e.target.value })}
-                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                                readOnly
+                                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-600 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none cursor-not-allowed"
                             />
                         </div>
                     )}

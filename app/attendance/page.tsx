@@ -1003,13 +1003,14 @@ export default function AttendancePage() {
 
       // Max table width (real-PDF style), centered on page
       const isAdmin = user?.role === 'admin';
-      const maxTableWidth = 175; // mm
+      const pageMargin = 10;
+      const maxTableWidth = pageWidth - pageMargin * 2; // mm
       const rawWidthsAdmin = [19, 22, 22, 30, 22, 20, 18, 20, 18, 20];
       const rawWidthsNonAdmin = [19, 22, 22, 35, 22, 18, 22, 18, 25];
       const rawSum = isAdmin ? rawWidthsAdmin.reduce((a, b) => a + b, 0) : rawWidthsNonAdmin.reduce((a, b) => a + b, 0);
       const scale = maxTableWidth / rawSum;
       const tableWidth = maxTableWidth;
-      const equalMargin = (pageWidth - tableWidth) / 2;
+      const equalMargin = pageMargin;
 
       // Scaled column widths so table fits max width
       const colWidths = isAdmin

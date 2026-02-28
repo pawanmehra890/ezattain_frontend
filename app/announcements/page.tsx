@@ -9,6 +9,7 @@ import { getAllClients } from '@/lib/api/clients';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
+import Pagination from '@/components/Pagination';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import moment from 'moment';
@@ -492,7 +493,7 @@ export default function AnnouncementsPage() {
       };
 
       const tableData = announcements.map((announcement, index) => {
-        const createdBy = typeof announcement.createdBy === 'object' ? announcement.createdBy.name : 'System';
+        const createdBy = typeof announcement.createdBy === 'object' && announcement.createdBy?.name ? announcement.createdBy.name : '-';
 
         const row: any[] = [
           index + 1,
@@ -511,8 +512,9 @@ export default function AnnouncementsPage() {
       const headers: string[] = ['S. No', 'Date & Time', 'Subject'];
       headers.push('Message', 'Created By');
 
-      // Max table width 175mm, centered (same as attendance)
-      const maxTableWidth = 175;
+      // Table spans full page width with 10mm margins on each side
+      const pageMargin = 10;
+      const maxTableWidth = pageWidth - pageMargin * 2;
       const rawWidthsAdmin = [15, 35, 30, 50, 20, 25, 30];
       const rawWidthsNonAdmin = [15, 35, 50, 20, 25, 30];
       const rawSum = isAdmin ? rawWidthsAdmin.reduce((a, b) => a + b, 0) : rawWidthsNonAdmin.reduce((a, b) => a + b, 0);
@@ -520,7 +522,7 @@ export default function AnnouncementsPage() {
       const colWidths = isAdmin
         ? rawWidthsAdmin.map((w) => Math.round(w * scale * 10) / 10)
         : rawWidthsNonAdmin.map((w) => Math.round(w * scale * 10) / 10);
-      const equalMargin = (pageWidth - maxTableWidth) / 2;
+      const equalMargin = pageMargin;
       const tableFontSize = 7;
 
       const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
@@ -766,7 +768,7 @@ export default function AnnouncementsPage() {
                           </div>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                          {typeof announcement.createdBy === 'object' ? announcement.createdBy.name : 'System'}
+                          {typeof announcement.createdBy === 'object' && announcement.createdBy?.name ? announcement.createdBy.name : '-'}
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-bold">
                           <div className="flex justify-end gap-3">
@@ -801,32 +803,13 @@ export default function AnnouncementsPage() {
         )}
 
         {/* Pagination Controls */}
-        {pagination.totalPages > 1 && (
-          <div className="bg-white dark:bg-gray-800 px-4 py-3 border-t border-gray-200 dark:border-gray-700 flex items-center justify-between sm:px-6">
-            <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
-              <div>
-                <p className="text-sm text-gray-700 dark:text-gray-300">
-                  Showing <span className="font-bold">{(pagination.page - 1) * pagination.limit + 1}</span> to <span className="font-medium">{Math.min(pagination.page * pagination.limit, pagination.total)}</span> of <span className="font-medium">{pagination.total}</span> results
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => setPagination(prev => ({ ...prev, page: prev.page - 1 }))}
-                  disabled={pagination.page === 1}
-                  className="relative inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 disabled:opacity-50"
-                >
-                  Previous
-                </button>
-                <button
-                  onClick={() => setPagination(prev => ({ ...prev, page: prev.page + 1 }))}
-                  disabled={pagination.page === pagination.totalPages}
-                  className="relative inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 disabled:opacity-50"
-                >
-                  Next
-                </button>
-              </div>
-            </div>
-          </div>
+        {pagination.total > 0 && (
+          <Pagination
+            currentPage={pagination.page}
+            total={pagination.total}
+            pageSize={pagination.limit}
+            onPageChange={(page) => setPagination(prev => ({ ...prev, page }))}
+          />
         )}
       </div>
 
@@ -1070,7 +1053,7 @@ export default function AnnouncementsPage() {
               <div>
                 <span className="text-gray-500 dark:text-gray-400">Sent By:</span>
                 <span className="ml-2 font-medium text-gray-900 dark:text-white">
-                  {typeof viewAnnouncement.createdBy === 'object' ? viewAnnouncement.createdBy.name : 'System'}
+                  {typeof viewAnnouncement.createdBy === 'object' && viewAnnouncement.createdBy?.name ? viewAnnouncement.createdBy.name : '-'}
                 </span>
               </div>
               <div>

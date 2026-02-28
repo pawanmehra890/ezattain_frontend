@@ -14,6 +14,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
 import { navigationItems } from '@/lib/routes';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
+import Pagination from '@/components/Pagination';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import moment from 'moment';
@@ -24,6 +25,9 @@ export default function SheltersPage() {
     const [shelters, setShelters] = useState<Shelter[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
+    const [currentPage, setCurrentPage] = useState(1);
+    const [totalCount, setTotalCount] = useState(0);
+    const PAGE_LIMIT = 10;
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isCredentialsModalOpen, setIsCredentialsModalOpen] = useState(false);
     const [isTokenModalOpen, setIsTokenModalOpen] = useState(false);
@@ -84,9 +88,17 @@ export default function SheltersPage() {
 
     // Fetch shelters and organisations on mount
     useEffect(() => {
-        fetchShelters();
         fetchOrganisations();
     }, []);
+
+    useEffect(() => {
+        const timeoutId = setTimeout(() => {
+            fetchShelters({ page: 1 });
+            setCurrentPage(1);
+        }, searchQuery ? 500 : 0);
+        return () => clearTimeout(timeoutId);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [searchQuery]);
 
     const fetchOrganisations = async () => {
         try {
@@ -101,17 +113,26 @@ export default function SheltersPage() {
         }
     };
 
-    const fetchShelters = async () => {
+    const fetchShelters = async (opts?: { page?: number }) => {
         setIsLoading(true);
+        const page = opts?.page ?? currentPage;
         try {
-            const response = await getShelters();
+            const response = await getShelters({ page, limit: PAGE_LIMIT, search: searchQuery || undefined });
             if (response.error) {
                 toast.error(response.error);
                 return;
             }
             if (response.data?.data) {
-                const sheltersData: Shelter[] = Array.isArray(response.data.data) ? response.data.data as Shelter[] : [response.data.data as Shelter];
-                setShelters(sheltersData);
+                const raw = response.data.data as { data: Shelter[]; total: number; page: number; limit: number };
+                if (raw.data && typeof raw.total === 'number') {
+                    setShelters(raw.data);
+                    setTotalCount(raw.total);
+                    setCurrentPage(raw.page ?? page);
+                } else {
+                    const sheltersData: Shelter[] = Array.isArray(response.data.data) ? response.data.data as Shelter[] : [response.data.data as Shelter];
+                    setShelters(sheltersData);
+                    setTotalCount(sheltersData.length);
+                }
             }
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Failed to fetch shelters');
@@ -120,17 +141,8 @@ export default function SheltersPage() {
         }
     };
 
-    const filteredShelters = shelters.filter(
-        (shelter) =>
-            shelter.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            shelter.city.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            (shelter.state && shelter.state.toLowerCase().includes(searchQuery.toLowerCase())) ||
-            shelter.phone.includes(searchQuery) ||
-            shelter.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            (shelter.dhsid && shelter.dhsid.toLowerCase().includes(searchQuery.toLowerCase())) ||
-            (shelter.zipCode && shelter.zipCode.toLowerCase().includes(searchQuery.toLowerCase())) ||
-            (shelter.email && shelter.email.toLowerCase().includes(searchQuery.toLowerCase()))
-    );
+    // Server-side search: shelters array already filtered by backend
+    const filteredShelters = shelters;
 
     const handleOpenModal = () => {
         // Open in "create" mode
@@ -581,12 +593,13 @@ export default function SheltersPage() {
             });
 
             // Max table width (real-PDF style), centered on page
-            const maxTableWidth = 175;
+            const pageMargin = 10;
+            const maxTableWidth = pageWidth - pageMargin * 2;
             const rawWidths = [15, 35, 15, 20, 25, 20, 20, 35];
             const rawSum = rawWidths.reduce((a, b) => a + b, 0);
             const scale = maxTableWidth / rawSum;
             const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
-            const equalMargin = (pageWidth - maxTableWidth) / 2;
+            const equalMargin = pageMargin;
 
             const tableFontSize = 7;
 
@@ -925,6 +938,16 @@ export default function SheltersPage() {
                         </tbody>
                     </table>
                 </div>
+
+                {/* Pagination */}
+                {totalCount > 0 && (
+                    <Pagination
+                        currentPage={currentPage}
+                        total={totalCount}
+                        pageSize={PAGE_LIMIT}
+                        onPageChange={(page) => { setCurrentPage(page); fetchShelters({ page }); }}
+                    />
+                )}
             </div>
 
             {/* Add / Update Shelter Modal */}

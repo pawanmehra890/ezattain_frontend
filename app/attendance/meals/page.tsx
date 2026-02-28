@@ -150,11 +150,13 @@ export default function MealsPage() {
                     console.error('Failed to fetch facilities:', response.error);
                 } else if (response.data?.data) {
                     const sheltersData: Shelter[] = Array.isArray(response.data.data) ? response.data.data as Shelter[] : [response.data.data as Shelter];
+                    // Deduplicate by _id
+                    const uniqueShelters = Array.from(new Map(sheltersData.map(s => [s._id, s])).values());
 
                     // If user is a shelter or employee, filter to only show their shelter and auto-select it
                     if ((user?.role === 'shelter' || user?.role === 'employee') && user?.shelterId) {
                         // Find shelter by ID from user data
-                        const userShelter = sheltersData.find(
+                        const userShelter = uniqueShelters.find(
                             (shelter) => shelter._id === user.shelterId
                         );
 
@@ -178,7 +180,7 @@ export default function MealsPage() {
                             fetchShelterLogo();
                         } else {
                             // Fallback: try to match by name
-                            const shelterByName = sheltersData.find(
+                            const shelterByName = uniqueShelters.find(
                                 (shelter) => shelter.name.toLowerCase() === user.name.toLowerCase()
                             );
 
@@ -187,12 +189,12 @@ export default function MealsPage() {
                                 setSelectedShelterId(shelterByName._id);
                             } else {
                                 console.warn('Could not find matching shelter for user:', user.name);
-                                setShelters(sheltersData);
+                                setShelters(uniqueShelters);
                             }
                         }
                     } else {
                         // Admin or other roles see all shelters
-                        setShelters(sheltersData);
+                        setShelters(uniqueShelters);
                     }
                 }
             } catch (error) {
@@ -1068,7 +1070,8 @@ export default function MealsPage() {
 
             // Max table width (same as attendance), centered on page
             const isAdmin = user?.role === 'admin';
-            const maxTableWidth = 175;
+            const pageMargin = 10;
+            const maxTableWidth = pageWidth - pageMargin * 2;
             const rawWidthsAdmin = [12, 14, 14, 26, 22, 20, 16, 16, 34];
             const rawWidthsNonAdmin = [14, 15, 15, 34, 23, 20, 18, 32];
             const rawSum = isAdmin ? rawWidthsAdmin.reduce((a, b) => a + b, 0) : rawWidthsNonAdmin.reduce((a, b) => a + b, 0);
@@ -1076,7 +1079,7 @@ export default function MealsPage() {
             const colWidths = isAdmin
                 ? rawWidthsAdmin.map((w) => Math.round(w * scale * 10) / 10)
                 : rawWidthsNonAdmin.map((w) => Math.round(w * scale * 10) / 10);
-            const equalMargin = (pageWidth - maxTableWidth) / 2;
+            const equalMargin = pageMargin;
             const tableFontSize = 7;
 
             const headers = isAdmin
@@ -1196,8 +1199,8 @@ export default function MealsPage() {
                                 {user?.role === 'shelter' || user?.role === 'employee' ? (
                                     // For shelter/employee users, only show their shelter (no "Select" option)
                                     shelters.length > 0 ? (
-                                        shelters.map((shelter) => (
-                                            <option key={shelter._id} value={shelter._id}>
+                                        shelters.map((shelter, i) => (
+                                            <option key={shelter._id || i} value={shelter._id}>
                                                 {shelter.name}
                                             </option>
                                         ))
@@ -1208,8 +1211,8 @@ export default function MealsPage() {
                                     // For admin/other users, show all shelters with "All Shelters" option
                                     <>
                                         <option value="">All Facilities</option>
-                                        {shelters.map((shelter) => (
-                                            <option key={shelter._id} value={shelter._id}>
+                                        {shelters.map((shelter, i) => (
+                                            <option key={shelter._id || i} value={shelter._id}>
                                                 {shelter.name}
                                             </option>
                                         ))}

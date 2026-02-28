@@ -1070,7 +1070,8 @@ export default function MealsPage() {
 
             // Max table width (same as attendance), centered on page
             const isAdmin = user?.role === 'admin';
-            const maxTableWidth = 175;
+            const pageMargin = 10;
+            const maxTableWidth = pageWidth - pageMargin * 2;
             const rawWidthsAdmin = [19, 22, 22, 30, 22, 20, 18, 20, 18, 20];
             const rawWidthsNonAdmin = [19, 22, 22, 35, 22, 18, 22, 18, 25];
             const rawSum = isAdmin ? rawWidthsAdmin.reduce((a, b) => a + b, 0) : rawWidthsNonAdmin.reduce((a, b) => a + b, 0);
@@ -1078,7 +1079,7 @@ export default function MealsPage() {
             const colWidths = isAdmin
                 ? rawWidthsAdmin.map((w) => Math.round(w * scale * 10) / 10)
                 : rawWidthsNonAdmin.map((w) => Math.round(w * scale * 10) / 10);
-            const equalMargin = (pageWidth - maxTableWidth) / 2;
+            const equalMargin = pageMargin;
             const tableFontSize = 7;
 
             const headers = isAdmin

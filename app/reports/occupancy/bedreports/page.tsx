@@ -182,8 +182,9 @@ const BedsReport = () => {
                 });
             });
 
-            const totalTableWidth = 20 + 25 + 25 + 40 + 20 + 25 + 35;
-            const equalMargin = (pageWidth - totalTableWidth) / 2;
+            const pageMargin = 10;
+            const totalTableWidth = pageWidth - pageMargin * 2;
+            const equalMargin = pageMargin;
 
             autoTable(doc, {
                 startY: yPos,
@@ -218,15 +219,15 @@ const BedsReport = () => {
                     overflow: 'linebreak'
                 },
                 margin: { left: equalMargin, right: equalMargin },
-                columnStyles: {
-                    0: { cellWidth: 20, halign: 'center' },
-                    1: { cellWidth: 25, halign: 'left' },
-                    2: { cellWidth: 25, halign: 'left' },
-                    3: { cellWidth: 40, halign: 'left' },
-                    4: { cellWidth: 20, halign: 'center' },
-                    5: { cellWidth: 25, halign: 'center' },
-                    6: { cellWidth: 35, halign: 'left' },
-                },
+                tableWidth: totalTableWidth,
+                columnStyles: (() => {
+                    const rawW = [20, 25, 25, 40, 20, 25, 35];
+                    const rawTotal = rawW.reduce((a, b) => a + b, 0);
+                    const s = totalTableWidth / rawTotal;
+                    const scaled = rawW.map((w) => Math.round(w * s * 10) / 10);
+                    const haligns: ('center' | 'left')[] = ['center', 'left', 'left', 'left', 'center', 'center', 'left'];
+                    return Object.fromEntries(scaled.map((w, i) => [i, { cellWidth: w, halign: haligns[i] }]));
+                })(),
             });
 
             // Add Footer

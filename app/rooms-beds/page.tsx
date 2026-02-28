@@ -9,6 +9,7 @@ import { getRooms, createRoomWithBeds, updateBedStatus, uploadRoomsExcel, delete
 import { type ExtendedClient } from '@/lib/api/clients';
 import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
 import ConfirmationModal from '@/components/ConfirmationModal';
+import Pagination from '@/components/Pagination';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
@@ -22,6 +23,9 @@ export default function RoomsBedsPage() {
   const { user } = useAuth();
   const permissions = getPermissions(user);
   const [rooms, setRooms] = useState<Room[]>([]);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalBeds, setTotalBeds] = useState(0);
+  const PAGE_LIMIT = 10;
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -103,8 +107,12 @@ export default function RoomsBedsPage() {
 
   // Fetch rooms on mount and when filters change
   useEffect(() => {
-    fetchRooms();
+    setCurrentPage(1);
   }, [selectedShelterId, filterRoomNumber, filterStatus]);
+
+  useEffect(() => {
+    fetchRooms();
+  }, [selectedShelterId, filterRoomNumber, filterStatus, currentPage]);
 
   const fetchRooms = async () => {
     setIsLoading(true);
@@ -137,12 +145,13 @@ export default function RoomsBedsPage() {
         }
       }
 
-      const response = await getRooms(Object.keys(filters).length > 0 ? filters : undefined);
+      const response = await getRooms(Object.keys(filters).length > 0 ? { ...filters, page: currentPage, limit: PAGE_LIMIT } : { page: currentPage, limit: PAGE_LIMIT });
       if (response.error) {
         toast.error(response.error);
       } else if (response.data) {
         console.log("response.data", response.data);
-        setRooms(response.data);
+        setRooms(response.data.data);
+        setTotalBeds(response.data.pagination.total);
       }
     } catch (error) {
       toast.error('Failed to fetch rooms');
@@ -159,7 +168,7 @@ export default function RoomsBedsPage() {
     return acc;
   }, {} as Record<number, Room[]>);
 
-  // Flatten all beds into a single array for table display
+  // Flatten all beds into a single array for table display (server already paginated)
   const allBeds = rooms.flatMap((room) =>
     room.beds.map((bed) => ({
       room,
@@ -168,16 +177,8 @@ export default function RoomsBedsPage() {
     }))
   );
 
-  // Sort beds by floor, room number, and bed number
-  allBeds.sort((a, b) => {
-    if (a.room.floor !== b.room.floor) {
-      return a.room.floor - b.room.floor;
-    }
-    if (a.room.roomNumber !== b.room.roomNumber) {
-      return a.room.roomNumber.localeCompare(b.room.roomNumber, undefined, { numeric: true, sensitivity: 'base' });
-    }
-    return a.bed.bedNumber.localeCompare(b.bed.bedNumber, undefined, { numeric: true, sensitivity: 'base' });
-  });
+  // Server-side pagination: use allBeds directly (already paginated from server)
+  const paginatedBeds = allBeds;
 
   const getBedColor = (bed: Bed) => {
     if (bed.status === 'occupied') {
@@ -675,10 +676,23 @@ export default function RoomsBedsPage() {
     try {
       toast.loading('Generating PDF...', { id: 'pdf-export' });
 
-      if (allBeds.length === 0) {
+      if (totalBeds === 0) {
         toast.error('No rooms/beds to export', { id: 'pdf-export' });
         return;
       }
+
+      // Fetch all beds for PDF export (no pagination)
+      const pdfFilters: GetRoomsFilters = { noPagination: true };
+      if (selectedShelterId) pdfFilters.shelterId = selectedShelterId;
+      else if ((user?.role === 'shelter' || user?.role === 'staff') && user?.shelterId) pdfFilters.shelterId = user.shelterId;
+      if (filterRoomNumber.trim()) pdfFilters.room = filterRoomNumber.trim();
+      if (filterStatus === 'Vacant') pdfFilters.status = 'vacant';
+      else if (filterStatus === 'Out of Order') pdfFilters.status = 'out of order';
+      else if (filterStatus === 'Occupied') pdfFilters.status = 'occupied';
+
+      const allDataResponse = await getRooms(pdfFilters);
+      const allRoomsData = allDataResponse.data?.data ?? [];
+      const allBeds = allRoomsData.flatMap((room) => room.beds.map((bed) => ({ room, bed })));
 
       // Create PDF in portrait mode
       const doc = new jsPDF('portrait', 'mm', 'a4');
@@ -773,7 +787,7 @@ export default function RoomsBedsPage() {
       doc.text(`Report type: Rooms & Beds Report`, 20, yPos);
       yPos += 5;
 
-      doc.text(`Total Records: ${allBeds.length}`, 20, yPos);
+      doc.text(`Total Records: ${totalBeds}`, 20, yPos);
 
       const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
       const generatedTextWidth = doc.getTextWidth(generatedText);
@@ -817,9 +831,10 @@ export default function RoomsBedsPage() {
       //   headers.push('Shelter');
       // }
 
-      // Max table width 175mm, centered (same as attendance)
+      // Table spans full page width with 10mm margins on each side
       const isAdmin = user?.role === 'admin';
-      const maxTableWidth = 175;
+      const pageMargin = 10;
+      const maxTableWidth = pageWidth - pageMargin * 2;
       const rawWidthsAdmin = [15, 25, 25, 40, 20, 30, 35];
       const rawWidthsNonAdmin = [15, 25, 25, 40, 20, 30];
       const rawSum = isAdmin ? rawWidthsAdmin.reduce((a, b) => a + b, 0) : rawWidthsNonAdmin.reduce((a, b) => a + b, 0);
@@ -827,7 +842,7 @@ export default function RoomsBedsPage() {
       const colWidths = isAdmin
         ? rawWidthsAdmin.map((w) => Math.round(w * scale * 10) / 10)
         : rawWidthsNonAdmin.map((w) => Math.round(w * scale * 10) / 10);
-      const equalMargin = (pageWidth - maxTableWidth) / 2;
+      const equalMargin = pageMargin;
       const tableFontSize = 7;
 
       const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
@@ -886,7 +901,7 @@ export default function RoomsBedsPage() {
       // Save PDF
       doc.save(filename);
 
-      toast.success(`PDF exported successfully! (${allBeds.length} records)`, { id: 'pdf-export' });
+      toast.success(`PDF exported successfully! (${totalBeds} records)`, { id: 'pdf-export' });
     } catch (err: any) {
       console.error('PDF export error:', err);
       toast.error('Failed to export PDF: ' + (err?.message || 'Unknown error'), { id: 'pdf-export' });
@@ -911,7 +926,7 @@ export default function RoomsBedsPage() {
               </label>
               <select
                 value={selectedShelterId}
-                onChange={(e) => setSelectedShelterId(e.target.value)}
+                onChange={(e) => { setSelectedShelterId(e.target.value); setCurrentPage(1); }}
                 className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               >
                 <option value="">All Facilities</option>
@@ -932,7 +947,7 @@ export default function RoomsBedsPage() {
             <input
               type="text"
               value={filterRoomNumber}
-              onChange={(e) => setFilterRoomNumber(e.target.value)}
+              onChange={(e) => { setFilterRoomNumber(e.target.value); setCurrentPage(1); }}
               placeholder="e.g., 301"
               className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             />
@@ -945,7 +960,7 @@ export default function RoomsBedsPage() {
             </label>
             <select
               value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
+              onChange={(e) => { setFilterStatus(e.target.value); setCurrentPage(1); }}
               className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             >
               <option value="">All Status</option>
@@ -962,6 +977,7 @@ export default function RoomsBedsPage() {
                 setSelectedShelterId('');
                 setFilterRoomNumber('');
                 setFilterStatus('');
+                setCurrentPage(1);
               }}
               className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors whitespace-nowrap"
             >
@@ -989,7 +1005,7 @@ export default function RoomsBedsPage() {
         <div className="flex gap-3">
           <button
             onClick={handleExportPDF}
-            disabled={allBeds.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
+            disabled={totalBeds === 0 || (user?.role === 'admin' && !selectedShelterId)}
             className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
           >
@@ -1053,7 +1069,7 @@ export default function RoomsBedsPage() {
         <div className="text-center py-8 text-gray-500 dark:text-gray-400">Loading rooms...</div>
       ) : (
         <>
-          {allBeds.length > 0 ? (
+          {totalBeds > 0 ? (
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
@@ -1091,7 +1107,8 @@ export default function RoomsBedsPage() {
                     </tr>
                   </thead>
                   <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                    {allBeds.map((item, index) => {
+                    {paginatedBeds.map((item, index) => {
+                      const globalIndex = (currentPage - 1) * PAGE_LIMIT + index + 1;
                       const { room, bed } = item;
                       // Status logic: Occupied if assigned, otherwise use status from API (vacant or out of order)
                       const bedStatus = bed.status === 'occupied'
@@ -1106,9 +1123,9 @@ export default function RoomsBedsPage() {
                       const shelterName = room.shelter?.name || (room.shelterId && shelters.find(s => s._id === room.shelterId)?.name) || '-';
                       console.log("Bed", bed)
                       return (
-                        <tr key={`${room._id}-${bed.bedNumber}-${index}`} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                        <tr key={`${room._id}-${bed.bedNumber}-${globalIndex}`} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                           <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                            {index + 1}
+                            {globalIndex + 1}
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
                             {room.roomNumber}
@@ -1222,6 +1239,15 @@ export default function RoomsBedsPage() {
                   </tbody>
                 </table>
               </div>
+              {/* Pagination */}
+              {totalBeds > PAGE_LIMIT && (
+                <Pagination
+                  currentPage={currentPage}
+                  total={totalBeds}
+                  pageSize={PAGE_LIMIT}
+                  onPageChange={setCurrentPage}
+                />
+              )}
             </div>
           ) : (
             <div className="text-center py-8 text-gray-500 dark:text-gray-400">

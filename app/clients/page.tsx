@@ -1037,7 +1037,8 @@ export default function ClientsPage() {
 
       // Max table width 175mm, centered (same as attendance)
       const isAdmin = user?.role === 'admin';
-      const maxTableWidth = 175;
+      const pageMargin = 10;
+      const maxTableWidth = pageWidth - pageMargin * 2;
       const rawWidthsAdmin = [15, 22, 22, 30, 20, 25, 25, 30];
       const rawWidthsNonAdmin = [15, 22, 22, 30, 20, 25, 30];
       const rawSum = isAdmin ? rawWidthsAdmin.reduce((a, b) => a + b, 0) : rawWidthsNonAdmin.reduce((a, b) => a + b, 0);
@@ -1045,7 +1046,7 @@ export default function ClientsPage() {
       const colWidths = isAdmin
         ? rawWidthsAdmin.map((w) => Math.round(w * scale * 10) / 10)
         : rawWidthsNonAdmin.map((w) => Math.round(w * scale * 10) / 10);
-      const equalMargin = (pageWidth - maxTableWidth) / 2;
+      const equalMargin = pageMargin;
       const tableFontSize = 7;
 
       const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};

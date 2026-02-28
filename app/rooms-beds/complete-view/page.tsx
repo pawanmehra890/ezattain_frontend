@@ -7,6 +7,7 @@ import { getCompleteRoomsData, type CompleteRoomsData, type CompleteRoom, type C
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import { getMe } from '@/lib/api/employees';
 import { useAuth } from '@/contexts/AuthContext';
+import Pagination from '@/components/Pagination';
 import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
 import moment from 'moment';
 import jsPDF from 'jspdf';
@@ -18,6 +19,8 @@ export default function CompleteRoomsViewPage() {
     const [data, setData] = useState<CompleteRoomsData | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
+    const [currentPage, setCurrentPage] = useState(1);
+    const PAGE_LIMIT = 20;
     const [filterFloor, setFilterFloor] = useState<string>('all');
     const [shelters, setShelters] = useState<Shelter[]>([]);
     const [selectedShelterId, setSelectedShelterId] = useState<string>('');
@@ -139,6 +142,29 @@ export default function CompleteRoomsViewPage() {
                 beds: [...room.beds].sort((a, b) => sortBedNumbers(a.bedNumber, b.bedNumber))
             }))
         : [];
+
+    // Precompute flat row data for pagination
+    const allRows = filteredRooms.flatMap((room) =>
+        room.beds.flatMap((bed) => {
+            if (bed.assignmentHistory && bed.assignmentHistory.length > 0) {
+                return bed.assignmentHistory.map((historyEntry, historyIndex) => ({
+                    key: `${room.roomId}-${bed.bedNumber}-${historyIndex}`,
+                    room,
+                    bed,
+                    historyEntry,
+                    hasHistory: true as const,
+                }));
+            }
+            return [{
+                key: `${room.roomId}-${bed.bedNumber}`,
+                room,
+                bed,
+                historyEntry: null,
+                hasHistory: false as const,
+            }];
+        })
+    );
+    const paginatedRows = allRows.slice((currentPage - 1) * PAGE_LIMIT, currentPage * PAGE_LIMIT);
 
     const getStatusBadge = (status: string) => {
         if (status === 'occupied') {
@@ -320,13 +346,14 @@ export default function CompleteRoomsViewPage() {
                 });
             });
 
-            // Max table width 175mm, centered; scale column widths to fit
-            const maxTableWidth = 175;
+            // Table spans full page width with 10mm margins on each side
+            const pageMargin = 10;
+            const maxTableWidth = pageWidth - pageMargin * 2;
             const rawWidths = [20, 25, 25, 40, 20, 25, 35];
             const rawSum = rawWidths.reduce((a, b) => a + b, 0);
             const scale = maxTableWidth / rawSum;
             const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
-            const equalMargin = (pageWidth - maxTableWidth) / 2;
+            const equalMargin = pageMargin;
             const tableFontSize = 7;
 
             const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
@@ -489,7 +516,7 @@ table thead th {
                                 type="text"
                                 placeholder="Search by room, bed, or Client Name..."
                                 value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
+                                onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
                                 className="block w-full pl-10 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                             />
                         </div>
@@ -498,7 +525,7 @@ table thead th {
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Floor</label>
                         <select
                             value={filterFloor}
-                            onChange={(e) => setFilterFloor(e.target.value)}
+                            onChange={(e) => { setFilterFloor(e.target.value); setCurrentPage(1); }}
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         >
                             <option value="all">All Floors</option>
@@ -547,83 +574,40 @@ table thead th {
                                 </tr>
                             </thead>
                             <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                                {(() => {
-                                    let serialNumber = 0;
-                                    return filteredRooms
-                                        .flatMap((room) =>
-                                            room.beds.flatMap((bed) => {
-                                                // If bed has assignment history, create a row for each history entry
-                                                if (bed.assignmentHistory && bed.assignmentHistory.length > 0) {
-                                                    return bed.assignmentHistory.map((historyEntry, historyIndex) => {
-                                                        serialNumber++;
-                                                        return (
-                                                            <tr
-                                                                key={`${room.roomId}-${bed.bedNumber}-${historyIndex}`}
-                                                                className={`hover:bg-gray-50 dark:hover:bg-gray-700 ${bed.status === 'occupied' ? 'bg-red-50 dark:bg-red-900/10' : ''
-                                                                    }`}
-                                                            >
-                                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                                    {serialNumber}
-                                                                </td>
-                                                                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
-                                                                    {room.roomNumber}
-                                                                </td>
-                                                                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
-                                                                    {bed.bedNumber}
-                                                                </td>
-                                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                                                                    {historyEntry.clientName || '-'}
-                                                                </td>
-                                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                                    {room.floor}
-                                                                </td>
-                                                                <td className="px-6 py-4 whitespace-nowrap">
-                                                                    {getStatusBadge(bed.status)}
-                                                                </td>
-                                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                                                                    {historyEntry.assignedAt
-                                                                        ? moment(historyEntry.assignedAt).format('MM/DD/YYYY HH:mm:ss')
-                                                                        : '-'}
-                                                                </td>
-                                                            </tr>
-                                                        );
-                                                    });
-                                                } else {
-                                                    // If no assignment history, show one row with bed info and empty history fields
-                                                    serialNumber++;
-                                                    return (
-                                                        <tr
-                                                            key={`${room.roomId}-${bed.bedNumber}`}
-                                                            className={`hover:bg-gray-50 dark:hover:bg-gray-700 ${bed.status === 'occupied' ? 'bg-red-50 dark:bg-red-900/10' : ''
-                                                                }`}
-                                                        >
-                                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                                {serialNumber}
-                                                            </td>
-                                                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
-                                                                {room.roomNumber}
-                                                            </td>
-                                                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
-                                                                {bed.bedNumber}
-                                                            </td>
-                                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                                                                {bed.assignedClientName || bed.assignedUser?.name || '-'}
-                                                            </td>
-                                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                                {room.floor}
-                                                            </td>
-                                                            <td className="px-6 py-4 whitespace-nowrap">
-                                                                {getStatusBadge(bed.status)}
-                                                            </td>
-                                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                                                                -
-                                                            </td>
-                                                        </tr>
-                                                    );
-                                                }
-                                            })
-                                        );
-                                })()}
+                                {paginatedRows.map((row, index) => {
+                                    const serialNumber = (currentPage - 1) * PAGE_LIMIT + index + 1;
+                                    const { room, bed, historyEntry, hasHistory } = row;
+                                    return (
+                                        <tr
+                                            key={row.key}
+                                            className={`hover:bg-gray-50 dark:hover:bg-gray-700 ${bed.status === 'occupied' ? 'bg-red-50 dark:bg-red-900/10' : ''}`}
+                                        >
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {serialNumber}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                                                {room.roomNumber}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                                                {bed.bedNumber}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                                                {hasHistory ? (historyEntry!.clientName || '-') : (bed.assignedClientName || bed.assignedUser?.name || '-')}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {room.floor}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap">
+                                                {getStatusBadge(bed.status)}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                                                {hasHistory && historyEntry!.assignedAt
+                                                    ? moment(historyEntry!.assignedAt).format('MM/DD/YYYY HH:mm:ss')
+                                                    : '-'}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
                             </tbody>
                         </table>
                     </div>

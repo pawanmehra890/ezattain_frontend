@@ -8,8 +8,13 @@ import { getDepartments, syncDepartments } from '@/lib/api/departments';
 import { getShelters } from '@/lib/api/shelters';
 import Modal from '@/components/Modal';
 import { useAuth } from '@/contexts/AuthContext';
+import Pagination from '@/components/Pagination';
 import { getPermissions } from '@/lib/permissions';
 import { formatDateMDY } from '@/lib/utils/date';
+import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import moment from 'moment';
 
 interface DeviceStatus {
     series: string;
@@ -23,6 +28,9 @@ export default function MachinesPage() {
     const permissions = getPermissions(user);
     const [devices, setDevices] = useState<Device[]>([]);
     const [isLoading, setIsLoading] = useState(false);
+    const [currentPage, setCurrentPage] = useState(1);
+    const [totalDevices, setTotalDevices] = useState(0);
+    const PAGE_LIMIT = 15;
     const [deviceStatuses, setDeviceStatuses] = useState<Record<string, DeviceStatus>>({});
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
@@ -31,7 +39,7 @@ export default function MachinesPage() {
     const [error, setError] = useState<string | null>(null);
     const [updateError, setUpdateError] = useState<string | null>(null);
     const [selectedDevice, setSelectedDevice] = useState<Device | null>(null);
-    const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([]);
+    const [departments, setDepartments] = useState<Array<{ id: number; name: string; parentId?: number | string }>>([]);
     const [shelters, setShelters] = useState<Array<{ _id: string; name: string; customerId?: number }>>([]);
     const [selectedShelterId, setSelectedShelterId] = useState<string>('');
     const [formData, setFormData] = useState<AddDeviceRequest>({
@@ -83,23 +91,24 @@ export default function MachinesPage() {
         initializeData();
     }, [user?.role, user?.shelterId]);
 
-    // Fetch devices when shelter filter changes
+    // Fetch devices when shelter filter or page changes
     useEffect(() => {
         fetchDevices();
-    }, [selectedShelterId]);
+    }, [selectedShelterId, currentPage]);
 
     const fetchDevices = async () => {
         setIsLoading(true);
         try {
             // Use shelterId from filter, or user's shelterId for shelter users
             const shelterIdToUse = selectedShelterId || (user?.role === 'shelter' && user?.shelterId ? user.shelterId : undefined);
-            const response = await getDevices(shelterIdToUse);
+            const response = await getDevices(shelterIdToUse, currentPage, PAGE_LIMIT);
             if (response.error) {
                 toast.error(response.error);
                 return;
             }
             if (response.data?.data) {
                 setDevices(response.data.data);
+                setTotalDevices(response.data.pagination?.total ?? response.data.data.length);
             }
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Failed to fetch devices');
@@ -108,21 +117,14 @@ export default function MachinesPage() {
         }
     };
 
-    const fetchDepartments = async () => {
+    const fetchDepartments = async (shelterId?: string) => {
         try {
-            const response = await getDepartments({});
+            const response = await getDepartments(shelterId ? { shelterId } : {});
             if (response.data && response.data.data) {
-                // Use all departments (including child departments)
-                const allDepartments = response.data.data.map((dept: any) => ({
-                    id: dept.id,
-                    name: dept.name,
-                }));
-
                 // Deduplicate departments based on ID
                 const uniqueDepartments = Array.from(
                     new Map(response.data.data.map((dept: any) => [dept.id, dept])).values()
                 );
-
                 setDepartments(uniqueDepartments);
             }
         } catch (err) {
@@ -192,6 +194,8 @@ export default function MachinesPage() {
         });
         setUpdateError(null);
         setIsUpdateModalOpen(true);
+        // Fetch departments scoped to this device's facility
+        fetchDepartments(shelterId || undefined);
     };
 
     const handleCloseUpdateModal = () => {
@@ -388,6 +392,139 @@ export default function MachinesPage() {
         }
     };
 
+    const exportPDF = async () => {
+        try {
+            toast.loading('Generating PDF...', { id: 'pdf-export' });
+
+            if (totalDevices === 0) {
+                toast.error('No devices to export', { id: 'pdf-export' });
+                return;
+            }
+
+            // Fetch all devices for export (no pagination limit)
+            const shelterIdToUse = selectedShelterId || (user?.role === 'shelter' && user?.shelterId ? user.shelterId : undefined);
+            const allResponse = await getDevices(shelterIdToUse, 1, 10000);
+            const allDevices = allResponse.data?.data ?? devices;
+
+            const doc = new jsPDF('landscape', 'mm', 'a4');
+            const pageWidth = doc.internal.pageSize.getWidth();
+            const pageHeight = doc.internal.pageSize.getHeight();
+            const generatedByName = user?.name || 'Admin';
+
+            const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
+                doc,
+                user,
+                reportTitle: 'Devices Report',
+                pageWidth,
+                pageHeight,
+                headerY: 15,
+                hideAdminLogo: true,
+                selectedShelterId: selectedShelterId || undefined,
+            });
+
+            const organizationName = currentShelter?.name || 'Ezattain';
+
+            const rightMargin = 20;
+            let yPos = headerYPos;
+            doc.setFontSize(8);
+            doc.setFont('helvetica', 'normal');
+
+            const reportTypeText = 'Report type: Devices Report';
+            doc.text(reportTypeText, pageWidth - rightMargin - doc.getTextWidth(reportTypeText), yPos);
+            yPos += 5;
+
+            const totalText = `Total Records: ${allDevices.length}`;
+            doc.text(totalText, pageWidth - rightMargin - doc.getTextWidth(totalText), yPos);
+            yPos += 5;
+
+            const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
+            doc.text(generatedText, pageWidth - rightMargin - doc.getTextWidth(generatedText), yPos);
+            yPos += 5;
+
+            const generatedByText = `Generated by: ${generatedByName}`;
+            doc.text(generatedByText, pageWidth - rightMargin - doc.getTextWidth(generatedByText), yPos);
+            yPos += 8;
+
+            const headers = ['#', 'Series', 'Name', 'Type', 'Model', 'Location', 'Device Type', 'Facility', 'Status', 'Created At'];
+
+            const tableData = allDevices.map((device, index) => {
+                const statusEntry = deviceStatuses[device.series];
+                const statusText = statusEntry
+                    ? (statusEntry.isLoading ? 'Loading...' : statusEntry.statusText)
+                    : 'Unknown';
+                const facilityName = device.shelterName || (() => {
+                    const s = shelters.find(s => s.customerId === device.customerId || s._id === device.customerId?.toString());
+                    return s ? s.name : `Customer ID: ${device.customerId}`;
+                })();
+                return [
+                    index + 1,
+                    device.series,
+                    device.name,
+                    getDeviceTypeLabel(device.type),
+                    device.modelname || '-',
+                    device.location || '-',
+                    device.machineType || '-',
+                    facilityName,
+                    statusText,
+                    device.createdAt ? formatDateMDY(device.createdAt) : '-',
+                ];
+            });
+
+            autoTable(doc, {
+                startY: yPos,
+                head: [headers],
+                body: tableData,
+                theme: 'grid',
+                tableWidth: pageWidth - 20,
+                margin: { left: 10, right: 10, bottom: 25 },
+                headStyles: {
+                    fillColor: [12, 95, 242],
+                    textColor: [255, 255, 255],
+                    fontStyle: 'bold',
+                    fontSize: 7,
+                    lineColor: [229, 231, 235],
+                    lineWidth: 0.5,
+                    cellPadding: 2,
+                },
+                bodyStyles: {
+                    fillColor: [255, 255, 255],
+                    textColor: [75, 85, 99],
+                    fontSize: 7,
+                    lineColor: [229, 231, 235],
+                    lineWidth: 0.5,
+                    cellPadding: 2,
+                },
+                alternateRowStyles: { fillColor: [255, 255, 255] },
+                styles: {
+                    fontSize: 7,
+                    cellPadding: 2,
+                    overflow: 'linebreak',
+                },
+                columnStyles: (() => {
+                    const machinesTableWidth = pageWidth - 20;
+                    const rawW = [8, 28, 28, 22, 22, 28, 22, 35, 18, 22];
+                    const rawTotal = rawW.reduce((a, b) => a + b, 0);
+                    const s = machinesTableWidth / rawTotal;
+                    const scaled = rawW.map((w) => Math.round(w * s * 10) / 10);
+                    return Object.fromEntries(scaled.map((w, i) => [i, { cellWidth: w }]));
+                })(),
+            });
+
+            addPDFFooter(doc, {
+                organizationName,
+                reportType: 'Devices Report',
+                format: 'column',
+            });
+
+            const filename = `devices-report-${moment().format('YYYYMMDD-HHmmss')}.pdf`;
+            doc.save(filename);
+            toast.success(`PDF exported successfully! (${allDevices.length} records)`, { id: 'pdf-export' });
+        } catch (err: any) {
+            console.error('PDF export error:', err);
+            toast.error('Failed to export PDF: ' + (err?.message || 'Unknown error'), { id: 'pdf-export' });
+        }
+    };
+
     return (
         <div>
             <div className="mb-6">
@@ -405,7 +542,7 @@ export default function MachinesPage() {
                             </label>
                             <select
                                 value={selectedShelterId}
-                                onChange={(e) => setSelectedShelterId(e.target.value)}
+                                onChange={(e) => { setSelectedShelterId(e.target.value); setCurrentPage(1); }}
                                 className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                             >
                                 <option value="">All Facilities</option>
@@ -419,7 +556,7 @@ export default function MachinesPage() {
                     )}
                     {selectedShelterId && (
                         <button
-                            onClick={() => setSelectedShelterId('')}
+                            onClick={() => { setSelectedShelterId(''); setCurrentPage(1); }}
                             className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors whitespace-nowrap"
                         >
                             Reset Filter
@@ -431,17 +568,29 @@ export default function MachinesPage() {
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
                 <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                     <div className="flex-1" />
-                    {permissions.canAddDevice && (
+                    <div className="flex items-center gap-2">
                         <button
-                            onClick={handleOpenModal}
-                            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+                            onClick={exportPDF}
+                            disabled={isLoading || totalDevices === 0}
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                             </svg>
-                            Add Device
+                            Export PDF
                         </button>
-                    )}
+                        {permissions.canAddDevice && (
+                            <button
+                                onClick={handleOpenModal}
+                                className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+                            >
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                                </svg>
+                                Add Device
+                            </button>
+                        )}
+                    </div>
                 </div>
 
                 <div className="overflow-x-auto">
@@ -511,7 +660,7 @@ export default function MachinesPage() {
                                     return (
                                         <tr key={device._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                {index + 1}
+                                                {(currentPage - 1) * PAGE_LIMIT + index + 1}
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                                                 {device.series}
@@ -632,6 +781,15 @@ export default function MachinesPage() {
                         </tbody>
                     </table>
                 </div>
+                {/* Pagination */}
+                {totalDevices > PAGE_LIMIT && (
+                    <Pagination
+                        currentPage={currentPage}
+                        total={totalDevices}
+                        pageSize={PAGE_LIMIT}
+                        onPageChange={setCurrentPage}
+                    />
+                )}
             </div>
 
             {/* Add Device Modal */}
@@ -932,7 +1090,7 @@ export default function MachinesPage() {
                                     No departments found. Please sync departments and try again.
                                 </p>
                             ) : (
-                                departments.map((dept) => {
+                                departments.filter((dept) => dept.parentId).map((dept) => {
                                     const checked = (updateFormData.departmentIds || []).includes(dept.id);
                                     return (
                                         <label

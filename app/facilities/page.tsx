@@ -14,6 +14,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
 import { navigationItems } from '@/lib/routes';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
+import Pagination from '@/components/Pagination';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import moment from 'moment';
@@ -616,12 +617,13 @@ export default function SheltersPage() {
             });
 
             // Max table width (real-PDF style), centered on page
-            const maxTableWidth = 175;
+            const pageMargin = 10;
+            const maxTableWidth = pageWidth - pageMargin * 2;
             const rawWidths = [15, 35, 15, 20, 25, 20, 20, 35];
             const rawSum = rawWidths.reduce((a, b) => a + b, 0);
             const scale = maxTableWidth / rawSum;
             const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
-            const equalMargin = (pageWidth - maxTableWidth) / 2;
+            const equalMargin = pageMargin;
 
             const tableFontSize = 7;
 
@@ -981,51 +983,13 @@ export default function SheltersPage() {
                 </div>
 
                 {/* Pagination */}
-                {totalCount > PAGE_LIMIT && (
-                    <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex items-center justify-between">
-                        <p className="text-sm text-gray-600 dark:text-gray-400">
-                            Showing {((currentPage - 1) * PAGE_LIMIT) + 1}–{Math.min(currentPage * PAGE_LIMIT, totalCount)} of {totalCount}
-                        </p>
-                        <div className="flex items-center gap-1">
-                            <button
-                                onClick={() => fetchShelters({ page: currentPage - 1 })}
-                                disabled={currentPage === 1 || isLoading}
-                                className="px-3 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
-                            >
-                                Previous
-                            </button>
-
-                            {Array.from({ length: Math.ceil(totalCount / PAGE_LIMIT) }, (_, i) => i + 1)
-                                .filter(p => p === 1 || p === Math.ceil(totalCount / PAGE_LIMIT) || Math.abs(p - currentPage) <= 1)
-                                .reduce<(number | '...')[]>((acc, p, idx, arr) => {
-                                    if (idx > 0 && p - (arr[idx - 1] as number) > 1) acc.push('...');
-                                    acc.push(p);
-                                    return acc;
-                                }, [])
-                                .map((p, idx) =>
-                                    p === '...' ? (
-                                        <span key={`ellipsis-${idx}`} className="px-2 text-gray-400">…</span>
-                                    ) : (
-                                        <button
-                                            key={p}
-                                            onClick={() => fetchShelters({ page: p as number })}
-                                            disabled={isLoading}
-                                            className={`px-3 py-1.5 text-sm rounded-md border ${currentPage === p ? 'bg-blue-600 border-blue-600 text-white' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'} disabled:cursor-not-allowed`}
-                                        >
-                                            {p}
-                                        </button>
-                                    )
-                                )}
-
-                            <button
-                                onClick={() => fetchShelters({ page: currentPage + 1 })}
-                                disabled={currentPage === Math.ceil(totalCount / PAGE_LIMIT) || isLoading}
-                                className="px-3 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
-                            >
-                                Next
-                            </button>
-                        </div>
-                    </div>
+                {totalCount > 0 && (
+                    <Pagination
+                        currentPage={currentPage}
+                        total={totalCount}
+                        pageSize={PAGE_LIMIT}
+                        onPageChange={(page) => fetchShelters({ page })}
+                    />
                 )}
             </div>
 
