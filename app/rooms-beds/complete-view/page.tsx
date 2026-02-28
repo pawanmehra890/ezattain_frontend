@@ -144,15 +144,18 @@ export default function CompleteRoomsViewPage() {
         : [];
 
     // Precompute flat row data for pagination
-    const allRows = filteredRooms.flatMap((room) =>
-        room.beds.flatMap((bed) => {
+    type RowWithHistory = { key: string; room: CompleteRoom; bed: CompleteRoomBed; historyEntry: AssignmentHistoryEntry; hasHistory: true };
+    type RowWithoutHistory = { key: string; room: CompleteRoom; bed: CompleteRoomBed; historyEntry: null; hasHistory: false };
+    type FlatRow = RowWithHistory | RowWithoutHistory;
+    const allRows: FlatRow[] = filteredRooms.flatMap((room) =>
+        room.beds.flatMap((bed): FlatRow[] => {
             if (bed.assignmentHistory && bed.assignmentHistory.length > 0) {
-                return bed.assignmentHistory.map((historyEntry, historyIndex) => ({
+                return bed.assignmentHistory.map((historyEntry, historyIndex): RowWithHistory => ({
                     key: `${room.roomId}-${bed.bedNumber}-${historyIndex}`,
                     room,
                     bed,
                     historyEntry,
-                    hasHistory: true as const,
+                    hasHistory: true,
                 }));
             }
             return [{
@@ -160,7 +163,7 @@ export default function CompleteRoomsViewPage() {
                 room,
                 bed,
                 historyEntry: null,
-                hasHistory: false as const,
+                hasHistory: false,
             }];
         })
     );
