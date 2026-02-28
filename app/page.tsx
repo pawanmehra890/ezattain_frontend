@@ -21,7 +21,7 @@ export default function Home() {
       if (isAuthenticated) {
         router.replace(routes.dashboard);
       } else {
-        router.replace(routes.login);
+        router.replace('/home');
       }
     }
   }, [isAuthenticated, pathname, router]);
