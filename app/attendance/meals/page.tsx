@@ -21,6 +21,7 @@ export default function MealsPage() {
     const { user } = useAuth();
     const [records, setRecords] = useState<AttendanceRecord[]>([]);
     const [isLoading, setIsLoading] = useState(false);
+    const [isExportingPDF, setIsExportingPDF] = useState(false);
     const [isSyncing, setIsSyncing] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [totalRecords, setTotalRecords] = useState(0);
@@ -133,7 +134,7 @@ export default function MealsPage() {
     // Control when export is allowed (after a successful search with results)
     const [canExport, setCanExport] = useState(false);
     // Track if user has clicked Search at least once
-    const [hasSearched, setHasSearched] = useState(false);
+    const [hasSearched, setHasSearched] = useState(true);
 
     // State for shelter and bed filters
     const [shelters, setShelters] = useState<Shelter[]>([]);
@@ -145,7 +146,7 @@ export default function MealsPage() {
     useEffect(() => {
         const fetchShelters = async () => {
             try {
-                const response = await getShelters();
+                const response = await getShelters({ noPagination: true });
                 if (response.error) {
                     console.error('Failed to fetch facilities:', response.error);
                 } else if (response.data?.data) {
@@ -345,6 +346,17 @@ export default function MealsPage() {
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [currentPage, pageSize, selectedShelterId, filters.remark]);
+
+    // Auto-fetch on filter changes with debounce
+    useEffect(() => {
+        if (isInitialMount.current) return;
+        const timeoutId = setTimeout(() => {
+            setCurrentPage(1);
+            fetchRecords();
+        }, 500);
+        return () => clearTimeout(timeoutId);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [filters]);
 
     const fetchRecords = async () => {
         setIsLoading(true);
@@ -831,7 +843,7 @@ export default function MealsPage() {
 
     const handleExportPDF = async () => {
         try {
-            setIsLoading(true);
+            setIsExportingPDF(true);
             toast.loading('Generating PDF...', { id: 'pdf-export' });
 
             // Validate dates before making API call
@@ -841,13 +853,13 @@ export default function MealsPage() {
 
                 if (!startDate.isValid() || !endDate.isValid()) {
                     toast.error('Please enter valid dates in MM-DD-YYYY format', { id: 'pdf-export' });
-                    setIsLoading(false);
+                    setIsExportingPDF(false);
                     return;
                 }
 
                 if (endDate.isBefore(startDate)) {
                     toast.error('End date must be after start date', { id: 'pdf-export' });
-                    setIsLoading(false);
+                    setIsExportingPDF(false);
                     return;
                 }
             }
@@ -867,7 +879,7 @@ export default function MealsPage() {
 
             if (response.error) {
                 toast.error(response.error, { id: 'pdf-export' });
-                setIsLoading(false);
+                setIsExportingPDF(false);
                 return;
             }
 
@@ -875,7 +887,7 @@ export default function MealsPage() {
 
             if (allRecords.length === 0) {
                 toast.error('No records to export', { id: 'pdf-export' });
-                setIsLoading(false);
+                setIsExportingPDF(false);
                 return;
             }
 
@@ -997,25 +1009,33 @@ export default function MealsPage() {
                 ? 'Ezattain'
                 : (currentShelter?.name || selectedShelter?.name || 'Ezattain');
 
-            // Report details section - small text, real-PDF style (same as attendance)
+            // Report details section - right-aligned to match table right edge (same as attendance)
+            const rightMargin = 10;
             let yPos = headerYPos;
             doc.setFontSize(8);
             doc.setFont('helvetica', 'normal');
 
-            doc.text(`Report type: Meals Report`, 20, yPos);
+            const reportTypeText = `Report type: Meals Report`;
+            doc.text(reportTypeText, pageWidth - rightMargin - doc.getTextWidth(reportTypeText), yPos);
             yPos += 5;
 
-            doc.text(`Date Range: ${startDateFormatted} - ${endDateFormatted}`, 20, yPos);
-            yPos += 5;
+            const hasDateRange = filters.startdate && filters.enddate && startDateFormatted !== 'N/A' && endDateFormatted !== 'N/A';
+            if (hasDateRange) {
+                const dateRangeText = `Date Range: ${startDateFormatted} - ${endDateFormatted}`;
+                doc.text(dateRangeText, pageWidth - rightMargin - doc.getTextWidth(dateRangeText), yPos);
+                yPos += 5;
+            }
 
-            doc.text(`Total Records: ${allRecords.length}`, 20, yPos);
+            const totalRecordsText = `Total Records: ${allRecords.length}`;
+            doc.text(totalRecordsText, pageWidth - rightMargin - doc.getTextWidth(totalRecordsText), yPos);
+            yPos += 5;
 
             const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
-            const generatedTextWidth = doc.getTextWidth(generatedText);
-            doc.text(generatedText, pageWidth - 20 - generatedTextWidth, yPos);
+            doc.text(generatedText, pageWidth - rightMargin - doc.getTextWidth(generatedText), yPos);
             yPos += 5;
 
-            doc.text(`Generated by: ${generatedByName}`, 20, yPos);
+            const generatedByText = `Generated by: ${generatedByName}`;
+            doc.text(generatedByText, pageWidth - rightMargin - doc.getTextWidth(generatedByText), yPos);
             yPos += 8;
 
             // Prepare table data - matching the mock-up format
@@ -1050,48 +1070,30 @@ export default function MealsPage() {
                     record.assignedRoomNumber || '-', // Room number
                     record.assignedBedNumber || '-', // Bed number
                     clientName, // Client Name
-                ];
-
-                // Add shelter name for admin users
-                const isAdmin = user?.role === 'admin';
-                if (isAdmin) {
-                    baseRow.push(record.shelterName || '-'); // Shelter
-                }
-
-                baseRow.push(
                     formattedDate, // Arrival Date
                     formattedTime, // Arrival Time
                     displayDeviceType, // Device Type
                     modeDisplay, // Mode
-                );
+                ];
 
                 return baseRow;
             });
 
-            // Max table width (same as attendance), centered on page
-            const isAdmin = user?.role === 'admin';
+            // Max table width, centered on page
             const pageMargin = 10;
             const maxTableWidth = pageWidth - pageMargin * 2;
-            const rawWidthsAdmin = [12, 14, 14, 26, 22, 20, 16, 16, 34];
-            const rawWidthsNonAdmin = [14, 15, 15, 34, 23, 20, 18, 32];
-            const rawSum = isAdmin ? rawWidthsAdmin.reduce((a, b) => a + b, 0) : rawWidthsNonAdmin.reduce((a, b) => a + b, 0);
+            const rawWidths = [14, 15, 15, 34, 23, 20, 18, 32];
+            const rawSum = rawWidths.reduce((a, b) => a + b, 0);
             const scale = maxTableWidth / rawSum;
-            const colWidths = isAdmin
-                ? rawWidthsAdmin.map((w) => Math.round(w * scale * 10) / 10)
-                : rawWidthsNonAdmin.map((w) => Math.round(w * scale * 10) / 10);
+            const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
             const equalMargin = pageMargin;
             const tableFontSize = 7;
 
-            const headers = isAdmin
-                ? [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Facility', 'Arrival Date', 'Arrival Time', 'Device Type', 'Mode']]
-                : [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Arrival Date', 'Arrival Time', 'Device Type', 'Mode']];
+            const headers = [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Arrival Date', 'Arrival Time', 'Device Type', 'Mode']];
 
-            const columnStylesAdmin: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
-            const columnStylesNonAdmin: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
+            const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
             colWidths.forEach((w, i) => {
-                const style = { cellWidth: w, halign: (i === 3 || (isAdmin && i === 4) ? 'left' : 'center') as 'left' | 'center' };
-                if (isAdmin) columnStylesAdmin[i] = style;
-                else columnStylesNonAdmin[i] = style;
+                columnStyles[i] = { cellWidth: w, halign: i === 3 ? 'left' : 'center' };
             });
 
             autoTable(doc, {
@@ -1126,7 +1128,7 @@ export default function MealsPage() {
                     lineWidth: 0.5,
                     overflow: 'linebreak',
                 },
-                columnStyles: isAdmin ? columnStylesAdmin : columnStylesNonAdmin,
+                columnStyles: columnStyles,
             });
 
             addPDFFooter(doc, {
@@ -1146,7 +1148,7 @@ export default function MealsPage() {
             console.error('PDF export error:', err);
             toast.error('Failed to export PDF: ' + (err?.message || 'Unknown error'), { id: 'pdf-export' });
         } finally {
-            setIsLoading(false);
+            setIsExportingPDF(false);
         }
     };
 
@@ -1154,7 +1156,7 @@ export default function MealsPage() {
         <div>
             <div className="mb-6 flex items-center justify-between">
                 <div>
-                    <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Meals Management</h1>
+                    <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Meals Punch-in</h1>
                     <p className="text-gray-600 dark:text-gray-400">View and filter client attendance records</p>
                 </div>
                 {/* {selectedShelterLogo && (
@@ -1366,21 +1368,12 @@ export default function MealsPage() {
                             </svg>
                             Reset
                         </button>
-                        <button
-                            onClick={handleApplyFilters}
-                            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
-                        >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                            </svg>
-                            Search
-                        </button>
                         {hasSearched && (
                             <button
                                 onClick={handleExportPDF}
-                                disabled={isLoading || !canExport || (user?.role === 'admin' && !selectedShelterId)}
+                                disabled={isExportingPDF || !canExport || (user?.role === 'admin' && !selectedShelterId)}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                title={user?.role === 'admin' && !selectedShelterId ? 'Please select a facility first' : 'Export Attendance Report as PDF'}
+                                title={user?.role === 'admin' && !selectedShelterId ? 'Please select a facility first' : 'Export Meals Report as PDF'}
                             >
                                 <svg
                                     className="w-4 h-4"
@@ -1395,7 +1388,7 @@ export default function MealsPage() {
                                         d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
                                     />
                                 </svg>
-                                {isLoading ? 'Exporting...' : 'Exporting PDF'}
+                                {isExportingPDF ? 'Exporting...' : 'Export PDF'}
                             </button>
                         )}
                     </div>

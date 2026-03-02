@@ -93,7 +93,7 @@ export default function AttendancePage() {
   // Control when export is allowed (after a successful search with results)
   const [canExport, setCanExport] = useState(false);
   // Track if user has clicked Search at least once
-  const [hasSearched, setHasSearched] = useState(false);
+  const [hasSearched, setHasSearched] = useState(true);
 
   // State for shelter and bed filters
   const [shelters, setShelters] = useState<Shelter[]>([]);
@@ -117,6 +117,18 @@ export default function AttendancePage() {
   useEffect(() => {
     fetchShelters();
   }, [user?.role, user?.name, user?.shelterId]);
+
+  // Auto-select shelter for shelter/employee users once shelters are loaded
+  useEffect(() => {
+    if ((user?.role === 'shelter' || user?.role === 'employee') && shelters.length > 0 && !selectedShelterId) {
+      const myShelter = user?.shelterId
+        ? shelters.find((s) => s._id === user.shelterId)
+        : shelters[0];
+      if (myShelter) {
+        setSelectedShelterId(myShelter._id);
+      }
+    }
+  }, [shelters, user?.role, user?.shelterId]);
 
   // Fetch rooms and logo when shelter is selected
   useEffect(() => {
@@ -270,6 +282,17 @@ export default function AttendancePage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentPage, pageSize, selectedShelterId]);
+
+  // Auto-fetch on filter changes with debounce for text inputs
+  useEffect(() => {
+    if (isInitialMount.current) return;
+    const timeoutId = setTimeout(() => {
+      setCurrentPage(1);
+      fetchRecords();
+    }, 500);
+    return () => clearTimeout(timeoutId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters]);
 
   const fetchRecords = async () => {
     setIsLoading(true);
@@ -918,8 +941,8 @@ export default function AttendancePage() {
         ? 'Ezattain'
         : (currentShelter?.name || selectedShelter?.name || 'Ezattain');
 
-      // Report details section – right-aligned; hide Date Range if not selected
-      const rightMargin = 20;
+      // Report details section – right-aligned to match table right edge; hide Date Range if not selected
+      const rightMargin = 10;
       let yPos = headerYPos;
       doc.setFontSize(8);
       doc.setFont('helvetica', 'normal');
@@ -985,10 +1008,10 @@ export default function AttendancePage() {
         ];
 
         // Add shelter name for admin users
-        const isAdmin = user?.role === 'admin';
-        if (isAdmin) {
-          baseRow.push(record.shelterName || '-'); // Shelter
-        }
+        // const isAdmin = user?.role === 'admin';
+        // if (isAdmin) {
+        //   baseRow.push(record.shelterName || '-'); // Shelter
+        // }
 
         baseRow.push(
           arriveDate, // Arr Date
@@ -1005,8 +1028,8 @@ export default function AttendancePage() {
       const isAdmin = user?.role === 'admin';
       const pageMargin = 10;
       const maxTableWidth = pageWidth - pageMargin * 2; // mm
-      const rawWidthsAdmin = [19, 22, 22, 30, 22, 20, 18, 20, 18, 20];
-      const rawWidthsNonAdmin = [19, 22, 22, 35, 22, 18, 22, 18, 25];
+      const rawWidthsAdmin = [15, 22, 22, 40, 22, 20, 22, 20, 25];
+      const rawWidthsNonAdmin = [15, 22, 22, 40, 22, 20, 22, 20, 25];
       const rawSum = isAdmin ? rawWidthsAdmin.reduce((a, b) => a + b, 0) : rawWidthsNonAdmin.reduce((a, b) => a + b, 0);
       const scale = maxTableWidth / rawSum;
       const tableWidth = maxTableWidth;
@@ -1019,7 +1042,7 @@ export default function AttendancePage() {
 
       // Prepare headers based on admin role
       const headers = isAdmin
-        ? [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Shelter', 'Arrival Date', 'Arrival Time', 'Departure Date', 'Departure Time', 'Mode']]
+        ? [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Arrival Date', 'Arrival Time', 'Departure Date', 'Departure Time', 'Mode']]
         : [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Arrival Date', 'Arrival Time', 'Departure Date', 'Departure Time', 'Mode']];
 
       // Add table: small text, max width, centered
@@ -1231,13 +1254,13 @@ export default function AttendancePage() {
                 Device Type
               </label>
               <select
-                value={filters.machineType || ''}
-                onChange={(e) => handleFilterChange('machineType', e.target.value)}
+                value={filters.checkIn === true ? 'true' : filters.checkIn === false ? 'false' : ''}
+                onChange={(e) => handleFilterChange('checkIn', e.target.value === '' ? undefined : e.target.value === 'true')}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               >
                 <option value="">All Types</option>
-                <option value="arrival">Arrival</option>
-                <option value="departure">Departure</option>
+                <option value="true">Arrival</option>
+                <option value="false">Departure</option>
               </select>
             </div>
 
@@ -1274,15 +1297,6 @@ export default function AttendancePage() {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
               </svg>
               Reset
-            </button>
-            <button
-              onClick={handleApplyFilters}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-              Search
             </button>
             {hasSearched && (
               <button

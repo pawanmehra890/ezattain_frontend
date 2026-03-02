@@ -989,7 +989,7 @@ export default function ClientsPage() {
         : (currentShelter?.name || 'Ezattain');
 
       // Report details section – right-aligned (same as attendance)
-      const rightMargin = 20;
+      const rightMargin = 10;
       let yPos = headerYPos;
       doc.setFontSize(8);
       doc.setFont('helvetica', 'normal');
@@ -1039,8 +1039,8 @@ export default function ClientsPage() {
       const isAdmin = user?.role === 'admin';
       const pageMargin = 10;
       const maxTableWidth = pageWidth - pageMargin * 2;
-      const rawWidthsAdmin = [15, 22, 22, 30, 20, 25, 25, 30];
-      const rawWidthsNonAdmin = [15, 22, 22, 30, 20, 25, 30];
+      const rawWidthsAdmin = [15, 20, 20, 50, 20, 25, 55];
+      const rawWidthsNonAdmin = [15, 20, 50, 20, 25, 55];
       const rawSum = isAdmin ? rawWidthsAdmin.reduce((a, b) => a + b, 0) : rawWidthsNonAdmin.reduce((a, b) => a + b, 0);
       const scale = maxTableWidth / rawSum;
       const colWidths = isAdmin
@@ -1436,11 +1436,10 @@ export default function ClientsPage() {
                         setFilters(prev => ({ ...prev, pageNum: item as number }));
                         fetchClients({ page: item as number });
                       }}
-                      className={`px-3 py-1.5 rounded text-sm font-medium transition-colors ${
-                        pagination.page === item
-                          ? 'bg-blue-600 text-white'
-                          : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
-                      }`}
+                      className={`px-3 py-1.5 rounded text-sm font-medium transition-colors ${pagination.page === item
+                        ? 'bg-blue-600 text-white'
+                        : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
+                        }`}
                     >{item}</button>
                   )
                 )}

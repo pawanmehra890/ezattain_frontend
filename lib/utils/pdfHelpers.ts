@@ -169,30 +169,41 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
   }
 
   // 3. RENDER LOGOS
-  const leftLogoX = 20;
-  const rightLogoX = pageWidth - 20;
-  const logoSize = 24;
+  const leftLogoX = 10;
+  const rightLogoX = pageWidth - 10;
+  const maxLogoHeight = 12; // max height in mm, preserve aspect ratio
   let yPos = headerY;
+
+  // Helper to get image natural dimensions and compute scaled size
+  const getScaledLogoDimensions = async (base64: string): Promise<{ w: number; h: number }> => {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const aspectRatio = img.naturalWidth / img.naturalHeight;
+        const h = maxLogoHeight;
+        const w = h * aspectRatio;
+        resolve({ w, h });
+      };
+      img.onerror = () => resolve({ w: maxLogoHeight, h: maxLogoHeight });
+      img.src = base64;
+    });
+  };
 
   // Render LEFT Logo and organisation name
   if (leftSideLogoBase64) {
     try {
-      // Clean up base64 if needed
       const cleanBase64 = leftSideLogoBase64.startsWith('data:image')
         ? leftSideLogoBase64
         : (leftSideLogoBase64.startsWith('/9j/') || leftSideLogoBase64.startsWith('iVBORw0KG')
           ? `data:image/png;base64,${leftSideLogoBase64}`
-          : leftSideLogoBase64); // Assume URL if neither, addImage handles URLs in modern jsPDF but better to be base64. 
-      // Our helper convertImageUrlToBase64 ensures it returns base64 or URL. 
-      // Note: addImage supports base64 string directly.
-
-      doc.addImage(cleanBase64, 'PNG', leftLogoX, yPos - logoSize / 2, logoSize, logoSize);
+          : leftSideLogoBase64);
+      const { w, h } = await getScaledLogoDimensions(cleanBase64);
+      doc.addImage(cleanBase64, 'PNG', leftLogoX, yPos - h / 2, w, h);
     } catch (error) {
       console.error('Failed to add left logo to PDF:', error);
-      // Fallback circle
       doc.setDrawColor(200, 200, 200);
       doc.setLineWidth(0.5);
-      doc.circle(leftLogoX + logoSize / 2, yPos, logoSize / 2, 'S');
+      doc.circle(leftLogoX + maxLogoHeight / 2, yPos, maxLogoHeight / 2, 'S');
     }
     // Organisation name below left logo (e.g. "NYC DHS") – clean, readable
     // if (customOrganisationName && customOrganisationName.trim()) {
@@ -212,10 +223,9 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
     //   doc.setTextColor(0, 0, 0);
     // }
   } else if (!hideAdminLogo && !useShelterLogoOnLeft) {
-    // Placeholder if admin logo was expected but failed
     doc.setDrawColor(200, 200, 200);
     doc.setLineWidth(0.5);
-    doc.circle(leftLogoX + logoSize / 2, yPos, logoSize / 2, 'S');
+    doc.circle(leftLogoX + maxLogoHeight / 2, yPos, maxLogoHeight / 2, 'S');
   }
 
   // Render RIGHT Logo
@@ -226,19 +236,19 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
         : (shelterLogoBase64.startsWith('/9j/') || shelterLogoBase64.startsWith('iVBORw0KG')
           ? `data:image/png;base64,${shelterLogoBase64}`
           : shelterLogoBase64);
-
-      doc.addImage(cleanBase64, 'PNG', rightLogoX - logoSize, yPos - logoSize / 2, logoSize, logoSize);
+      const { w, h } = await getScaledLogoDimensions(cleanBase64);
+      doc.addImage(cleanBase64, 'PNG', rightLogoX - w, yPos - h / 2, w, h);
     } catch (error) {
       console.error('Failed to add right logo to PDF:', error);
       doc.setDrawColor(200, 200, 200);
       doc.setLineWidth(0.5);
-      doc.circle(rightLogoX - logoSize / 2, yPos, logoSize / 2, 'S');
+      doc.circle(rightLogoX - maxLogoHeight / 2, yPos, maxLogoHeight / 2, 'S');
     }
   }
 
   // Title and shelter info – vertically aligned with logo, horizontally centered (same as before)
   if (currentShelter) {
-    const contentStartY = yPos - logoSize / 2 + 5;
+    const contentStartY = yPos - maxLogoHeight / 2 + 5;
 
     const shelterName = currentShelter.name || '';
     const dhsId = currentShelter.dhsid || '';
