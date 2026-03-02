@@ -13,6 +13,10 @@ export default function Home() {
 
   // 🔹 Initial route redirect (idle / session timeout is handled by InactivityHandler in layout)
   useEffect(() => {
+    console.log("isAuthenticated", isAuthenticated);
+    console.log("pathname", pathname);
+    console.log("hasRedirected", hasRedirected.current);
+
     if (hasRedirected.current) return;
 
     if (pathname === '/') {

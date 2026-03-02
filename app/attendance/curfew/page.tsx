@@ -346,6 +346,14 @@ export default function MealsPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [currentPage, pageSize, selectedShelterId, filters.remark]);
 
+    // Fetch records whenever filters change (auto-search on select/change)
+    useEffect(() => {
+        if (!isInitialMount.current) {
+            fetchRecords();
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [filters.startdate, filters.enddate, filters.roomNumber, filters.machineType, filters.machineFor]);
+
     const fetchRecords = async () => {
         setIsLoading(true);
         setError(null);
@@ -661,23 +669,25 @@ export default function MealsPage() {
 
     const handleFilterChange = (key: keyof GetAttendanceRecordsParams, value: any) => {
         setFilters((prev) => {
+            let updated: GetAttendanceRecordsParams;
             // Format dates to MM-DD-YYYY format for display
             if (key === 'startdate' || key === 'enddate') {
                 if (value === '' || !value) {
-                    return { ...prev, [key]: undefined };
+                    updated = { ...prev, [key]: undefined };
+                } else {
+                    const date = moment(value);
+                    updated = date.isValid()
+                        ? { ...prev, [key]: date.format('MM-DD-YYYY') }
+                        : { ...prev, [key]: value };
                 }
-                // Convert to MM-DD-YYYY format
-                const date = moment(value);
-                if (date.isValid()) {
-                    return { ...prev, [key]: date.format('MM-DD-YYYY') };
-                }
-                return { ...prev, [key]: value };
+            } else {
+                updated = { ...prev, [key]: value === '' ? undefined : value };
             }
-            return {
-                ...prev,
-                [key]: value === '' ? undefined : value,
-            };
+            return updated;
         });
+        setCurrentPage(1);
+        setHasSearched(true);
+        setCanExport(false);
     };
 
     const handleApplyFilters = () => {
@@ -685,12 +695,9 @@ export default function MealsPage() {
         setHasSearched(true);
         setCanExport(false);
         fetchRecords();
-        // export will be enabled inside fetchRecords when data is loaded
     };
 
     const handleResetFilters = () => {
-        const today = new Date();
-
         const defaultFilters: GetAttendanceRecordsParams = {
             startdate: undefined,
             enddate: undefined,
@@ -715,6 +722,8 @@ export default function MealsPage() {
         setRooms([]);
         setCanExport(false);
         setHasSearched(false);
+        // Fetch with reset filters immediately
+        setTimeout(() => fetchRecords(), 0);
     };
 
     const getTypeLabel = (type: number) => {
@@ -1362,15 +1371,6 @@ export default function MealsPage() {
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                             </svg>
                             Reset
-                        </button>
-                        <button
-                            onClick={handleApplyFilters}
-                            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
-                        >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                            </svg>
-                            Search
                         </button>
                         {hasSearched && (
                             <button

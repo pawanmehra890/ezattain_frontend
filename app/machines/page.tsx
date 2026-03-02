@@ -107,8 +107,19 @@ export default function MachinesPage() {
                 return;
             }
             if (response.data?.data) {
-                setDevices(response.data.data);
-                setTotalDevices(response.data.pagination?.total ?? response.data.data.length);
+                // Handle both flat { data: Device[] } and nested { data: { data: Device[], pagination: {} } }
+                const rawData = response.data.data as unknown;
+                const deviceList: Device[] = Array.isArray(rawData)
+                    ? rawData
+                    : Array.isArray((rawData as any)?.data)
+                    ? (rawData as any).data
+                    : [];
+                const paginationTotal =
+                    response.data.pagination?.total ??
+                    (rawData as any)?.pagination?.total ??
+                    deviceList.length;
+                setDevices(deviceList);
+                setTotalDevices(paginationTotal);
             }
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Failed to fetch devices');
