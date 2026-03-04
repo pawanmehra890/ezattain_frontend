@@ -6,6 +6,10 @@ const nextConfig: NextConfig = {
   compress: true,
   generateEtags: false,
 
+  generateBuildId: async () => {
+    return Date.now().toString()
+  },
+
   headers: async () => {
     return [
       {
