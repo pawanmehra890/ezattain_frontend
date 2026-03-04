@@ -1,0 +1,255 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { useAuth } from '@/contexts/AuthContext';
+import { routes } from '@/lib/routes';
+import { requestLoginOTP } from '@/lib/api/auth';
+import OTPVerifyScreen from '@/components/OTPVerifyScreen';
+
+type Step = 'credentials' | 'otp';
+
+export default function LoginPage() {
+    const [step, setStep] = useState<Step>('credentials');
+    const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
+    const [showPassword, setShowPassword] = useState(false);
+    const [rememberMe, setRememberMe] = useState(false);
+    const [role, setRole] = useState('admin');
+    const [error, setError] = useState('');
+    const [success, setSuccess] = useState('');
+    const [loading, setLoading] = useState(false);
+    const { loginWithOTP, isAuthenticated, isLoading } = useAuth();
+    const router = useRouter();
+
+    useEffect(() => {
+        if (!isLoading && isAuthenticated) {
+            router.replace(routes.dashboard);
+        }
+    }, [isAuthenticated, isLoading, router]);
+
+    // Step 1: Email + Password → if correct, send OTP and show OTP screen
+    const handleSignIn = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setError('');
+        setSuccess('');
+        setLoading(true);
+        try {
+            const res = await requestLoginOTP({ email, password });
+            setSuccess('OTP sent to your email. Enter it below.');
+            setRole(res.role || 'admin');
+            setStep('otp');
+        } catch (err) {
+            const message = err instanceof Error ? err.message : 'Invalid email or password.';
+            setError(message);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    // Step 2: OTP correct → log in and go to panel
+    const handleVerifyOTP = async (otpString: string) => {
+        setError('');
+        setSuccess('');
+        setLoading(true);
+        try {
+            const ok = await loginWithOTP(email, otpString, role);
+            if (ok) router.replace(routes.dashboard);
+        } catch (err) {
+            const message = err instanceof Error ? err.message : 'Invalid OTP. Please try again.';
+            setError(message);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleBack = () => {
+        setStep('credentials');
+        setError('');
+        setSuccess('');
+    };
+
+    const handleResendOTP = async () => {
+        setError('');
+        setSuccess('');
+        setLoading(true);
+        try {
+            await requestLoginOTP({ email, password });
+            setSuccess('OTP resent to your email.');
+        } catch (err) {
+            const message = err instanceof Error ? err.message : 'Failed to resend OTP.';
+            setError(message);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    if (isLoading) {
+        return (
+            <div className="light" data-force-theme="light">
+                <div className="min-h-screen flex items-center justify-center bg-linear-to-br from-primary/20 via-primary/30 to-chart-4/20">
+                    <div className="text-center">
+                        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
+                        <p className="mt-4 text-foreground">Loading...</p>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    if (isAuthenticated) return null;
+
+    return (
+        <div className="light">
+            <div className="min-h-screen relative flex items-center justify-center p-4 overflow-auto scrollbar-thin" style={{ backgroundImage: 'url(/login-bg.jpg)', backgroundSize: 'cover', backgroundPosition: 'center' }}>
+                <div className="absolute inset-0 bg-linear-to-br from-primary/80 via-primary/70 to-chart-4/80" />
+
+                <div className="relative z-10 w-full max-w-md shadow-2xl border-0 bg-card/95 backdrop-blur-md rounded-lg animate-fade-in-scale">
+                    <div className="text-center pb-2 pt-8 px-8">
+                        {step === 'otp' && (
+                            <button
+                                type="button"
+                                onClick={handleBack}
+                                className="absolute left-6 top-6 text-muted-foreground hover:text-foreground transition-colors"
+                            >
+                                <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                                </svg>
+                            </button>
+                        )}
+                        <div className="mx-auto mb-4 flex justify-center">
+                            <img src="./logo.png" alt="Facility Logo" className="w-[250px]" />
+                        </div>
+                        {step === 'otp' ? (
+                            <>
+                                <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-linear-to-br from-success to-chart-3 shadow-lg">
+                                    <svg className="h-8 w-8 text-primary-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                                    </svg>
+                                </div>
+                                <h1 className="text-2xl font-bold bg-linear-to-r from-primary to-chart-4 bg-clip-text text-transparent">Verify OTP</h1>
+                                <p className="text-muted-foreground mt-1 text-sm">We&apos;ve sent a 6-digit code to {email}</p>
+                            </>
+                        ) : (
+                            <>
+                                <h1 className="text-2xl font-bold bg-linear-to-r from-primary to-chart-4 bg-clip-text text-transparent">Sign In</h1>
+                                <p className="text-muted-foreground mt-1 text-sm">Enter your credentials to manage your facility.</p>
+                            </>
+                        )}
+                    </div>
+
+                    <div className="pt-4 px-8 pb-8">
+                        {error && (
+                            <div className="mb-4 p-3 bg-destructive/10 border border-destructive/50 rounded-md text-destructive text-sm">
+                                {error}
+                            </div>
+                        )}
+                        {success && (
+                            <div className="mb-4 p-3 bg-success/10 border border-success/50 rounded-md text-success text-sm">
+                                {success}
+                            </div>
+                        )}
+
+                        {step === 'credentials' && (
+                            <form onSubmit={handleSignIn} className="space-y-5">
+                                <div className="space-y-2">
+                                    <label htmlFor="email" className="text-sm font-medium text-foreground">Email</label>
+                                    <div className="relative">
+                                        <svg className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                                        </svg>
+                                        <input
+                                            id="email"
+                                            type="email"
+                                            placeholder="admin@gmail.com"
+                                            value={email}
+                                            onChange={(e) => setEmail(e.target.value)}
+                                            className="w-full pl-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary outline-none transition-all"
+                                            required
+                                        />
+                                    </div>
+                                </div>
+                                <div className="space-y-2">
+                                    <label htmlFor="password" className="text-sm font-medium text-foreground">Password</label>
+                                    <div className="relative">
+                                        <svg className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                                        </svg>
+                                        <input
+                                            id="password"
+                                            type={showPassword ? "text" : "password"}
+                                            placeholder="••••••••"
+                                            value={password}
+                                            onChange={(e) => setPassword(e.target.value)}
+                                            className="w-full pl-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary outline-none transition-all"
+                                            required
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowPassword(!showPassword)}
+                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                                        >
+                                            {showPassword ? (
+                                                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                                                </svg>
+                                            ) : (
+                                                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                                </svg>
+                                            )}
+                                        </button>
+                                    </div>
+                                </div>
+                                <div className="flex items-center justify-between text-sm">
+                                    <label className="flex items-center gap-2 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={rememberMe}
+                                            onChange={(e) => setRememberMe(e.target.checked)}
+                                            className="rounded border-border text-primary focus:ring-primary"
+                                        />
+                                        <span className="text-muted-foreground">Remember me</span>
+                                    </label>
+                                    <Link href={routes.forgotPassword} className="text-primary hover:underline font-medium">
+                                        Forgot password?
+                                    </Link>
+                                </div>
+                                <button
+                                    type="submit"
+                                    disabled={loading}
+                                    className="w-full h-11 bg-linear-to-r from-primary to-chart-4 hover:from-primary/90 hover:to-chart-4/90 text-primary-foreground font-semibold rounded-md shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    {loading ? 'Checking...' : 'Sign In'}
+                                </button>
+                                <div className="mt-6 text-center text-sm text-muted-foreground">
+                                    <p>Need help? Contact your administrator</p>
+                                </div>
+                            </form>
+                        )}
+
+                        {step === 'otp' && (
+                            <OTPVerifyScreen
+                                email={email}
+                                onSubmit={handleVerifyOTP}
+                                onResend={handleResendOTP}
+                                onBack={handleBack}
+                                loading={loading}
+                                error={error}
+                                success={success}
+                                submitLabel="Sign In"
+                                inputIdPrefix="login-otp"
+                            />
+                        )}
+                    </div>
+                </div>
+
+                <div className="absolute bottom-4 left-4 right-4 text-center text-primary-foreground/80 text-sm z-10">
+                    © {new Date().getFullYear()} Ezattain Management System. All rights reserved.
+                </div>
+            </div>
+        </div>
+    );
+}
