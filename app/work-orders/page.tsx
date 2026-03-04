@@ -860,7 +860,7 @@ export default function WorkOrdersPage() {
                     ? `${order.roomNo}/${order.bedNo}`
                     : order.roomNo || order.bedNo || '-';
                 const priority = order.priorityLevel ? order.priorityLevel.charAt(0).toUpperCase() + order.priorityLevel.slice(1) : '-';
-                const status = order.status ? order.status.replace('_', ' ').split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ') : 'Pending';
+                const status = order.status ? order.status.replace('_', ' ').split(' ').map((word: string) => word.charAt(0).toUpperCase() + word.slice(1)).join(' ') : 'Pending';
                 const requestDate = formatRequestDate(order.requestDate);
                 const workOrderId = order.workOrderNumber || order._id;
 
