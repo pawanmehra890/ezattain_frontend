@@ -23,8 +23,11 @@ export default function RoomsBedsPage() {
   const { user } = useAuth();
   const permissions = getPermissions(user);
   const [rooms, setRooms] = useState<Room[]>([]);
+  const [allBedRows, setAllBedRows] = useState<{ room: Room; bed: Bed }[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalBeds, setTotalBeds] = useState(0);
+  const [totalRooms, setTotalRooms] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [pageSize, setPageSize] = useState(15);
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [isLoading, setIsLoading] = useState(true);
@@ -114,7 +117,15 @@ export default function RoomsBedsPage() {
 
   useEffect(() => {
     fetchRooms();
-  }, [selectedShelterId, filterRoomNumber, filterStatus, currentPage, pageSize]);
+  }, [selectedShelterId, filterRoomNumber, filterStatus]);
+
+  // Recompute pages when pageSize changes (data already loaded)
+  useEffect(() => {
+    if (allBedRows.length > 0) {
+      setTotalPages(Math.ceil(allBedRows.length / pageSize) || 1);
+      setCurrentPage(1);
+    }
+  }, [pageSize, allBedRows.length]);
 
   const fetchRooms = async () => {
     setIsLoading(true);
@@ -147,13 +158,21 @@ export default function RoomsBedsPage() {
         }
       }
 
-      const response = await getRooms(Object.keys(filters).length > 0 ? { ...filters, page: currentPage, limit: pageSize } : { page: currentPage, limit: pageSize });
+      const response = await getRooms({ ...filters, noPagination: true });
       if (response.error) {
         toast.error(response.error);
       } else if (response.data) {
-        console.log("response.data", response.data);
-        setRooms(response.data.data);
-        setTotalBeds(response.data.pagination.total);
+        const fetchedRooms = response.data.data;
+        setRooms(fetchedRooms);
+        setTotalRooms(fetchedRooms.length);
+
+        // Flatten all rooms → beds, then paginate client-side
+        const flatBeds = fetchedRooms.flatMap((room) =>
+          room.beds.map((bed) => ({ room, bed }))
+        );
+        setAllBedRows(flatBeds);
+        setTotalBeds(flatBeds.length);
+        setTotalPages(Math.ceil(flatBeds.length / pageSize) || 1);
       }
     } catch (error) {
       toast.error('Failed to fetch rooms');
@@ -170,17 +189,8 @@ export default function RoomsBedsPage() {
     return acc;
   }, {} as Record<number, Room[]>);
 
-  // Flatten all beds into a single array for table display (server already paginated)
-  const allBeds = rooms.flatMap((room) =>
-    room.beds.map((bed) => ({
-      room,
-      bed,
-      serialNumber: 0, // Will be set when rendering
-    }))
-  );
-
   // Sort beds by room number then bed number
-  const sortBeds = (bedsToSort: typeof allBeds, direction: 'asc' | 'desc' = 'asc') => {
+  const sortBeds = (bedsToSort: { room: Room; bed: Bed }[], direction: 'asc' | 'desc' = 'asc') => {
     return [...bedsToSort].sort((a, b) => {
       const roomA = parseInt(a.room?.roomNumber?.match(/\d+/)?.[0] || '0');
       const roomB = parseInt(b.room?.roomNumber?.match(/\d+/)?.[0] || '0');
@@ -190,9 +200,6 @@ export default function RoomsBedsPage() {
       return direction === 'asc' ? bedA - bedB : bedB - bedA;
     });
   };
-
-  // Server-side pagination: use allBeds directly (already paginated from server)
-  const paginatedBeds = allBeds;
 
   const getBedColor = (bed: Bed) => {
     if (bed.status === 'occupied') {
@@ -1095,7 +1102,7 @@ export default function RoomsBedsPage() {
                   <div>
                     <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Rooms & Beds</h2>
                     <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                      Total: {totalBeds} records | Page {currentPage} of {Math.ceil(totalBeds / pageSize) || 1}
+                      Total: {totalBeds} beds | Page {currentPage} of {totalPages || 1}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1158,8 +1165,10 @@ export default function RoomsBedsPage() {
                     </tr>
                   </thead>
                   <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                    {sortBeds(paginatedBeds, sortOrder).map((item, index) => {
-                      const globalIndex = (currentPage - 1) * pageSize + index + 1;
+                    {sortBeds(allBedRows, sortOrder)
+                      .slice((currentPage - 1) * pageSize, currentPage * pageSize)
+                      .map((item, index) => {
+                      const serialNo = (currentPage - 1) * pageSize + index + 1;
                       const { room, bed } = item;
                       // Status logic: Occupied if assigned, otherwise use status from API (vacant or out of order)
                       const bedStatus = bed.status === 'occupied'
@@ -1174,9 +1183,9 @@ export default function RoomsBedsPage() {
                       const shelterName = room.shelter?.name || (room.shelterId && shelters.find(s => s._id === room.shelterId)?.name) || '-';
                       console.log("Bed", bed)
                       return (
-                        <tr key={`${room._id}-${bed.bedNumber}-${globalIndex}`} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                        <tr key={`${room._id}-${bed.bedNumber}-${serialNo}`} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                           <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                            {globalIndex + 1}
+                            {serialNo}
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
                             {room.roomNumber}
@@ -1295,6 +1304,7 @@ export default function RoomsBedsPage() {
                 <Pagination
                   currentPage={currentPage}
                   total={totalBeds}
+                  totalPages={totalPages}
                   pageSize={pageSize}
                   onPageChange={setCurrentPage}
                 />

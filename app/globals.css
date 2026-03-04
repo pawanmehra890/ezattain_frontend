@@ -1,64 +1,50 @@
 @import "tailwindcss";
 
+/* Tell Tailwind v4 to activate dark: utilities when the .dark class is on any ancestor */
 @variant dark (&:where(.dark, .dark *));
 
+/* ─── Design tokens (HSL channels only) ─────────────────────────────────────
+   These are overridden in .dark. The --color-* vars below read them at runtime.
+   ──────────────────────────────────────────────────────────────────────────── */
 @layer base {
   :root {
     --background: 0 0% 100%;
     --foreground: 240 10% 10%;
-
     --card: 0 0% 100%;
     --card-foreground: 240 10% 10%;
-
     --popover: 0 0% 100%;
     --popover-foreground: 240 10% 10%;
-
-    /* Trendy Coral/Orange to Purple gradient primary */
     --primary: 340 82% 52%;
     --primary-foreground: 0 0% 100%;
-
     --secondary: 250 15% 96%;
     --secondary-foreground: 240 10% 20%;
-
     --muted: 250 15% 95%;
     --muted-foreground: 240 5% 46%;
-
     --accent: 340 82% 95%;
     --accent-foreground: 340 82% 42%;
-
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
-
     --success: 160 84% 39%;
     --success-foreground: 0 0% 100%;
-
     --warning: 38 92% 50%;
     --warning-foreground: 0 0% 100%;
-
     --border: 240 6% 90%;
     --input: 240 6% 90%;
     --ring: 340 82% 52%;
-
     --radius: 0.75rem;
-
-    /* Sidebar - Dark purple theme */
-    --sidebar-background: 270 50% 12%;
-    --sidebar-foreground: 270 10% 80%;
-    --sidebar-primary: 340 82% 60%;
+    --sidebar-background: 240 6% 97%;
+    --sidebar-foreground: 240 10% 20%;
+    --sidebar-primary: 340 82% 52%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 270 40% 20%;
-    --sidebar-accent-foreground: 0 0% 100%;
-    --sidebar-border: 270 40% 22%;
-    --sidebar-ring: 340 82% 60%;
-
-    /* Vibrant chart colors */
+    --sidebar-accent: 240 6% 90%;
+    --sidebar-accent-foreground: 240 10% 20%;
+    --sidebar-border: 240 6% 88%;
+    --sidebar-ring: 340 82% 52%;
     --chart-1: 340 82% 52%;
     --chart-2: 160 84% 39%;
     --chart-3: 38 92% 50%;
     --chart-4: 270 70% 60%;
     --chart-5: 200 90% 50%;
-
-    /* Extended palette for sections */
     --coral: 16 100% 66%;
     --magenta: 330 85% 55%;
     --purple: 270 70% 60%;
@@ -69,39 +55,27 @@
   .dark {
     --background: 270 30% 6%;
     --foreground: 0 0% 98%;
-
     --card: 270 30% 10%;
     --card-foreground: 0 0% 98%;
-
     --popover: 270 30% 10%;
     --popover-foreground: 0 0% 98%;
-
     --primary: 340 82% 60%;
     --primary-foreground: 0 0% 100%;
-
     --secondary: 270 30% 18%;
     --secondary-foreground: 0 0% 98%;
-
     --muted: 270 30% 18%;
     --muted-foreground: 270 10% 60%;
-
     --accent: 340 82% 20%;
     --accent-foreground: 340 82% 80%;
-
     --destructive: 0 62% 50%;
     --destructive-foreground: 0 0% 100%;
-
     --success: 160 84% 45%;
     --success-foreground: 0 0% 100%;
-
     --warning: 38 92% 55%;
     --warning-foreground: 0 0% 100%;
-
     --border: 270 30% 20%;
     --input: 270 30% 20%;
     --ring: 340 82% 60%;
-
-    /* Sidebar - Darker purple theme */
     --sidebar-background: 270 50% 8%;
     --sidebar-foreground: 270 10% 85%;
     --sidebar-primary: 340 82% 60%;
@@ -110,15 +84,11 @@
     --sidebar-accent-foreground: 0 0% 100%;
     --sidebar-border: 270 40% 18%;
     --sidebar-ring: 340 82% 60%;
-
-    /* Vibrant chart colors for dark */
     --chart-1: 340 82% 60%;
     --chart-2: 160 84% 45%;
     --chart-3: 38 92% 55%;
     --chart-4: 270 70% 65%;
     --chart-5: 200 90% 55%;
-
-    /* Extended palette - slightly brighter for dark mode */
     --coral: 16 100% 68%;
     --magenta: 330 85% 60%;
     --purple: 270 70% 65%;
@@ -127,65 +97,121 @@
   }
 }
 
+/* ─── Tailwind v4 theme registration ────────────────────────────────────────
+   @theme inline tells Tailwind to emit:  background-color: var(--color-background)
+   The --color-* vars are defined in :root and .dark below, so they update at
+   runtime when next-themes toggles the .dark class on <html>.
+   ──────────────────────────────────────────────────────────────────────────── */
 @theme inline {
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-
-  /* Color system - use oklch(from ...) workaround not needed, just reference vars directly */
-  --color-border: hsl(var(--border));
-  --color-input: hsl(var(--input));
-  --color-ring: hsl(var(--ring));
-  --color-background: hsl(var(--background));
-  --color-foreground: hsl(var(--foreground));
-
-  --color-primary: hsl(var(--primary));
-  --color-primary-foreground: hsl(var(--primary-foreground));
-
-  --color-secondary: hsl(var(--secondary));
-  --color-secondary-foreground: hsl(var(--secondary-foreground));
-
-  --color-destructive: hsl(var(--destructive));
-  --color-destructive-foreground: hsl(var(--destructive-foreground));
-
-  --color-success: hsl(var(--success));
-  --color-success-foreground: hsl(var(--success-foreground));
-
-  --color-warning: hsl(var(--warning));
-  --color-warning-foreground: hsl(var(--warning-foreground));
-
-  --color-muted: hsl(var(--muted));
-  --color-muted-foreground: hsl(var(--muted-foreground));
-
-  --color-accent: hsl(var(--accent));
-  --color-accent-foreground: hsl(var(--accent-foreground));
-
-  --color-popover: hsl(var(--popover));
-  --color-popover-foreground: hsl(var(--popover-foreground));
-
-  --color-card: hsl(var(--card));
-  --color-card-foreground: hsl(var(--card-foreground));
-
-  /* Sidebar colors */
-  --color-sidebar-background: hsl(var(--sidebar-background));
-  --color-sidebar-foreground: hsl(var(--sidebar-foreground));
-  --color-sidebar-primary: hsl(var(--sidebar-primary));
-  --color-sidebar-primary-foreground: hsl(var(--sidebar-primary-foreground));
-  --color-sidebar-accent: hsl(var(--sidebar-accent));
-  --color-sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground));
-  --color-sidebar-border: hsl(var(--sidebar-border));
-  --color-sidebar-ring: hsl(var(--sidebar-ring));
-
-  /* Chart colors */
-  --color-chart-1: hsl(var(--chart-1));
-  --color-chart-2: hsl(var(--chart-2));
-  --color-chart-3: hsl(var(--chart-3));
-  --color-chart-4: hsl(var(--chart-4));
-  --color-chart-5: hsl(var(--chart-5));
-
-  /* Border radius */
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
+
+  --color-background: var(--tw-bg);
+  --color-foreground: var(--tw-fg);
+  --color-card: var(--tw-card);
+  --color-card-foreground: var(--tw-card-fg);
+  --color-popover: var(--tw-popover);
+  --color-popover-foreground: var(--tw-popover-fg);
+  --color-primary: var(--tw-primary);
+  --color-primary-foreground: var(--tw-primary-fg);
+  --color-secondary: var(--tw-secondary);
+  --color-secondary-foreground: var(--tw-secondary-fg);
+  --color-muted: var(--tw-muted);
+  --color-muted-foreground: var(--tw-muted-fg);
+  --color-accent: var(--tw-accent);
+  --color-accent-foreground: var(--tw-accent-fg);
+  --color-destructive: var(--tw-destructive);
+  --color-destructive-foreground: var(--tw-destructive-fg);
+  --color-success: var(--tw-success);
+  --color-success-foreground: var(--tw-success-fg);
+  --color-warning: var(--tw-warning);
+  --color-warning-foreground: var(--tw-warning-fg);
+  --color-border: var(--tw-border);
+  --color-input: var(--tw-input);
+  --color-ring: var(--tw-ring);
+  --color-sidebar-background: var(--tw-sidebar-bg);
+  --color-sidebar-foreground: var(--tw-sidebar-fg);
+  --color-sidebar-primary: var(--tw-sidebar-primary);
+  --color-sidebar-primary-foreground: var(--tw-sidebar-primary-fg);
+  --color-sidebar-accent: var(--tw-sidebar-accent);
+  --color-sidebar-accent-foreground: var(--tw-sidebar-accent-fg);
+  --color-sidebar-border: var(--tw-sidebar-border);
+  --color-sidebar-ring: var(--tw-sidebar-ring);
+  --color-chart-1: var(--tw-chart-1);
+  --color-chart-2: var(--tw-chart-2);
+  --color-chart-3: var(--tw-chart-3);
+  --color-chart-4: var(--tw-chart-4);
+  --color-chart-5: var(--tw-chart-5);
+}
+
+/* ─── Runtime colour bridge ──────────────────────────────────────────────────
+   The --tw-* vars read from the HSL channel tokens above.
+   Because these live in normal CSS (not @theme), they update when .dark is applied.
+   ──────────────────────────────────────────────────────────────────────────── */
+:root,
+.dark {
+  --tw-bg: hsl(var(--background));
+  --tw-fg: hsl(var(--foreground));
+  --tw-card: hsl(var(--card));
+  --tw-card-fg: hsl(var(--card-foreground));
+  --tw-popover: hsl(var(--popover));
+  --tw-popover-fg: hsl(var(--popover-foreground));
+  --tw-primary: hsl(var(--primary));
+  --tw-primary-fg: hsl(var(--primary-foreground));
+  --tw-secondary: hsl(var(--secondary));
+  --tw-secondary-fg: hsl(var(--secondary-foreground));
+  --tw-muted: hsl(var(--muted));
+  --tw-muted-fg: hsl(var(--muted-foreground));
+  --tw-accent: hsl(var(--accent));
+  --tw-accent-fg: hsl(var(--accent-foreground));
+  --tw-destructive: hsl(var(--destructive));
+  --tw-destructive-fg: hsl(var(--destructive-foreground));
+  --tw-success: hsl(var(--success));
+  --tw-success-fg: hsl(var(--success-foreground));
+  --tw-warning: hsl(var(--warning));
+  --tw-warning-fg: hsl(var(--warning-foreground));
+  --tw-border: hsl(var(--border));
+  --tw-input: hsl(var(--input));
+  --tw-ring: hsl(var(--ring));
+  --tw-sidebar-bg: hsl(var(--sidebar-background));
+  --tw-sidebar-fg: hsl(var(--sidebar-foreground));
+  --tw-sidebar-primary: hsl(var(--sidebar-primary));
+  --tw-sidebar-primary-fg: hsl(var(--sidebar-primary-foreground));
+  --tw-sidebar-accent: hsl(var(--sidebar-accent));
+  --tw-sidebar-accent-fg: hsl(var(--sidebar-accent-foreground));
+  --tw-sidebar-border: hsl(var(--sidebar-border));
+  --tw-sidebar-ring: hsl(var(--sidebar-ring));
+  --tw-chart-1: hsl(var(--chart-1));
+  --tw-chart-2: hsl(var(--chart-2));
+  --tw-chart-3: hsl(var(--chart-3));
+  --tw-chart-4: hsl(var(--chart-4));
+  --tw-chart-5: hsl(var(--chart-5));
+}
+
+/* Force light theme — used on pages like login that must always appear in light mode */
+.light {
+  --background: 0 0% 100%;
+  --foreground: 240 10% 10%;
+  --card: 0 0% 100%;
+  --card-foreground: 240 10% 10%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 240 10% 10%;
+  --primary: 340 82% 52%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 250 15% 96%;
+  --secondary-foreground: 240 10% 20%;
+  --muted: 250 15% 95%;
+  --muted-foreground: 240 5% 46%;
+  --accent: 340 82% 95%;
+  --accent-foreground: 340 82% 42%;
+  --destructive: 0 84% 60%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 240 6% 90%;
+  --input: 240 6% 90%;
+  --ring: 340 82% 52%;
 }
 
 body {
@@ -194,7 +220,7 @@ body {
   color: hsl(var(--foreground));
 }
 
-/* Table header styling - applied globally to all pages */
+/* Table header styling */
 table thead th {
   background-color: hsl(217 91% 50%) !important;
   color: white !important;
@@ -206,7 +232,6 @@ table thead th {
   color-adjust: exact !important;
 }
 
-/* Ensure table headers print with color */
 @media print {
   table thead th {
     background-color: hsl(217 91% 50%) !important;
@@ -219,68 +244,24 @@ table thead th {
 
 /* Animation keyframes */
 @keyframes fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
-
 @keyframes fade-in-scale {
-  from {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
+  from { opacity: 0; transform: scale(0.95); }
+  to   { opacity: 1; transform: scale(1); }
 }
-
 @keyframes slide-in-bottom {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
-/* Animation classes */
-.animate-fade-in {
-  animation: fade-in 0.5s ease-out;
-}
+.animate-fade-in        { animation: fade-in 0.5s ease-out; }
+.animate-fade-in-scale  { animation: fade-in-scale 0.4s ease-out; }
+.animate-slide-in-bottom{ animation: slide-in-bottom 0.6s ease-out; }
 
-.animate-fade-in-scale {
-  animation: fade-in-scale 0.4s ease-out;
-}
-
-.animate-slide-in-bottom {
-  animation: slide-in-bottom 0.6s ease-out;
-}
-
-/* Scrollbar styling */
-.scrollbar-thin::-webkit-scrollbar {
-  width: 8px;
-}
-
-.scrollbar-thin::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.scrollbar-thin::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.2);
-  border-radius: 4px;
-}
-
-.scrollbar-thin::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.3);
-}
+/* Scrollbar */
+.scrollbar-thin::-webkit-scrollbar       { width: 8px; }
+.scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+.scrollbar-thin::-webkit-scrollbar-thumb { background: rgba(0,0,0,.2); border-radius: 4px; }
+.scrollbar-thin::-webkit-scrollbar-thumb:hover { background: rgba(0,0,0,.3); }

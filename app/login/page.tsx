@@ -87,11 +87,13 @@ export default function LoginPage() {
 
     if (isLoading) {
         return (
+            <div className="light" data-force-theme="light">
             <div className="min-h-screen flex items-center justify-center bg-linear-to-br from-primary/20 via-primary/30 to-chart-4/20">
                 <div className="text-center">
                     <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
                     <p className="mt-4 text-foreground">Loading...</p>
                 </div>
+            </div>
             </div>
         );
     }
@@ -99,6 +101,7 @@ export default function LoginPage() {
     if (isAuthenticated) return null;
 
     return (
+        <div className="light">
         <div className="min-h-screen relative flex items-center justify-center p-4 overflow-auto scrollbar-thin" style={{ backgroundImage: 'url(/login-bg.jpg)', backgroundSize: 'cover', backgroundPosition: 'center' }}>
             <div className="absolute inset-0 bg-linear-to-br from-primary/80 via-primary/70 to-chart-4/80" />
 
@@ -246,6 +249,7 @@ export default function LoginPage() {
             <div className="absolute bottom-4 left-4 right-4 text-center text-primary-foreground/80 text-sm z-10">
                 © {new Date().getFullYear()} Ezattain Management System. All rights reserved.
             </div>
+        </div>
         </div>
     );
 }

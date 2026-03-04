@@ -176,8 +176,8 @@ function NavItemComponent({ item, pathname, isOpen, onToggle }: NavItemProps) {
                 <button
                     onClick={onToggle}
                     className={`w-full flex items-center justify-between px-4 py-3 text-sm font-medium transition-colors ${isActive
-                        ? 'bg-blue-600 text-blue-50'
-                        : 'text-gray-300 hover:bg-gray-700 hover:text-white'
+                        ? 'bg-sidebar-primary text-sidebar-primary-foreground'
+                        : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
                         }`}
                 >
                     <div className="flex items-center gap-3">
@@ -187,7 +187,7 @@ function NavItemComponent({ item, pathname, isOpen, onToggle }: NavItemProps) {
                     <Icon name="chevron" className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                 </button>
                 {isExpanded && (
-                    <div className="bg-gray-800">
+                    <div className="bg-sidebar-accent/30">
                         {item.children?.map((child) => {
                             const isChildActive = pathname === child.path;
                             return (
@@ -195,8 +195,8 @@ function NavItemComponent({ item, pathname, isOpen, onToggle }: NavItemProps) {
                                     key={child.path}
                                     href={child.path}
                                     className={`flex items-center gap-3 px-4 py-2.5 pl-12 text-sm transition-colors ${isChildActive
-                                        ? 'bg-blue-600 text-blue-50'
-                                        : 'text-gray-400 hover:bg-gray-700 hover:text-white'
+                                        ? 'bg-sidebar-primary text-sidebar-primary-foreground'
+                                        : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
                                         }`}
                                 >
                                     <Icon name={child.icon} />
@@ -214,8 +214,8 @@ function NavItemComponent({ item, pathname, isOpen, onToggle }: NavItemProps) {
         <Link
             href={item.path}
             className={`flex items-center gap-3 px-4 py-3 text-sm font-medium transition-colors ${isActive
-                ? 'bg-blue-600 text-blue-50'
-                : 'text-gray-300 hover:bg-gray-700 hover:text-white'
+                ? 'bg-sidebar-primary text-sidebar-primary-foreground'
+                : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
                 }`}
         >
             <Icon name={item.icon} />
@@ -280,17 +280,14 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
 
             {/* Sidebar */}
             <aside
-                className={`fixed top-0 left-0 h-full bg-gray-900 text-white z-50 transition-transform duration-300 ease-in-out lg:translate-x-0 ${isOpen ? 'translate-x-0' : '-translate-x-full'
+                className={`fixed top-0 left-0 h-full bg-sidebar-background text-sidebar-foreground z-50 transition-transform duration-300 ease-in-out lg:translate-x-0 ${isOpen ? 'translate-x-0' : '-translate-x-full'
                     } w-64 flex flex-col`}
             >
                 {/* Header */}
-                <div className=" border-b border-gray-700">
+                <div className="border-b border-sidebar-border">
                     <div className="">
-
                         <div className='py-[20px] px-[20px] w-[200px]'>
                             <img src={'/logo.png'} alt="Facility Logo" className=" " />
-                            {/* <h1 className="text-xl font-bold">Ezattain</h1>
-                            <p className="text-xs text-gray-400">Management System</p> */}
                         </div>
                     </div>
                 </div>
@@ -309,20 +306,20 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
                 </nav>
 
                 {/* User Profile */}
-                <div className="p-4 border-t border-gray-700">
+                <div className="p-4 border-t border-sidebar-border">
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 bg-gray-700 rounded-full flex items-center justify-center text-sm font-medium">
+                            <div className="w-10 h-10 bg-sidebar-accent rounded-full flex items-center justify-center text-sm font-medium text-sidebar-accent-foreground">
                                 {user?.initials || 'AD'}
                             </div>
                             <div>
-                                <p className="text-sm font-medium">{user?.shelterName || user?.name || 'Admin User'}</p>
-                                <p className="text-xs text-gray-400">{getRoleDisplay()}</p>
+                                <p className="text-sm font-medium text-sidebar-foreground">{user?.shelterName || user?.name || 'Admin User'}</p>
+                                <p className="text-xs text-sidebar-foreground/60">{getRoleDisplay()}</p>
                             </div>
                         </div>
                         <button
                             onClick={logout}
-                            className="p-2 hover:bg-gray-700 rounded transition-colors"
+                            className="p-2 hover:bg-sidebar-accent rounded transition-colors text-sidebar-foreground"
                             aria-label="Logout"
                         >
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
