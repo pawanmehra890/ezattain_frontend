@@ -23,10 +23,12 @@ export default function ClockListPage() {
     const { user } = useAuth();
     const [records, setRecords] = useState<AttendanceRecord[]>([]);
     const [isLoading, setIsLoading] = useState(false);
+    const [isExportingPDF, setIsExportingPDF] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [totalRecords, setTotalRecords] = useState(0);
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(15);
+    const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
     const isInitialMount = useRef(true);
 
     // Filter states
@@ -83,16 +85,28 @@ export default function ClockListPage() {
     // Helper function to convert MM-DD-YYYY to YYYY-MM-DD for API
     const convertDateForAPI = (dateStr: string): string => {
         if (!dateStr) return '';
-        // If already in YYYY-MM-DD format, return as is
         if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
             return dateStr;
         }
-        // Convert MM-DD-YYYY to YYYY-MM-DD
         const parsed = moment(dateStr, 'MM-DD-YYYY');
         if (parsed.isValid()) {
             return parsed.format('YYYY-MM-DD');
         }
         return dateStr;
+    };
+
+    // Sort records by arrive time
+    const sortRecords = (recordsToSort: AttendanceRecord[], direction: 'asc' | 'desc' = 'desc'): AttendanceRecord[] => {
+        return [...recordsToSort].sort((a, b) => {
+            const aTimeStr = a.arriveTimeStr || a.arriveTime || '';
+            const bTimeStr = b.arriveTimeStr || b.arriveTime || '';
+            const aTime = aTimeStr ? moment(aTimeStr).valueOf() : 0;
+            const bTime = bTimeStr ? moment(bTimeStr).valueOf() : 0;
+            if (!aTime && !bTime) return 0;
+            if (!aTime) return 1;
+            if (!bTime) return -1;
+            return direction === 'desc' ? bTime - aTime : aTime - bTime;
+        });
     };
 
     // Fetch shelters on mount
@@ -678,7 +692,7 @@ export default function ClockListPage() {
 
     const handleExportPDF = async () => {
         try {
-            setIsLoading(true);
+            setIsExportingPDF(true);
             toast.loading('Generating PDF...', { id: 'pdf-export' });
 
             // Validate dates before making API call
@@ -688,13 +702,13 @@ export default function ClockListPage() {
 
                 if (!startDate.isValid() || !endDate.isValid()) {
                     toast.error('Please enter valid dates in MM-DD-YYYY format', { id: 'pdf-export' });
-                    setIsLoading(false);
+                    setIsExportingPDF(false);
                     return;
                 }
 
                 if (endDate.isBefore(startDate)) {
                     toast.error('End date must be after start date', { id: 'pdf-export' });
-                    setIsLoading(false);
+                    setIsExportingPDF(false);
                     return;
                 }
             }
@@ -713,7 +727,7 @@ export default function ClockListPage() {
 
             if (response.error) {
                 toast.error(response.error, { id: 'pdf-export' });
-                setIsLoading(false);
+                setIsExportingPDF(false);
                 return;
             }
 
@@ -721,7 +735,7 @@ export default function ClockListPage() {
 
             if (allRecords.length === 0) {
                 toast.error('No records to export', { id: 'pdf-export' });
-                setIsLoading(false);
+                setIsExportingPDF(false);
                 return;
             }
 
@@ -852,7 +866,7 @@ export default function ClockListPage() {
             yPos += 8;
 
             const showCreatedByColumn = user?.role !== 'staff';
-            const showShelterColumn = user?.role === 'admin'; // Only show shelter column for admin users
+            // No Shelter/Facility column in PDF — same widths for all non-staff roles
 
             // Prepare table data
             const tableData = allRecords.map((record, index) => {
@@ -905,10 +919,9 @@ export default function ClockListPage() {
             // Table spans full page width with 10mm margins on each side
             const pageMargin = 10;
             const maxTableWidth = pageWidth - pageMargin * 2;
-            const rawWidthsWithShelter = [10, 12, 12, 20, 20, 20, 16, 12, 18]; // admin: Created By + Shelter
-            const rawWidthsWithCreatedBy = [10, 12, 12, 28, 25, 16, 12, 18]; // shelter: Created By, no Shelter
-            const rawWidthsStaff = [10, 12, 12, 28, 16, 12, 18]; // staff: no Created By, no Shelter
-            const rawWidths = showShelterColumn ? rawWidthsWithShelter : showCreatedByColumn ? rawWidthsWithCreatedBy : rawWidthsStaff;
+            const rawWidthsWithCreatedBy = [10, 12, 12, 28, 25, 16, 12, 18]; // with Created By column
+            const rawWidthsStaff = [10, 12, 12, 28, 16, 12, 18]; // staff: no Created By
+            const rawWidths = showCreatedByColumn ? rawWidthsWithCreatedBy : rawWidthsStaff;
             const rawSum = rawWidths.reduce((a, b) => a + b, 0);
             const scale = maxTableWidth / rawSum;
             const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
@@ -978,7 +991,7 @@ export default function ClockListPage() {
             console.error('PDF export error:', err);
             toast.error('Failed to export PDF: ' + (err?.message || 'Unknown error'), { id: 'pdf-export' });
         } finally {
-            setIsLoading(false);
+            setIsExportingPDF(false);
         }
     };
 
@@ -1016,18 +1029,6 @@ export default function ClockListPage() {
                             </button>
                         )
                     }
-
-                    <button
-                        onClick={handleExportPDF}
-                        disabled={isLoading || records.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                        title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
-                    >
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                        </svg>
-                        Export PDF
-                    </button>
                 </div>
             </div>
 
@@ -1174,16 +1175,27 @@ export default function ClockListPage() {
                         </div>
                     </div>
 
-                    {/* Filter Actions - Reset button only */}
-                    <div className="flex gap-3">
+                    {/* Filter Actions */}
+                    <div className="flex gap-3 mt-4 items-center">
                         <button
                             onClick={handleResetFilters}
-                            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                             </svg>
                             Reset
+                        </button>
+                        <button
+                            onClick={handleExportPDF}
+                            disabled={isExportingPDF || records.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
+                        >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                            </svg>
+                            {isExportingPDF ? 'Exporting...' : 'Export PDF'}
                         </button>
                     </div>
                 </div>
@@ -1192,11 +1204,43 @@ export default function ClockListPage() {
             {/* Records Table */}
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
                 <div className="p-4 border-b border-gray-200 dark:border-gray-700">
-                    <div>
-                        <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Manual Attendance Records</h2>
-                        <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                            {totalRecords} records total
-                        </p>
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                        <div>
+                            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Manual Attendance Records</h2>
+                            <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                                Total: {totalRecords} records | Page {currentPage} of {totalPages}
+                            </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <label className="text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">
+                                Show:
+                            </label>
+                            <select
+                                value={pageSize}
+                                onChange={(e) => {
+                                    setPageSize(Number(e.target.value));
+                                    setCurrentPage(1);
+                                }}
+                                className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            >
+                                <option value={15}>15</option>
+                                <option value={25}>25</option>
+                                <option value={50}>50</option>
+                                <option value={100}>100</option>
+                                <option value={200}>200</option>
+                                <option value={250}>250</option>
+                            </select>
+                            <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                                per page
+                            </span>
+                            <button
+                                onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
+                                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                                title={`Sort by time: ${sortOrder === 'desc' ? 'Newest first' : 'Oldest first'}`}
+                            >
+                                {sortOrder === 'desc' ? '↓' : '↑'} {sortOrder === 'desc' ? 'Newest' : 'Oldest'}
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -1269,7 +1313,7 @@ export default function ClockListPage() {
                                     </tr>
                                 </thead>
                                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                                    {records.map((record, index) => {
+                                    {sortRecords(records, sortOrder).map((record, index) => {
                                         const machineType = record.machineType || '';
                                         const dateTime = parseArriveTime(record.arriveTimeStr, record.arriveTime);
 

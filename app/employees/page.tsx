@@ -79,7 +79,8 @@ export default function EmployeesPage() {
   const [activeTab, setActiveTab] = useState<'active' | 'deleted'>('active');
   const [currentPage, setCurrentPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
-  const PAGE_LIMIT = 10;
+  const [pageSize, setPageSize] = useState(15);
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [isInitializing, setIsInitializing] = useState(true);
 
   // Name split states
@@ -123,7 +124,7 @@ export default function EmployeesPage() {
         search: filters?.search,
         isDeleted: filters?.isDeleted,
         page,
-        limit: PAGE_LIMIT,
+        limit: pageSize,
       });
       if (response.error) {
         toast.error(response.error);
@@ -198,7 +199,7 @@ export default function EmployeesPage() {
 
     return () => clearTimeout(timeoutId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchQuery, selectedShelterId, selectedDepartmentId, activeTab]);
+  }, [searchQuery, selectedShelterId, selectedDepartmentId, activeTab, pageSize]);
 
   const fetchShelters = async () => {
     try {
@@ -325,6 +326,14 @@ export default function EmployeesPage() {
       return shelterId.name || '-';
     }
     return '-';
+  };
+
+  const sortEmployees = (emps: typeof employees, direction: 'asc' | 'desc' = 'asc') => {
+    return [...emps].sort((a, b) => {
+      const nameA = (a.fullName || '').toLowerCase();
+      const nameB = (b.fullName || '').toLowerCase();
+      return direction === 'asc' ? nameA.localeCompare(nameB) : nameB.localeCompare(nameA);
+    });
   };
 
   const handleOpenPasswordModal = (employee: Employee) => {
@@ -729,9 +738,114 @@ export default function EmployeesPage() {
 
   return (
     <div>
-      <div className="mb-6">
-        <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Employees</h1>
-        <p className="text-gray-600 dark:text-gray-400">Manage staff and supervisors</p>
+      <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Employees</h1>
+          <p className="text-gray-600 dark:text-gray-400">Manage staff and supervisors</p>
+        </div>
+        {permissions.canAddEmployee && (
+          <button
+            onClick={() => handleOpenModal()}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+            </svg>
+            Add Employee
+          </button>
+        )}
+      </div>
+
+      {/* Filters Section */}
+      <div className="mb-6 bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          <div>
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Search (Phone/Email/Name)
+            </label>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search by name, phone or email"
+              className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+            />
+          </div>
+
+          {/* Facilities filter - admin only */}
+          {user?.role === 'admin' && (
+            <div>
+              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Facility
+              </label>
+              <select
+                value={selectedShelterId}
+                onChange={async (e) => {
+                  const value = e.target.value;
+                  setSelectedDepartmentId('');
+                  await fetchDepartments(value || undefined);
+                  setSelectedShelterId(value);
+                }}
+                className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              >
+                <option value="">All Facilities</option>
+                {shelters.map((shelter) => (
+                  <option key={shelter._id} value={shelter._id}>
+                    {shelter.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Departments - single dropdown for all roles */}
+          <div>
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Department
+            </label>
+            <select
+              value={selectedDepartmentId}
+              disabled={user?.role === 'admin' && !selectedShelterId}
+              onChange={(e) => setSelectedDepartmentId(e.target.value)}
+              className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <option value="">{user?.role === 'admin' && !selectedShelterId ? 'Select a facility first' : 'All Departments'}</option>
+              {departments.map((dept, index) => (
+                <option key={`${dept.id}-${index}`} value={dept.id}>
+                  {dept.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Filter Actions */}
+          <div className="flex gap-3 mt-4 items-center justify-end flex-wrap">
+            <button
+              onClick={() => {
+                setSearchQuery('');
+                setSelectedShelterId('');
+                setSelectedDepartmentId('');
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              Reset
+            </button>
+            <button
+              onClick={handleExportPDF}
+              disabled={isExportingPDF || employees.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              {isExportingPDF ? 'Exporting...' : 'Export PDF'}
+            </button>
+          </div>
+        </div>
       </div>
 
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
@@ -742,138 +856,77 @@ export default function EmployeesPage() {
               key={tab}
               onClick={() => setActiveTab(tab)}
               className={`px-6 py-3 text-sm font-medium capitalize transition-colors border-b-2 -mb-px ${activeTab === tab
-                  ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400'
-                  : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
+                ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400'
+                : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
                 }`}
             >
               {tab === 'active' ? 'Active' : 'Deleted'} Employees
             </button>
           ))}
         </div>
-        <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="flex flex-col sm:flex-row gap-4 w-full lg:w-auto">
-            <div className="w-full sm:w-60">
-              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Search (Phone/Email/Name)
-              </label>
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by name, phone or email"
-                className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              />
+        <div className="p-4 border-b border-gray-200 dark:border-gray-700">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                {activeTab === 'active' ? 'Active' : 'Deleted'} Employees
+              </h2>
+              <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                Total: {totalCount} records | Page {currentPage} of {Math.ceil(totalCount / pageSize) || 1}
+              </p>
             </div>
-
-            {/* Facilities filter - admin only */}
-            {user?.role === 'admin' && (
-              <div className="w-full sm:w-60">
-                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Facilities
-                </label>
-                <select
-                  value={selectedShelterId}
-                  onChange={async (e) => {
-                    const value = e.target.value;
-                    setSelectedDepartmentId(''); // reset department when facility changes
-                    // Refetch departments scoped to the selected facility
-                    await fetchDepartments(value || undefined);
-                    // Setting this last so the useEffect fires with both the new
-                    // shelterId AND the already-reset departmentId in one go
-                    setSelectedShelterId(value);
-                  }}
-                  className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                >
-                  <option value="">All Facilities</option>
-                  {shelters.map((shelter) => (
-                    <option key={shelter._id} value={shelter._id}>
-                      {shelter.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {/* Departments - single dropdown for all roles */}
-            <div className="w-full sm:w-60">
-              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Departments
-              </label>
+            <div className="flex items-center gap-2">
+              <label className="text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">Show:</label>
               <select
-                value={selectedDepartmentId}
-                disabled={user?.role === 'admin' && !selectedShelterId}
-                onChange={(e) => {
-                  setSelectedDepartmentId(e.target.value);
-                  // useEffect handles the fetch when selectedDepartmentId changes
-                }}
-                className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                value={pageSize}
+                onChange={(e) => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}
+                className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               >
-                <option value="">{user?.role === 'admin' && !selectedShelterId ? 'Select a facility first' : 'All Departments'}</option>
-                {departments.map((dept, index) => (
-                  <option key={`${dept.id}-${index}`} value={dept.id}>
-                    {dept.name}
-                  </option>
-                ))}
+                <option value={15}>15</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+                <option value={100}>100</option>
+                <option value={200}>200</option>
+                <option value={250}>250</option>
               </select>
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <button
-              onClick={handleExportPDF}
-              disabled={isExportingPDF || employees.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
-              </svg>
-              {isExportingPDF ? 'Exporting...' : 'Export PDF'}
-            </button>
-
-            {permissions.canAddEmployee && (
+              <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">per page</span>
               <button
-                onClick={() => handleOpenModal()}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+                onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
+                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                title={`Sort by name: ${sortOrder === 'asc' ? 'A→Z' : 'Z→A'}`}
               >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                </svg>
-                Add Employee
+                {sortOrder === 'asc' ? '↑' : '↓'} {sortOrder === 'asc' ? 'A→Z' : 'Z→A'}
               </button>
-            )}
+            </div>
           </div>
         </div>
-
         <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
+          <table className="w-full min-w-full">
+            <thead className="bg-gray-50 dark:bg-gray-900">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-bold whitespace-nowrap tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                   S. No
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-bold whitespace-nowrap tracking-wider">
-                  Employee      Name
+                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
+                  Employee Name
                 </th>
-
-                <th className="px-6 py-3 text-left text-xs font-bold whitespace-nowrap tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                   Phone
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-bold whitespace-nowrap tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                   Login Email
                 </th>
-
-                <th className="px-6 py-3 text-left text-xs font-bold whitespace-nowrap tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                   Department
                 </th>
                 {user?.role === 'admin' && (
-                  <th className="px-6 py-3 text-left text-xs font-bold whitespace-nowrap tracking-wider">
+                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                     Facility
                   </th>
                 )}
-                <th className="px-6 py-3 text-left text-xs font-bold whitespace-nowrap tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                   Status
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-bold whitespace-nowrap tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                   Action
                 </th>
               </tr>
@@ -882,6 +935,10 @@ export default function EmployeesPage() {
               {isLoading ? (
                 <tr>
                   <td colSpan={user?.role === 'admin' ? 8 : 7} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                    <svg className="animate-spin h-8 w-8 mx-auto mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
                     Loading employees...
                   </td>
                 </tr>
@@ -892,31 +949,31 @@ export default function EmployeesPage() {
                   </td>
                 </tr>
               ) : (
-                employees.map((employee, index) => (
+                sortEmployees(employees, sortOrder).map((employee, index) => (
                   <tr key={employee._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                       {index + 1}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                    <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                       {employee.fullName}
                     </td>
 
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                       {formatPhoneNumber(employee.phone)}
                     </td>
 
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                       {employee.email}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                       {employee.departmentName}
                     </td>
                     {user?.role === 'admin' && (
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         {getShelterName(employee.shelterId)}
                       </td>
                     )}
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-4 py-3 whitespace-nowrap">
                       <span
                         className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${employee.status === 'deleted' || employee.isDeleted === true
                           ? 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200'
@@ -932,7 +989,7 @@ export default function EmployeesPage() {
                             : 'Inactive'}
                       </span>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                    <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
                       <div className="flex items-center gap-2">
                         {permissions.canUpdateEmployee && (
                           <button
@@ -1003,7 +1060,7 @@ export default function EmployeesPage() {
           <Pagination
             currentPage={currentPage}
             total={totalCount}
-            pageSize={PAGE_LIMIT}
+            pageSize={pageSize}
             onPageChange={(page) => fetchEmployees({ shelterId: selectedShelterId || undefined, departmentId: selectedDepartmentId ? Number(selectedDepartmentId) : undefined, search: searchQuery || undefined, isDeleted: activeTab === 'deleted', page })}
           />
         )}

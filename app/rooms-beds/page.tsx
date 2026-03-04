@@ -25,8 +25,10 @@ export default function RoomsBedsPage() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalBeds, setTotalBeds] = useState(0);
-  const PAGE_LIMIT = 10;
+  const [pageSize, setPageSize] = useState(15);
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [isLoading, setIsLoading] = useState(true);
+  const [isExportingPDF, setIsExportingPDF] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isBedStatusModalOpen, setIsBedStatusModalOpen] = useState(false);
@@ -112,7 +114,7 @@ export default function RoomsBedsPage() {
 
   useEffect(() => {
     fetchRooms();
-  }, [selectedShelterId, filterRoomNumber, filterStatus, currentPage]);
+  }, [selectedShelterId, filterRoomNumber, filterStatus, currentPage, pageSize]);
 
   const fetchRooms = async () => {
     setIsLoading(true);
@@ -145,7 +147,7 @@ export default function RoomsBedsPage() {
         }
       }
 
-      const response = await getRooms(Object.keys(filters).length > 0 ? { ...filters, page: currentPage, limit: PAGE_LIMIT } : { page: currentPage, limit: PAGE_LIMIT });
+      const response = await getRooms(Object.keys(filters).length > 0 ? { ...filters, page: currentPage, limit: pageSize } : { page: currentPage, limit: pageSize });
       if (response.error) {
         toast.error(response.error);
       } else if (response.data) {
@@ -176,6 +178,18 @@ export default function RoomsBedsPage() {
       serialNumber: 0, // Will be set when rendering
     }))
   );
+
+  // Sort beds by room number then bed number
+  const sortBeds = (bedsToSort: typeof allBeds, direction: 'asc' | 'desc' = 'asc') => {
+    return [...bedsToSort].sort((a, b) => {
+      const roomA = parseInt(a.room?.roomNumber?.match(/\d+/)?.[0] || '0');
+      const roomB = parseInt(b.room?.roomNumber?.match(/\d+/)?.[0] || '0');
+      if (roomA !== roomB) return direction === 'asc' ? roomA - roomB : roomB - roomA;
+      const bedA = parseInt(a.bed?.bedNumber?.match(/\d+/)?.[0] || '0');
+      const bedB = parseInt(b.bed?.bedNumber?.match(/\d+/)?.[0] || '0');
+      return direction === 'asc' ? bedA - bedB : bedB - bedA;
+    });
+  };
 
   // Server-side pagination: use allBeds directly (already paginated from server)
   const paginatedBeds = allBeds;
@@ -674,6 +688,7 @@ export default function RoomsBedsPage() {
 
   const handleExportPDF = async () => {
     try {
+      setIsExportingPDF(true);
       toast.loading('Generating PDF...', { id: 'pdf-export' });
 
       if (totalBeds === 0) {
@@ -898,6 +913,8 @@ export default function RoomsBedsPage() {
     } catch (err: any) {
       console.error('PDF export error:', err);
       toast.error('Failed to export PDF: ' + (err?.message || 'Unknown error'), { id: 'pdf-export' });
+    } finally {
+      setIsExportingPDF(false);
     }
   };
 
@@ -910,12 +927,12 @@ export default function RoomsBedsPage() {
 
       {/* Filters Section */}
       <div className="mb-6 bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
-        <div className="flex flex-col sm:flex-row gap-4 items-end">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {/* Shelter Filter (Admin only) */}
           {user?.role === 'admin' && (
-            <div className="w-full sm:w-60">
+            <div>
               <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Shelter
+                Facility
               </label>
               <select
                 value={selectedShelterId}
@@ -933,7 +950,7 @@ export default function RoomsBedsPage() {
           )}
 
           {/* Room Number Filter */}
-          <div className="w-full sm:w-60">
+          <div>
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
               Room Number
             </label>
@@ -947,7 +964,7 @@ export default function RoomsBedsPage() {
           </div>
 
           {/* Status Filter */}
-          <div className="w-full sm:w-60">
+          <div>
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
               Status
             </label>
@@ -962,21 +979,35 @@ export default function RoomsBedsPage() {
               <option value="Occupied">Occupied</option>
             </select>
           </div>
+        </div>
 
-          {/* Reset Filter Button */}
-          {(selectedShelterId || filterRoomNumber || filterStatus) && (
-            <button
-              onClick={() => {
-                setSelectedShelterId('');
-                setFilterRoomNumber('');
-                setFilterStatus('');
-                setCurrentPage(1);
-              }}
-              className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors whitespace-nowrap"
-            >
-              Reset Filters
-            </button>
-          )}
+        {/* Filter Actions */}
+        <div className="flex gap-3 mt-4 items-center flex-wrap">
+          <button
+            onClick={() => {
+              setSelectedShelterId('');
+              setFilterRoomNumber('');
+              setFilterStatus('');
+              setCurrentPage(1);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            Reset
+          </button>
+          <button
+            onClick={handleExportPDF}
+            disabled={isExportingPDF || totalBeds === 0 || (user?.role === 'admin' && !selectedShelterId)}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            {isExportingPDF ? 'Exporting...' : 'Export PDF'}
+          </button>
         </div>
       </div>
 
@@ -996,17 +1027,6 @@ export default function RoomsBedsPage() {
           </div>
         </div>
         <div className="flex gap-3">
-          <button
-            onClick={handleExportPDF}
-            disabled={totalBeds === 0 || (user?.role === 'admin' && !selectedShelterId)}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
-          >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            Export PDF
-          </button>
           <button
             onClick={() => router.push('/rooms-beds/complete-view')}
             className="inline-flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-md transition-colors"
@@ -1059,49 +1079,87 @@ export default function RoomsBedsPage() {
       </div>
 
       {isLoading ? (
-        <div className="text-center py-8 text-gray-500 dark:text-gray-400">Loading rooms...</div>
+        <div className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+          <svg className="animate-spin h-8 w-8 mx-auto mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+          </svg>
+          Loading rooms...
+        </div>
       ) : (
         <>
           {totalBeds > 0 ? (
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
+            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+              <div className="p-4 border-b border-gray-200 dark:border-gray-700">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <div>
+                    <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Rooms & Beds</h2>
+                    <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                      Total: {totalBeds} records | Page {currentPage} of {Math.ceil(totalBeds / pageSize) || 1}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">Show:</label>
+                    <select
+                      value={pageSize}
+                      onChange={(e) => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}
+                      className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                    >
+                      <option value={15}>15</option>
+                      <option value={25}>25</option>
+                      <option value={50}>50</option>
+                      <option value={100}>100</option>
+                      <option value={200}>200</option>
+                      <option value={250}>250</option>
+                    </select>
+                    <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">per page</span>
+                    <button
+                      onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
+                      className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                      title={`Sort by room: ${sortOrder === 'asc' ? 'Room 1 first' : 'Room last first'}`}
+                    >
+                      {sortOrder === 'asc' ? '↑' : '↓'} Room {sortOrder === 'asc' ? '↑' : '↓'}
+                    </button>
+                  </div>
+                </div>
+              </div>
               <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                  <thead>
+                <table className="w-full min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                  <thead className="bg-gray-50 dark:bg-gray-900">
                     <tr>
-                      <th className="px-4 py-2 text-left text-xs  tracking-wider whitespace-nowrap font-bold">
+                      <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                         S. No
                       </th>
-                      <th className="px-4 py-2 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                      <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                         Room no.
                       </th>
-                      <th className="px-4 py-2 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                      <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                         Bed no.
                       </th>
-                      <th className="px-4 py-2 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                      <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                         Client Name
                       </th>
-                      <th className="px-4 py-2 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                      <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                         Floor
                       </th>
-                      <th className="px-4 py-2 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                      <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                         Status
                       </th>
                       {user?.role === 'admin' && (
-                        <th className="px-4 py-2 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                           Facility
                         </th>
                       )}
-
                       {user?.role !== 'admin' && (
-                        <th className="px-4 py-2 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                           Action
                         </th>
                       )}
                     </tr>
                   </thead>
                   <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                    {paginatedBeds.map((item, index) => {
-                      const globalIndex = (currentPage - 1) * PAGE_LIMIT + index + 1;
+                    {sortBeds(paginatedBeds, sortOrder).map((item, index) => {
+                      const globalIndex = (currentPage - 1) * pageSize + index + 1;
                       const { room, bed } = item;
                       // Status logic: Occupied if assigned, otherwise use status from API (vacant or out of order)
                       const bedStatus = bed.status === 'occupied'
@@ -1233,11 +1291,11 @@ export default function RoomsBedsPage() {
                 </table>
               </div>
               {/* Pagination */}
-              {totalBeds > PAGE_LIMIT && (
+              {totalBeds > 0 && (
                 <Pagination
                   currentPage={currentPage}
                   total={totalBeds}
-                  pageSize={PAGE_LIMIT}
+                  pageSize={pageSize}
                   onPageChange={setCurrentPage}
                 />
               )}

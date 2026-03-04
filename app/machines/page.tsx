@@ -5,7 +5,8 @@ import toast from 'react-hot-toast';
 import { addDevice, getDevices, getDeviceStatus, updateDevice, deleteDevice, requestDeviceDeletion, type AddDeviceRequest, type UpdateDeviceRequest, type Device, getDeviceTypeLabel } from '@/lib/api/machines';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { getDepartments, syncDepartments } from '@/lib/api/departments';
-import { getShelters } from '@/lib/api/shelters';
+import { getShelters, getShelterById, getCurrentShelter } from '@/lib/api/shelters';
+import { getMe } from '@/lib/api/employees';
 import Modal from '@/components/Modal';
 import { useAuth } from '@/contexts/AuthContext';
 import Pagination from '@/components/Pagination';
@@ -28,9 +29,11 @@ export default function MachinesPage() {
     const permissions = getPermissions(user);
     const [devices, setDevices] = useState<Device[]>([]);
     const [isLoading, setIsLoading] = useState(false);
+    const [isExportingPDF, setIsExportingPDF] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
     const [totalDevices, setTotalDevices] = useState(0);
-    const PAGE_LIMIT = 15;
+    const [pageSize, setPageSize] = useState(15);
+    const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
     const [deviceStatuses, setDeviceStatuses] = useState<Record<string, DeviceStatus>>({});
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
@@ -94,14 +97,14 @@ export default function MachinesPage() {
     // Fetch devices when shelter filter or page changes
     useEffect(() => {
         fetchDevices();
-    }, [selectedShelterId, currentPage]);
+    }, [selectedShelterId, currentPage, pageSize]);
 
     const fetchDevices = async () => {
         setIsLoading(true);
         try {
             // Use shelterId from filter, or user's shelterId for shelter users
             const shelterIdToUse = selectedShelterId || (user?.role === 'shelter' && user?.shelterId ? user.shelterId : undefined);
-            const response = await getDevices(shelterIdToUse, currentPage, PAGE_LIMIT);
+            const response = await getDevices(shelterIdToUse, currentPage, pageSize);
             if (response.error) {
                 toast.error(response.error);
                 return;
@@ -112,8 +115,8 @@ export default function MachinesPage() {
                 const deviceList: Device[] = Array.isArray(rawData)
                     ? rawData
                     : Array.isArray((rawData as any)?.data)
-                    ? (rawData as any).data
-                    : [];
+                        ? (rawData as any).data
+                        : [];
                 const paginationTotal =
                     response.data.pagination?.total ??
                     (rawData as any)?.pagination?.total ??
@@ -155,6 +158,14 @@ export default function MachinesPage() {
         }
     };
 
+
+    const sortDevices = (devicesToSort: Device[], direction: 'asc' | 'desc' = 'asc'): Device[] => {
+        return [...devicesToSort].sort((a, b) => {
+            const nameA = (a.name || a.series || '').toLowerCase();
+            const nameB = (b.name || b.series || '').toLowerCase();
+            return direction === 'asc' ? nameA.localeCompare(nameB) : nameB.localeCompare(nameA);
+        });
+    };
 
     const handleOpenModal = () => {
         setFormData({
@@ -405,10 +416,12 @@ export default function MachinesPage() {
 
     const exportPDF = async () => {
         try {
+            setIsExportingPDF(true);
             toast.loading('Generating PDF...', { id: 'pdf-export' });
 
             if (totalDevices === 0) {
                 toast.error('No devices to export', { id: 'pdf-export' });
+                setIsExportingPDF(false);
                 return;
             }
 
@@ -422,6 +435,72 @@ export default function MachinesPage() {
             const pageHeight = doc.internal.pageSize.getHeight();
             const generatedByName = user?.name || 'Admin';
 
+            // Fetch logos and shelter details (same pattern as employees/attendance)
+            let employeeOrganisationLogo: string | null = null;
+            let employeeShelterLogo: string | null = null;
+            let employeeOrganisationName: string | null = null;
+            if (user?.role === 'employee' || user?.role === 'staff') {
+                try {
+                    const meRes = await getMe();
+                    if (meRes.data?.shelterId && typeof meRes.data.shelterId === 'object') {
+                        const shelterId = meRes.data.shelterId as any;
+                        employeeShelterLogo = shelterId.logo || null;
+                        employeeOrganisationLogo = shelterId.organisationId?.logo || null;
+                        employeeOrganisationName = shelterId.organisationId?.name || null;
+                    }
+                } catch (error) {
+                    console.error('Failed to fetch employee profile for logo:', error);
+                }
+            }
+
+            let adminOrganisationLogo: string | null = null;
+            let adminShelterLogo: string | null = null;
+            let adminOrganisationName: string | null = null;
+            if (user?.role === 'admin' && selectedShelterId) {
+                try {
+                    const { getShelterLogo } = await import('@/lib/api/logos');
+                    const shelterLogoResponse = await getShelterLogo(selectedShelterId);
+                    if (shelterLogoResponse.data) {
+                        adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
+                        adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
+                        adminOrganisationName = (shelterLogoResponse.data as any).organisationName || null;
+                    }
+                } catch (error) {
+                    console.error('Failed to fetch shelter logos for admin:', error);
+                }
+            }
+
+            let shelterUserLogo: string | null = null;
+            let shelterUserDetails: any = null;
+            let shelterOrganisationName: string | null = null;
+            if (user?.role === 'shelter' && user?.shelterId) {
+                try {
+                    const shelterRes = await getCurrentShelter();
+                    if (shelterRes.data) {
+                        shelterUserDetails = shelterRes.data;
+                        shelterUserLogo = shelterRes.data.logo || null;
+                        shelterOrganisationName = (shelterRes.data as any).organisationId?.name || null;
+                    }
+                    if (!shelterUserLogo && user.shelterId) {
+                        const { getShelterLogo } = await import('@/lib/api/logos');
+                        const logoRes = await getShelterLogo(user.shelterId);
+                        if (logoRes.data) shelterUserLogo = logoRes.data.logo || logoRes.data.file || null;
+                    }
+                } catch (error) {
+                    console.error('Failed to fetch shelter logo for PDF:', error);
+                }
+            }
+
+            let customShelter: any = null;
+            if (user?.role === 'admin' && selectedShelterId) {
+                try {
+                    const shelterRes = await getShelterById(selectedShelterId);
+                    if (shelterRes.data) customShelter = shelterRes.data;
+                } catch (error) {
+                    console.error('Failed to fetch shelter details for PDF:', error);
+                }
+            }
+
             const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
                 doc,
                 user,
@@ -430,12 +509,19 @@ export default function MachinesPage() {
                 pageHeight,
                 headerY: 15,
                 hideAdminLogo: true,
+                useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
+                customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null,
+                customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || null,
+                customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
                 selectedShelterId: selectedShelterId || undefined,
+                customShelter: customShelter || shelterUserDetails || undefined,
             });
 
-            const organizationName = currentShelter?.name || 'Ezattain';
+            const organizationName = user?.role === 'admin'
+                ? 'Ezattain'
+                : (currentShelter?.name || 'Ezattain');
 
-            const rightMargin = 20;
+            const rightMargin = 10;
             let yPos = headerYPos;
             doc.setFontSize(8);
             doc.setFont('helvetica', 'normal');
@@ -456,17 +542,13 @@ export default function MachinesPage() {
             doc.text(generatedByText, pageWidth - rightMargin - doc.getTextWidth(generatedByText), yPos);
             yPos += 8;
 
-            const headers = ['#', 'Series', 'Name', 'Type', 'Model', 'Location', 'Device Type', 'Facility', 'Status', 'Created At'];
+            const headers = ['#', 'Series', 'Name', 'Type', 'Model', 'Location', 'Device Type', 'Status', 'Created At'];
 
             const tableData = allDevices.map((device, index) => {
                 const statusEntry = deviceStatuses[device.series];
                 const statusText = statusEntry
                     ? (statusEntry.isLoading ? 'Loading...' : statusEntry.statusText)
                     : 'Unknown';
-                const facilityName = device.shelterName || (() => {
-                    const s = shelters.find(s => s.customerId === device.customerId || s._id === device.customerId?.toString());
-                    return s ? s.name : `Customer ID: ${device.customerId}`;
-                })();
                 return [
                     index + 1,
                     device.series,
@@ -475,7 +557,6 @@ export default function MachinesPage() {
                     device.modelname || '-',
                     device.location || '-',
                     device.machineType || '-',
-                    facilityName,
                     statusText,
                     device.createdAt ? formatDateMDY(device.createdAt) : '-',
                 ];
@@ -533,6 +614,8 @@ export default function MachinesPage() {
         } catch (err: any) {
             console.error('PDF export error:', err);
             toast.error('Failed to export PDF: ' + (err?.message || 'Unknown error'), { id: 'pdf-export' });
+        } finally {
+            setIsExportingPDF(false);
         }
     };
 
@@ -545,7 +628,7 @@ export default function MachinesPage() {
 
             {/* Shelter Filter */}
             <div className="mb-6 bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
-                <div className="flex flex-col sm:flex-row gap-4 items-end">
+                <div className="flex flex-row gap-4 items-end justify-between">
                     {user?.role === 'admin' && (
                         <div className="w-full sm:w-60">
                             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -565,42 +648,74 @@ export default function MachinesPage() {
                             </select>
                         </div>
                     )}
-                    {selectedShelterId && (
+                    {/* Filter Actions */}
+                    <div className="flex gap-3 mt-4 items-center justify-end">
                         <button
                             onClick={() => { setSelectedShelterId(''); setCurrentPage(1); }}
-                            className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors whitespace-nowrap"
+                            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                            Reset Filter
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                            </svg>
+                            Reset
                         </button>
-                    )}
+                        <button
+                            onClick={exportPDF}
+                            disabled={isExportingPDF || totalDevices === 0}
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                            </svg>
+                            {isExportingPDF ? 'Exporting...' : 'Export PDF'}
+                        </button>
+                    </div>
                 </div>
             </div>
 
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
-                <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                    <div className="flex-1" />
-                    <div className="flex items-center gap-2">
-                        <button
-                            onClick={exportPDF}
-                            disabled={isLoading || totalDevices === 0}
-                            className="inline-flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                            </svg>
-                            Export PDF
-                        </button>
-                        {permissions.canAddDevice && (
-                            <button
-                                onClick={handleOpenModal}
-                                className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+                <div className="p-4 border-b border-gray-200 dark:border-gray-700">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                        <div>
+                            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Devices</h2>
+                            <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                                Total: {totalDevices} records | Page {currentPage} of {Math.ceil(totalDevices / pageSize) || 1}
+                            </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <label className="text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">Show:</label>
+                            <select
+                                value={pageSize}
+                                onChange={(e) => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}
+                                className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                             >
-                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                                </svg>
-                                Add Device
+                                <option value={15}>15</option>
+                                <option value={25}>25</option>
+                                <option value={50}>50</option>
+                                <option value={100}>100</option>
+                                <option value={200}>200</option>
+                                <option value={250}>250</option>
+                            </select>
+                            <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">per page</span>
+                            <button
+                                onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
+                                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                                title={`Sort by name: ${sortOrder === 'asc' ? 'A→Z' : 'Z→A'}`}
+                            >
+                                {sortOrder === 'asc' ? '↑' : '↓'} {sortOrder === 'asc' ? 'A→Z' : 'Z→A'}
                             </button>
-                        )}
+                            {permissions.canAddDevice && (
+                                <button
+                                    onClick={handleOpenModal}
+                                    className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+                                >
+                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                                    </svg>
+                                    Add Device
+                                </button>
+                            )}
+                        </div>
                     </div>
                 </div>
 
@@ -608,46 +723,46 @@ export default function MachinesPage() {
                     <table className="w-full">
                         <thead className="bg-gray-50 dark:bg-gray-900">
                             <tr>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
                                     S.No.
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
                                     Serial No.
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
                                     Name
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
                                     Type
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
                                     Model
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
                                     Location
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
                                     Device Type
                                 </th>
-                                {/* <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                {/* <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
                                     Category
                                 </th> */}
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
                                     Departments
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
                                     Facility
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
                                     Status
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
                                     Created At
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
                                     Updated At
                                 </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
                                     Actions
                                 </th>
                             </tr>
@@ -666,44 +781,44 @@ export default function MachinesPage() {
                                     </td>
                                 </tr>
                             ) : (
-                                devices.map((device, index) => {
+                                sortDevices(devices, sortOrder).map((device, index) => {
                                     const deviceStatus = deviceStatuses[device.series];
                                     return (
                                         <tr key={device._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                {(currentPage - 1) * PAGE_LIMIT + index + 1}
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {(currentPage - 1) * pageSize + index + 1}
                                             </td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                                                 {device.series}
                                             </td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {device.name}
                                             </td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {getDeviceTypeLabel(device.type)}
                                             </td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {device.modelname || '-'}
                                             </td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {device.location || '-'}
                                             </td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {device.machineType || '-'}
                                             </td>
-                                            {/* <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            {/* <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {device.machineFor || '-'}
                                             </td> */}
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {device.departmentIds.length > 0 ? device.departmentIds.join(', ') : '-'}
                                             </td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {device.shelterName || (() => {
                                                     const shelter = shelters.find(s => s.customerId === device.customerId || s._id === device.customerId?.toString());
                                                     return shelter ? shelter.name : `Customer ID: ${device.customerId}`;
                                                 })()}
                                             </td>
-                                            <td className="px-6 py-4 whitespace-nowrap">
+                                            <td className="px-4 py-3 whitespace-nowrap">
                                                 {deviceStatus ? (
                                                     <span
                                                         className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(
@@ -726,13 +841,13 @@ export default function MachinesPage() {
                                                     <span className="text-sm text-gray-500 dark:text-gray-400">-</span>
                                                 )}
                                             </td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {device.createdAt ? formatDateMDY(device.createdAt) : '-'}
                                             </td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {device.updatedAt ? formatDateMDY(device.updatedAt) : '-'}
                                             </td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
                                                 <div className="flex flex-row items-start gap-2">
                                                     {(permissions.canManageDevices || user?.role === 'admin') && (
                                                         <button
@@ -793,11 +908,11 @@ export default function MachinesPage() {
                     </table>
                 </div>
                 {/* Pagination */}
-                {totalDevices > PAGE_LIMIT && (
+                {totalDevices > 0 && (
                     <Pagination
                         currentPage={currentPage}
                         total={totalDevices}
-                        pageSize={PAGE_LIMIT}
+                        pageSize={pageSize}
                         onPageChange={setCurrentPage}
                     />
                 )}

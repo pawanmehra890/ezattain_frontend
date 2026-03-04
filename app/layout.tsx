@@ -5,6 +5,7 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import AttendanceSyncProvider from "@/components/AttendanceSyncProvider";
 import InactivityHandler from "@/components/InactivityHandler";
 import { Toaster } from "react-hot-toast";
+import { ThemeProvider } from "@/components/providers/ThemeProvider";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -27,10 +28,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
+        <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} disableTransitionOnChange>
         <AuthProvider>
           <AttendanceSyncProvider />
           <InactivityHandler />
@@ -60,6 +62,7 @@ export default function RootLayout({
             }}
           />
         </AuthProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

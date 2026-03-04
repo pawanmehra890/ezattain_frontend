@@ -39,6 +39,7 @@ export default function WorkOrdersPage() {
     const router = useRouter();
     const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [isExportingPDF, setIsExportingPDF] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -53,7 +54,8 @@ export default function WorkOrdersPage() {
     const [currentPage, setCurrentPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
     const [totalCount, setTotalCount] = useState(0);
-    const [limit] = useState(10);
+    const [limit, setLimit] = useState(15);
+    const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
 
     // Room and bed dropdown states
     const [rooms, setRooms] = useState<Room[]>([]);
@@ -182,7 +184,7 @@ export default function WorkOrdersPage() {
 
     useEffect(() => {
         fetchWorkOrders();
-    }, [currentPage, selectedShelterId, startDate, endDate, statusFilter, priorityFilter, debouncedSearch]);
+    }, [currentPage, limit, selectedShelterId, startDate, endDate, statusFilter, priorityFilter, debouncedSearch]);
 
     // Debounce search query — wait 500ms after user stops typing before triggering fetch
     useEffect(() => {
@@ -712,18 +714,40 @@ export default function WorkOrdersPage() {
     };
 
     // All filtering is now server-side; workOrders contains the filtered+paginated results
+    const sortWorkOrders = (ordersToSort: WorkOrder[], direction: 'asc' | 'desc' = 'desc'): WorkOrder[] => {
+        return [...ordersToSort].sort((a, b) => {
+            const aTime = a.requestDate ? new Date(a.requestDate).getTime() : 0;
+            const bTime = b.requestDate ? new Date(b.requestDate).getTime() : 0;
+            if (!aTime && !bTime) return 0;
+            if (!aTime) return 1;
+            if (!bTime) return -1;
+            return direction === 'desc' ? bTime - aTime : aTime - bTime;
+        });
+    };
+
     const filteredWorkOrders = workOrders;
 
     const handleExportPDF = async () => {
         try {
-            setIsLoading(true);
+            setIsExportingPDF(true);
             toast.loading('Generating PDF...', { id: 'pdf-export' });
 
             if (filteredWorkOrders.length === 0) {
                 toast.error('No work orders to export', { id: 'pdf-export' });
-                setIsLoading(false);
+                setIsExportingPDF(false);
                 return;
             }
+
+            // Fetch ALL work orders for PDF (ignore current page / pagination)
+            const pdfParams: GetWorkOrdersParams = { page: 1, limit: 10000 };
+            if (isAdmin && selectedShelterId) pdfParams.shelterId = selectedShelterId;
+            if (startDate) pdfParams.startDate = startDate;
+            if (endDate) pdfParams.endDate = endDate;
+            if (statusFilter) pdfParams.status = statusFilter;
+            if (priorityFilter) pdfParams.priority = priorityFilter;
+            if (debouncedSearch.trim()) pdfParams.search = debouncedSearch.trim();
+            const pdfResponse = await getWorkOrders(pdfParams);
+            const allWorkOrdersForPDF = pdfResponse.data?.data ?? filteredWorkOrders;
 
             // Create PDF in portrait mode
             const doc = new jsPDF('portrait', 'mm', 'a4');
@@ -819,7 +843,7 @@ export default function WorkOrdersPage() {
             doc.text(`Report type: Work Orders Report`, pageWidth - rightMargin - doc.getTextWidth(`Report type: Work Orders Report`), yPos);
             yPos += 5;
 
-            doc.text(`Total Records: ${filteredWorkOrders.length}`, pageWidth - rightMargin - doc.getTextWidth(`Total Records: ${filteredWorkOrders.length}`), yPos);
+            doc.text(`Total Records: ${allWorkOrdersForPDF.length}`, pageWidth - rightMargin - doc.getTextWidth(`Total Records: ${allWorkOrdersForPDF.length}`), yPos);
             yPos += 5;
 
             const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
@@ -831,7 +855,7 @@ export default function WorkOrdersPage() {
             yPos += 8;
 
             // Prepare table data
-            const tableData = filteredWorkOrders.map((order, index) => {
+            const tableData = allWorkOrdersForPDF.map((order: any, index: number) => {
                 const location = order.roomNo && order.bedNo
                     ? `${order.roomNo}/${order.bedNo}`
                     : order.roomNo || order.bedNo || '-';
@@ -923,12 +947,12 @@ export default function WorkOrdersPage() {
             const fileName = `work-orders-report-${moment().format('YYYY-MM-DD-HHmmss')}.pdf`;
             doc.save(fileName);
 
-            toast.success('PDF exported successfully!', { id: 'pdf-export' });
+            toast.success(`PDF exported successfully! (${allWorkOrdersForPDF.length} records)`, { id: 'pdf-export' });
         } catch (error) {
             console.error('Error exporting PDF:', error);
             toast.error('Failed to export PDF', { id: 'pdf-export' });
         } finally {
-            setIsLoading(false);
+            setIsExportingPDF(false);
         }
     };
 
@@ -946,17 +970,6 @@ export default function WorkOrdersPage() {
                         </svg>
                         Work Order History
                     </button>
-                    <button
-                        onClick={handleExportPDF}
-                        disabled={isLoading || filteredWorkOrders.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                        title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
-                    >
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                        </svg>
-                        Export PDF
-                    </button>
                     {
                         user?.role !== 'admin' && (
                             <button
@@ -967,155 +980,211 @@ export default function WorkOrdersPage() {
                             </button>
                         )
                     }
-
                 </div>
             </div>
 
-            <div className="mb-4 flex gap-3 flex-wrap items-end">
+            {/* Filters Section */}
+            <div className="mb-6 bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
 
-                {isAdmin && (
-                    <div className="flex flex-col gap-1">
-                        <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Facility</label>
+                    {isAdmin && (
+                        <div>
+                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Facility</label>
+                            <select
+                                value={selectedShelterId}
+                                onChange={(e) => {
+                                    setSelectedShelterId(e.target.value);
+                                    setCurrentPage(1);
+                                }}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            >
+                                <option value="">All Facilities</option>
+                                {shelters.map((shelter) => (
+                                    <option key={shelter._id} value={shelter._id}>
+                                        {shelter.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
+
+                    <div>
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Status</label>
                         <select
-                            value={selectedShelterId}
-                            onChange={(e) => {
-                                setSelectedShelterId(e.target.value);
-                                setCurrentPage(1);
-                            }}
-                            className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none min-w-[180px]"
+                            value={statusFilter}
+                            onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         >
-                            <option value="">All Facilities</option>
-                            {shelters.map((shelter) => (
-                                <option key={shelter._id} value={shelter._id}>
-                                    {shelter.name}
-                                </option>
-                            ))}
+                            <option value="">All Statuses</option>
+                            <option value="pending">Pending</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="completed">Completed</option>
+                            <option value="cancelled">Cancelled</option>
                         </select>
                     </div>
-                )}
 
-                <div className="flex flex-col gap-1">
-                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Status</label>
-                    <select
-                        value={statusFilter}
-                        onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}
-                        className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none min-w-[140px]"
-                    >
-                        <option value="">All Statuses</option>
-                        <option value="pending">Pending</option>
-                        <option value="in_progress">In Progress</option>
-                        <option value="completed">Completed</option>
-                        <option value="cancelled">Cancelled</option>
-                    </select>
+                    <div>
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Priority</label>
+                        <select
+                            value={priorityFilter}
+                            onChange={(e) => { setPriorityFilter(e.target.value); setCurrentPage(1); }}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        >
+                            <option value="">All Priorities</option>
+                            <option value="low">Low</option>
+                            <option value="medium">Medium</option>
+                            <option value="high">High</option>
+                            <option value="urgent">Urgent</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Start Date</label>
+                        <input
+                            type="date"
+                            value={startDate}
+                            onChange={(e) => { setStartDate(e.target.value); setCurrentPage(1); }}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">End Date</label>
+                        <input
+                            type="date"
+                            value={endDate}
+                            onChange={(e) => { setEndDate(e.target.value); setCurrentPage(1); }}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Search</label>
+                        <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
+                            placeholder="ID, title, requester, room..."
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                    </div>
+
+                    {/* Filter Actions */}
+                    <div className="flex gap-3 mt-4 items-center">
+                        <button
+                            onClick={() => {
+                                setSelectedShelterId('');
+                                setStatusFilter('');
+                                setPriorityFilter('');
+                                setStartDate('');
+                                setEndDate('');
+                                setSearchQuery('');
+                                setDebouncedSearch('');
+                                setCurrentPage(1);
+                            }}
+                            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                            </svg>
+                            Reset
+                        </button>
+                        <button
+                            onClick={handleExportPDF}
+                            disabled={isExportingPDF || filteredWorkOrders.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
+                        >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                            </svg>
+                            {isExportingPDF ? 'Exporting...' : 'Export PDF'}
+                        </button>
+                    </div>
+
                 </div>
-
-                <div className="flex flex-col gap-1">
-                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Priority</label>
-                    <select
-                        value={priorityFilter}
-                        onChange={(e) => { setPriorityFilter(e.target.value); setCurrentPage(1); }}
-                        className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none min-w-[140px]"
-                    >
-                        <option value="">All Priorities</option>
-                        <option value="low">Low</option>
-                        <option value="medium">Medium</option>
-                        <option value="high">High</option>
-                        <option value="urgent">Urgent</option>
-                    </select>
-                </div>
-
-                <div className="flex flex-col gap-1">
-                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Start Date</label>
-                    <input
-                        type="date"
-                        value={startDate}
-                        onChange={(e) => { setStartDate(e.target.value); setCurrentPage(1); }}
-                        className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                    />
-                </div>
-
-                <div className="flex flex-col gap-1">
-                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300">End Date</label>
-                    <input
-                        type="date"
-                        value={endDate}
-                        onChange={(e) => { setEndDate(e.target.value); setCurrentPage(1); }}
-                        className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                    />
-                </div>
-
-                <div className="flex flex-col gap-1 flex-1 min-w-[200px]">
-                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Search</label>
-                    <input
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
-                        placeholder="ID, title, requester, room..."
-                        className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                    />
-                </div>
-
-                {(selectedShelterId || statusFilter || priorityFilter || startDate || endDate || searchQuery) && (
-                    <button
-                        onClick={() => {
-                            setSelectedShelterId('');
-                            setStatusFilter('');
-                            setPriorityFilter('');
-                            setStartDate('');
-                            setEndDate('');
-                            setSearchQuery('');
-                            setDebouncedSearch('');
-                            setCurrentPage(1);
-                        }}
-                        className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded-md transition-colors self-end"
-                    >
-                        Reset
-                    </button>
-                )}
             </div>
 
-            {isLoading ? (
-                <div className="text-center py-8">
-                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
-                    <p className="mt-4 text-gray-600 dark:text-gray-400">Loading work orders...</p>
+            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+                <div className="p-4 border-b border-gray-200 dark:border-gray-700">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                        <div>
+                            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Work Orders</h2>
+                            <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                                Total: {totalCount} records | Page {currentPage} of {totalPages}
+                            </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <label className="text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">Show:</label>
+                            <select
+                                value={limit}
+                                onChange={(e) => { setLimit(Number(e.target.value)); setCurrentPage(1); }}
+                                className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            >
+                                <option value={15}>15</option>
+                                <option value={25}>25</option>
+                                <option value={50}>50</option>
+                                <option value={100}>100</option>
+                                <option value={200}>200</option>
+                                <option value={250}>250</option>
+                            </select>
+                            <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">per page</span>
+                            <button
+                                onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
+                                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                                title={`Sort by date: ${sortOrder === 'desc' ? 'Newest first' : 'Oldest first'}`}
+                            >
+                                {sortOrder === 'desc' ? '↓' : '↑'} {sortOrder === 'desc' ? 'Newest' : 'Oldest'}
+                            </button>
+                        </div>
+                    </div>
                 </div>
-            ) : (
-                <>
-                    <div className="overflow-x-auto">
-                        <table className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden w-full">
-                            <thead>
+
+                <div className="overflow-x-auto">
+                    {isLoading ? (
+                        <div className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                            <svg className="animate-spin h-8 w-8 mx-auto mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            Loading work orders...
+                        </div>
+                    ) : (
+                        <>
+                        <table className="w-full min-w-full">
+                            <thead className="bg-gray-50 dark:bg-gray-900">
                                 <tr>
-                                    <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                                         S. No
                                     </th>
-                                    <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                                         Work Order ID
                                     </th>
-                                    <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                                         Work  Order    Title
                                     </th>
 
-                                    <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                                         Location
                                     </th>
-                                    <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                                         Priority
                                     </th>
-                                    <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                                         Status
                                     </th>
-                                    <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                                         Request Date
                                     </th>
-                                    <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                                         Requested By
                                     </th>
                                     {isAdmin && (
-                                        <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                                             Facility
                                         </th>
                                     )}
-                                    <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                                         Actions
                                     </th>
                                 </tr>
@@ -1131,7 +1200,7 @@ export default function WorkOrdersPage() {
                                         </td>
                                     </tr>
                                 ) : (
-                                    filteredWorkOrders.map((order, index) => (
+                                    sortWorkOrders(filteredWorkOrders, sortOrder).map((order, index) => (
                                         <tr key={order._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                                             <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {(currentPage - 1) * limit + index + 1}
@@ -1247,7 +1316,6 @@ export default function WorkOrdersPage() {
                                 )}
                             </tbody>
                         </table>
-                    </div>
 
                     {totalCount > 0 && (
                         <Pagination
@@ -1257,8 +1325,10 @@ export default function WorkOrdersPage() {
                             onPageChange={setCurrentPage}
                         />
                     )}
-                </>
-            )}
+                        </>
+                    )}
+                </div>
+            </div>
 
             {/* Create Modal */}
             <Modal

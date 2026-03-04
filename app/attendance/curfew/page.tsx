@@ -21,11 +21,13 @@ export default function MealsPage() {
     const { user } = useAuth();
     const [records, setRecords] = useState<AttendanceRecord[]>([]);
     const [isLoading, setIsLoading] = useState(false);
+    const [isExportingPDF, setIsExportingPDF] = useState(false);
     const [isSyncing, setIsSyncing] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [totalRecords, setTotalRecords] = useState(0);
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(15);
+    const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
     const isInitialMount = useRef(true);
     const fetchTimerRef = useRef<NodeJS.Timeout | null>(null);
     const isAutoSyncingRef = useRef(false);
@@ -83,20 +85,22 @@ export default function MealsPage() {
     };
 
     // Sort records by room number, then bed number
-    const sortRecords = (recordsToSort: AttendanceRecord[]): AttendanceRecord[] => {
+    const sortRecords = (recordsToSort: AttendanceRecord[], direction: 'asc' | 'desc' = 'asc'): AttendanceRecord[] => {
         return [...recordsToSort].sort((a, b) => {
-            // First sort by room number
+            // Sort by room number
             const aRoomNum = extractNumericPart(a.assignedRoomNumber || '');
             const bRoomNum = extractNumericPart(b.assignedRoomNumber || '');
 
             if (aRoomNum !== bRoomNum) {
-                return aRoomNum - bRoomNum;
+                return direction === 'asc' ? aRoomNum - bRoomNum : bRoomNum - aRoomNum;
             }
 
             // If room numbers are equal, sort alphabetically by room number string
             const aRoomStr = a.assignedRoomNumber || '';
             const bRoomStr = b.assignedRoomNumber || '';
-            const roomCompare = aRoomStr.localeCompare(bRoomStr);
+            const roomCompare = direction === 'asc'
+                ? aRoomStr.localeCompare(bRoomStr)
+                : bRoomStr.localeCompare(aRoomStr);
             if (roomCompare !== 0) {
                 return roomCompare;
             }
@@ -838,7 +842,7 @@ export default function MealsPage() {
 
     const handleExportPDF = async () => {
         try {
-            setIsLoading(true);
+            setIsExportingPDF(true);
             toast.loading('Generating PDF...', { id: 'pdf-export' });
 
             // Validate dates before making API call
@@ -895,7 +899,7 @@ export default function MealsPage() {
             }
 
             // Sort records by room number, then bed number
-            allRecords = sortRecords(allRecords);
+            allRecords = sortRecords(allRecords, sortOrder);
 
             // Get shelter name - show actual shelter name if selected
             // If admin generated without selecting shelter, show "Admin" instead of "All Shelters"
@@ -1362,39 +1366,27 @@ export default function MealsPage() {
                     </div>
 
                     {/* Filter Actions */}
-                    <div className="flex gap-3 mt-4 flex-wrap">
+                    <div className="flex gap-3 mt-4 flex-wrap items-center">
                         <button
                             onClick={handleResetFilters}
-                            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                             </svg>
                             Reset
                         </button>
-                        {hasSearched && (
-                            <button
-                                onClick={handleExportPDF}
-                                disabled={isLoading || !canExport || (user?.role === 'admin' && !selectedShelterId)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                title={user?.role === 'admin' && !selectedShelterId ? 'Please select a facility first' : 'Export Attendance Report as PDF'}
-                            >
-                                <svg
-                                    className="w-4 h-4"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    viewBox="0 0 24 24"
-                                >
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth={2}
-                                        d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                                    />
-                                </svg>
-                                {isLoading ? 'Exporting...' : 'Export PDF'}
-                            </button>
-                        )}
+                        <button
+                            onClick={handleExportPDF}
+                            disabled={isExportingPDF || !canExport || (user?.role === 'admin' && !selectedShelterId)}
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            title={user?.role === 'admin' && !selectedShelterId ? 'Please select a facility first' : 'Export Curfew Report as PDF'}
+                        >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                            </svg>
+                            {isExportingPDF ? 'Exporting...' : 'Export PDF'}
+                        </button>
                     </div>
                 </div>
             </div>
@@ -1431,6 +1423,13 @@ export default function MealsPage() {
                             <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">
                                 per page
                             </span>
+                            <button
+                                onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
+                                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                                title={`Sort by room: ${sortOrder === 'asc' ? 'Room 1 first' : 'Room last first'}`}
+                            >
+                                {sortOrder === 'asc' ? '↑' : '↓'} {sortOrder === 'asc' ? 'Room ↑' : 'Room ↓'}
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -1506,7 +1505,7 @@ export default function MealsPage() {
                                     </tr>
                                 </thead>
                                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                                    {sortRecords(filteredRecords).map((record, index) => {
+                                    {sortRecords(filteredRecords, sortOrder).map((record, index) => {
                                         const machineType = record.machineType || '';
                                         const dateTime = parseArriveTime(record.arriveTimeStr, record.arriveTime);
 

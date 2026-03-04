@@ -22,6 +22,7 @@ export default function AttendancePage() {
   const { user } = useAuth();
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isExportingPDF, setIsExportingPDF] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [totalRecords, setTotalRecords] = useState(0);
@@ -767,7 +768,7 @@ export default function AttendancePage() {
 
   const handleExportPDF = async () => {
     try {
-      setIsLoading(true);
+      setIsExportingPDF(true);
       toast.loading('Generating PDF...', { id: 'pdf-export' });
 
       // Validate dates before making API call
@@ -777,13 +778,13 @@ export default function AttendancePage() {
 
         if (!startDate.isValid() || !endDate.isValid()) {
           toast.error('Please enter valid dates in MM-DD-YYYY format', { id: 'pdf-export' });
-          setIsLoading(false);
+          setIsExportingPDF(false);
           return;
         }
 
         if (endDate.isBefore(startDate)) {
           toast.error('End date must be after start date', { id: 'pdf-export' });
-          setIsLoading(false);
+          setIsExportingPDF(false);
           return;
         }
       }
@@ -803,7 +804,7 @@ export default function AttendancePage() {
 
       if (response.error) {
         toast.error(response.error, { id: 'pdf-export' });
-        setIsLoading(false);
+        setIsExportingPDF(false);
         return;
       }
 
@@ -829,7 +830,7 @@ export default function AttendancePage() {
 
       if (allRecords.length === 0) {
         toast.error('No records to export', { id: 'pdf-export' });
-        setIsLoading(false);
+        setIsExportingPDF(false);
         return;
       }
 
@@ -1110,13 +1111,18 @@ export default function AttendancePage() {
       console.error('PDF export error:', err);
       toast.error('Failed to export PDF: ' + (err?.message || 'Unknown error'), { id: 'pdf-export' });
     } finally {
-      setIsLoading(false);
+      setIsExportingPDF(false);
     }
   };
 
   return (
     <div>
-
+      <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Attendance</h1>
+          <p className="text-gray-600 dark:text-gray-400">View and manage attendance records</p>
+        </div>
+      </div>
       {error && (
         <div className="mb-4 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md">
           <p className="text-sm text-red-800 dark:text-red-200">{error}</p>
@@ -1126,7 +1132,6 @@ export default function AttendancePage() {
       {/* Filters Section */}
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 mb-6">
         <div className="p-4 border-b border-gray-200 dark:border-gray-700">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Filters</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -1288,39 +1293,27 @@ export default function AttendancePage() {
           </div>
 
           {/* Filter Actions */}
-          <div className="flex gap-3 mt-4 flex-wrap">
+          <div className="flex gap-3 mt-4 flex-wrap items-center">
             <button
               onClick={handleResetFilters}
-              className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
               </svg>
               Reset
             </button>
-            {hasSearched && (
-              <button
-                onClick={handleExportPDF}
-                disabled={isLoading || !canExport || (user?.role === 'admin' && !selectedShelterId)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : 'Export Attendance Report as PDF'}
-              >
-                <svg
-                  className="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                  />
-                </svg>
-                {isLoading ? 'Exporting...' : 'Export PDF'}
-              </button>
-            )}
+            <button
+              onClick={handleExportPDF}
+              disabled={isExportingPDF || !canExport || (user?.role === 'admin' && !selectedShelterId)}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : 'Export Attendance Report as PDF'}
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              {isExportingPDF ? 'Exporting...' : 'Export PDF'}
+            </button>
           </div>
         </div>
       </div>

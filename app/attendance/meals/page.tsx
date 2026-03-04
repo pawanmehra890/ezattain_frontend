@@ -27,6 +27,7 @@ export default function MealsPage() {
     const [totalRecords, setTotalRecords] = useState(0);
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(15);
+    const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
     const isInitialMount = useRef(true);
     const fetchTimerRef = useRef<NodeJS.Timeout | null>(null);
     const isAutoSyncingRef = useRef(false);
@@ -83,27 +84,27 @@ export default function MealsPage() {
         return 0;
     };
 
-    // Sort records by room number, then bed number
-    const sortRecords = (recordsToSort: AttendanceRecord[]): AttendanceRecord[] => {
+    // Sort records by Meal Arrive Date (arriveTime), with direction support
+    const sortRecords = (recordsToSort: AttendanceRecord[], direction: 'asc' | 'desc' = 'desc'): AttendanceRecord[] => {
         return [...recordsToSort].sort((a, b) => {
-            // First sort by room number
-            const aRoomNum = extractNumericPart(a.assignedRoomNumber || '');
-            const bRoomNum = extractNumericPart(b.assignedRoomNumber || '');
+            const aTimeStr = a.arriveTimeStr || a.arriveTime || '';
+            const bTimeStr = b.arriveTimeStr || b.arriveTime || '';
 
-            if (aRoomNum !== bRoomNum) {
-                return aRoomNum - bRoomNum;
+            const aTime = aTimeStr ? moment(aTimeStr).valueOf() : 0;
+            const bTime = bTimeStr ? moment(bTimeStr).valueOf() : 0;
+
+            // Records with no time go to the bottom regardless of direction
+            if (!aTime && !bTime) {
+                // Fallback: sort by room then bed number
+                const aRoomNum = extractNumericPart(a.assignedRoomNumber || '');
+                const bRoomNum = extractNumericPart(b.assignedRoomNumber || '');
+                if (aRoomNum !== bRoomNum) return aRoomNum - bRoomNum;
+                return sortBedNumbers(a.assignedBedNumber || '', b.assignedBedNumber || '');
             }
+            if (!aTime) return 1;
+            if (!bTime) return -1;
 
-            // If room numbers are equal, sort alphabetically by room number string
-            const aRoomStr = a.assignedRoomNumber || '';
-            const bRoomStr = b.assignedRoomNumber || '';
-            const roomCompare = aRoomStr.localeCompare(bRoomStr);
-            if (roomCompare !== 0) {
-                return roomCompare;
-            }
-
-            // If room numbers are equal, sort by bed number
-            return sortBedNumbers(a.assignedBedNumber || '', b.assignedBedNumber || '');
+            return direction === 'desc' ? bTime - aTime : aTime - bTime;
         });
     };
 
@@ -900,7 +901,7 @@ export default function MealsPage() {
             }
 
             // Sort records by room number, then bed number
-            allRecords = sortRecords(allRecords);
+            allRecords = sortRecords(allRecords, sortOrder);
 
             // Get shelter name - show actual shelter name if selected
             // If admin generated without selecting shelter, show "Admin" instead of "All Shelters"
@@ -1427,6 +1428,13 @@ export default function MealsPage() {
                             <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">
                                 per page
                             </span>
+                            <button
+                                onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
+                                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                                title={`Sort by Meal Arrive Date: ${sortOrder === 'desc' ? 'Newest first' : 'Oldest first'}`}
+                            >
+                                {sortOrder === 'desc' ? '↓' : '↑'} {sortOrder === 'desc' ? 'Newest' : 'Oldest'}
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -1498,7 +1506,7 @@ export default function MealsPage() {
                                     </tr>
                                 </thead>
                                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                                    {sortRecords(records).map((record, index) => {
+                                    {sortRecords(records, sortOrder).map((record, index) => {
                                         const machineType = record.machineType || '';
                                         const dateTime = parseArriveTime(record.arriveTimeStr, record.arriveTime);
 

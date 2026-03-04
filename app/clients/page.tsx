@@ -25,6 +25,7 @@ import { getShelters, getShelterById, getCurrentShelter, type Shelter as Shelter
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 import { filterNumbersFromName } from '@/lib/utils/nameValidation';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
+import Pagination from '@/components/Pagination';
 import { getMe } from '@/lib/api/employees';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -106,14 +107,16 @@ export default function ClientsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [filters, setFilters] = useState<GetEmployeesParams & { shelterId?: string }>({
     pageNum: 1,
-    limit: 10,
+    limit: 15,
   });
   const [pagination, setPagination] = useState({
     total: 0,
     page: 1,
-    limit: 10,
+    limit: 15,
     totalPages: 1,
   });
+  const [pageSize, setPageSize] = useState(15);
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [selectedShelterId, setSelectedShelterId] = useState<string>('');
   const [selectedShelterDetails, setSelectedShelterDetails] = useState<ShelterApi | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -191,7 +194,7 @@ export default function ClientsPage() {
     }, delay);
 
     return () => clearTimeout(delayDebounceFn);
-  }, [searchQuery, selectedShelterId]);
+  }, [searchQuery, selectedShelterId, pageSize]);
 
   const fetchDepartments = async () => {
     try {
@@ -250,7 +253,7 @@ export default function ClientsPage() {
       // Build filter params with search
       const filterParams: GetEmployeesParams & { shelterId?: string } = {
         pageNum: effectivePage,
-        limit: filters.limit || 10,
+        limit: pageSize,
         ...(effectiveSearch && effectiveSearch.trim() !== '' && { search: effectiveSearch.trim() }),
         ...(effectiveShelterId && { shelterId: effectiveShelterId }),
       };
@@ -363,56 +366,25 @@ export default function ClientsPage() {
 
   const filteredClients = clients
     .sort((a, b) => {
-      // Extract room numbers
+      const dir = sortOrder === 'asc' ? 1 : -1;
       const roomA = a.bed?.roomNumber || '';
       const roomB = b.bed?.roomNumber || '';
-
-      // Extract bed numbers
       const bedA = a.bed?.bedNumber || a.bedNumber || '';
       const bedB = b.bed?.bedNumber || b.bedNumber || '';
-
-      // Check if either client has no room/bed data - push to end
       const hasRoomBedA = roomA && bedA;
       const hasRoomBedB = roomB && bedB;
-
-      if (!hasRoomBedA && !hasRoomBedB) {
-        // Both have no data, keep original order
-        return 0;
-      }
-      if (!hasRoomBedA) {
-        // A has no data, put it last
-        return 1;
-      }
-      if (!hasRoomBedB) {
-        // B has no data, put it last
-        return -1;
-      }
-
-      // Both have data, sort by room number first (numeric)
+      if (!hasRoomBedA && !hasRoomBedB) return 0;
+      if (!hasRoomBedA) return 1;
+      if (!hasRoomBedB) return -1;
       const roomNumA = parseInt(roomA) || 0;
       const roomNumB = parseInt(roomB) || 0;
-
-      if (roomNumA !== roomNumB) {
-        return roomNumA - roomNumB;
-      }
-
-      // If room numbers are equal, sort by bed number
-      // Extract numeric part and alphabetic part for natural sorting
-      const bedNumA = bedA.match(/\d+/)?.[0] || '';
-      const bedNumB = bedB.match(/\d+/)?.[0] || '';
-      const bedCharA = bedA.replace(/\d+/, '') || '';
-      const bedCharB = bedB.replace(/\d+/, '') || '';
-
-      // Compare numeric parts
-      const bedNumAInt = parseInt(bedNumA) || 0;
-      const bedNumBInt = parseInt(bedNumB) || 0;
-
-      if (bedNumAInt !== bedNumBInt) {
-        return bedNumAInt - bedNumBInt;
-      }
-
-      // If numeric parts are equal, compare alphabetic parts
-      return bedCharA.localeCompare(bedCharB);
+      if (roomNumA !== roomNumB) return dir * (roomNumA - roomNumB);
+      const bedNumA = parseInt(bedA.match(/\d+/)?.[0] || '0');
+      const bedNumB = parseInt(bedB.match(/\d+/)?.[0] || '0');
+      if (bedNumA !== bedNumB) return dir * (bedNumA - bedNumB);
+      const bedCharA = bedA.replace(/\d+/, '');
+      const bedCharB = bedB.replace(/\d+/, '');
+      return dir * bedCharA.localeCompare(bedCharB);
     });
 
   const handleOpenModal = (client?: Client) => {
@@ -879,14 +851,39 @@ export default function ClientsPage() {
     }
   };
 
+  const [isExportingPDF, setIsExportingPDF] = useState(false);
+
   const handleExportPDF = async () => {
     try {
-      setIsLoading(true);
+      setIsExportingPDF(true);
       toast.loading('Generating PDF...', { id: 'pdf-export' });
 
-      if (filteredClients.length === 0) {
+      // Fetch ALL clients for PDF (ignore current page / pagination)
+      const pdfParams: GetEmployeesParams & { shelterId?: string } = {
+        pageNum: 1,
+        limit: 10000,
+        ...(searchQuery && searchQuery.trim() !== '' && { search: searchQuery.trim() }),
+        ...(selectedShelterId && { shelterId: selectedShelterId }),
+      };
+      const pdfResponse = await getAllClients(pdfParams);
+      const allClientsForPDF = (pdfResponse.data?.data ?? [])
+        .sort((a: any, b: any) => {
+          const roomA = a.bed?.roomNumber || '';
+          const roomB = b.bed?.roomNumber || '';
+          const bedA = a.bed?.bedNumber || a.bedNumber || '';
+          const bedB = b.bed?.bedNumber || b.bedNumber || '';
+          const hasA = roomA && bedA;
+          const hasB = roomB && bedB;
+          if (!hasA && !hasB) return 0;
+          if (!hasA) return 1;
+          if (!hasB) return -1;
+          const roomCmp = String(roomA).localeCompare(String(roomB), undefined, { numeric: true });
+          return roomCmp !== 0 ? roomCmp : String(bedA).localeCompare(String(bedB), undefined, { numeric: true });
+        });
+
+      if (allClientsForPDF.length === 0) {
         toast.error('No clients to export', { id: 'pdf-export' });
-        setIsLoading(false);
+        setIsExportingPDF(false);
         return;
       }
 
@@ -998,7 +995,7 @@ export default function ClientsPage() {
       doc.text(reportTypeText, pageWidth - rightMargin - doc.getTextWidth(reportTypeText), yPos);
       yPos += 5;
 
-      const totalRecordsText = `Total Records: ${filteredClients.length}`;
+      const totalRecordsText = `Total Records: ${allClientsForPDF.length}`;
       doc.text(totalRecordsText, pageWidth - rightMargin - doc.getTextWidth(totalRecordsText), yPos);
       yPos += 5;
 
@@ -1011,7 +1008,7 @@ export default function ClientsPage() {
       yPos += 8;
 
       // Prepare table data
-      const tableData = filteredClients.map((client, index) => {
+      const tableData = allClientsForPDF.map((client: any, index: number) => {
         const name = `${client.firstName || ''} ${client.lastName || ''}`.trim() || '-';
         const mobile = client.phone || client.mobile ? formatPhoneNumber(client.phone || client.mobile || '') : '-';
         const email = client.email || '-';
@@ -1040,7 +1037,7 @@ export default function ClientsPage() {
       const pageMargin = 10;
       const maxTableWidth = pageWidth - pageMargin * 2;
       const rawWidthsAdmin = [15, 20, 20, 50, 20, 25, 55];
-      const rawWidthsNonAdmin = [15, 20, 50, 20, 25, 55];
+      const rawWidthsNonAdmin = [15, 20, 20, 50, 20, 25, 55];
       const rawSum = isAdmin ? rawWidthsAdmin.reduce((a, b) => a + b, 0) : rawWidthsNonAdmin.reduce((a, b) => a + b, 0);
       const scale = maxTableWidth / rawSum;
       const colWidths = isAdmin
@@ -1105,12 +1102,12 @@ export default function ClientsPage() {
       // Save PDF
       doc.save(filename);
 
-      toast.success(`PDF exported successfully! (${filteredClients.length} records)`, { id: 'pdf-export' });
+      toast.success(`PDF exported successfully! (${allClientsForPDF.length} records)`, { id: 'pdf-export' });
     } catch (err: any) {
       console.error('PDF export error:', err);
       toast.error('Failed to export PDF: ' + (err?.message || 'Unknown error'), { id: 'pdf-export' });
     } finally {
-      setIsLoading(false);
+      setIsExportingPDF(false);
     }
   };
 
@@ -1130,9 +1127,35 @@ export default function ClientsPage() {
 
   return (
     <div>
-      <div className="mb-6">
-        <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Clients</h1>
-        <p className="text-gray-600 dark:text-gray-400">Manage client information and status</p>
+      <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Clients</h1>
+          <p className="text-gray-600 dark:text-gray-400">Manage client information and status</p>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          {permissions.canUploadClientExcel && (
+            <button
+              onClick={() => setIsUploadModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+              </svg>
+              Upload Excel
+            </button>
+          )}
+          {permissions.canAddClient && (
+            <button
+              onClick={() => handleOpenModal()}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+              Add Client
+            </button>
+          )}
+        </div>
       </div>
 
       {error && (
@@ -1141,44 +1164,49 @@ export default function ClientsPage() {
         </div>
       )}
 
-      {/* Search and Actions Section */}
-      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 mb-6 p-4">
-        <div className="flex gap-4 items-center flex-wrap">
-          <div className="flex-1 min-w-[260px] relative">
-            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-              <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-            </div>
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by Client ID, Name, Mobile, Room Number, etc..."
-              className="w-full pl-10 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
-            />
-            {searchQuery && (
-              <button
-                onClick={handleResetSearch}
-                className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
-                title="Clear search"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+      {/* Filters Section */}
+      <div className="mb-6 bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Search
+            </label>
+            <div className="relative">
+              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                 </svg>
-              </button>
-            )}
+              </div>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search by Client ID, Name, Mobile, Room Number, etc..."
+                className="w-full pl-10 pr-10 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
+              />
+              {searchQuery && (
+                <button
+                  onClick={handleResetSearch}
+                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                  title="Clear search"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Shelter filter for admin users */}
           {user?.role === 'admin' && (
-            <div className="w-56">
-
+            <div>
+              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Facility
+              </label>
               <select
                 value={selectedShelterId}
-                onChange={(e) => {
-                  setSelectedShelterId(e.target.value);
-                }}
+                onChange={(e) => setSelectedShelterId(e.target.value)}
                 className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               >
                 <option value="">All Facilities</option>
@@ -1191,86 +1219,106 @@ export default function ClientsPage() {
             </div>
           )}
 
-          <div className="flex items-center gap-2 flex-wrap ml-auto">
-            {permissions.canUploadClientExcel && (
-              <button
-                onClick={() => setIsUploadModalOpen(true)}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
-                  />
-                </svg>
-                Upload Excel
-              </button>
-            )}
+          {/* Filter Actions */}
+          <div className="flex gap-3 mt-4 items-center justify-end flex-wrap">
+            <button
+              onClick={() => { setSearchQuery(''); setSelectedShelterId(''); }}
+              className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              Reset
+            </button>
             <button
               onClick={handleExportPDF}
-              disabled={isLoading || filteredClients.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
+              disabled={isExportingPDF || filteredClients.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
               className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
-              Export PDF
+              {isExportingPDF ? 'Exporting...' : 'Export PDF'}
             </button>
-            {permissions.canAddClient && (
-              <button
-                onClick={() => handleOpenModal()}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                </svg>
-                Add Client
-              </button>
-            )}
           </div>
         </div>
       </div>
 
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+        <div className="p-4 border-b border-gray-200 dark:border-gray-700">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Clients</h2>
+              <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                Total: {pagination.total} records | Page {pagination.page} of {pagination.totalPages || 1}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">Show:</label>
+              <select
+                value={pageSize}
+                onChange={(e) => { setPageSize(Number(e.target.value)); fetchClients({ page: 1 }); }}
+                className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              >
+                <option value={15}>15</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+                <option value={100}>100</option>
+                <option value={200}>200</option>
+                <option value={250}>250</option>
+              </select>
+              <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">per page</span>
+              <button
+                onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
+                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                title={`Sort by room: ${sortOrder === 'asc' ? 'Room 1 first' : 'Room last first'}`}
+              >
+                {sortOrder === 'asc' ? '↑' : '↓'} Room {sortOrder === 'asc' ? '↑' : '↓'}
+              </button>
+            </div>
+          </div>
+        </div>
         <div className="overflow-x-auto">
           {isLoading ? (
             <div className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+              <svg className="animate-spin h-8 w-8 mx-auto mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
               Loading clients...
             </div>
           ) : (
             <table className="w-full min-w-full">
-              <thead>
+              <thead className="bg-gray-50 dark:bg-gray-900">
                 <tr>
-                  <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                     S. No
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                     Room no.
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                     Bed no.
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                     Client Name
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                     Client ID
                   </th>
                   {user?.role === 'admin' && (
-                    <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                       Facility
                     </th>
                   )}
-                  <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                     Mobile Number
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                     Email
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-bold tracking-wider whitespace-nowrap">
+                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                     Actions
                   </th>
                 </tr>
@@ -1392,79 +1440,17 @@ export default function ClientsPage() {
         </div>
 
         {/* Pagination */}
-        {pagination.totalPages > 1 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-200 dark:border-gray-700">
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Showing <span className="font-medium">{((pagination.page - 1) * pagination.limit) + 1}</span>–<span className="font-medium">{Math.min(pagination.page * pagination.limit, pagination.total)}</span> of <span className="font-medium">{pagination.total}</span> clients
-            </p>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => {
-                  const newPage = 1;
-                  setFilters(prev => ({ ...prev, pageNum: newPage }));
-                  fetchClients({ page: newPage });
-                }}
-                disabled={pagination.page === 1}
-                className="px-2 py-1.5 rounded text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                title="First page"
-              >«</button>
-              <button
-                onClick={() => {
-                  const newPage = pagination.page - 1;
-                  setFilters(prev => ({ ...prev, pageNum: newPage }));
-                  fetchClients({ page: newPage });
-                }}
-                disabled={pagination.page === 1}
-                className="px-2 py-1.5 rounded text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-              >‹</button>
-
-              {/* Page number buttons */}
-              {Array.from({ length: pagination.totalPages }, (_, i) => i + 1)
-                .filter(p => p === 1 || p === pagination.totalPages || Math.abs(p - pagination.page) <= 2)
-                .reduce<(number | 'ellipsis')[]>((acc, p, idx, arr) => {
-                  if (idx > 0 && p - (arr[idx - 1] as number) > 1) acc.push('ellipsis');
-                  acc.push(p);
-                  return acc;
-                }, [])
-                .map((item, idx) =>
-                  item === 'ellipsis' ? (
-                    <span key={`ellipsis-${idx}`} className="px-2 py-1.5 text-sm text-gray-400">…</span>
-                  ) : (
-                    <button
-                      key={item}
-                      onClick={() => {
-                        setFilters(prev => ({ ...prev, pageNum: item as number }));
-                        fetchClients({ page: item as number });
-                      }}
-                      className={`px-3 py-1.5 rounded text-sm font-medium transition-colors ${pagination.page === item
-                        ? 'bg-blue-600 text-white'
-                        : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
-                        }`}
-                    >{item}</button>
-                  )
-                )}
-
-              <button
-                onClick={() => {
-                  const newPage = pagination.page + 1;
-                  setFilters(prev => ({ ...prev, pageNum: newPage }));
-                  fetchClients({ page: newPage });
-                }}
-                disabled={pagination.page === pagination.totalPages}
-                className="px-2 py-1.5 rounded text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-              >›</button>
-              <button
-                onClick={() => {
-                  const newPage = pagination.totalPages;
-                  setFilters(prev => ({ ...prev, pageNum: newPage }));
-                  fetchClients({ page: newPage });
-                }}
-                disabled={pagination.page === pagination.totalPages}
-                className="px-2 py-1.5 rounded text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                title="Last page"
-              >»</button>
-            </div>
-          </div>
+        {pagination.total > 0 && (
+          <Pagination
+            currentPage={pagination.page}
+            total={pagination.total}
+            pageSize={pagination.limit}
+            totalPages={pagination.totalPages}
+            onPageChange={(page) => {
+              setFilters(prev => ({ ...prev, pageNum: page }));
+              fetchClients({ page });
+            }}
+          />
         )}
       </div>
 

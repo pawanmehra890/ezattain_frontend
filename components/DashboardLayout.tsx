@@ -7,6 +7,7 @@ import { getAdminLogo, getShelterLogo } from '@/lib/api/logos';
 import { routes } from '@/lib/routes';
 import Sidebar from './Sidebar';
 import ProfileButton from './ProfileButton';
+import { ThemeToggle } from './ThemeToggle';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -61,17 +62,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }, [user]);
 
     return (
-        <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
+        <div className="min-h-screen bg-background text-foreground">
             <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
             {/* Main content */}
             <div className="lg:pl-64 transition-all duration-300">
                 {/* Top bar */}
-                <header className="sticky top-0 z-30 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
+                <header className="sticky top-0 z-30 bg-card border-b border-border">
                     <div className="flex items-center justify-between px-4 py-4 lg:px-6">
                         <button
                             onClick={() => setSidebarOpen(true)}
-                            className="lg:hidden p-2 rounded-md text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+                            className="lg:hidden p-2 rounded-md text-foreground hover:bg-muted"
                             aria-label="Open sidebar"
                         >
                             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -79,6 +80,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                             </svg>
                         </button>
                         <div className="flex-1" />
+                        {/* Theme Toggle */}
+                        <ThemeToggle />
                         {/* Profile Button with Popover */}
                         <ProfileButton userLogo={userLogo} isLoadingLogo={isLoadingLogo} />
                     </div>
