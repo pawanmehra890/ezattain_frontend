@@ -866,7 +866,7 @@ export default function ClientsPage() {
         ...(selectedShelterId && { shelterId: selectedShelterId }),
       };
       const pdfResponse = await getAllClients(pdfParams);
-      const allClientsForPDF = (pdfResponse.data?.data ?? [])
+      const allClientsForPDF = (Array.isArray(pdfResponse.data) ? pdfResponse.data : [])
         .sort((a: any, b: any) => {
           const roomA = a.bed?.roomNumber || '';
           const roomB = b.bed?.roomNumber || '';

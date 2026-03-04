@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useState, useEffect, useRef, useCallback, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import type { AxiosError } from 'axios';
 import { API_CONFIG } from '@/lib/config';
 import axiosInstance from '@/lib/api/interceptor';
@@ -41,7 +41,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                         setUser(parsedUser);
                         setAccessToken(token);
                     } catch (parseError) {
-                        // If JSON parse fails, clear corrupted data
                         console.error('Failed to parse user data from localStorage:', parseError);
                         localStorage.removeItem('isAuthenticated');
                         localStorage.removeItem('user');
@@ -51,7 +50,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     }
                 }
             } catch (error) {
-                // Handle any localStorage errors (e.g., in private browsing mode)
                 console.error('Error accessing localStorage:', error);
             } finally {
                 setIsLoading(false);
@@ -60,69 +58,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setIsLoading(false);
         }
     }, []);
-
-    // ─── Auto-logout on inactivity (3 minutes) ───────────────────────────────
-    const INACTIVITY_TIMEOUT_MS = 3 * 60 * 1000; // 3 minutes
-    const inactivityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-    const clearInactivityTimer = useCallback(() => {
-        if (inactivityTimerRef.current) {
-            clearTimeout(inactivityTimerRef.current);
-            inactivityTimerRef.current = null;
-        }
-    }, []);
-
-    const resetInactivityTimer = useCallback(() => {
-        clearInactivityTimer();
-        inactivityTimerRef.current = setTimeout(() => {
-            // Only auto-logout if the user is actually authenticated
-            setIsAuthenticated((auth) => {
-                if (auth) {
-                    // Clear state
-                    setUser(null);
-                    setAccessToken(null);
-                    if (typeof window !== 'undefined') {
-                        localStorage.removeItem('isAuthenticated');
-                        localStorage.removeItem('user');
-                        localStorage.removeItem('access_token');
-                        localStorage.removeItem('shelter_logo');
-                        localStorage.removeItem('shelter_profile_logo');
-                        localStorage.removeItem('shelter_name');
-                        localStorage.removeItem('employee_profile_picture');
-                        window.location.href = '/login';
-                    }
-                    return false;
-                }
-                return auth;
-            });
-        }, INACTIVITY_TIMEOUT_MS);
-    }, [clearInactivityTimer]);
-
-    useEffect(() => {
-        const events = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'];
-
-        const handleActivity = () => {
-            // Only keep timer alive when authenticated
-            setIsAuthenticated((auth) => {
-                if (auth) resetInactivityTimer();
-                return auth;
-            });
-        };
-
-        events.forEach((event) => window.addEventListener(event, handleActivity, { passive: true }));
-
-        // Start the timer if already authenticated on mount
-        setIsAuthenticated((auth) => {
-            if (auth) resetInactivityTimer();
-            return auth;
-        });
-
-        return () => {
-            events.forEach((event) => window.removeEventListener(event, handleActivity));
-            clearInactivityTimer();
-        };
-    }, [resetInactivityTimer, clearInactivityTimer]);
-    // ─────────────────────────────────────────────────────────────────────────
 
     const login = async (email: string, password: string): Promise<boolean> => {
         try {
@@ -216,7 +151,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     }
                 }
 
-                resetInactivityTimer();
                 return true;
             } else {
                 throw new Error(data.message || 'Login failed');
@@ -303,7 +237,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 }
             }
 
-            resetInactivityTimer();
             return true;
         } catch (error) {
             console.error('Login with OTP error:', error);
@@ -317,7 +250,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     const logout = () => {
-        clearInactivityTimer();
         setIsAuthenticated(false);
         setUser(null);
         setAccessToken(null);
