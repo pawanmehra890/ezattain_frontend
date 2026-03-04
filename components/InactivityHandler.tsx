@@ -1,149 +1,171 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { routes } from '@/lib/routes';
 
-const IDLE_MINUTES = 5;
-const IDLE_MS = IDLE_MINUTES * 60 * 1000;
-const WARNING_SECONDS = 15;
+const IDLE_MS = 5 * 60 * 1000; // 5 minutes
+const WARNING_SECONDS = 30;     // 30-second countdown before logout
 
 export default function InactivityHandler() {
-    const router = useRouter();
     const { logout, isAuthenticated } = useAuth();
-    const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const warningTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-    const logoutRef = useRef(logout);
-    const routerRef = useRef(router);
+    const router = useRouter();
+
     const [showWarning, setShowWarning] = useState(false);
     const [countdown, setCountdown] = useState(WARNING_SECONDS);
 
+    // Keep latest values accessible inside timers without re-creating them
+    const logoutRef = useRef(logout);
+    const routerRef = useRef(router);
+    const isAuthRef = useRef(isAuthenticated);
+    const showWarningRef = useRef(showWarning);
+
     logoutRef.current = logout;
     routerRef.current = router;
+    isAuthRef.current = isAuthenticated;
+    showWarningRef.current = showWarning;
 
-    const doLogout = useCallback(() => {
+    const idleTimerRef    = useRef<ReturnType<typeof setTimeout>  | null>(null);
+    const warningTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+    // ── helpers ──────────────────────────────────────────────────────────────
+
+    const clearIdleTimer = () => {
         if (idleTimerRef.current) {
             clearTimeout(idleTimerRef.current);
             idleTimerRef.current = null;
         }
+    };
+
+    const clearWarningTimer = () => {
         if (warningTimerRef.current) {
             clearInterval(warningTimerRef.current);
             warningTimerRef.current = null;
         }
+    };
+
+    const doLogout = () => {
+        clearIdleTimer();
+        clearWarningTimer();
         setShowWarning(false);
         logoutRef.current();
         routerRef.current.replace(routes.login);
-    }, []);
+    };
 
-    const startIdleTimer = useCallback(() => {
-        if (idleTimerRef.current) {
-            clearTimeout(idleTimerRef.current);
-        }
+    const startWarningCountdown = () => {
+        setShowWarning(true);
+        setCountdown(WARNING_SECONDS);
+        let left = WARNING_SECONDS;
+
+        warningTimerRef.current = setInterval(() => {
+            left -= 1;
+            setCountdown(left);
+            if (left <= 0) {
+                clearWarningTimer();
+                doLogout();
+            }
+        }, 1000);
+    };
+
+    const startIdleTimer = () => {
+        clearIdleTimer();
         idleTimerRef.current = setTimeout(() => {
             idleTimerRef.current = null;
-            setShowWarning(true);
-            setCountdown(WARNING_SECONDS);
-            let left = WARNING_SECONDS;
-            warningTimerRef.current = setInterval(() => {
-                left -= 1;
-                setCountdown(left);
-                if (left <= 0 && warningTimerRef.current) {
-                    clearInterval(warningTimerRef.current);
-                    warningTimerRef.current = null;
-                    doLogout();
-                }
-            }, 1000);
+            startWarningCountdown();
         }, IDLE_MS);
-    }, [doLogout]);
+    };
 
-    const resetIdleTimer = useCallback(() => {
-        if (!isAuthenticated) return;
-        if (showWarning) return; // don't reset while warning is showing (user must click Stay logged in)
-        if (warningTimerRef.current) {
-            clearInterval(warningTimerRef.current);
-            warningTimerRef.current = null;
-        }
+    const handleActivity = () => {
+        // Ignore activity while warning is showing — user must click a button
+        if (!isAuthRef.current || showWarningRef.current) return;
+        startIdleTimer();
+    };
+
+    // ── "Stay logged in" button ───────────────────────────────────────────────
+    const handleStayLoggedIn = () => {
+        clearWarningTimer();
         setShowWarning(false);
         startIdleTimer();
-    }, [isAuthenticated, showWarning, startIdleTimer]);
+    };
 
-    const handleStayLoggedIn = useCallback(() => {
-        if (warningTimerRef.current) {
-            clearInterval(warningTimerRef.current);
-            warningTimerRef.current = null;
-        }
-        setShowWarning(false);
-        startIdleTimer();
-    }, [startIdleTimer]);
-
+    // ── Main effect: runs once on mount / when auth changes ──────────────────
     useEffect(() => {
         if (!isAuthenticated) {
-            if (idleTimerRef.current) {
-                clearTimeout(idleTimerRef.current);
-                idleTimerRef.current = null;
-            }
-            if (warningTimerRef.current) {
-                clearInterval(warningTimerRef.current);
-                warningTimerRef.current = null;
-            }
+            clearIdleTimer();
+            clearWarningTimer();
             setShowWarning(false);
             return;
         }
-        if (showWarning) return; // don't reset or start timer while warning popup is showing
 
-        const events: (keyof WindowEventMap)[] = [
-            'mousemove',
-            'mousedown',
-            'keydown',
-            'scroll',
-            'touchstart',
-            'click',
-        ];
-
-        events.forEach((event) => window.addEventListener(event, resetIdleTimer));
+        // Start the idle timer and listen for activity
         startIdleTimer();
 
-        return () => {
-            if (idleTimerRef.current) {
-                clearTimeout(idleTimerRef.current);
-                idleTimerRef.current = null;
-            }
-            if (warningTimerRef.current) {
-                clearInterval(warningTimerRef.current);
-                warningTimerRef.current = null;
-            }
-            events.forEach((event) => window.removeEventListener(event, resetIdleTimer));
-        };
-    }, [isAuthenticated, showWarning, resetIdleTimer, startIdleTimer]);
+        const events: (keyof WindowEventMap)[] = [
+            'mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click',
+        ];
+        events.forEach((e) => window.addEventListener(e, handleActivity, { passive: true }));
 
+        return () => {
+            clearIdleTimer();
+            clearWarningTimer();
+            events.forEach((e) => window.removeEventListener(e, handleActivity));
+        };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isAuthenticated]);
+
+    // ── UI ───────────────────────────────────────────────────────────────────
     if (!showWarning) return null;
 
     return (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 p-4">
-            <div className="bg-card border border-border rounded-lg shadow-xl max-w-sm w-full p-6 animate-in fade-in zoom-in duration-200">
-                <h3 className="text-lg font-semibold text-foreground mb-2">Session expiring</h3>
-                <p className="text-muted-foreground text-sm mb-4">
-                    You have been inactive for {IDLE_MINUTES} minutes. You will be logged out in{' '}
-                    <span className="font-bold text-foreground">{countdown}</span> seconds.
+            <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-2xl max-w-sm w-full p-6">
+                {/* Icon */}
+                <div className="flex items-center justify-center w-12 h-12 rounded-full bg-yellow-100 dark:bg-yellow-900/30 mx-auto mb-4">
+                    <svg className="w-6 h-6 text-yellow-600 dark:text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                            d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                    </svg>
+                </div>
+
+                <h3 className="text-lg font-semibold text-gray-900 dark:text-white text-center mb-2">
+                    Session Expiring
+                </h3>
+                <p className="text-sm text-gray-500 dark:text-gray-400 text-center mb-2">
+                    You've been inactive for 5 minutes.
                 </p>
+                <p className="text-sm text-gray-700 dark:text-gray-300 text-center mb-6">
+                    You will be logged out in{' '}
+                    <span className="font-bold text-red-600 dark:text-red-400 text-base">{countdown}</span>{' '}
+                    seconds.
+                </p>
+
+                {/* Countdown bar */}
+                <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-1.5 mb-6 overflow-hidden">
+                    <div
+                        className="h-1.5 rounded-full bg-red-500 transition-all duration-1000"
+                        style={{ width: `${(countdown / WARNING_SECONDS) * 100}%` }}
+                    />
+                </div>
+
                 <div className="flex gap-3">
                     <button
                         type="button"
                         onClick={handleStayLoggedIn}
-                        className="flex-1 h-10 rounded-md bg-primary text-primary-foreground font-medium hover:bg-primary/90 transition-colors"
+                        className="flex-1 h-10 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium transition-colors text-sm"
                     >
-                        Stay logged in
+                        Stay Logged In
                     </button>
                     <button
                         type="button"
                         onClick={doLogout}
-                        className="flex-1 h-10 rounded-md border border-input bg-muted text-foreground font-medium hover:bg-muted/80 transition-colors"
+                        className="flex-1 h-10 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-600 font-medium transition-colors text-sm"
                     >
-                        Log out now
+                        Log Out Now
                     </button>
                 </div>
             </div>
         </div>
     );
 }
+
