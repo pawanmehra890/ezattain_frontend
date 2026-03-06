@@ -33,24 +33,30 @@ export interface PassRecord {
   isExpired: boolean;
 }
 
-interface ApiResponseWrapper<T> {
-  statusCode?: number;
-  message?: string;
-  data?: T;
-}
 
 export async function createPass(
   data: CreatePassRequest
 ): Promise<{ data?: CreatePassResponse; error?: string }> {
   try {
-    const response = await axiosInstance.post<ApiResponseWrapper<CreatePassResponse>>(
+    const response = await axiosInstance.post<any>(
       getApiUrl(API_CONFIG.ENDPOINTS.PASSES.BASE),
       data
     );
-    if (response.data?.statusCode === 200 && response.data?.data) {
-      return { data: response.data.data };
+    const body = response.data;
+
+    // Backend returns HTTP 201 with the pass object directly (no wrapper)
+    // Guard: if it looks like an error wrapper, surface the message
+    if (body?.statusCode && body.statusCode >= 400) {
+      return { error: body.message || 'Failed to create pass' };
     }
-    return { error: response.data?.message || 'Failed to create pass' };
+
+    // Success: body IS the created pass (may be nested under .data for some response shapes)
+    const pass = body?.data ?? body;
+    if (pass?._id || pass?.startDate) {
+      return { data: pass as CreatePassResponse };
+    }
+
+    return { error: body?.message || 'Failed to create pass' };
   } catch (error) {
     const message = extractApiErrorMessage(error, 'Failed to create pass');
     return { error: message };
@@ -61,15 +67,19 @@ export async function getPassesByClient(
   enrollId: string | number
 ): Promise<{ data?: PassRecord[]; error?: string }> {
   try {
-    const response = await axiosInstance.get<ApiResponseWrapper<PassRecord[]>>(
+    const response = await axiosInstance.get<any>(
       getApiUrl(API_CONFIG.ENDPOINTS.PASSES.BY_CLIENT(String(enrollId)))
     );
-    const data = response.data?.data;
-    if (response.data?.statusCode === 200) {
-      const list = Array.isArray(data) ? data : data ? [data] : [];
-      return { data: list };
+    const body = response.data;
+
+    // Backend returns the array directly, or wrapped under .data
+    if (body?.statusCode && body.statusCode >= 400) {
+      return { error: body.message || 'Failed to fetch passes' };
     }
-    return { error: response.data?.message || 'Failed to fetch passes' };
+
+    const raw = body?.data ?? body;
+    const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+    return { data: list as PassRecord[] };
   } catch (error) {
     const message = extractApiErrorMessage(error, 'Failed to fetch passes');
     return { error: message };

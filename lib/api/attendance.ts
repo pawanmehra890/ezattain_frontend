@@ -36,6 +36,8 @@ export interface AttendanceRecord {
     shelterName?: string; // Shelter name
     createdByName?: string; // Who created the record
     createdByType?: string; // "employee" | "shelter" | "admin"
+    /** Pass flag: 'onTime' = attendance within pass window, 'late' = outside window, null = no active pass */
+    passFlag?: 'onTime' | 'late' | null;
 }
 
 export interface AttendanceResponse {
@@ -392,6 +394,7 @@ export async function getAttendanceRecords(
             createdByName: row.createdByName || undefined,
             createdByType: row.createdByType || undefined,
             shelterName: row.shelterName || row.shelter?.name || row.shelter || row.shelterId?.name || undefined,
+            passFlag: row.passFlag ?? null,
         }));
 
         return {
@@ -610,6 +613,7 @@ export async function getManualAttendanceRecords(
                 createdByName: row.createdByName || undefined,
                 createdByType: row.createdByType || undefined,
                 shelterName: row.shelterName || row.shelter?.name || row.shelter || row.shelterId?.name || undefined,
+                passFlag: row.passFlag ?? null,
             }));
 
             return {

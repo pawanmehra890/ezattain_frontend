@@ -261,9 +261,9 @@ export default function CheckInPage() {
             onChange={(e) => {
               const newActionType = e.target.value as 'check-in' | 'check-out';
               setActionType(newActionType);
-                setSelectedBed('');
-                setBedUserDetails(null);
-              }}
+              setSelectedBed('');
+              setBedUserDetails(null);
+            }}
             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
           >
             <option value="check-in">Arrive</option>
@@ -522,10 +522,10 @@ export default function CheckInPage() {
           }
         }}
         title={actionType === 'check-in' ? 'Confirm Arrive' : 'Confirm Departure'}
-        message="Once this attendance is submitted it cannot be undone or deleted. Are you sure you want to continue?"
-        confirmText={actionType === 'check-in' ? 'Yes, Arrive' : 'Yes, Departure'}
+        message="Submission is final and cannot be edited or deleted. Proceed?"
+        confirmText={'Submit'}
         cancelText="No, Go Back"
-        confirmButtonColor={actionType === 'check-in' ? 'blue' : 'red'}
+        confirmButtonColor={'blue'}
         isLoading={isSubmitting}
       />
     </div>

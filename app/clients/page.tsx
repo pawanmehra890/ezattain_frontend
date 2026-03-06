@@ -14,6 +14,7 @@ import {
   removeEmployee,
   uploadClientExcel,
   syncUsers,
+  getClientByEnrollId,
   type ExtendedClient as ApiClient,
   type GetEmployeesParams,
   type AddEmployeeRequest,
@@ -134,6 +135,8 @@ export default function ClientsPage() {
   const [passListFilter, setPassListFilter] = useState<'all' | 'active' | 'expired'>('all');
   const [isPassSubmitting, setIsPassSubmitting] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+  // Enroll ID lookup state: null = not checked, 'checking' = loading, 'available' = not found (OK to use), 'taken' = already exists
+  const [enrollIdStatus, setEnrollIdStatus] = useState<null | 'checking' | 'available' | 'taken'>(null);
   const today = new Date().toISOString().split('T')[0];
   const [passFormData, setPassFormData] = useState({
     startDate: today,
@@ -626,9 +629,30 @@ export default function ClientsPage() {
     }
   };
 
+  const handleEnrollIdBlur = async (enrollId: string) => {
+    if (!enrollId || enrollId.length < 1) {
+      setEnrollIdStatus(null);
+      return;
+    }
+    setEnrollIdStatus('checking');
+    try {
+      const res = await getClientByEnrollId(enrollId);
+      if (res.data) {
+        // Found an existing user with this enroll ID
+        setEnrollIdStatus('taken');
+      } else {
+        // Not found = free to use
+        setEnrollIdStatus('available');
+      }
+    } catch {
+      setEnrollIdStatus(null);
+    }
+  };
+
   const handleCloseModal = () => {
     setIsModalOpen(false);
     setEditingClient(null);
+    setEnrollIdStatus(null);
     // For shelter/staff users, auto-select their shelter
     let shelterId = '';
     if (user?.role === 'shelter' || user?.role === 'staff') {
@@ -1166,7 +1190,7 @@ export default function ClientsPage() {
 
       {/* Filters Section */}
       <div className="mb-6 bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-${user?.role === 'admin' ? 3 : 2} gap-4`}>
           <div>
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
               Search
@@ -1594,6 +1618,7 @@ export default function ClientsPage() {
                       const value = e.target.value.replace(/\D/g, '').slice(0, 3);
                       const shelterCode = (user?.shelterCode || '').padStart(3, '0');
                       const combinedEnrollId = value.length === 3 ? shelterCode + value : '';
+                      setEnrollIdStatus(null);
                       setFormData({
                         ...formData,
                         enrollIdManual: value,
@@ -1601,14 +1626,42 @@ export default function ClientsPage() {
                         staffNumber: editingClient ? formData.staffNumber : (combinedEnrollId || formData.staffNumber) // Auto-fill Client Number with Enroll ID only when adding
                       });
                     }}
+                    onBlur={() => {
+                      const shelterCode = (user?.shelterCode || '').padStart(3, '0');
+                      const combined = formData.enrollIdManual.length === 3 ? shelterCode + formData.enrollIdManual : '';
+                      if (combined) handleEnrollIdBlur(combined);
+                    }}
                     placeholder="123"
                     maxLength={3}
                     className="w-1/2 shrink-0  py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-center font-mono text-sm"
                   />
+                  {/* Enroll ID status icon */}
+                  {enrollIdStatus === 'checking' && (
+                    <svg className="animate-spin h-5 w-5 text-blue-500 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                    </svg>
+                  )}
+                  {enrollIdStatus === 'available' && (
+                    <svg className="h-5 w-5 text-green-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" title="Enroll ID is available">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                    </svg>
+                  )}
+                  {enrollIdStatus === 'taken' && (
+                    <svg className="h-5 w-5 text-red-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" title="Enroll ID already exists">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  )}
                 </div>
-                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                  Enter 3 digits (minimum required)
-                </p>
+                {enrollIdStatus === 'taken' && (
+                  <p className="mt-1 text-xs text-red-500">This Enroll ID is already registered.</p>
+                )}
+                {enrollIdStatus === 'available' && (
+                  <p className="mt-1 text-xs text-green-600">Enroll ID is available.</p>
+                )}
+                {enrollIdStatus === null || enrollIdStatus === 'checking' ? (
+                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Enter 3 digits (minimum required)</p>
+                ) : null}
               </div>
             ) : (
               // Regular Enroll ID for admin or when editing
@@ -1616,26 +1669,57 @@ export default function ClientsPage() {
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                   Enroll ID <span className="text-red-500">*</span>
                 </label>
-                <input
-                  type="number"
-                  required
-                  value={formData.enrollId}
-                  onChange={(e) => {
-                    const enrollIdValue = e.target.value;
-                    setFormData({
-                      ...formData,
-                      enrollId: enrollIdValue,
-                      staffNumber: editingClient ? formData.staffNumber : enrollIdValue // Auto-fill Client Number with Enroll ID only when adding
-                    });
-                  }}
-                  disabled={!!editingClient}
-                  readOnly={!!editingClient}
-                  placeholder="Client registration number"
-                  className={`w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md ${editingClient
-                    ? 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed'
-                    : 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white'
-                    } focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none`}
-                />
+                <div className="relative flex items-center">
+                  <input
+                    type="number"
+                    required
+                    value={formData.enrollId}
+                    onChange={(e) => {
+                      const enrollIdValue = e.target.value;
+                      setEnrollIdStatus(null);
+                      setFormData({
+                        ...formData,
+                        enrollId: enrollIdValue,
+                        staffNumber: editingClient ? formData.staffNumber : enrollIdValue // Auto-fill Client Number with Enroll ID only when adding
+                      });
+                    }}
+                    onBlur={() => {
+                      if (!editingClient && formData.enrollId) handleEnrollIdBlur(formData.enrollId);
+                    }}
+                    disabled={!!editingClient}
+                    readOnly={!!editingClient}
+                    placeholder="Client registration number"
+                    className={`w-full px-3 py-2 pr-9 border border-gray-300 dark:border-gray-600 rounded-md ${editingClient
+                      ? 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed'
+                      : 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white'
+                      } focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none`}
+                  />
+                  {/* Status icon positioned inside the input on the right */}
+                  <span className="absolute right-2 flex items-center pointer-events-none">
+                    {enrollIdStatus === 'checking' && (
+                      <svg className="animate-spin h-4 w-4 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                      </svg>
+                    )}
+                    {enrollIdStatus === 'available' && (
+                      <svg className="h-4 w-4 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" title="Enroll ID is available">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                      </svg>
+                    )}
+                    {enrollIdStatus === 'taken' && (
+                      <svg className="h-4 w-4 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" title="Enroll ID already exists">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    )}
+                  </span>
+                </div>
+                {enrollIdStatus === 'taken' && (
+                  <p className="mt-1 text-xs text-red-500">This Enroll ID is already registered.</p>
+                )}
+                {enrollIdStatus === 'available' && (
+                  <p className="mt-1 text-xs text-green-600">Enroll ID is available.</p>
+                )}
                 {editingClient && (
                   <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                     Enroll ID cannot be changed

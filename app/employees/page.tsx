@@ -758,7 +758,7 @@ export default function EmployeesPage() {
 
       {/* Filters Section */}
       <div className="mb-6 bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-${user?.role === 'admin' ? 4 : 3} gap-4`}>
           <div>
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
               Search (Phone/Email/Name)
@@ -1227,9 +1227,34 @@ export default function EmployeesPage() {
               placeholder="Enter secure password or click 'Generate Password'"
               className={`w-full px-3 py-2 border rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:border-transparent outline-none ${addPasswordValidation && !addPasswordValidation.isValid
                 ? 'border-red-500 dark:border-red-500 focus:ring-red-500'
-                : 'border-gray-300 dark:border-gray-600 focus:ring-blue-500'
+                : addPasswordValidation?.isValid
+                  ? 'border-green-500 dark:border-green-500 focus:ring-green-500'
+                  : 'border-gray-300 dark:border-gray-600 focus:ring-blue-500'
                 }`}
             />
+            {addPasswordValidation && (
+              <div className="mt-2 space-y-1">
+                {addPasswordValidation.isValid ? (
+                  <p className={`text-xs font-medium flex items-center gap-1 ${addPasswordValidation.strength === 'strong' ? 'text-green-600 dark:text-green-400' : 'text-yellow-600 dark:text-yellow-400'}`}>
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                    </svg>
+                    {addPasswordValidation.strength === 'strong' ? 'Strong password' : 'Password meets all requirements'}
+                  </p>
+                ) : (
+                  <ul className="space-y-0.5">
+                    {addPasswordValidation.errors.map((err, i) => (
+                      <li key={i} className="text-xs text-red-600 dark:text-red-400 flex items-start gap-1">
+                        <svg className="w-3.5 h-3.5 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                        {err}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex justify-end gap-3 pt-4">
@@ -1304,9 +1329,34 @@ export default function EmployeesPage() {
               placeholder="Enter new password or click 'Generate Password'"
               className={`w-full px-3 py-2 border rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:border-transparent outline-none ${updatePasswordValidation && !updatePasswordValidation.isValid
                 ? 'border-red-500 dark:border-red-500 focus:ring-red-500'
-                : 'border-gray-300 dark:border-gray-600 focus:ring-blue-500'
+                : updatePasswordValidation?.isValid
+                  ? 'border-green-500 dark:border-green-500 focus:ring-green-500'
+                  : 'border-gray-300 dark:border-gray-600 focus:ring-blue-500'
                 }`}
             />
+            {updatePasswordValidation && (
+              <div className="mt-2 space-y-1">
+                {updatePasswordValidation.isValid ? (
+                  <p className={`text-xs font-medium flex items-center gap-1 ${updatePasswordValidation.strength === 'strong' ? 'text-green-600 dark:text-green-400' : 'text-yellow-600 dark:text-yellow-400'}`}>
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                    </svg>
+                    {updatePasswordValidation.strength === 'strong' ? 'Strong password' : 'Password meets all requirements'}
+                  </p>
+                ) : (
+                  <ul className="space-y-0.5">
+                    {updatePasswordValidation.errors.map((err, i) => (
+                      <li key={i} className="text-xs text-red-600 dark:text-red-400 flex items-start gap-1">
+                        <svg className="w-3.5 h-3.5 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                        {err}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex justify-end gap-3 pt-4">
@@ -1529,9 +1579,34 @@ export default function EmployeesPage() {
               placeholder="Enter new password (optional) or click 'Generate Password'"
               className={`w-full px-3 py-2 border rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:border-transparent outline-none ${updateEmployeePasswordValidation && !updateEmployeePasswordValidation.isValid
                 ? 'border-red-500 dark:border-red-500 focus:ring-red-500'
-                : 'border-gray-300 dark:border-gray-600 focus:ring-blue-500'
+                : updateEmployeePasswordValidation?.isValid
+                  ? 'border-green-500 dark:border-green-500 focus:ring-green-500'
+                  : 'border-gray-300 dark:border-gray-600 focus:ring-blue-500'
                 }`}
             />
+            {updateEmployeePasswordValidation && (
+              <div className="mt-2 space-y-1">
+                {updateEmployeePasswordValidation.isValid ? (
+                  <p className={`text-xs font-medium flex items-center gap-1 ${updateEmployeePasswordValidation.strength === 'strong' ? 'text-green-600 dark:text-green-400' : 'text-yellow-600 dark:text-yellow-400'}`}>
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                    </svg>
+                    {updateEmployeePasswordValidation.strength === 'strong' ? 'Strong password' : 'Password meets all requirements'}
+                  </p>
+                ) : (
+                  <ul className="space-y-0.5">
+                    {updateEmployeePasswordValidation.errors.map((err, i) => (
+                      <li key={i} className="text-xs text-red-600 dark:text-red-400 flex items-start gap-1">
+                        <svg className="w-3.5 h-3.5 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                        {err}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex justify-end gap-3 pt-4">

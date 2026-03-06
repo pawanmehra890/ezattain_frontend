@@ -777,6 +777,26 @@ export async function syncUsers(): Promise<ApiResponse<{ success: boolean; messa
     }
 }
 
+/**
+ * Get a client by Enroll ID using GET /users/enroll/:enrollId
+ */
+export async function getClientByEnrollId(enrollId: string | number): Promise<ApiResponse<ExtendedClient>> {
+    try {
+        const response = await axiosInstance.get(`/users/enroll/${enrollId}`);
+        if (response.data?.statusCode === 200 && response.data?.data) {
+            return { data: response.data.data };
+        }
+        if (response.data && !response.data.statusCode) {
+            return { data: response.data };
+        }
+        return { error: response.data?.message || 'User not found' };
+    } catch (error) {
+        return {
+            error: extractApiErrorMessage(error, 'User not found'),
+        };
+    }
+}
+
 export async function getAllClients(params: GetEmployeesParams & { clientId?: string; bedNumber?: string; roomNumber?: string; shelterId?: string } = {}): Promise<ApiResponse<ExtendedClient[]> & { pagination?: { total: number; page: number; limit: number; totalPages: number } }> {
     try {
         // Build query parameters

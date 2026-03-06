@@ -473,7 +473,7 @@ export default function SheltersPage() {
             toast.loading('Generating PDF...', { id: 'pdf-export' });
 
             if (filteredShelters.length === 0) {
-                toast.error('No shelters to export', { id: 'pdf-export' });
+                toast.error('No facilities to export', { id: 'pdf-export' });
                 setIsLoading(false);
                 return;
             }

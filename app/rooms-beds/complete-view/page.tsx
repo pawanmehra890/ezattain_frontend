@@ -18,9 +18,12 @@ export default function CompleteRoomsViewPage() {
     const { user } = useAuth();
     const [data, setData] = useState<CompleteRoomsData | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [isExportingPDF, setIsExportingPDF] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
-    const PAGE_LIMIT = 20;
+    const [pageSize, setPageSize] = useState(15);
+    const [sortField, setSortField] = useState<'roomNumber' | 'bedNumber' | 'floor' | 'status'>('roomNumber');
+    const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
     const [filterFloor, setFilterFloor] = useState<string>('all');
     const [shelters, setShelters] = useState<Shelter[]>([]);
     const [selectedShelterId, setSelectedShelterId] = useState<string>('');
@@ -128,18 +131,31 @@ export default function CompleteRoomsViewPage() {
                 return matchesSearch && matchesFloor;
             })
             .sort((a, b) => {
-                // Sort by room number (extract numeric part for proper numeric sorting)
-                const aNum = extractNumericPart(a.roomNumber);
-                const bNum = extractNumericPart(b.roomNumber);
-                if (aNum !== bNum) {
-                    return aNum - bNum;
+                let comparison = 0;
+                if (sortField === 'floor') {
+                    comparison = a.floor - b.floor;
+                } else if (sortField === 'status') {
+                    // Sort by number of occupied beds descending
+                    const aOccupied = a.beds.filter(bed => bed.status === 'occupied').length;
+                    const bOccupied = b.beds.filter(bed => bed.status === 'occupied').length;
+                    comparison = bOccupied - aOccupied;
+                } else {
+                    // roomNumber (default)
+                    const aNum = extractNumericPart(a.roomNumber);
+                    const bNum = extractNumericPart(b.roomNumber);
+                    comparison = aNum !== bNum ? aNum - bNum : a.roomNumber.localeCompare(b.roomNumber);
                 }
-                // If numeric parts are equal, sort alphabetically
-                return a.roomNumber.localeCompare(b.roomNumber);
+                return sortOrder === 'asc' ? comparison : -comparison;
             })
             .map((room) => ({
                 ...room,
-                beds: [...room.beds].sort((a, b) => sortBedNumbers(a.bedNumber, b.bedNumber))
+                beds: [...room.beds].sort((a, b) => {
+                    if (sortField === 'bedNumber') {
+                        const result = sortBedNumbers(a.bedNumber, b.bedNumber);
+                        return sortOrder === 'asc' ? result : -result;
+                    }
+                    return sortBedNumbers(a.bedNumber, b.bedNumber);
+                }),
             }))
         : [];
 
@@ -167,7 +183,7 @@ export default function CompleteRoomsViewPage() {
             }];
         })
     );
-    const paginatedRows = allRows.slice((currentPage - 1) * PAGE_LIMIT, currentPage * PAGE_LIMIT);
+    const paginatedRows = allRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
     const getStatusBadge = (status: string) => {
         if (status === 'occupied') {
@@ -186,12 +202,12 @@ export default function CompleteRoomsViewPage() {
 
     const handleExportPDF = async () => {
         try {
-            setIsLoading(true);
+            setIsExportingPDF(true);
             toast.loading('Generating PDF...', { id: 'pdf-export' });
 
             if (!filteredRooms || filteredRooms.length === 0) {
                 toast.error('No data to export', { id: 'pdf-export' });
-                setIsLoading(false);
+                setIsExportingPDF(false);
                 return;
             }
 
@@ -419,7 +435,7 @@ export default function CompleteRoomsViewPage() {
             console.error('PDF export error:', err);
             toast.error('Failed to export PDF: ' + (err?.message || 'Unknown error'), { id: 'pdf-export' });
         } finally {
-            setIsLoading(false);
+            setIsExportingPDF(false);
         }
     };
 
@@ -448,13 +464,13 @@ table thead th {
                 <div className="flex gap-2">
                     <button
                         onClick={handleExportPDF}
-                        disabled={isLoading || !filteredRooms || filteredRooms.length === 0}
+                        disabled={isExportingPDF || !filteredRooms || filteredRooms.length === 0}
                         className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                         </svg>
-                        Export PDF
+                        {isExportingPDF ? 'Exporting...' : 'Export PDF'}
                     </button>
                     <button
                         onClick={() => router.push('/rooms-beds')}
@@ -548,37 +564,83 @@ table thead th {
             ) : filteredRooms.length === 0 ? (
                 <div className="text-center py-8 text-gray-500 dark:text-gray-400">No rooms found</div>
             ) : (
-                <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+                    {/* Table Toolbar */}
+                    <div className="p-4 border-b border-gray-200 dark:border-gray-700">
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                            <div>
+                                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Rooms & Beds</h2>
+                                <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                                    Total: {allRows.length} records | Page {currentPage} of {Math.ceil(allRows.length / pageSize) || 1}
+                                </p>
+                            </div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <label className="text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">Show:</label>
+                                <select
+                                    value={pageSize}
+                                    onChange={(e) => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}
+                                    className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                                >
+                                    <option value={15}>15</option>
+                                    <option value={25}>25</option>
+                                    <option value={50}>50</option>
+                                    <option value={100}>100</option>
+                                    <option value={200}>200</option>
+                                </select>
+                                <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">per page</span>
+                                <button
+                                    onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
+                                    className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                                    title={`Sort direction: ${sortOrder === 'asc' ? 'Ascending' : 'Descending'}`}
+                                >
+                                    {sortOrder === 'asc' ? '↑' : '↓'} {sortOrder === 'asc' ? 'A→Z' : 'Z→A'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
                     <div className="overflow-x-auto">
                         <table className="w-full">
                             <thead className="bg-gray-50 dark:bg-gray-900">
                                 <tr>
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                                         S.No.
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                        Room No.
+                                    <th
+                                        className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap cursor-pointer hover:text-gray-700 dark:hover:text-gray-200 select-none"
+                                        onClick={() => { setSortField('roomNumber'); setSortOrder(s => s === 'asc' ? 'desc' : 'asc'); setCurrentPage(1); }}
+                                    >
+                                        Room No. {sortField === 'roomNumber' ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                        Bed No.
+                                    <th
+                                        className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap cursor-pointer hover:text-gray-700 dark:hover:text-gray-200 select-none"
+                                        onClick={() => { setSortField('bedNumber'); setSortOrder(s => s === 'asc' ? 'desc' : 'asc'); setCurrentPage(1); }}
+                                    >
+                                        Bed No. {sortField === 'bedNumber' ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                                         Client Name
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                        Floor
+                                    <th
+                                        className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap cursor-pointer hover:text-gray-700 dark:hover:text-gray-200 select-none"
+                                        onClick={() => { setSortField('floor'); setSortOrder(s => s === 'asc' ? 'desc' : 'asc'); setCurrentPage(1); }}
+                                    >
+                                        Floor {sortField === 'floor' ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                        Status
+                                    <th
+                                        className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap cursor-pointer hover:text-gray-700 dark:hover:text-gray-200 select-none"
+                                        onClick={() => { setSortField('status'); setSortOrder(s => s === 'asc' ? 'desc' : 'asc'); setCurrentPage(1); }}
+                                    >
+                                        Status {sortField === 'status' ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                                         Assigned At
                                     </th>
                                 </tr>
                             </thead>
                             <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                                 {paginatedRows.map((row, index) => {
-                                    const serialNumber = (currentPage - 1) * PAGE_LIMIT + index + 1;
+                                    const serialNumber = (currentPage - 1) * pageSize + index + 1;
                                     const { room, bed, historyEntry, hasHistory } = row;
                                     return (
                                         <tr
@@ -614,6 +676,16 @@ table thead th {
                             </tbody>
                         </table>
                     </div>
+
+                    {/* Pagination */}
+                    {allRows.length > 0 && (
+                        <Pagination
+                            currentPage={currentPage}
+                            total={allRows.length}
+                            pageSize={pageSize}
+                            onPageChange={(page) => setCurrentPage(page)}
+                        />
+                    )}
                 </div>
             )}
         </div>

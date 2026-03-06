@@ -1071,7 +1071,7 @@ export default function ClockListPage() {
                                             </option>
                                         ))
                                     ) : (
-                                        <option value="">No shelter found</option>
+                                        <option value="">No facility found</option>
                                     )
                                 ) : (
                                     // For admin/other users, show all shelters with "All Facilities" option
@@ -1676,10 +1676,10 @@ export default function ClockListPage() {
                     }
                 }}
                 title={actionType === 'check-in' ? 'Confirm Arrive' : 'Confirm Departure'}
-                message="Once this attendance is submitted it cannot be undone or deleted. Are you sure you want to continue?"
-                confirmText={actionType === 'check-in' ? 'Yes, Arrive' : 'Yes, Departure'}
+                message="Submission is final and cannot be edited or deleted. Proceed?"
+                confirmText={'Submit'}
                 cancelText="No, Go Back"
-                confirmButtonColor={actionType === 'check-in' ? 'blue' : 'red'}
+                confirmButtonColor={'blue'}
                 isLoading={isSubmittingPunch}
             />
         </div>

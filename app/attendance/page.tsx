@@ -98,7 +98,22 @@ export default function AttendancePage() {
 
   // State for shelter and bed filters
   const [shelters, setShelters] = useState<Shelter[]>([]);
-  const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+  // Initialize selectedShelterId from localStorage for shelter/employee users.
+  // user from useAuth() is null on the very first render (async hydration), so we
+  // read the persisted user object directly so rooms & the initial fetch are correct.
+  const [selectedShelterId, setSelectedShelterId] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      const stored = localStorage.getItem('user');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if ((parsed.role === 'shelter' || parsed.role === 'employee') && parsed.shelterId) {
+          return parsed.shelterId;
+        }
+      }
+    } catch { /* ignore */ }
+    return '';
+  });
   const [selectedShelterLogo, setSelectedShelterLogo] = useState<string | null>(null);
   const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
 
@@ -114,22 +129,32 @@ export default function AttendancePage() {
     }
   };
 
-  // Fetch shelters on mount
+  // Fetch shelters on mount — only needed for admin (shelter/employee use shelterId directly)
   useEffect(() => {
-    fetchShelters();
+    if (user?.role !== 'shelter' && user?.role !== 'employee') {
+      fetchShelters();
+    }
   }, [user?.role, user?.name, user?.shelterId]);
 
-  // Auto-select shelter for shelter/employee users once shelters are loaded
+  // For shelter/employee: set selectedShelterId directly from user object on mount
+  // For admin: auto-select by shelterId or shelterName once the shelter list loads
   useEffect(() => {
-    if ((user?.role === 'shelter' || user?.role === 'employee') && shelters.length > 0 && !selectedShelterId) {
-      const myShelter = user?.shelterId
-        ? shelters.find((s) => s._id === user.shelterId)
-        : shelters[0];
+    if (user?.role === 'shelter' || user?.role === 'employee') {
+      if (user?.shelterId && !selectedShelterId) {
+        setSelectedShelterId(user.shelterId);
+      }
+    } else if (shelters.length > 0 && !selectedShelterId) {
+      let myShelter: Shelter | undefined;
+      if (user?.shelterId) {
+        myShelter = shelters.find((s) => s._id === user.shelterId);
+      } else if (user?.shelterName) {
+        myShelter = shelters.find((s) => s.name === user.shelterName);
+      }
       if (myShelter) {
         setSelectedShelterId(myShelter._id);
       }
     }
-  }, [shelters, user?.role, user?.shelterId]);
+  }, [shelters, user?.role, user?.shelterId, user?.shelterName]);
 
   // Fetch rooms and logo when shelter is selected
   useEffect(() => {
@@ -227,19 +252,11 @@ export default function AttendancePage() {
   // Auto-sync on mount/refresh
   useEffect(() => {
     autoSyncAndScheduleFetch();
-    // For shelter/employee users, wait for shelter to be selected before fetching
-    if (user?.role === 'shelter' || user?.role === 'employee') {
-      // Wait a bit for shelter selection to complete
-      const timer = setTimeout(() => {
-        fetchRecords();
-        isInitialMount.current = false;
-      }, 200);
-      return () => clearTimeout(timer);
-    } else {
-      // For admin/other users, fetch immediately
-      fetchRecords();
-      isInitialMount.current = false;
-    }
+    // Fetch immediately — for shelter/employee users, selectedShelterId is already
+    // seeded from localStorage so the initial fetch carries the correct shelterId.
+    // For admin, backend shows all shelters when shelterId is absent.
+    fetchRecords();
+    isInitialMount.current = false;
 
     // Cleanup timer on unmount
     return () => {
@@ -653,8 +670,11 @@ export default function AttendancePage() {
     };
     setFilters(defaultFilters);
     setCurrentPage(1);
-    setSelectedShelterId('');
-    setRooms([]);
+    // Preserve shelter ID for shelter/employee users — they can't change it
+    if (user?.role !== 'shelter' && user?.role !== 'employee') {
+      setSelectedShelterId('');
+      setRooms([]);
+    }
     setCanExport(false);
     setHasSearched(false);
   };
@@ -1133,6 +1153,8 @@ export default function AttendancePage() {
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 mb-6">
         <div className="p-4 border-b border-gray-200 dark:border-gray-700">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+            {/* Facility filter — hidden for shelter/employee (their shelter is set automatically) */}
+            {user?.role !== 'shelter' && user?.role !== 'employee' && (
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Facility
@@ -1146,33 +1168,17 @@ export default function AttendancePage() {
                     setHasSearched(true);
                   }
                 }}
-                disabled={user?.role === 'shelter' || user?.role === 'employee'}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-60 disabled:cursor-not-allowed"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               >
-                {user?.role === 'shelter' || user?.role === 'employee' ? (
-                  // For shelter/employee users, only show their shelter (no "Select" option)
-                  shelters.length > 0 ? (
-                    shelters.map((shelter) => (
-                      <option key={shelter._id} value={shelter._id}>
-                        {shelter.name}
-                      </option>
-                    ))
-                  ) : (
-                    <option value="">No shelter found</option>
-                  )
-                ) : (
-                  // For admin/other users, show all shelters with "All Facilities" option
-                  <>
-                    <option value="">All Facilities</option>
-                    {shelters.map((shelter) => (
-                      <option key={shelter._id} value={shelter._id}>
-                        {shelter.name}
-                      </option>
-                    ))}
-                  </>
-                )}
+                <option value="">All Facilities</option>
+                {shelters.map((shelter) => (
+                  <option key={shelter._id} value={shelter._id}>
+                    {shelter.name}
+                  </option>
+                ))}
               </select>
             </div>
+            )}
             {/* Start Date */}
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -1400,11 +1406,11 @@ export default function AttendancePage() {
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                       Client Name
                     </th>
-                    {user?.role === 'admin' && (
-                      <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                        Facility
-                      </th>
-                    )}
+                    {/* {user?.role === 'admin' && ( */}
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                      Facility
+                    </th>
+                    {/* )} */}
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                       Arrive Date
                     </th>
@@ -1424,9 +1430,10 @@ export default function AttendancePage() {
                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
                       Mode
                     </th>
-                    {/* <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                      Entry Type
-                    </th> */}
+
+                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
+                      Pass Status
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
@@ -1473,11 +1480,11 @@ export default function AttendancePage() {
                         <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                           {record.staffName}
                         </td>
-                        {user?.role === 'admin' && (
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                            {record.shelterName || '-'}
-                          </td>
-                        )}
+                        {/* {user?.role === 'admin' && ( */}
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                          {record.shelterName || '-'}
+                        </td>
+                        {/* )} */}
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {arriveDate}
                         </td>
@@ -1496,6 +1503,27 @@ export default function AttendancePage() {
 
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {getModeDisplayLabel(record.mode)}
+                        </td>
+
+                        {/* Pass Status — only shown for curfew records */}
+                        <td className="px-4 py-3 whitespace-nowrap text-sm">
+                          {record.remark === 'curfew' ? (
+                            record.passFlag === 'onTime' ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300">
+                                ✓ Pass (On Time)
+                              </span>
+                            ) : record.passFlag === 'late' ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                                ⚠ Pass (Late)
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300">
+                                ✗ Curfew Violation
+                              </span>
+                            )
+                          ) : (
+                            <span className="text-gray-400 dark:text-gray-600">—</span>
+                          )}
                         </td>
                         {/* <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {record.entryType || '-'}
