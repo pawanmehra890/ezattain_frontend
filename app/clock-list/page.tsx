@@ -1324,7 +1324,7 @@ export default function ClockListPage() {
 
                                         // Show date/time based on machine type (support both old and new values)
                                         const displayDate = (normalizedMachineType === 'arrival' || normalizedMachineType === 'departure' ||
-                                            machineType === 'check in' || machineType === 'check out') ? dateTime.date : '-';
+                                            machineType === 'check in' || machineType === 'check out') ? formatDate(dateTime.date) : '-';
                                         const displayTime = (normalizedMachineType === 'arrival' || normalizedMachineType === 'departure' ||
                                             machineType === 'check in' || machineType === 'check out') ? dateTime.time : '-';
                                         const displayMachineType = normalizedMachineType || '-';

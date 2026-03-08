@@ -22,7 +22,6 @@ export default function ProfilePage() {
     const { user } = useAuth();
     const [isLoading, setIsLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
-    const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
 
     // Admin state
     const [adminCurrentPassword, setAdminCurrentPassword] = useState('');
@@ -30,6 +29,7 @@ export default function ProfilePage() {
     const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
     const [adminProfilePicture, setAdminProfilePicture] = useState<string | null>(null);
     const [isUploadingAdminPicture, setIsUploadingAdminPicture] = useState(false);
+    const [isUpdatingAdminPassword, setIsUpdatingAdminPassword] = useState(false);
 
     // Shelter state
     const [shelterData, setShelterData] = useState<UpdateShelterProfileRequest>({
@@ -48,6 +48,7 @@ export default function ProfilePage() {
     const [shelterCurrentPassword, setShelterCurrentPassword] = useState('');
     const [shelterPassword, setShelterPassword] = useState('');
     const [shelterConfirmPassword, setShelterConfirmPassword] = useState('');
+    const [isUpdatingShelterPassword, setIsUpdatingShelterPassword] = useState(false);
     const [profileLogo, setProfileLogo] = useState<string | null>(null);
     const [isUploadingLogo, setIsUploadingLogo] = useState(false);
     const [shelterLogo, setShelterLogo] = useState<string | null>(null);
@@ -73,10 +74,21 @@ export default function ProfilePage() {
     const [employeeCurrentPassword, setEmployeeCurrentPassword] = useState('');
     const [employeePassword, setEmployeePassword] = useState('');
     const [employeeConfirmPassword, setEmployeeConfirmPassword] = useState('');
+    const [isUpdatingEmployeePassword, setIsUpdatingEmployeePassword] = useState(false);
     const [departments, setDepartments] = useState<Department[]>([]);
 
-    // Password validation
-    const [passwordValidation, setPasswordValidation] = useState<{
+    // Per-form password validation state
+    const [adminPasswordValidation, setAdminPasswordValidation] = useState<{
+        isValid: boolean;
+        message: string;
+        errors: string[];
+    } | null>(null);
+    const [shelterPasswordValidation, setShelterPasswordValidation] = useState<{
+        isValid: boolean;
+        message: string;
+        errors: string[];
+    } | null>(null);
+    const [employeePasswordValidation, setEmployeePasswordValidation] = useState<{
         isValid: boolean;
         message: string;
         errors: string[];
@@ -212,30 +224,30 @@ export default function ProfilePage() {
         }
 
         if (adminPassword !== adminConfirmPassword) {
-            toast.error('Passwords do not match');
+            toast.error('New password and confirm password do not match');
             return;
         }
 
         const validation = validatePasswordStrength(adminPassword);
         if (!validation.isValid) {
-            setPasswordValidation(validation);
+            setAdminPasswordValidation(validation);
             toast.error(validation.message);
             return;
         }
 
-        setIsUpdatingPassword(true);
+        setIsUpdatingAdminPassword(true);
         try {
             await updateAdminPassword(adminCurrentPassword, adminPassword);
             toast.success('Password updated successfully');
             setAdminCurrentPassword('');
             setAdminPassword('');
             setAdminConfirmPassword('');
-            setPasswordValidation(null);
+            setAdminPasswordValidation(null);
         } catch (error: any) {
             console.error('Failed to update password:', error);
             toast.error(error.message || 'Failed to update password');
         } finally {
-            setIsUpdatingPassword(false);
+            setIsUpdatingAdminPassword(false);
         }
     };
 
@@ -349,30 +361,30 @@ export default function ProfilePage() {
         }
 
         if (shelterPassword !== shelterConfirmPassword) {
-            toast.error('Passwords do not match');
+            toast.error('New password and confirm password do not match');
             return;
         }
 
         const validation = validatePasswordStrength(shelterPassword);
         if (!validation.isValid) {
-            setPasswordValidation(validation);
+            setShelterPasswordValidation(validation);
             toast.error(validation.message);
             return;
         }
 
-        setIsUpdatingPassword(true);
+        setIsUpdatingShelterPassword(true);
         try {
             await updateShelterProfile({ currentPassword: shelterCurrentPassword, password: shelterPassword });
             toast.success('Password updated successfully');
             setShelterCurrentPassword('');
             setShelterPassword('');
             setShelterConfirmPassword('');
-            setPasswordValidation(null);
+            setShelterPasswordValidation(null);
         } catch (error: any) {
             console.error('Failed to update password:', error);
             toast.error(error.message || 'Failed to update password');
         } finally {
-            setIsUpdatingPassword(false);
+            setIsUpdatingShelterPassword(false);
         }
     };
 
@@ -461,30 +473,30 @@ export default function ProfilePage() {
         }
 
         if (employeePassword !== employeeConfirmPassword) {
-            toast.error('Passwords do not match');
+            toast.error('New password and confirm password do not match');
             return;
         }
 
         const validation = validatePasswordStrength(employeePassword);
         if (!validation.isValid) {
-            setPasswordValidation(validation);
+            setEmployeePasswordValidation(validation);
             toast.error(validation.message);
             return;
         }
 
-        setIsUpdatingPassword(true);
+        setIsUpdatingEmployeePassword(true);
         try {
             await updateEmployeeProfile({ currentPassword: employeeCurrentPassword, password: employeePassword });
             toast.success('Password updated successfully');
             setEmployeeCurrentPassword('');
             setEmployeePassword('');
             setEmployeeConfirmPassword('');
-            setPasswordValidation(null);
+            setEmployeePasswordValidation(null);
         } catch (error: any) {
             console.error('Failed to update password:', error);
             toast.error(error.message || 'Failed to update password');
         } finally {
-            setIsUpdatingPassword(false);
+            setIsUpdatingEmployeePassword(false);
         }
     };
 
@@ -782,20 +794,20 @@ export default function ProfilePage() {
                                     onChange={(e) => {
                                         setAdminPassword(e.target.value);
                                         if (e.target.value) {
-                                            setPasswordValidation(validatePasswordStrength(e.target.value));
+                                            setAdminPasswordValidation(validatePasswordStrength(e.target.value));
                                         } else {
-                                            setPasswordValidation(null);
+                                            setAdminPasswordValidation(null);
                                         }
                                     }}
                                     className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                     required
                                 />
-                                {passwordValidation && (
-                                    <div className={`mt-2 text-sm ${passwordValidation.isValid ? 'text-green-600' : 'text-red-600'}`}>
-                                        {passwordValidation.message}
-                                        {passwordValidation.errors.length > 0 && (
+                                {adminPasswordValidation && (
+                                    <div className={`mt-2 text-sm ${adminPasswordValidation.isValid ? 'text-green-600' : 'text-red-600'}`}>
+                                        {adminPasswordValidation.message}
+                                        {adminPasswordValidation.errors.length > 0 && (
                                             <ul className="list-disc list-inside mt-1">
-                                                {passwordValidation.errors.map((error, idx) => (
+                                                {adminPasswordValidation.errors.map((error, idx) => (
                                                     <li key={idx}>{error}</li>
                                                 ))}
                                             </ul>
@@ -811,16 +823,28 @@ export default function ProfilePage() {
                                     type="password"
                                     value={adminConfirmPassword}
                                     onChange={(e) => setAdminConfirmPassword(e.target.value)}
-                                    className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    className={`w-full px-4 py-2 border rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
+                                        adminConfirmPassword && adminPassword !== adminConfirmPassword
+                                            ? 'border-red-400 dark:border-red-500'
+                                            : adminConfirmPassword && adminPassword === adminConfirmPassword
+                                            ? 'border-green-400 dark:border-green-500'
+                                            : 'border-gray-300 dark:border-gray-600'
+                                    }`}
                                     required
                                 />
+                                {adminConfirmPassword && adminPassword !== adminConfirmPassword && (
+                                    <p className="mt-1 text-sm text-red-600 dark:text-red-400">Passwords do not match</p>
+                                )}
+                                {adminConfirmPassword && adminPassword === adminConfirmPassword && (
+                                    <p className="mt-1 text-sm text-green-600 dark:text-green-400">Passwords match</p>
+                                )}
                             </div>
                             <button
                                 type="submit"
-                                disabled={isUpdatingPassword}
+                                disabled={isUpdatingAdminPassword}
                                 className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             >
-                                {isUpdatingPassword ? 'Updating...' : 'Update Password'}
+                                {isUpdatingAdminPassword ? 'Updating...' : 'Update Password'}
                             </button>
                         </form>
                     </div>
@@ -1065,20 +1089,20 @@ export default function ProfilePage() {
                                     onChange={(e) => {
                                         setShelterPassword(e.target.value);
                                         if (e.target.value) {
-                                            setPasswordValidation(validatePasswordStrength(e.target.value));
+                                            setShelterPasswordValidation(validatePasswordStrength(e.target.value));
                                         } else {
-                                            setPasswordValidation(null);
+                                            setShelterPasswordValidation(null);
                                         }
                                     }}
                                     className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                     required
                                 />
-                                {passwordValidation && (
-                                    <div className={`mt-2 text-sm ${passwordValidation.isValid ? 'text-green-600' : 'text-red-600'}`}>
-                                        {passwordValidation.message}
-                                        {passwordValidation.errors.length > 0 && (
+                                {shelterPasswordValidation && (
+                                    <div className={`mt-2 text-sm ${shelterPasswordValidation.isValid ? 'text-green-600' : 'text-red-600'}`}>
+                                        {shelterPasswordValidation.message}
+                                        {shelterPasswordValidation.errors.length > 0 && (
                                             <ul className="list-disc list-inside mt-1">
-                                                {passwordValidation.errors.map((error, idx) => (
+                                                {shelterPasswordValidation.errors.map((error, idx) => (
                                                     <li key={idx}>{error}</li>
                                                 ))}
                                             </ul>
@@ -1094,16 +1118,28 @@ export default function ProfilePage() {
                                     type="password"
                                     value={shelterConfirmPassword}
                                     onChange={(e) => setShelterConfirmPassword(e.target.value)}
-                                    className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    className={`w-full px-4 py-2 border rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
+                                        shelterConfirmPassword && shelterPassword !== shelterConfirmPassword
+                                            ? 'border-red-400 dark:border-red-500'
+                                            : shelterConfirmPassword && shelterPassword === shelterConfirmPassword
+                                            ? 'border-green-400 dark:border-green-500'
+                                            : 'border-gray-300 dark:border-gray-600'
+                                    }`}
                                     required
                                 />
+                                {shelterConfirmPassword && shelterPassword !== shelterConfirmPassword && (
+                                    <p className="mt-1 text-sm text-red-600 dark:text-red-400">Passwords do not match</p>
+                                )}
+                                {shelterConfirmPassword && shelterPassword === shelterConfirmPassword && (
+                                    <p className="mt-1 text-sm text-green-600 dark:text-green-400">Passwords match</p>
+                                )}
                             </div>
                             <button
                                 type="submit"
-                                disabled={isUpdatingPassword}
+                                disabled={isUpdatingShelterPassword}
                                 className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             >
-                                {isUpdatingPassword ? 'Updating...' : 'Update Password'}
+                                {isUpdatingShelterPassword ? 'Updating...' : 'Update Password'}
                             </button>
                         </form>
                     </div>
@@ -1362,20 +1398,20 @@ export default function ProfilePage() {
                                     onChange={(e) => {
                                         setEmployeePassword(e.target.value);
                                         if (e.target.value) {
-                                            setPasswordValidation(validatePasswordStrength(e.target.value));
+                                            setEmployeePasswordValidation(validatePasswordStrength(e.target.value));
                                         } else {
-                                            setPasswordValidation(null);
+                                            setEmployeePasswordValidation(null);
                                         }
                                     }}
                                     className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                     required
                                 />
-                                {passwordValidation && (
-                                    <div className={`mt-2 text-sm ${passwordValidation.isValid ? 'text-green-600' : 'text-red-600'}`}>
-                                        {passwordValidation.message}
-                                        {passwordValidation.errors.length > 0 && (
+                                {employeePasswordValidation && (
+                                    <div className={`mt-2 text-sm ${employeePasswordValidation.isValid ? 'text-green-600' : 'text-red-600'}`}>
+                                        {employeePasswordValidation.message}
+                                        {employeePasswordValidation.errors.length > 0 && (
                                             <ul className="list-disc list-inside mt-1">
-                                                {passwordValidation.errors.map((error, idx) => (
+                                                {employeePasswordValidation.errors.map((error, idx) => (
                                                     <li key={idx}>{error}</li>
                                                 ))}
                                             </ul>
@@ -1391,16 +1427,28 @@ export default function ProfilePage() {
                                     type="password"
                                     value={employeeConfirmPassword}
                                     onChange={(e) => setEmployeeConfirmPassword(e.target.value)}
-                                    className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    className={`w-full px-4 py-2 border rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
+                                        employeeConfirmPassword && employeePassword !== employeeConfirmPassword
+                                            ? 'border-red-400 dark:border-red-500'
+                                            : employeeConfirmPassword && employeePassword === employeeConfirmPassword
+                                            ? 'border-green-400 dark:border-green-500'
+                                            : 'border-gray-300 dark:border-gray-600'
+                                    }`}
                                     required
                                 />
+                                {employeeConfirmPassword && employeePassword !== employeeConfirmPassword && (
+                                    <p className="mt-1 text-sm text-red-600 dark:text-red-400">Passwords do not match</p>
+                                )}
+                                {employeeConfirmPassword && employeePassword === employeeConfirmPassword && (
+                                    <p className="mt-1 text-sm text-green-600 dark:text-green-400">Passwords match</p>
+                                )}
                             </div>
                             <button
                                 type="submit"
-                                disabled={isUpdatingPassword}
+                                disabled={isUpdatingEmployeePassword}
                                 className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             >
-                                {isUpdatingPassword ? 'Updating...' : 'Update Password'}
+                                {isUpdatingEmployeePassword ? 'Updating...' : 'Update Password'}
                             </button>
                         </form>
                     </div>

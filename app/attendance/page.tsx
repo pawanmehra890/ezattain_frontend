@@ -1155,29 +1155,29 @@ export default function AttendancePage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
             {/* Facility filter — hidden for shelter/employee (their shelter is set automatically) */}
             {user?.role !== 'shelter' && user?.role !== 'employee' && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Facility
-              </label>
-              <select
-                value={selectedShelterId}
-                onChange={(e) => {
-                  setSelectedShelterId(e.target.value);
-                  setRooms([]);
-                  if (e.target.value !== '') {
-                    setHasSearched(true);
-                  }
-                }}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              >
-                <option value="">All Facilities</option>
-                {shelters.map((shelter) => (
-                  <option key={shelter._id} value={shelter._id}>
-                    {shelter.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  Facility
+                </label>
+                <select
+                  value={selectedShelterId}
+                  onChange={(e) => {
+                    setSelectedShelterId(e.target.value);
+                    setRooms([]);
+                    if (e.target.value !== '') {
+                      setHasSearched(true);
+                    }
+                  }}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                >
+                  <option value="">All Facilities</option>
+                  {shelters.map((shelter) => (
+                    <option key={shelter._id} value={shelter._id}>
+                      {shelter.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
             )}
             {/* Start Date */}
             <div>
@@ -1505,22 +1505,20 @@ export default function AttendancePage() {
                           {getModeDisplayLabel(record.mode)}
                         </td>
 
-                        {/* Pass Status — only shown for curfew records */}
+                        {/* Pass Status — shown for any record with an active pass */}
                         <td className="px-4 py-3 whitespace-nowrap text-sm">
-                          {record.remark === 'curfew' ? (
-                            record.passFlag === 'onTime' ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300">
-                                ✓ Pass (On Time)
-                              </span>
-                            ) : record.passFlag === 'late' ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
-                                ⚠ Pass (Late)
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300">
-                                ✗ Curfew Violation
-                              </span>
-                            )
+                          {record.passFlag === 'onTime' ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300">
+                              ✓ Pass (On Time)
+                            </span>
+                          ) : record.passFlag === 'early' ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300">
+                              ↑ Pass (Early)
+                            </span>
+                          ) : record.passFlag === 'late' ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                              ⚠ Pass (Late)
+                            </span>
                           ) : (
                             <span className="text-gray-400 dark:text-gray-600">—</span>
                           )}

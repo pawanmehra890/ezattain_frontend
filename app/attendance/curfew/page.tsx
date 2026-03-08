@@ -1535,7 +1535,11 @@ export default function MealsPage() {
                                         const displayMachineType = normalizedMachineType || '-';
 
                                         return (
-                                            <tr key={record.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                                            <tr key={record.id} className={
+                                                record.passFlag === 'onTime'
+                                                    ? 'bg-green-50 dark:bg-green-900/20 hover:bg-green-100 dark:hover:bg-green-900/30'
+                                                    : 'bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30'
+                                            }>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {(currentPage - 1) * pageSize + index + 1}
                                                 </td>

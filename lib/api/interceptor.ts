@@ -65,8 +65,16 @@ axiosInstance.interceptors.response.use(
   (error: AxiosError) => {
     // Handle 401 Unauthorized - token might be expired
     if (error.response?.status === 401) {
-      // Clear token and auth data
-      if (typeof window !== 'undefined') {
+      const requestUrl = (error.config as any)?.url || '';
+
+      // Password-update endpoints return 401 for wrong current password — do NOT
+      // treat these as session expiry. Let the calling code handle them as errors.
+      const isPasswordUpdateEndpoint =
+        requestUrl.includes('/auth/admin/password') ||
+        requestUrl.includes('/shelters/me') ||
+        requestUrl.includes('/employees/me');
+
+      if (!isPasswordUpdateEndpoint && typeof window !== 'undefined') {
         try {
           localStorage.removeItem('access_token');
           localStorage.removeItem('isAuthenticated');
@@ -75,8 +83,8 @@ axiosInstance.interceptors.response.use(
           localStorage.removeItem('shelter_profile_logo');
           localStorage.removeItem('shelter_name');
           localStorage.removeItem('employee_profile_picture');
-        } catch (error) {
-          console.error('Error clearing localStorage:', error);
+        } catch (e) {
+          console.error('Error clearing localStorage:', e);
         }
         window.location.href = '/login';
       }

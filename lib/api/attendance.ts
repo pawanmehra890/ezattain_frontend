@@ -36,8 +36,8 @@ export interface AttendanceRecord {
     shelterName?: string; // Shelter name
     createdByName?: string; // Who created the record
     createdByType?: string; // "employee" | "shelter" | "admin"
-    /** Pass flag: 'onTime' = attendance within pass window, 'late' = outside window, null = no active pass */
-    passFlag?: 'onTime' | 'late' | null;
+    /** Pass flag: 'onTime' = within pass window, 'early' = arrived before window, 'late' = arrived after window, null = no active pass */
+    passFlag?: 'onTime' | 'early' | 'late' | null;
 }
 
 export interface AttendanceResponse {

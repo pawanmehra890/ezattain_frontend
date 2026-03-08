@@ -1695,7 +1695,7 @@ export default function ClientsPage() {
                       } focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none`}
                   />
                   {/* Status icon positioned inside the input on the right */}
-                  <span className="absolute right-2 flex items-center pointer-events-none">
+                  {/* <span className="absolute right-2 flex items-center pointer-events-none">
                     {enrollIdStatus === 'checking' && (
                       <svg className="animate-spin h-4 w-4 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                         <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
@@ -1712,14 +1712,14 @@ export default function ClientsPage() {
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
                       </svg>
                     )}
-                  </span>
+                  </span> */}
                 </div>
-                {enrollIdStatus === 'taken' && (
+                {/* {enrollIdStatus === 'taken' && (
                   <p className="mt-1 text-xs text-red-500">This Enroll ID is already registered.</p>
                 )}
                 {enrollIdStatus === 'available' && (
                   <p className="mt-1 text-xs text-green-600">Enroll ID is available.</p>
-                )}
+                )} */}
                 {editingClient && (
                   <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                     Enroll ID cannot be changed
@@ -1929,24 +1929,6 @@ export default function ClientsPage() {
               </select>
             </div>
           )}
-
-          {(user?.role === 'shelter' || user?.role === 'staff') && formData.shelterId && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Shelter
-              </label>
-              <input
-                type="text"
-                value={shelters.find(s => s._id === formData.shelterId)?.name || ''}
-                disabled
-                readOnly
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
-              />
-            </div>
-          )}
-
-
-
 
           <div className="flex justify-end gap-3 pt-4">
             <button

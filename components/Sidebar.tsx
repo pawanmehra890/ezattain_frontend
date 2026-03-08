@@ -263,7 +263,7 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
             if (isAuthenticated) {
                 router.replace(routes.dashboard);
             } else {
-                router.replace(routes.login);
+                router.replace('/home');
             }
         }
     }, [isAuthenticated, pathname, router]);
