@@ -1572,10 +1572,10 @@ export default function ClientsPage() {
                     <Loader2 className="animate-spin h-5 w-5 text-blue-500 shrink-0" />
                   )}
                   {enrollIdStatus === 'available' && (
-                    <Check className="h-5 w-5 text-green-500 shrink-0" title="Enroll ID is available" />
+                    <span title="Enroll ID is available"><Check className="h-5 w-5 text-green-500 shrink-0" /></span>
                   )}
                   {enrollIdStatus === 'taken' && (
-                    <X className="h-5 w-5 text-red-500 shrink-0" title="Enroll ID already exists" />
+                    <span title="Enroll ID already exists"><X className="h-5 w-5 text-red-500 shrink-0" /></span>
                   )}
                 </div>
                 {enrollIdStatus === 'taken' && (

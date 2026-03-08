@@ -52,16 +52,19 @@ export default function EmployeesPage() {
   });
   const [addPasswordValidation, setAddPasswordValidation] = useState<{
     isValid: boolean;
+    strength: 'weak' | 'medium' | 'strong';
     message: string;
     errors: string[];
   } | null>(null);
   const [updatePasswordValidation, setUpdatePasswordValidation] = useState<{
     isValid: boolean;
+    strength: 'weak' | 'medium' | 'strong';
     message: string;
     errors: string[];
   } | null>(null);
   const [updateEmployeePasswordValidation, setUpdateEmployeePasswordValidation] = useState<{
     isValid: boolean;
+    strength: 'weak' | 'medium' | 'strong';
     message: string;
     errors: string[];
   } | null>(null);
