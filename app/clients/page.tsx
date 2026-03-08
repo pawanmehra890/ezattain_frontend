@@ -7,11 +7,8 @@ import Modal from '@/components/Modal';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
+import { Upload, Plus, Search, X, RefreshCw, FileDown, Loader2, ClipboardList, Ticket, Pencil, Trash2, Download, Check } from 'lucide-react';
 import {
-import {
-  Upload, Plus, Search, X, RefreshCw, FileDown, Loader2,
-  ClipboardList, Ticket, Pencil, Trash2, Download, Check,
-} from 'lucide-react';
   getAllClients,
   addEmployee,
   updateUser,
