@@ -5,6 +5,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import toast from 'react-hot-toast';
 import {
     updateAdminPassword,
+    getAdminProfile,
+    updateAdminProfile,
     getShelterProfile,
     updateShelterProfile,
     getEmployeeProfile,
@@ -12,6 +14,7 @@ import {
     type UpdateShelterProfileRequest,
     type UpdateEmployeeProfileRequest,
 } from '@/lib/api/profile';
+import { getMfaStatus, updateMfaStatus } from '@/lib/api/auth';
 import { uploadShelterLogo, getShelterLogo, uploadAdminLogo, getAdminLogo } from '@/lib/api/logos';
 import { getDepartments, type Department } from '@/lib/api/departments';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
@@ -30,6 +33,10 @@ export default function ProfilePage() {
     const [adminProfilePicture, setAdminProfilePicture] = useState<string | null>(null);
     const [isUploadingAdminPicture, setIsUploadingAdminPicture] = useState(false);
     const [isUpdatingAdminPassword, setIsUpdatingAdminPassword] = useState(false);
+    const [adminFirstName, setAdminFirstName] = useState('');
+    const [adminLastName, setAdminLastName] = useState('');
+    const [adminMobileNumber, setAdminMobileNumber] = useState('');
+    const [isSavingAdminProfile, setIsSavingAdminProfile] = useState(false);
 
     // Shelter state
     const [shelterData, setShelterData] = useState<UpdateShelterProfileRequest>({
@@ -53,6 +60,9 @@ export default function ProfilePage() {
     const [isUploadingLogo, setIsUploadingLogo] = useState(false);
     const [shelterLogo, setShelterLogo] = useState<string | null>(null);
     const [isUploadingShelterLogo, setIsUploadingShelterLogo] = useState(false);
+    const [shelterFirstName, setShelterFirstName] = useState('');
+    const [shelterLastName, setShelterLastName] = useState('');
+    const [shelterMobileNumber, setShelterMobileNumber] = useState('');
 
     // Email Settings state
     const [emailSettings, setEmailSettings] = useState({
@@ -76,10 +86,15 @@ export default function ProfilePage() {
     const [employeeConfirmPassword, setEmployeeConfirmPassword] = useState('');
     const [isUpdatingEmployeePassword, setIsUpdatingEmployeePassword] = useState(false);
     const [departments, setDepartments] = useState<Department[]>([]);
+    const [employeeFirstName, setEmployeeFirstName] = useState('');
+    const [employeeLastName, setEmployeeLastName] = useState('');
+    const [employeeMobileNumber, setEmployeeMobileNumber] = useState('');
 
     // Per-form password validation state
-    const [adminPasswordValidation, setAdminPasswordValidation] = useState<{
-        isValid: boolean;
+    const [mfaEnabled, setMfaEnabled] = useState(true);
+    const [isUpdatingMfa, setIsUpdatingMfa] = useState(false);
+
+    const [adminPasswordValidation, setAdminPasswordValidation] = useState<{        isValid: boolean;
         message: string;
         errors: string[];
     } | null>(null);
@@ -116,6 +131,15 @@ export default function ProfilePage() {
                     } catch (error) {
                         console.error('Failed to fetch admin logo:', error);
                     }
+                    // Fetch admin personal profile
+                    try {
+                        const adminProfile = await getAdminProfile();
+                        setAdminFirstName(adminProfile.firstName || '');
+                        setAdminLastName(adminProfile.lastName || '');
+                        setAdminMobileNumber(adminProfile.mobileNumber || '');
+                    } catch (error) {
+                        console.error('Failed to fetch admin profile:', error);
+                    }
                 } else if (user.role === 'shelter') {
                     const profile = await getShelterProfile();
                     // Format phone number for display
@@ -134,6 +158,9 @@ export default function ProfilePage() {
                         customerId: profile.customerId?.toString() || '',
                         dhsid: profile.dhsid || '',
                     });
+                    setShelterFirstName(profile.firstName || '');
+                    setShelterLastName(profile.lastName || '');
+                    setShelterMobileNumber(profile.mobileNumber || '');
                     // Set profile logo if it exists (for profile image section)
                     if (profile.profileLogo) {
                         // If it's already a data URL, use it directly, otherwise add the prefix
@@ -185,6 +212,9 @@ export default function ProfilePage() {
                         department: profile.department || '',
                         sex: profile.sex ?? 0,
                     });
+                    setEmployeeFirstName(profile.firstName || '');
+                    setEmployeeLastName(profile.lastName || '');
+                    setEmployeeMobileNumber(profile.mobileNumber || '');
 
                     // Set employee profile picture if it exists
                     if (profile.profilePicture) {
@@ -210,10 +240,35 @@ export default function ProfilePage() {
             } finally {
                 setIsLoading(false);
             }
+
+            // Fetch MFA status separately (applies to all roles)
+            try {
+                const mfaRes = await getMfaStatus();
+                setMfaEnabled(mfaRes.mfaEnabled);
+            } catch {
+                // non-critical, silently ignore
+            }
         };
 
         fetchProfileData();
     }, [user]);
+
+    const handleAdminProfileUpdate = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setIsSaving(true);
+        try {
+            await updateAdminProfile({
+                firstName: adminFirstName,
+                lastName: adminLastName,
+                mobileNumber: removePhoneFormatting(adminMobileNumber),
+            });
+            toast.success('Profile updated successfully');
+        } catch (error: any) {
+            toast.error(error.message || 'Failed to update profile');
+        } finally {
+            setIsSaving(false);
+        }
+    };
 
     const handleAdminPasswordUpdate = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -268,6 +323,9 @@ export default function ProfilePage() {
                 token: shelterData.token,
                 customerId: shelterData.customerId,
                 dhsid: shelterData.dhsid,
+                firstName: shelterFirstName,
+                lastName: shelterLastName,
+                mobileNumber: removePhoneFormatting(shelterMobileNumber),
                 ...(profileLogo && { profileLogo }),
             };
 
@@ -399,6 +457,9 @@ export default function ProfilePage() {
                 phone: removePhoneFormatting(employeeData.phone || ''),
                 department: employeeData.department,
                 sex: employeeData.sex,
+                firstName: employeeFirstName,
+                lastName: employeeLastName,
+                mobileNumber: removePhoneFormatting(employeeMobileNumber),
                 ...(employeeProfilePicture && { profilePicture: employeeProfilePicture.includes(',') ? employeeProfilePicture.split(',')[1] : employeeProfilePicture }),
             };
 
@@ -679,6 +740,20 @@ export default function ProfilePage() {
         }
     };
 
+    // Handle MFA toggle
+    const handleMfaToggle = async (enabled: boolean) => {
+        setIsUpdatingMfa(true);
+        try {
+            const res = await updateMfaStatus(enabled);
+            setMfaEnabled(res.mfaEnabled);
+            toast.success(res.message);
+        } catch (error: any) {
+            toast.error(error.message || 'Failed to update MFA settings');
+        } finally {
+            setIsUpdatingMfa(false);
+        }
+    };
+
     if (isLoading) {
         return (
             <div className="flex items-center justify-center min-h-[400px]">
@@ -771,6 +846,52 @@ export default function ProfilePage() {
                                     disabled={true}
                                     className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400 cursor-not-allowed"
                                 />
+                            </div>
+
+                            {/* Personal Info fields inside password form — submitted together */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 pb-2 border-t border-gray-100 dark:border-gray-700">
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">First Name</label>
+                                    <input
+                                        type="text"
+                                        value={adminFirstName}
+                                        onChange={(e) => setAdminFirstName(filterNumbersFromName(e.target.value))}
+                                        placeholder="Enter first name"
+                                        className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Last Name</label>
+                                    <input
+                                        type="text"
+                                        value={adminLastName}
+                                        onChange={(e) => setAdminLastName(filterNumbersFromName(e.target.value))}
+                                        placeholder="Enter last name"
+                                        className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Mobile Number</label>
+                                    <input
+                                        type="text"
+                                        value={adminMobileNumber}
+                                        onChange={(e) => setAdminMobileNumber(formatPhoneNumber(e.target.value))}
+                                        placeholder="Enter mobile number"
+                                        className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    />
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={handleAdminProfileUpdate}
+                                disabled={isSaving}
+                                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {isSaving ? 'Saving...' : 'Update Profile'}
+                            </button>
+
+                            <div className="pt-4 border-t border-gray-200 dark:border-gray-700">
+                                <h3 className="text-base font-semibold text-gray-900 dark:text-white mb-4">Change Password</h3>
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
@@ -1050,6 +1171,36 @@ export default function ProfilePage() {
                                             const value = e.target.value.slice(0, 7);
                                             setShelterData({ ...shelterData, dhsid: value });
                                         }}
+                                        className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">First Name</label>
+                                    <input
+                                        type="text"
+                                        value={shelterFirstName}
+                                        onChange={(e) => setShelterFirstName(filterNumbersFromName(e.target.value))}
+                                        placeholder="Enter first name"
+                                        className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Last Name</label>
+                                    <input
+                                        type="text"
+                                        value={shelterLastName}
+                                        onChange={(e) => setShelterLastName(filterNumbersFromName(e.target.value))}
+                                        placeholder="Enter last name"
+                                        className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Mobile Number</label>
+                                    <input
+                                        type="text"
+                                        value={shelterMobileNumber}
+                                        onChange={(e) => setShelterMobileNumber(formatPhoneNumber(e.target.value))}
+                                        placeholder="Enter mobile number"
                                         className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                     />
                                 </div>
@@ -1362,6 +1513,36 @@ export default function ProfilePage() {
                                         <option value={1}>Female</option>
                                     </select>
                                 </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">First Name</label>
+                                    <input
+                                        type="text"
+                                        value={employeeFirstName}
+                                        onChange={(e) => setEmployeeFirstName(filterNumbersFromName(e.target.value))}
+                                        placeholder="Enter first name"
+                                        className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Last Name</label>
+                                    <input
+                                        type="text"
+                                        value={employeeLastName}
+                                        onChange={(e) => setEmployeeLastName(filterNumbersFromName(e.target.value))}
+                                        placeholder="Enter last name"
+                                        className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Mobile Number</label>
+                                    <input
+                                        type="text"
+                                        value={employeeMobileNumber}
+                                        onChange={(e) => setEmployeeMobileNumber(formatPhoneNumber(e.target.value))}
+                                        placeholder="Enter mobile number"
+                                        className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    />
+                                </div>
                             </div>
                             <button
                                 type="submit"
@@ -1454,6 +1635,67 @@ export default function ProfilePage() {
                     </div>
                 </>
             )}
+
+            {/* MFA Section — visible to all roles */}
+            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+                <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-1">
+                    Two-Factor Authentication (MFA)
+                </h2>
+                <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
+                    When MFA is enabled, you'll be required to enter a one-time code sent to your email every time you log in.
+                    Disabling MFA allows you to log in with just your email and password.
+                </p>
+
+                <div className="flex items-center justify-between p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40">
+                    <div className="flex items-center gap-3">
+                        <div className={`p-2 rounded-full ${mfaEnabled ? 'bg-green-100 dark:bg-green-900/30' : 'bg-gray-200 dark:bg-gray-700'}`}>
+                            <svg className={`w-5 h-5 ${mfaEnabled ? 'text-green-600 dark:text-green-400' : 'text-gray-400'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                            </svg>
+                        </div>
+                        <div>
+                            <p className="text-sm font-medium text-gray-900 dark:text-white">
+                                MFA is currently <span className={mfaEnabled ? 'text-green-600 dark:text-green-400' : 'text-red-500 dark:text-red-400'}>{mfaEnabled ? 'Enabled' : 'Disabled'}</span>
+                            </p>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                                {mfaEnabled ? 'An OTP is required at each login.' : 'You can log in with email and password only.'}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="flex gap-3">
+                        {mfaEnabled ? (
+                            <button
+                                onClick={() => handleMfaToggle(false)}
+                                disabled={isUpdatingMfa}
+                                className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 dark:bg-red-900/20 dark:hover:bg-red-900/30 dark:text-red-400 font-medium text-sm rounded-md border border-red-200 dark:border-red-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {isUpdatingMfa ? 'Updating...' : 'Disable MFA'}
+                            </button>
+                        ) : (
+                            <button
+                                onClick={() => handleMfaToggle(true)}
+                                disabled={isUpdatingMfa}
+                                className="px-4 py-2 bg-green-50 hover:bg-green-100 text-green-700 dark:bg-green-900/20 dark:hover:bg-green-900/30 dark:text-green-400 font-medium text-sm rounded-md border border-green-200 dark:border-green-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {isUpdatingMfa ? 'Updating...' : 'Enable MFA'}
+                            </button>
+                        )}
+                    </div>
+                </div>
+
+                {!mfaEnabled && (
+                    <div className="mt-4 flex items-start gap-2 p-3 rounded-md bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800">
+                        <svg className="w-4 h-4 text-yellow-600 dark:text-yellow-400 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                        </svg>
+                        <p className="text-xs text-yellow-700 dark:text-yellow-400">
+                            <strong>Security notice:</strong> With MFA disabled, your account is protected only by your password.
+                            We recommend keeping MFA enabled for maximum security.
+                        </p>
+                    </div>
+                )}
+            </div>
         </div>
     );
 }

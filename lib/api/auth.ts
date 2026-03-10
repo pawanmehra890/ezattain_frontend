@@ -51,6 +51,10 @@ export interface RequestLoginOTPResponse {
     email?: string;
     emailSent?: boolean;
     role?: string;
+    // When MFA is disabled, backend returns token directly
+    mfaEnabled?: boolean;
+    access_token?: string;
+    user?: any;
 }
 
 interface LoginOTPResponseData {
@@ -164,6 +168,41 @@ export async function verifyLoginOTP(data: VerifyLoginOTPRequest): Promise<Login
         throw new Error(response.data.message || 'Failed to verify OTP');
     } catch (error) {
         const errorMessage = extractApiErrorMessage(error, 'Failed to verify OTP');
+        throw new Error(errorMessage);
+    }
+}
+
+export interface MfaStatusResponse {
+    mfaEnabled: boolean;
+}
+
+export async function getMfaStatus(): Promise<MfaStatusResponse> {
+    try {
+        const response = await axiosInstance.get<ApiResponseWrapper<MfaStatusResponse>>(
+            getApiUrl('/auth/mfa')
+        );
+        if (response.data.statusCode === 200 && response.data.data) {
+            return response.data.data;
+        }
+        throw new Error(response.data.message || 'Failed to get MFA status');
+    } catch (error) {
+        const errorMessage = extractApiErrorMessage(error, 'Failed to get MFA status');
+        throw new Error(errorMessage);
+    }
+}
+
+export async function updateMfaStatus(mfaEnabled: boolean): Promise<{ mfaEnabled: boolean; message: string }> {
+    try {
+        const response = await axiosInstance.patch<ApiResponseWrapper<{ mfaEnabled: boolean; message: string }>>(
+            getApiUrl('/auth/mfa'),
+            { mfaEnabled }
+        );
+        if (response.data.statusCode === 200 && response.data.data) {
+            return response.data.data;
+        }
+        throw new Error(response.data.message || 'Failed to update MFA status');
+    } catch (error) {
+        const errorMessage = extractApiErrorMessage(error, 'Failed to update MFA status');
         throw new Error(errorMessage);
     }
 }

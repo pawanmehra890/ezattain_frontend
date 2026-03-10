@@ -20,7 +20,7 @@ export default function LoginPage() {
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
     const [loading, setLoading] = useState(false);
-    const { loginWithOTP, isAuthenticated, isLoading } = useAuth();
+    const { loginWithOTP, loginDirect, isAuthenticated, isLoading } = useAuth();
     const router = useRouter();
 
     useEffect(() => {
@@ -29,7 +29,7 @@ export default function LoginPage() {
         }
     }, [isAuthenticated, isLoading, router]);
 
-    // Step 1: Email + Password → if correct, send OTP and show OTP screen
+    // Step 1: Email + Password → if MFA enabled, send OTP and show OTP screen; if disabled, log in directly
     const handleSignIn = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
@@ -37,9 +37,15 @@ export default function LoginPage() {
         setLoading(true);
         try {
             const res = await requestLoginOTP({ email, password });
-            setSuccess('OTP sent to your email. Enter it below.');
-            setRole(res.role || 'admin');
-            setStep('otp');
+            // If backend returned an access_token, MFA is disabled — log in directly
+            if ((res as any).mfaEnabled === false && (res as any).access_token) {
+                const ok = await loginDirect((res as any).access_token, (res as any).user);
+                if (ok) router.replace(routes.dashboard);
+            } else {
+                setSuccess('OTP sent to your email. Enter it below.');
+                setRole(res.role || 'admin');
+                setStep('otp');
+            }
         } catch (err) {
             const message = err instanceof Error ? err.message : 'Invalid email or password.';
             setError(message);

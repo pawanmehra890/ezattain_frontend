@@ -15,6 +15,7 @@ interface AuthContextType {
     isLoading: boolean;
     login: (email: string, password: string) => Promise<boolean>;
     loginWithOTP: (email: string, otp: string, role: string) => Promise<boolean>;
+    loginDirect: (access_token: string, apiUser: any) => Promise<boolean>;
     logout: () => void;
 }
 
@@ -249,6 +250,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
     };
 
+    // Direct login when MFA is disabled — receives token + user from step 1
+    const loginDirect = async (access_token: string, apiUser: any): Promise<boolean> => {
+        const userInitials = apiUser.email
+            .split('@')[0]
+            .split('.')
+            .map((n: string) => n[0]?.toUpperCase() || '')
+            .join('')
+            .slice(0, 2) || 'AD';
+
+        const userData: AuthUser = {
+            email: apiUser.email,
+            role: apiUser.role,
+            name: apiUser.email.split('@')[0].replace(/\./g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase()),
+            initials: userInitials,
+            shelterCode: apiUser.shelterCode,
+            shelterId: apiUser.shelterId,
+            shelterName: apiUser.shelterName,
+        };
+
+        setIsAuthenticated(true);
+        setUser(userData);
+        setAccessToken(access_token);
+
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('isAuthenticated', 'true');
+            localStorage.setItem('user', JSON.stringify(userData));
+            localStorage.setItem('access_token', access_token);
+            if (apiUser.shelterName) localStorage.setItem('shelter_name', apiUser.shelterName);
+            if (apiUser.role === 'shelter') {
+                if (apiUser.profileLogo) {
+                    const logoData = typeof apiUser.profileLogo === 'string' && apiUser.profileLogo.startsWith('data:')
+                        ? apiUser.profileLogo : `data:image/png;base64,${apiUser.profileLogo}`;
+                    localStorage.setItem('shelter_profile_logo', logoData);
+                }
+            } else if (apiUser.role === 'staff' || apiUser.role === 'employee') {
+                if (apiUser.profilePicture) {
+                    const picData = typeof apiUser.profilePicture === 'string' && apiUser.profilePicture.startsWith('data:')
+                        ? apiUser.profilePicture : `data:image/png;base64,${apiUser.profilePicture}`;
+                    localStorage.setItem('employee_profile_picture', picData);
+                }
+            }
+        }
+        return true;
+    };
+
     const logout = () => {
         setIsAuthenticated(false);
         setUser(null);
@@ -272,6 +318,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isLoading,
         login,
         loginWithOTP,
+        loginDirect,
         logout,
     };
 

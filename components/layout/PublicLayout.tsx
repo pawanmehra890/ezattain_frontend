@@ -1,23 +1,28 @@
 'use client';
 
-import { ReactNode, useState } from "react";
+import { ReactNode, useState, useEffect } from "react";
 import Link from "next/link";
-import { LogIn, Menu, X } from "lucide-react";
+import { LogIn, Menu, Moon, Sun, X } from "lucide-react";
 import Image from "next/image";
+import { useTheme } from "next-themes";
 
 interface PublicLayoutProps {
   children: ReactNode;
 }
 
 const navLinks = [
-  { href: "/home", label: "Home" },
-  { href: "/home#features", label: "Features" },
-  { href: "/home#pricing", label: "Pricing" },
-  { href: "/home#faq", label: "FAQ" },
+  { href: "/", label: "Home" },
+  { href: "/#features", label: "Features" },
+  { href: "/#pricing", label: "Pricing" },
+  { href: "/#faq", label: "FAQ" },
 ];
 
 export function PublicLayout({ children }: PublicLayoutProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const { theme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => setMounted(true), []);
 
   return (
     <div className="min-h-screen bg-background">
@@ -25,7 +30,7 @@ export function PublicLayout({ children }: PublicLayoutProps) {
       <header className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-md border-b border-border">
         <div className="container mx-auto px-4">
           <div className="flex items-center justify-between h-16">
-            <Link href="/home" className="flex items-center">
+            <Link href="/" className="flex items-center">
               <Image src="/logo.png" alt="ShelterCare Logo" width={120} height={48} className="h-12 w-auto" />
             </Link>
 
@@ -44,6 +49,15 @@ export function PublicLayout({ children }: PublicLayoutProps) {
             </nav>
 
             <div className="flex items-center gap-2">
+              {mounted && (
+                <button
+                  onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+                  className="p-2 rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
+                  aria-label="Toggle theme"
+                >
+                  {theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+                </button>
+              )}
               <Link href="/login" className="hidden md:flex items-center gap-2 bg-gradient-to-r from-[hsl(var(--coral))] via-[hsl(var(--magenta))] to-[hsl(var(--purple))] hover:opacity-90 transition-all hover:scale-105 shadow-lg text-white font-medium px-4 py-2 rounded-lg text-sm">
                 <LogIn className="w-4 h-4" />
                 Login

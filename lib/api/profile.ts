@@ -12,6 +12,9 @@ export interface AdminProfileResponse {
   statusCode: number;
   message: string;
   data?: any;
+  firstName?: string;
+  lastName?: string;
+  mobileNumber?: string;
 }
 
 /**
@@ -32,6 +35,35 @@ export async function updateAdminPassword(
     throw new Error(
       axiosError.response?.data?.message || 'Failed to update admin password'
     );
+  }
+}
+
+/**
+ * Get admin profile (firstName, lastName, mobileNumber)
+ */
+export async function getAdminProfile(): Promise<{ firstName?: string; lastName?: string; mobileNumber?: string; email?: string }> {
+  try {
+    const response = await axiosInstance.get(`${API_BASE_URL}/auth/admin`);
+    return response.data?.data || response.data || {};
+  } catch (error) {
+    const axiosError = error as AxiosError<{ message?: string }>;
+    throw new Error(axiosError.response?.data?.message || 'Failed to get admin profile');
+  }
+}
+
+/**
+ * Update admin personal profile (firstName, lastName, mobileNumber)
+ */
+export async function updateAdminProfile(data: { firstName?: string; lastName?: string; mobileNumber?: string }): Promise<AdminProfileResponse> {
+  try {
+    const response = await axiosInstance.patch<AdminProfileResponse>(
+      `${API_BASE_URL}/auth/admin/profile`,
+      data
+    );
+    return response.data;
+  } catch (error) {
+    const axiosError = error as AxiosError<{ message?: string }>;
+    throw new Error(axiosError.response?.data?.message || 'Failed to update admin profile');
   }
 }
 
@@ -56,6 +88,9 @@ export interface ShelterProfile {
   profileLogo?: string; // Base64 encoded profile image
   fromEmail?: string; // Email for email settings
   fromName?: string; // Name for email settings
+  firstName?: string;
+  lastName?: string;
+  mobileNumber?: string;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -77,6 +112,9 @@ export interface UpdateShelterProfileRequest {
   profileLogo?: string; // Base64 encoded profile image
   fromEmail?: string; // Email for email settings
   fromName?: string; // Name for email settings
+  firstName?: string;
+  lastName?: string;
+  mobileNumber?: string;
 }
 
 export interface ShelterProfileResponse {
@@ -142,6 +180,9 @@ export interface EmployeeProfile {
   role?: string;
   createdAt?: string;
   updatedAt?: string;
+  firstName?: string;
+  lastName?: string;
+  mobileNumber?: string;
 }
 
 export interface UpdateEmployeeProfileRequest {
@@ -154,6 +195,9 @@ export interface UpdateEmployeeProfileRequest {
   currentPassword?: string;
   password?: string;
   profilePicture?: string; // Base64 encoded profile image
+  firstName?: string;
+  lastName?: string;
+  mobileNumber?: string;
 }
 
 export interface EmployeeProfileResponse {

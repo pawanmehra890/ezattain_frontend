@@ -298,12 +298,6 @@ export const navigationItems: NavItem[] = [
                 icon: 'image',
                 roles: ['admin'],
             },
-            {
-                label: 'Profile',
-                path: routes.profile,
-                icon: 'user',
-                roles: ['admin', 'shelter', 'staff'],
-            },
         ],
     },
 ];
