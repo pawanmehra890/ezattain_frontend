@@ -163,8 +163,8 @@ export default function DashboardPage() {
                 />
                 <StatCard
                     title="Total Check-Ins"
-                    value={summary.checkIns.total}
-                    change={`${summary.checkIns.today || 0} today`}
+                    value={summary.checkIns?.total ?? 0}
+                    change={`${summary.checkIns?.today || 0} today`}
                     changeType="positive"
                     icon={LogIn}
                     gradient="bg-linear-to-br from-violet-500 to-fuchsia-500"
@@ -234,8 +234,8 @@ export default function DashboardPage() {
                 />
                 <StatCard
                     title="Total Check-Ins"
-                    value={summary.checkIns.total}
-                    change={`${summary.checkIns.today || 0} today`}
+                    value={summary.checkIns?.total ?? 0}
+                    change={`${summary.checkIns?.today || 0} today`}
                     changeType="positive"
                     icon={LogIn}
                     gradient="bg-linear-to-br from-violet-500 to-fuchsia-500"
@@ -254,9 +254,8 @@ export default function DashboardPage() {
         );
     };
 
-    const renderEmployeeDashboard = (data: EmployeeDashboardResponse | ShelterDashboardResponse) => {
-        // Employee dashboard uses the same structure as shelter dashboard
-        const summary = (data as ShelterDashboardResponse).summary;
+    const renderEmployeeDashboard = (data: EmployeeDashboardResponse) => {
+        const summary = data.summary;
         return (
             <>
                 <StatCard
@@ -298,8 +297,8 @@ export default function DashboardPage() {
                 />
                 <StatCard
                     title="Total Check-Ins"
-                    value={summary.checkIns.total}
-                    change={`${summary.checkIns.today || 0} today`}
+                    value={summary.checkIns?.total ?? 0}
+                    change={`${summary.checkIns?.today || 0} today`}
                     changeType="positive"
                     icon={LogIn}
                     gradient="bg-linear-to-br from-violet-500 to-fuchsia-500"

@@ -94,9 +94,13 @@ export interface ShelterDashboardResponse {
 // Employee Dashboard Response
 export interface EmployeeDashboardSummary {
   myClients: MyClientsSummary;
+  employees: EmployeeSummary;
+  clients: ClientSummary;
+  devices: DeviceSummary;
+  rooms: RoomSummary;
   attendance: AttendanceSummary;
   checkIns: CheckInSummary;
-  wordorder: WorkOrderSummary;
+  workOrders?: WorkOrderSummary;
 }
 
 export interface EmployeeDashboardResponse {
