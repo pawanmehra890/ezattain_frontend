@@ -4,7 +4,7 @@ export const API_CONFIG = {
   ENDPOINTS: {
     AUTH: {
       LOGIN: '/auth/login',
-      LOGIN_REQUEST_OTP: '/auth/login/',
+      LOGIN_REQUEST_OTP: '/auth/login',
       LOGIN_VERIFY_OTP: '/auth/login/verify-otp',
       FORGOT_PASSWORD_REQUEST_OTP: '/auth/forgot-password/request-otp',
       FORGOT_PASSWORD_VERIFY_OTP: '/auth/forgot-password/verify-otp',
