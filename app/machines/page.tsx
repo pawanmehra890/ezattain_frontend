@@ -699,7 +699,7 @@ export default function MachinesPage() {
                             <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">per page</span>
                             <button
                                 onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
-                                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer"
                                 title={`Sort by name: ${sortOrder === 'asc' ? 'A→Z' : 'Z→A'}`}
                             >
                                 {sortOrder === 'asc' ? '↑' : '↓'} {sortOrder === 'asc' ? 'A→Z' : 'Z→A'}
@@ -707,7 +707,7 @@ export default function MachinesPage() {
                             {permissions.canAddDevice && (
                                 <button
                                     onClick={handleOpenModal}
-                                    className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+                                    className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
                                 >
                                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -877,7 +877,7 @@ export default function MachinesPage() {
                                                     {permissions.canUpdateDevice && (
                                                         <button
                                                             onClick={() => handleOpenUpdateModal(device)}
-                                                            className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20 hover:bg-green-100 dark:hover:bg-green-900/30 rounded-md transition-colors"
+                                                            className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20 hover:bg-green-100 dark:hover:bg-green-900/30 rounded-md transition-colors cursor-pointer"
                                                             title="Update Device"
                                                         >
                                                             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -886,10 +886,10 @@ export default function MachinesPage() {
                                                             Update
                                                         </button>
                                                     )}
-                                                    {(user?.role === 'admin' || user?.role === 'shelter') && (
+                                                    {permissions.canDeleteDevice && (
                                                         <button
                                                             onClick={() => handleDeleteClick(device)}
-                                                            className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-md transition-colors"
+                                                            className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-md transition-colors cursor-pointer"
                                                             title={user?.role === 'admin' ? 'Delete Device' : 'Request Delete'}
                                                         >
                                                             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">

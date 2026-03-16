@@ -137,15 +137,16 @@ export async function getDepartments(
         }
 
         // Map API response to Department format
+        // Backend stores Yunatt numeric ID in `departmentId`; use that as the stable key
         const departments: Department[] = response.data.data.map((dept: any) => ({
-            id: dept.id,
+            id: dept.departmentId ?? dept.id,   // prefer numeric departmentId as the tree key
             name: dept.name || '',
             code: dept.code || '',
             phone: dept.phone || '',
             createDate: dept.createDate || '',
             createDateStr: dept.createDateStr || '',
             remark: dept.remark || '',
-            parentId: dept.parentId || '',
+            parentId: dept.parentId ?? '',       // numeric parentId from Yunatt
             customerId: dept.customerId || 0,
         }));
 

@@ -8,6 +8,7 @@ import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/
 import { getAllClients } from '@/lib/api/clients';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '@/contexts/AuthContext';
+import { getPermissions } from '@/lib/permissions';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import Pagination from '@/components/Pagination';
 import jsPDF from 'jspdf';
@@ -24,6 +25,7 @@ interface Recipient {
 
 export default function AnnouncementsPage() {
   const { user } = useAuth();
+  const permissions = getPermissions(user);
   const searchParams = useSearchParams();
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
@@ -618,15 +620,17 @@ export default function AnnouncementsPage() {
             <p className="text-gray-600 dark:text-gray-400">Create and send announcements via email</p>
           </div>
           <div className="flex gap-3">
+            {permissions.canAddAnnouncement && (
             <button
               onClick={handleOpenModal}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
               </svg>
               Create Announcement
             </button>
+            )}
           </div>
         </div>
       </div>
@@ -745,7 +749,7 @@ export default function AnnouncementsPage() {
               <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">per page</span>
               <button
                 onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
-                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer"
                 title={`Sort by date: ${sortOrder === 'desc' ? 'Newest first' : 'Oldest first'}`}
               >
                 {sortOrder === 'desc' ? '↓' : '↑'} {sortOrder === 'desc' ? 'Newest' : 'Oldest'}
@@ -812,7 +816,7 @@ export default function AnnouncementsPage() {
                     };
 
                     return (
-                      <tr key={announcement._id} className="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
+                      <tr key={announcement._id} className="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors cursor-pointer">
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
                           {(pagination.page - 1) * pagination.limit + index + 1}
                         </td>
@@ -854,7 +858,7 @@ export default function AnnouncementsPage() {
                           <div className="flex justify-end gap-3">
                             <button
                               onClick={() => handleViewAnnouncement(announcement)}
-                              className="text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300 transition-colors"
+                              className="text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300 transition-colors cursor-pointer"
                               title="View Details"
                             >
                               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -862,15 +866,17 @@ export default function AnnouncementsPage() {
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                               </svg>
                             </button>
+                            {permissions.canDeleteAnnouncement && (
                             <button
                               onClick={() => handleDelete(announcement._id)}
-                              className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 transition-colors"
+                              className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 transition-colors cursor-pointer"
                               title="Delete Announcement"
                             >
                               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                               </svg>
                             </button>
+                            )}
                           </div>
                         </td>
                       </tr>

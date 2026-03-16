@@ -1161,7 +1161,7 @@ export default function ClientsPage() {
           {permissions.canUploadClientExcel && (
             <button
               onClick={() => setIsUploadModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors cursor-pointer"
             >
               <Upload className="w-5 h-5" />
               Upload Excel
@@ -1170,7 +1170,7 @@ export default function ClientsPage() {
           {permissions.canAddClient && (
             <button
               onClick={() => handleOpenModal()}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
             >
               <Plus className="w-5 h-5" />
               Add Client
@@ -1284,7 +1284,7 @@ export default function ClientsPage() {
               <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">per page</span>
               <button
                 onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
-                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer"
                 title={`Sort by room: ${sortOrder === 'asc' ? 'Room 1 first' : 'Room last first'}`}
               >
                 {sortOrder === 'asc' ? '↑' : '↓'} Room {sortOrder === 'asc' ? '↑' : '↓'}
@@ -1383,7 +1383,7 @@ export default function ClientsPage() {
                         <div className="flex items-center gap-2">
                           <Link
                             href={`/clients/bed-history/${client.enrollId || client.id || client._id}`}
-                            className="inline-flex items-center gap-1  py-1.5 text-sm font-medium text-purple-600 dark:text-purple-400 hover:text-purple-800 dark:hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-900/20 rounded-md transition-colors"
+                            className="inline-flex items-center gap-1  py-1.5 text-sm font-medium text-purple-600 dark:text-purple-400 hover:text-purple-800 dark:hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-900/20 rounded-md transition-colors cursor-pointer"
                             title="View bed history"
                           >
                             <ClipboardList className="w-4 h-4" />
@@ -1398,8 +1398,8 @@ export default function ClientsPage() {
                               <Ticket className="w-4 h-4" />
                             </button>
                           )}
-                          {user?.role !== 'admin' && (
-                            <><button
+                          {permissions.canEditClient && (
+                            <button
                               onClick={() => handleOpenModal(client)}
                               disabled={!client.enrollId}
                               className="inline-flex items-center gap-1  py-1.5 text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
@@ -1407,6 +1407,8 @@ export default function ClientsPage() {
                             >
                               <Pencil className="w-4 h-4" />
                             </button>
+                          )}
+                          {permissions.canDeleteClient && (
                               <button
                                 onClick={() => handleDeleteClick(client)}
                                 disabled={!client.enrollId}
@@ -1414,7 +1416,7 @@ export default function ClientsPage() {
                                 title={client.enrollId ? 'Delete client' : 'Cannot delete: No Enroll ID'}
                               >
                                 <Trash2 className="w-4 h-4" />
-                              </button></>
+                              </button>
                           )}
                         </div>
                       </td>
@@ -1462,7 +1464,7 @@ export default function ClientsPage() {
             <a
               href="/user_bulk_upload_template.csv"
               download="client_upload_template.csv"
-              className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-md transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-md transition-colors cursor-pointer"
             >
               <Download className="w-4 h-4" />
               Download Template
@@ -2022,7 +2024,7 @@ export default function ClientsPage() {
                 <button
                   type="submit"
                   disabled={isPassSubmitting || !selectedClientForPass?.enrollId}
-                  className="w-full px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-medium rounded-md transition-colors"
+                  className="w-full px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-medium rounded-md transition-colors cursor-pointer"
                 >
                   {isPassSubmitting ? 'Creating...' : 'Create pass'}
                 </button>

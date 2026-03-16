@@ -1425,7 +1425,7 @@ export default function MealsPage() {
                             </span>
                             <button
                                 onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
-                                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer"
                                 title={`Sort by room: ${sortOrder === 'asc' ? 'Room 1 first' : 'Room last first'}`}
                             >
                                 {sortOrder === 'asc' ? '↑' : '↓'} {sortOrder === 'asc' ? 'Room ↑' : 'Room ↓'}

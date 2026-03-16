@@ -159,7 +159,7 @@ export function Testimonials() {
           <div className="flex items-center justify-center gap-4 mt-8">
             <button
               onClick={prev}
-              className="w-10 h-10 rounded-full border-2 border-border hover:border-primary hover:bg-primary/10 flex items-center justify-center transition-colors"
+              className="w-10 h-10 rounded-full border-2 border-border hover:border-primary hover:bg-primary/10 flex items-center justify-center transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
@@ -178,7 +178,7 @@ export function Testimonials() {
             </div>
             <button
               onClick={next}
-              className="w-10 h-10 rounded-full border-2 border-border hover:border-primary hover:bg-primary/10 flex items-center justify-center transition-colors"
+              className="w-10 h-10 rounded-full border-2 border-border hover:border-primary hover:bg-primary/10 flex items-center justify-center transition-colors cursor-pointer"
             >
               <ChevronRight className="w-5 h-5" />
             </button>

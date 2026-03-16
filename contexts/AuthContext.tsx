@@ -21,6 +21,22 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/** Fetches permissions for a team_member via the dedicated /roles/my-permissions endpoint.
+ *  Must be called AFTER the access_token has been written to localStorage. */
+async function fetchAndStoreTeamMemberPermissions(): Promise<AuthUser['permissions']> {
+    try {
+        const res = await axiosInstance.get('/roles/my-permissions');
+        const permissions = res.data?.permissions ?? res.data?.data?.permissions;
+        if (permissions) {
+            localStorage.setItem('team_member_permissions', JSON.stringify(permissions));
+            return permissions;
+        }
+    } catch (e) {
+        console.warn('Could not fetch team_member role permissions:', e);
+    }
+    return undefined;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
     const [isAuthenticated, setIsAuthenticated] = useState(false);
     const [user, setUser] = useState<AuthUser | null>(null);
@@ -37,10 +53,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
                 if (authStatus === 'true' && userData && token) {
                     try {
-                        const parsedUser = JSON.parse(userData);
+                        const parsedUser = JSON.parse(userData) as AuthUser;
+                        // Restore team_member permissions from localStorage
+                        if (parsedUser.role === 'team_member') {
+                            const storedPerms = localStorage.getItem('team_member_permissions');
+                            if (storedPerms) {
+                                try { parsedUser.permissions = JSON.parse(storedPerms); } catch { /* ignore */ }
+                            }
+                        }
                         setIsAuthenticated(true);
                         setUser(parsedUser);
                         setAccessToken(token);
+                        setIsLoading(false);
+
+                        // If team_member still has no permissions after restore, re-fetch from API
+                        if (parsedUser.role === 'team_member' && !parsedUser.permissions) {
+                            fetchAndStoreTeamMemberPermissions().then((perms) => {
+                                if (perms) {
+                                    const updated = { ...parsedUser, permissions: perms };
+                                    setUser(updated);
+                                    localStorage.setItem('user', JSON.stringify(updated));
+                                }
+                            });
+                        }
                     } catch (parseError) {
                         console.error('Failed to parse user data from localStorage:', parseError);
                         localStorage.removeItem('isAuthenticated');
@@ -95,6 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     shelterCode: apiUser.shelterCode,
                     shelterId: apiUser.shelterId,
                     shelterName: apiUser.shelterName,
+                    customRole: apiUser.customRole,
                 };
 
                 setIsAuthenticated(true);
@@ -108,6 +144,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     // Store shelter name separately for easy access
                     if (apiUser.shelterName) {
                         localStorage.setItem('shelter_name', apiUser.shelterName);
+                    }
+
+                    // Fetch and store permissions for team_member
+                    if (apiUser.role === 'team_member') {
+                        const perms = await fetchAndStoreTeamMemberPermissions();
+                        if (perms) {
+                            userData.permissions = perms;
+                            setUser({ ...userData });
+                            localStorage.setItem('user', JSON.stringify(userData));
+                        }
                     }
 
                     // Store profile/logo images based on role for use in header/profile button
@@ -192,6 +238,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 shelterCode: apiUser.shelterCode,
                 shelterId: apiUser.shelterId,
                 shelterName: apiUser.shelterName,
+                customRole: (apiUser as any).customRole,
             };
 
             setIsAuthenticated(true);
@@ -204,6 +251,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 localStorage.setItem('access_token', access_token);
                 if (apiUser.shelterName) {
                     localStorage.setItem('shelter_name', apiUser.shelterName);
+                }
+
+                // Fetch and store permissions for team_member
+                if (apiUser.role === 'team_member') {
+                    const perms = await fetchAndStoreTeamMemberPermissions();
+                    if (perms) {
+                        userData.permissions = perms;
+                        setUser({ ...userData });
+                        localStorage.setItem('user', JSON.stringify(userData));
+                    }
                 }
 
                 if (apiUser.role === 'shelter') {
@@ -267,6 +324,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             shelterCode: apiUser.shelterCode,
             shelterId: apiUser.shelterId,
             shelterName: apiUser.shelterName,
+            customRole: apiUser.customRole,
         };
 
         setIsAuthenticated(true);
@@ -278,6 +336,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             localStorage.setItem('user', JSON.stringify(userData));
             localStorage.setItem('access_token', access_token);
             if (apiUser.shelterName) localStorage.setItem('shelter_name', apiUser.shelterName);
+
+            // Fetch and store permissions for team_member
+            if (apiUser.role === 'team_member') {
+                const perms = await fetchAndStoreTeamMemberPermissions();
+                if (perms) {
+                    userData.permissions = perms;
+                    setUser({ ...userData });
+                    localStorage.setItem('user', JSON.stringify(userData));
+                }
+            }
             if (apiUser.role === 'shelter') {
                 if (apiUser.profileLogo) {
                     const logoData = typeof apiUser.profileLogo === 'string' && apiUser.profileLogo.startsWith('data:')
@@ -308,6 +376,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             localStorage.removeItem('shelter_profile_logo');
             localStorage.removeItem('shelter_name');
             localStorage.removeItem('employee_profile_picture');
+            localStorage.removeItem('team_member_permissions');
         }
     };
 

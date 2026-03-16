@@ -37,6 +37,8 @@ export const routes = {
     profile: '/system-settings/profile',
     meals: '/attendance/meals',
     curfewLateComing: '/attendance/curfew',
+    rolesPermissions: '/roles-permissions',
+    teamMembers: '/team-members',
 } as const;
 
 // Navigation menu structure
@@ -46,23 +48,107 @@ export interface NavItem {
     icon: string;
     children?: NavItem[];
     roles?: string[]; // Roles that can access this item
+    permissionKey?: string; // Permission page key that gates this item for team_member
+}
+
+/**
+ * Maps a permission page key to the nav item label(s) it controls.
+ * Used to decide which nav items to show for team_member role.
+ */
+const PERMISSION_KEY_TO_NAV_LABELS: Record<string, string[]> = {
+    employees:               ['Employees', 'Employee Report'],
+    clients:                 ['Clients', 'Clients Report'],
+    rooms_beds:              ['Rooms & Beds', 'Beds Report'],
+    manual_punch:            ['Manual Punch', 'Manual Punch In/Out'],
+    check_in_out:            ['Check In / Out'],
+    attendance_daily:        ['Daily Punch-in/out', 'Attendance Report'],
+    attendance_meals:        ['Meals Punch-in', 'Meals Report'],
+    attendance_curfew:       ['Curfew Violations', 'Late Comes (Curfew)'],
+    work_orders:             ['Work Orders', 'Work Order Report'],
+    work_order_categories:   ['Categories'],
+    work_order_email_settings: ['Email Settings'],
+    report_occupancy:        ['Occupancy Report'],
+    report_beds:             ['Beds Report'],
+    report_clients:          ['Clients Report'],
+    report_meals:            ['Meals Report'],
+    report_attendance:       ['Attendance Report', 'Daily Logs Report'],
+    report_work_orders:      ['Work Order Report'],
+    facilities:              ['Facilities'],
+    devices:                 ['Devices'],
+    announcements:           ['Announcements', 'Announcement Report'],
+    departments:             ['Departments'],
+    logos:                   ['Logos'],
+    roles_permissions:       ['Roles & Permissions'],
+};
+
+/** Returns true if a nav item label is accessible given the team_member's permissions */
+function isNavLabelAllowed(
+    label: string,
+    permissions: Record<string, { add: boolean; view: boolean; edit: boolean; delete: boolean }> | undefined
+): boolean {
+    if (!permissions) return false;
+    for (const [permKey, labels] of Object.entries(PERMISSION_KEY_TO_NAV_LABELS)) {
+        if (labels.includes(label)) {
+            const perm = permissions[permKey];
+            // Show the nav item if at least one action is granted
+            return !!(perm && (perm.view || perm.add || perm.edit || perm.delete));
+        }
+    }
+    // Items with no permission mapping (e.g. Dashboard) are always shown
+    return true;
 }
 
 // Filter navigation items based on user role
-export function getFilteredNavigationItems(role: string | undefined): NavItem[] {
+export function getFilteredNavigationItems(
+    role: string | undefined,
+    permissions?: Record<string, { add: boolean; view: boolean; edit: boolean; delete: boolean }>
+): NavItem[] {
     if (!role) return [];
+
+    // team_member: filter by their assigned role's permissions
+    if (role === 'team_member') {
+        // If permissions haven't loaded yet, show nothing except Dashboard
+        // (avoids flash of all items before permissions resolve)
+        const hasPermissions = !!permissions && Object.keys(permissions).length > 0;
+
+        return navigationItems
+            .filter((item) => {
+                // Always show Dashboard
+                if (item.label === 'Dashboard') return true;
+                // Strip items explicitly restricted to other roles only
+                if (item.roles && item.roles.length > 0 && !item.roles.includes('team_member')) return false;
+                // If permissions not loaded yet, hide everything else
+                if (!hasPermissions) return false;
+                // For parent group items: evaluate after child filtering below
+                if (item.path === '#') return true; // will re-filter after .map
+                // For leaf items: check permission
+                return isNavLabelAllowed(item.label, permissions);
+            })
+            .map((item) => {
+                if (!item.children) return item;
+                const filteredChildren = item.children.filter((child) => {
+                    // Drop children restricted to other roles only
+                    if (child.roles && child.roles.length > 0 && !child.roles.includes('team_member')) return false;
+                    if (!hasPermissions) return false;
+                    return isNavLabelAllowed(child.label, permissions);
+                });
+                return { ...item, children: filteredChildren.length > 0 ? filteredChildren : undefined };
+            })
+            // Remove group items that ended up with no visible children
+            .filter((item) => {
+                if (item.path === '#') return item.children && item.children.length > 0;
+                return true;
+            });
+    }
 
     return navigationItems
         .filter((item) => {
-            // If item has roles specified, check if user role is included
             if (item.roles && item.roles.length > 0) {
                 return item.roles.includes(role);
             }
-            // If no roles specified, allow access (for backward compatibility)
             return true;
         })
         .map((item) => {
-            // Filter children as well
             if (item.children) {
                 const filteredChildren = item.children.filter((child) => {
                     if (child.roles && child.roles.length > 0) {
@@ -75,7 +161,6 @@ export function getFilteredNavigationItems(role: string | undefined): NavItem[] 
             return item;
         })
         .filter((item) => {
-            // Remove items with no children if they were meant to have children
             if (item.path === '#' && (!item.children || item.children.length === 0)) {
                 return false;
             }
@@ -93,63 +178,69 @@ export const navigationItems: NavItem[] = [
         label: 'Facilities',
         path: routes.shelters,
         icon: 'building',
-        roles: ['admin'], // Only admin can create/manage shelters
+        roles: ['admin', 'team_member'],
     },
     {
         label: 'Employees',
         path: routes.employees,
         icon: 'users',
-        roles: ['admin', 'shelter'], // Admin and shelter can manage employees
+        roles: ['admin', 'shelter', 'team_member'],
+    },
+    {
+        label: 'Roles & Permissions',
+        path: routes.rolesPermissions,
+        icon: 'shield-check',
+        roles: ['admin', 'team_member'],
+    },
+    {
+        label: 'Team Members',
+        path: routes.teamMembers,
+        icon: 'users',
+        roles: ['admin'],
     },
     {
         label: 'Attendance',
         path: '#',
         icon: 'clock',
+        roles: ['admin', 'shelter', 'staff', 'team_member'],
         children: [
             {
                 label: 'Daily Punch-in/out',
                 path: routes.attendance,
                 icon: 'list',
+                roles: ['admin', 'shelter', 'staff', 'team_member'],
             },
             {
                 label: 'Meals Punch-in',
                 path: routes.meals,
                 icon: 'list',
+                roles: ['admin', 'shelter', 'staff', 'team_member'],
             },
             {
                 label: 'Curfew Violations',
                 path: routes.curfewLateComing,
                 icon: 'list',
+                roles: ['admin', 'shelter', 'staff', 'team_member'],
             },
-
-            // {
-            //     label: 'Attendance Report',
-            //     path: routes.attendanceReport,
-            //     icon: 'file-bar-chart',
-            // },
-            // {
-            //     label: 'Leave Management',
-            //     path: routes.leaveManagement,
-            //     icon: 'calendar',
-            // },
         ],
     },
     {
         label: 'Clients',
         path: routes.clients,
         icon: 'user-check',
-        roles: ['admin', 'shelter', 'staff'], // All roles can view clients, but only shelter can add
+        roles: ['admin', 'shelter', 'staff', 'team_member'],
     },
     {
         label: 'Rooms & Beds',
         path: routes.roomsBeds,
         icon: 'bed',
+        roles: ['admin', 'shelter', 'staff', 'team_member'],
     },
     {
         label: 'Manual Punch',
         path: routes.clientList,
         icon: 'clipboard-check',
-        roles: ['admin', 'shelter', 'staff'], // All roles can see manual punch
+        roles: ['admin', 'shelter', 'staff', 'team_member'],
     },
     // {
     //     label: 'Meals',
@@ -177,11 +268,13 @@ export const navigationItems: NavItem[] = [
         label: 'Work Orders',
         path: '#',
         icon: 'wrench',
+        roles: ['admin', 'shelter', 'staff', 'team_member'],
         children: [
             {
                 label: 'Work Orders',
                 path: routes.workOrders,
                 icon: 'list',
+                roles: ['admin', 'shelter', 'staff', 'team_member'],
             },
             {
                 label: 'Categories',
@@ -206,7 +299,7 @@ export const navigationItems: NavItem[] = [
         label: 'Devices',
         path: routes.machines,
         icon: 'cpu',
-        roles: ['admin', 'shelter'], // All roles can view devices, but only shelter can manage
+        roles: ['admin', 'shelter', 'team_member'],
     },
     // {
     //     label: 'Stock Management',
@@ -217,66 +310,79 @@ export const navigationItems: NavItem[] = [
         label: 'Announcements',
         path: routes.announcements,
         icon: 'megaphone',
+        roles: ['admin', 'shelter', 'staff', 'team_member'],
     },
     {
         label: 'Reports',
         path: '#',
         icon: 'bar-chart',
+        roles: ['admin', 'shelter', 'staff', 'team_member'],
         children: [
             {
                 label: 'Occupancy Report',
                 path: routes.occupancyReport,
                 icon: 'file-bar-chart',
+                roles: ['admin', 'shelter', 'staff', 'team_member'],
             },
             {
                 label: 'Beds Report',
                 path: routes.bedsReport,
                 icon: 'bed',
+                roles: ['admin', 'shelter', 'staff', 'team_member'],
             },
             {
                 label: 'Clients Report',
                 path: routes.clientsReport,
                 icon: 'users',
+                roles: ['admin', 'shelter', 'staff', 'team_member'],
             },
             {
                 label: 'Meals Report',
                 path: routes.meals,
                 icon: 'utensils',
+                roles: ['admin', 'shelter', 'staff', 'team_member'],
             },
             {
                 label: 'Late Comes (Curfew)',
                 path: routes.curfewLateComing,
                 icon: 'clock',
+                roles: ['admin', 'shelter', 'staff', 'team_member'],
             },
             {
                 label: 'Attendance Report',
                 path: routes.attendance,
                 icon: 'file-bar-chart',
+                roles: ['admin', 'shelter', 'staff', 'team_member'],
             },
             {
                 label: 'Manual Punch In/Out',
                 path: routes.clientList,
                 icon: 'clipboard-check',
+                roles: ['admin', 'shelter', 'staff', 'team_member'],
             },
             {
                 label: 'Work Order Report',
                 path: routes.workOrders,
                 icon: 'file-text',
+                roles: ['admin', 'shelter', 'staff', 'team_member'],
             },
             {
                 label: 'Announcement Report',
                 path: routes.announcements,
                 icon: 'megaphone',
+                roles: ['admin', 'shelter', 'staff', 'team_member'],
             },
             {
                 label: 'Employee Report',
                 path: routes.employees,
                 icon: 'users',
+                roles: ['admin', 'shelter', 'staff', 'team_member'],
             },
             {
                 label: 'Daily Logs Report',
                 path: routes.attendanceReport,
                 icon: 'file-bar-chart',
+                roles: ['admin', 'shelter', 'staff', 'team_member'],
             },
         ],
     },
@@ -284,19 +390,19 @@ export const navigationItems: NavItem[] = [
         label: 'System Settings',
         path: '#',
         icon: 'settings',
-        roles: ['admin', 'shelter', 'staff'], // Admin, shelter, and staff can access system settings
+        roles: ['admin', 'shelter', 'staff', 'team_member'],
         children: [
             {
                 label: 'Departments',
                 path: routes.departments,
                 icon: 'building',
-                roles: ['admin', 'shelter'],
+                roles: ['admin', 'shelter', 'team_member'],
             },
             {
                 label: 'Logos',
                 path: routes.logos,
                 icon: 'image',
-                roles: ['admin'],
+                roles: ['admin', 'team_member'],
             },
         ],
     },

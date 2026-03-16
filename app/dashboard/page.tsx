@@ -338,6 +338,7 @@ export default function DashboardPage() {
                     <h1 className="text-2xl lg:text-3xl font-bold text-white">Dashboard</h1>
                     <p className="text-white/80 mt-1">
                         {user?.role === 'admin' && 'Overall statistics across all facilities'}
+                        {user?.role === 'team_member' && 'Overall statistics across all facilities'}
                         {user?.role === 'shelter' && 'Welcome back! Here\'s your facility overview.'}
                         {user?.role === 'staff' && 'Your personal dashboard'}
                     </p>
@@ -405,7 +406,7 @@ export default function DashboardPage() {
                                     href={routes.clientList}
                                     className="group flex flex-col items-center gap-2.5 p-4 rounded-xl bg-primary/5 hover:bg-primary/15 border border-primary/20 hover:border-primary/40 text-primary transition-all duration-200 hover:shadow-md hover:-translate-y-0.5"
                                 >
-                                    <span className="w-10 h-10 flex items-center justify-center rounded-full bg-primary/10 group-hover:bg-primary/20 transition-colors">
+                                    <span className="w-10 h-10 flex items-center justify-center rounded-full bg-primary/10 group-hover:bg-primary/20 transition-colors cursor-pointer">
                                         <LogIn className="w-5 h-5" />
                                     </span>
                                     <span className="text-xs font-semibold text-center leading-tight">Manual Punch In/Out</span>
@@ -414,7 +415,7 @@ export default function DashboardPage() {
                                     href={routes.workOrders}
                                     className="group flex flex-col items-center gap-2.5 p-4 rounded-xl bg-amber-500/5 hover:bg-amber-500/15 border border-amber-500/20 hover:border-amber-500/40 text-amber-600 dark:text-amber-400 transition-all duration-200 hover:shadow-md hover:-translate-y-0.5"
                                 >
-                                    <span className="w-10 h-10 flex items-center justify-center rounded-full bg-amber-500/10 group-hover:bg-amber-500/20 transition-colors">
+                                    <span className="w-10 h-10 flex items-center justify-center rounded-full bg-amber-500/10 group-hover:bg-amber-500/20 transition-colors cursor-pointer">
                                         <Wrench className="w-5 h-5" />
                                     </span>
                                     <span className="text-xs font-semibold text-center leading-tight">Create Work Order</span>
@@ -423,7 +424,7 @@ export default function DashboardPage() {
                                     href={`${routes.announcements}?create=true`}
                                     className="group flex flex-col items-center gap-2.5 p-4 rounded-xl bg-violet-500/5 hover:bg-violet-500/15 border border-violet-500/20 hover:border-violet-500/40 text-violet-600 dark:text-violet-400 transition-all duration-200 hover:shadow-md hover:-translate-y-0.5"
                                 >
-                                    <span className="w-10 h-10 flex items-center justify-center rounded-full bg-violet-500/10 group-hover:bg-violet-500/20 transition-colors">
+                                    <span className="w-10 h-10 flex items-center justify-center rounded-full bg-violet-500/10 group-hover:bg-violet-500/20 transition-colors cursor-pointer">
                                         <Megaphone className="w-5 h-5" />
                                     </span>
                                     <span className="text-xs font-semibold text-center leading-tight">Create Announcement</span>
@@ -432,7 +433,7 @@ export default function DashboardPage() {
                                     href={routes.attendance}
                                     className="group flex flex-col items-center gap-2.5 p-4 rounded-xl bg-emerald-500/5 hover:bg-emerald-500/15 border border-emerald-500/20 hover:border-emerald-500/40 text-emerald-600 dark:text-emerald-400 transition-all duration-200 hover:shadow-md hover:-translate-y-0.5"
                                 >
-                                    <span className="w-10 h-10 flex items-center justify-center rounded-full bg-emerald-500/10 group-hover:bg-emerald-500/20 transition-colors">
+                                    <span className="w-10 h-10 flex items-center justify-center rounded-full bg-emerald-500/10 group-hover:bg-emerald-500/20 transition-colors cursor-pointer">
                                         <History className="w-5 h-5" />
                                     </span>
                                     <span className="text-xs font-semibold text-center leading-tight">Attendance History</span>

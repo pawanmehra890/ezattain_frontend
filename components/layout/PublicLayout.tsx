@@ -66,7 +66,7 @@ export function PublicLayout({ children }: PublicLayoutProps) {
               {/* Mobile Menu Toggle */}
               <button
                 onClick={() => setIsOpen(!isOpen)}
-                className="md:hidden p-2 rounded-lg hover:bg-muted transition-colors"
+                className="md:hidden p-2 rounded-lg hover:bg-muted transition-colors cursor-pointer"
               >
                 {isOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
               </button>
@@ -120,7 +120,7 @@ export function PublicLayout({ children }: PublicLayoutProps) {
               <ul className="space-y-2 text-sm">
                 {navLinks.map((link) => (
                   <li key={link.href}>
-                    <Link href={link.href} className="text-white/70 hover:text-white transition-colors">
+                    <Link href={link.href} className="text-white/70 hover:text-white transition-colors cursor-pointer">
                       {link.label}
                     </Link>
                   </li>
@@ -132,10 +132,10 @@ export function PublicLayout({ children }: PublicLayoutProps) {
               <h4 className="font-semibold text-white mb-4">Account</h4>
               <ul className="space-y-2 text-sm">
                 <li>
-                  <Link href="/login" className="text-white/70 hover:text-white transition-colors">Login</Link>
+                  <Link href="/login" className="text-white/70 hover:text-white transition-colors cursor-pointer">Login</Link>
                 </li>
                 <li>
-                  <Link href="/forgot-password" className="text-white/70 hover:text-white transition-colors">Forgot Password</Link>
+                  <Link href="/forgot-password" className="text-white/70 hover:text-white transition-colors cursor-pointer">Forgot Password</Link>
                 </li>
               </ul>
             </div>

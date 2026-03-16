@@ -236,7 +236,7 @@ export default function LeaveManagementPage() {
             <button
               onClick={syncAndFetchRecords}
               disabled={isSyncing || isLoading}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors cursor-pointer"
             >
               {isSyncing ? (
                 <>

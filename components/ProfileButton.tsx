@@ -60,13 +60,15 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
   // Get user role display text
   const getRoleDisplay = () => {
     if (!user?.role) return '';
+    if (user.role === 'team_member') {
+      return (user as any).customRole || 'Team Member';
+    }
     const roleMap: Record<string, string> = {
       admin: 'Super Admin',
       shelter: 'Ezattain Admin',
       staff: 'Staff Member',
       employee: 'Employee',
     };
-    console.log(roleMap[user.role], user.role)
     return roleMap[user.role] || user.role;
   };
 
@@ -154,7 +156,7 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
           <div className="py-1">
             <button
               onClick={handleProfileClick}
-              className="w-full flex items-center gap-3 px-4 py-3 text-sm text-card-foreground hover:bg-muted/50 transition-colors"
+              className="w-full flex items-center gap-3 px-4 py-3 text-sm text-card-foreground hover:bg-muted/50 transition-colors cursor-pointer"
             >
               <User className="w-5 h-5 text-muted-foreground" />
               <span>My Profile</span>
@@ -162,7 +164,7 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
 
             <button
               onClick={handleLogout}
-              className="w-full flex items-center gap-3 px-4 py-3 text-sm text-destructive hover:bg-destructive/10 transition-colors"
+              className="w-full flex items-center gap-3 px-4 py-3 text-sm text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
             >
               <LogOut className="w-5 h-5" />
               <span>Logout</span>

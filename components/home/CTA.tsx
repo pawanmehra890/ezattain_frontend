@@ -97,7 +97,7 @@ export function CTA() {
                 </button>
               </Link>
               <Link href="/home#faq">
-                <button className="inline-flex items-center gap-2 border-2 border-white/30 text-white hover:bg-white/10 font-semibold px-10 py-4 text-lg rounded-xl backdrop-blur-sm transition-colors">
+                <button className="inline-flex items-center gap-2 border-2 border-white/30 text-white hover:bg-white/10 font-semibold px-10 py-4 text-lg rounded-xl backdrop-blur-sm transition-colors cursor-pointer">
                   Learn More
                 </button>
               </Link>

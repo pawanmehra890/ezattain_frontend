@@ -6,6 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { navigationItems, getFilteredNavigationItems } from '@/lib/routes';
 import { routes } from '@/lib/routes';
 import { useRouter, usePathname } from 'next/navigation';
+import type { AuthUser } from '@/types/auth';
 
 
 // Icon components
@@ -242,9 +243,13 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
     const hasRedirected = useRef<boolean>(false);
 
     // Filter navigation items based on user role
+    // Use JSON.stringify of permissions as dep so useMemo re-runs when permissions object changes
+    const permissions = (user as any)?.permissions as AuthUser['permissions'] | undefined;
+    const permissionsKey = permissions ? JSON.stringify(permissions) : null;
     const filteredNavigationItems = useMemo(() => {
-        return getFilteredNavigationItems(user?.role);
-    }, [user?.role]);
+        return getFilteredNavigationItems(user?.role, permissions);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user?.role, permissionsKey]);
 
     const toggleItem = (label: string) => {
         setExpandedItems(prev => ({ ...prev, [label]: !prev[label] }));
@@ -253,13 +258,15 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
     // Get user role display text
     const getRoleDisplay = () => {
         if (!user?.role) return '';
+        if (user.role === 'team_member') {
+            return (user as any).customRole || 'Team Member';
+        }
         const roleMap: Record<string, string> = {
             admin: 'Super Admin',
             shelter: 'Ezattain Admin',
             staff: 'Staff Member',
             employee: 'Employee',
         };
-        console.log(roleMap[user.role], user.role)
         return roleMap[user.role] || user.role;
     };
 

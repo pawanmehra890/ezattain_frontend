@@ -1,36 +1,49 @@
 /**
  * Role-based permissions utility
- * Centralized permission checks for the application
+ * Centralized permission checks for the application.
+ *
+ * For admin / shelter / staff roles, permissions are derived from the role name.
+ * For team_member role, permissions are derived from the `user.permissions` object
+ * (fetched from the assigned custom role at login time).
  */
 
 import { AuthUser } from '@/types/auth';
 
-export type UserRole = 'admin' | 'shelter' | 'staff';
+export type UserRole = 'admin' | 'shelter' | 'staff' | 'team_member';
 
 export interface Permissions {
   // Employee permissions
   canAddEmployee: boolean;
   canViewEmployees: boolean;
-  canUpdateEmployeePassword: boolean; // Update employee password (admin only)
-  canUpdateEmployee: boolean; // Update employee full details (shelter and admin)
-  canDeleteEmployee: boolean; // Delete employee (shelter and admin)
+  canUpdateEmployeePassword: boolean;
+  canUpdateEmployee: boolean;
+  canDeleteEmployee: boolean;
 
   // Client permissions
   canAddClient: boolean;
   canUploadClientExcel: boolean;
   canViewClients: boolean;
+  canEditClient: boolean;
+  canDeleteClient: boolean;
 
-  // Shelter permissions
+  // Shelter / Facility permissions
   canManageShelters: boolean;
+  canAddFacility: boolean;
+  canEditFacility: boolean;
+  canDeleteFacility: boolean;
 
   // Device permissions
   canAddDevice: boolean;
   canViewDevices: boolean;
-  canManageDevices: boolean; // Edit, delete, check status, etc.
-  canUpdateDevice: boolean; // Update device details (admin only)
+  canManageDevices: boolean;
+  canUpdateDevice: boolean;
+  canDeleteDevice: boolean;
 
   // Department permissions
   canManageDepartments: boolean;
+  canAddDepartment: boolean;
+  canEditDepartment: boolean;
+  canDeleteDepartment: boolean;
 
   // Check-in/Check-out permissions
   canCheckInOut: boolean;
@@ -39,55 +52,231 @@ export interface Permissions {
   // Room & Bed permissions
   canAddRoom: boolean;
   canViewRooms: boolean;
-  canManageRooms: boolean; // Edit, delete, assign beds, etc.
+  canManageRooms: boolean;
+  canEditRoom: boolean;
+  canDeleteRoom: boolean;
+
+  // Attendance permissions
+  canViewAttendance: boolean;
+  canManualPunch: boolean;
+
+  // Work Order permissions
+  canViewWorkOrders: boolean;
+  canAddWorkOrder: boolean;
+  canEditWorkOrder: boolean;
+  canDeleteWorkOrder: boolean;
+
+  // Announcement permissions
+  canViewAnnouncements: boolean;
+  canAddAnnouncement: boolean;
+  canEditAnnouncement: boolean;
+  canDeleteAnnouncement: boolean;
+
+  // Roles & Permissions
+  canManageRoles: boolean;
+  canAddRole: boolean;
+  canEditRole: boolean;
+  canDeleteRole: boolean;
+
+  // Logos
+  canManageLogos: boolean;
+
+  // Reports (view-only pages)
+  canViewOccupancyReport: boolean;
+  canViewBedsReport: boolean;
+  canViewClientsReport: boolean;
+  canViewMealsReport: boolean;
+  canViewAttendanceReport: boolean;
+  canViewWorkOrderReport: boolean;
+}
+
+/** Shorthand: read a boolean action from team_member permissions object */
+function tp(
+  perms: AuthUser['permissions'],
+  key: string,
+  action: 'view' | 'add' | 'edit' | 'delete'
+): boolean {
+  return !!(perms?.[key]?.[action]);
 }
 
 /**
- * Get permissions based on user role
+ * Build a Permissions object for a team_member using their assigned role's
+ * granular permissions (stored in user.permissions after login).
  */
-export function getPermissions(user: AuthUser | null): Permissions {
-  const role = user?.role as UserRole | undefined;
-
+function getTeamMemberPermissions(perms: AuthUser['permissions']): Permissions {
   return {
-    // Employee permissions
-    canAddEmployee: role === 'shelter', // Only shelter can add employees
-    canViewEmployees: role === 'admin' || role === 'shelter' || role === 'staff',
-    canUpdateEmployeePassword: role === 'admin', // Only admin can update employee passwords
-    canUpdateEmployee: role === 'admin' || role === 'shelter', // Admin and shelter can update employees
-    canDeleteEmployee: role === 'admin' || role === 'shelter', // Admin and shelter can delete employees
+    // Employees
+    canAddEmployee:              tp(perms, 'employees', 'add'),
+    canViewEmployees:            tp(perms, 'employees', 'view'),
+    canUpdateEmployeePassword:   tp(perms, 'employees', 'edit'),
+    canUpdateEmployee:           tp(perms, 'employees', 'edit'),
+    canDeleteEmployee:           tp(perms, 'employees', 'delete'),
 
-    // Client permissions
-    canAddClient: role === 'staff' || role === 'shelter', // Staff and shelter can add clients
-    canUploadClientExcel: role === 'staff', // Only staff can upload Excel
-    canViewClients: role === 'admin' || role === 'shelter' || role === 'staff',
+    // Clients
+    canAddClient:                tp(perms, 'clients', 'add'),
+    canUploadClientExcel:        tp(perms, 'clients', 'add'),
+    canViewClients:              tp(perms, 'clients', 'view'),
+    canEditClient:               tp(perms, 'clients', 'edit'),
+    canDeleteClient:             tp(perms, 'clients', 'delete'),
 
-    // Shelter permissions
-    canManageShelters: role === 'admin', // Only admin can manage shelters
+    // Facilities
+    canManageShelters:           tp(perms, 'facilities', 'add') || tp(perms, 'facilities', 'edit'),
+    canAddFacility:              tp(perms, 'facilities', 'add'),
+    canEditFacility:             tp(perms, 'facilities', 'edit'),
+    canDeleteFacility:           tp(perms, 'facilities', 'delete'),
 
-    // Device permissions
-    canAddDevice: role === 'shelter', // Only shelter can add devices
-    canViewDevices: role === 'admin' || role === 'shelter' || role === 'staff', // All can view devices
-    canManageDevices: role === 'shelter', // Only shelter can manage devices (check status, edit, delete, etc.)
-    canUpdateDevice: role === 'admin', // Only admin can update device details
+    // Devices
+    canAddDevice:                tp(perms, 'devices', 'add'),
+    canViewDevices:              tp(perms, 'devices', 'view'),
+    canManageDevices:            tp(perms, 'devices', 'edit') || tp(perms, 'devices', 'add'),
+    canUpdateDevice:             tp(perms, 'devices', 'edit'),
+    canDeleteDevice:             tp(perms, 'devices', 'delete'),
 
-    // Department permissions
-    canManageDepartments: role === 'admin', // Only admin can manage departments
+    // Departments
+    canManageDepartments:        tp(perms, 'departments', 'add') || tp(perms, 'departments', 'edit'),
+    canAddDepartment:            tp(perms, 'departments', 'add'),
+    canEditDepartment:           tp(perms, 'departments', 'edit'),
+    canDeleteDepartment:         tp(perms, 'departments', 'delete'),
 
-    // Check-in/Check-out permissions
-    canCheckInOut: role === 'staff' || role === 'shelter', // Staff and shelter can check-in/out
-    canViewClockList: role === 'admin' || role === 'shelter' || role === 'staff', // All can view clock list
+    // Check-in/out & Clock list
+    canCheckInOut:               tp(perms, 'check_in_out', 'add') || tp(perms, 'check_in_out', 'view'),
+    canViewClockList:            tp(perms, 'manual_punch', 'view'),
 
-    // Room & Bed permissions
-    canAddRoom: role === 'shelter' || role === 'staff', // Shelter and staff can add rooms
-    canViewRooms: role === 'admin' || role === 'shelter' || role === 'staff', // All can view rooms
-    canManageRooms: role === 'shelter' || role === 'staff', // Shelter and staff can manage (edit, delete, assign) rooms
+    // Rooms & Beds
+    canAddRoom:                  tp(perms, 'rooms_beds', 'add'),
+    canViewRooms:                tp(perms, 'rooms_beds', 'view'),
+    canManageRooms:              tp(perms, 'rooms_beds', 'edit') || tp(perms, 'rooms_beds', 'add'),
+    canEditRoom:                 tp(perms, 'rooms_beds', 'edit'),
+    canDeleteRoom:               tp(perms, 'rooms_beds', 'delete'),
+
+    // Attendance
+    canViewAttendance:           tp(perms, 'attendance_daily', 'view'),
+    canManualPunch:              tp(perms, 'manual_punch', 'add') || tp(perms, 'manual_punch', 'view'),
+
+    // Work Orders
+    canViewWorkOrders:           tp(perms, 'work_orders', 'view'),
+    canAddWorkOrder:             tp(perms, 'work_orders', 'add'),
+    canEditWorkOrder:            tp(perms, 'work_orders', 'edit'),
+    canDeleteWorkOrder:          tp(perms, 'work_orders', 'delete'),
+
+    // Announcements
+    canViewAnnouncements:        tp(perms, 'announcements', 'view'),
+    canAddAnnouncement:          tp(perms, 'announcements', 'add'),
+    canEditAnnouncement:         tp(perms, 'announcements', 'edit'),
+    canDeleteAnnouncement:       tp(perms, 'announcements', 'delete'),
+
+    // Roles & Permissions
+    canManageRoles:              tp(perms, 'roles_permissions', 'add') || tp(perms, 'roles_permissions', 'edit'),
+    canAddRole:                  tp(perms, 'roles_permissions', 'add'),
+    canEditRole:                 tp(perms, 'roles_permissions', 'edit'),
+    canDeleteRole:               tp(perms, 'roles_permissions', 'delete'),
+
+    // Logos
+    canManageLogos:              tp(perms, 'logos', 'edit') || tp(perms, 'logos', 'add'),
+
+    // Reports
+    canViewOccupancyReport:      tp(perms, 'report_occupancy', 'view'),
+    canViewBedsReport:           tp(perms, 'report_beds', 'view'),
+    canViewClientsReport:        tp(perms, 'report_clients', 'view'),
+    canViewMealsReport:          tp(perms, 'report_meals', 'view'),
+    canViewAttendanceReport:     tp(perms, 'report_attendance', 'view'),
+    canViewWorkOrderReport:      tp(perms, 'report_work_orders', 'view'),
   };
 }
 
 /**
- * Hook to get permissions (for use in components)
+ * Get permissions based on user role.
+ * For team_member, uses granular permissions from their assigned custom role.
  */
+export function getPermissions(user: AuthUser | null): Permissions {
+  const role = user?.role as UserRole | undefined;
+
+  // team_member: use their granular permissions object
+  if (role === 'team_member') {
+    return getTeamMemberPermissions((user as any)?.permissions);
+  }
+
+  return {
+    // Employees
+    canAddEmployee:              role === 'shelter',
+    canViewEmployees:            role === 'admin' || role === 'shelter' || role === 'staff',
+    canUpdateEmployeePassword:   role === 'admin',
+    canUpdateEmployee:           role === 'admin' || role === 'shelter',
+    canDeleteEmployee:           role === 'admin' || role === 'shelter',
+
+    // Clients
+    canAddClient:                role === 'staff' || role === 'shelter',
+    canUploadClientExcel:        role === 'staff',
+    canViewClients:              role === 'admin' || role === 'shelter' || role === 'staff',
+    canEditClient:               role === 'shelter' || role === 'staff',
+    canDeleteClient:             role === 'shelter',
+
+    // Facilities
+    canManageShelters:           role === 'admin',
+    canAddFacility:              role === 'admin',
+    canEditFacility:             role === 'admin',
+    canDeleteFacility:           role === 'admin',
+
+    // Devices
+    canAddDevice:                role === 'shelter',
+    canViewDevices:              role === 'admin' || role === 'shelter' || role === 'staff',
+    canManageDevices:            role === 'shelter',
+    canUpdateDevice:             role === 'admin',
+    canDeleteDevice:             role === 'shelter',
+
+    // Departments
+    canManageDepartments:        role === 'admin',
+    canAddDepartment:            role === 'admin',
+    canEditDepartment:           role === 'admin',
+    canDeleteDepartment:         role === 'admin',
+
+    // Check-in/out
+    canCheckInOut:               role === 'staff' || role === 'shelter',
+    canViewClockList:            role === 'admin' || role === 'shelter' || role === 'staff',
+
+    // Rooms & Beds
+    canAddRoom:                  role === 'shelter' || role === 'staff',
+    canViewRooms:                role === 'admin' || role === 'shelter' || role === 'staff',
+    canManageRooms:              role === 'shelter' || role === 'staff',
+    canEditRoom:                 role === 'shelter' || role === 'staff',
+    canDeleteRoom:               role === 'shelter' || role === 'staff',
+
+    // Attendance
+    canViewAttendance:           role === 'admin' || role === 'shelter' || role === 'staff',
+    canManualPunch:              role === 'shelter' || role === 'staff',
+
+    // Work Orders
+    canViewWorkOrders:           role === 'admin' || role === 'shelter' || role === 'staff',
+    canAddWorkOrder:             role === 'shelter' || role === 'staff',
+    canEditWorkOrder:            role === 'shelter' || role === 'staff',
+    canDeleteWorkOrder:          role === 'shelter' || role === 'staff',
+
+    // Announcements
+    canViewAnnouncements:        role === 'admin' || role === 'shelter' || role === 'staff',
+    canAddAnnouncement:          role === 'admin' || role === 'shelter' || role === 'staff',
+    canEditAnnouncement:         role === 'admin' || role === 'shelter' || role === 'staff',
+    canDeleteAnnouncement:       role === 'admin' || role === 'shelter' || role === 'staff',
+
+    // Roles & Permissions
+    canManageRoles:              role === 'admin',
+    canAddRole:                  role === 'admin',
+    canEditRole:                 role === 'admin',
+    canDeleteRole:               role === 'admin',
+
+    // Logos
+    canManageLogos:              role === 'admin' || role === 'shelter',
+
+    // Reports
+    canViewOccupancyReport:      role === 'admin' || role === 'shelter' || role === 'staff',
+    canViewBedsReport:           role === 'admin' || role === 'shelter' || role === 'staff',
+    canViewClientsReport:        role === 'admin' || role === 'shelter' || role === 'staff',
+    canViewMealsReport:          role === 'admin' || role === 'shelter' || role === 'staff',
+    canViewAttendanceReport:     role === 'admin' || role === 'shelter' || role === 'staff',
+    canViewWorkOrderReport:      role === 'admin' || role === 'shelter' || role === 'staff',
+  };
+}
+
+/** Hook to get permissions (for use in components) */
 export function usePermissions(user: AuthUser | null): Permissions {
   return getPermissions(user);
 }
-

@@ -4,6 +4,7 @@ import axiosInstance from './interceptor';
 
 export interface Shelter {
     _id: string;
+    id?: string; // Backend (TypeORM/PostgreSQL) returns 'id'; normalised to '_id' at API layer
     name: string;
     code: string;
     address: string;
@@ -24,6 +25,7 @@ export interface Shelter {
     logo?: string; // Logo URL from Cloudinary or other source
     isDeleted?: boolean;
     status?: string;
+    organisationId?: string; // Linked organisation ID
 }
 
 export interface CreateShelterRequest {
@@ -74,6 +76,29 @@ export interface ApiResponse<T> {
 }
 
 /**
+ * Normalise a raw shelter object from the backend.
+ * The DB uses `id` (TypeORM/PostgreSQL); the frontend expects `_id` everywhere.
+ * We set `_id = id` so no consumer code needs to change.
+ */
+function normaliseShelter(raw: any): Shelter {
+    return { ...raw, _id: raw._id || raw.id };
+}
+
+function normalisePayload(payload: any): any {
+    if (!payload) return payload;
+    if (Array.isArray(payload)) return payload.map(normaliseShelter);
+    // Paginated: { data: Shelter[], total, page, limit }
+    if (typeof payload === 'object' && Array.isArray(payload.data)) {
+        return { ...payload, data: payload.data.map(normaliseShelter) };
+    }
+    // Single shelter object
+    if (typeof payload === 'object' && (payload.id || payload._id)) {
+        return normaliseShelter(payload);
+    }
+    return payload;
+}
+
+/**
  * Get all shelters from API (with optional server-side pagination, search and org filter)
  */
 export async function getShelters(params?: GetSheltersParams): Promise<ApiResponse<ShelterApiResponse>> {
@@ -96,7 +121,7 @@ export async function getShelters(params?: GetSheltersParams): Promise<ApiRespon
             };
         }
 
-        return { data: response.data };
+        return { data: { ...response.data, data: normalisePayload(response.data.data) } };
     } catch (error) {
         const axiosError = error as AxiosError<{ message?: string; error?: string }>;
         return {
@@ -126,7 +151,7 @@ export async function createShelter(shelterData: CreateShelterRequest): Promise<
             };
         }
 
-        return { data: response.data };
+        return { data: { ...response.data, data: normalisePayload(response.data.data) } };
     } catch (error) {
         const axiosError = error as AxiosError<{ message?: string; error?: string }>;
         return {
@@ -245,7 +270,7 @@ export async function getShelterById(shelterId: string): Promise<ApiResponse<She
         }>(getApiUrl(`${API_CONFIG.ENDPOINTS.SHELTERS.BASE}/${shelterId}`));
 
         if (response.data.statusCode === 200 && response.data.data) {
-            return { data: response.data.data };
+            return { data: normaliseShelter(response.data.data) };
         }
 
         return {
@@ -275,7 +300,7 @@ export async function getCurrentShelter(): Promise<ApiResponse<Shelter>> {
         }>(getApiUrl(API_CONFIG.ENDPOINTS.SHELTERS.ME));
 
         if (response.data.statusCode === 200 && response.data.data) {
-            return { data: response.data.data };
+            return { data: normaliseShelter(response.data.data) };
         }
 
         return {

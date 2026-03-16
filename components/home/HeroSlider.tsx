@@ -128,7 +128,7 @@ export function HeroSlider() {
                   </button>
                 </Link>
                 <Link href="/home#features">
-                  <button className="inline-flex items-center gap-2 border-2 border-white text-white hover:bg-white/10 font-semibold px-8 py-3 rounded-lg text-base transition-colors">
+                  <button className="inline-flex items-center gap-2 border-2 border-white text-white hover:bg-white/10 font-semibold px-8 py-3 rounded-lg text-base transition-colors cursor-pointer">
                     Learn More
                   </button>
                 </Link>
@@ -141,7 +141,7 @@ export function HeroSlider() {
       <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-20 flex items-center gap-6">
         <button
           onClick={prevSlide}
-          className="text-white hover:bg-white/20 rounded-full h-10 w-10 flex items-center justify-center transition-colors"
+          className="text-white hover:bg-white/20 rounded-full h-10 w-10 flex items-center justify-center transition-colors cursor-pointer"
         >
           <ChevronLeft className="w-5 h-5" />
         </button>
@@ -162,7 +162,7 @@ export function HeroSlider() {
 
         <button
           onClick={nextSlide}
-          className="text-white hover:bg-white/20 rounded-full h-10 w-10 flex items-center justify-center transition-colors"
+          className="text-white hover:bg-white/20 rounded-full h-10 w-10 flex items-center justify-center transition-colors cursor-pointer"
         >
           <ChevronRight className="w-5 h-5" />
         </button>

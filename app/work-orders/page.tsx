@@ -7,6 +7,7 @@ import Modal from '@/components/Modal';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import Pagination from '@/components/Pagination';
 import { useAuth } from '@/contexts/AuthContext';
+import { getPermissions } from '@/lib/permissions';
 import {
     getWorkOrders,
     createWorkOrder,
@@ -36,6 +37,7 @@ import moment from 'moment';
 
 export default function WorkOrdersPage() {
     const { user } = useAuth();
+    const permissions = getPermissions(user);
     const router = useRouter();
     const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -963,23 +965,21 @@ export default function WorkOrdersPage() {
                 <div className="flex gap-3">
                     <button
                         onClick={() => router.push('/work-orders/history')}
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-md transition-colors"
+                        className="inline-flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-md transition-colors cursor-pointer"
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
                         Work Order History
                     </button>
-                    {
-                        user?.role !== 'admin' && (
+                    {permissions.canAddWorkOrder && (
                             <button
                                 onClick={() => setIsCreateModalOpen(true)}
-                                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md transition-colors"
+                                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md transition-colors cursor-pointer"
                             >
                                 New Work Order
                             </button>
-                        )
-                    }
+                        )}
                 </div>
             </div>
 
@@ -1131,7 +1131,7 @@ export default function WorkOrdersPage() {
                             <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">per page</span>
                             <button
                                 onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
-                                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer"
                                 title={`Sort by date: ${sortOrder === 'desc' ? 'Newest first' : 'Oldest first'}`}
                             >
                                 {sortOrder === 'desc' ? '↓' : '↑'} {sortOrder === 'desc' ? 'Newest' : 'Oldest'}
@@ -1245,7 +1245,7 @@ export default function WorkOrdersPage() {
                                                 <div className="flex items-center gap-2">
                                                     <button
                                                         onClick={() => openHistoryPage(order)}
-                                                        className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-md transition-colors"
+                                                        className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-md transition-colors cursor-pointer"
                                                         title="View history"
                                                     >
                                                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1263,27 +1263,31 @@ export default function WorkOrdersPage() {
                                                             />
                                                         </svg>
                                                     </button>
+                                                    {permissions.canEditWorkOrder && (
                                                     <button
                                                         onClick={() => openFullEditModal(order)}
-                                                        className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-purple-600 dark:text-purple-400 hover:text-purple-800 dark:hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-900/20 rounded-md transition-colors"
+                                                        className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-purple-600 dark:text-purple-400 hover:text-purple-800 dark:hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-900/20 rounded-md transition-colors cursor-pointer"
                                                         title="Edit work order"
                                                     >
                                                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                                                         </svg>
                                                     </button>
+                                                    )}
+                                                    {permissions.canEditWorkOrder && (
                                                     <button
                                                         onClick={() => openEditModal(order)}
-                                                        className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-md transition-colors"
+                                                        className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-md transition-colors cursor-pointer"
                                                         title="Change status"
                                                     >
                                                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
                                                         </svg>
                                                     </button>
+                                                    )}
                                                     <button
                                                         onClick={() => openEmailModal(order)}
-                                                        className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-green-600 dark:text-green-400 hover:text-green-800 dark:hover:text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20 rounded-md transition-colors"
+                                                        className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-green-600 dark:text-green-400 hover:text-green-800 dark:hover:text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20 rounded-md transition-colors cursor-pointer"
                                                         title="Send email"
                                                     >
                                                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1295,9 +1299,10 @@ export default function WorkOrdersPage() {
                                                             />
                                                         </svg>
                                                     </button>
+                                                    {permissions.canDeleteWorkOrder && (
                                                     <button
                                                         onClick={() => openDeleteModal(order)}
-                                                        className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors"
+                                                        className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors cursor-pointer"
                                                         title="Delete work order"
                                                     >
                                                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1309,6 +1314,7 @@ export default function WorkOrdersPage() {
                                                             />
                                                         </svg>
                                                     </button>
+                                                    )}
                                                 </div>
                                             </td>
                                         </tr>
@@ -1471,7 +1477,7 @@ export default function WorkOrdersPage() {
                                 setIsCreateModalOpen(false);
                                 resetCreateForm();
                             }}
-                            className="px-4 py-2 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-900 dark:text-white rounded-md transition-colors"
+                            className="px-4 py-2 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-900 dark:text-white rounded-md transition-colors cursor-pointer"
                         >
                             Cancel
                         </button>
@@ -1538,7 +1544,7 @@ export default function WorkOrdersPage() {
                                 setIsEditModalOpen(false);
                                 setSelectedWorkOrder(null);
                             }}
-                            className="px-4 py-2 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-900 dark:text-white rounded-md transition-colors"
+                            className="px-4 py-2 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-900 dark:text-white rounded-md transition-colors cursor-pointer"
                         >
                             Cancel
                         </button>
@@ -1723,7 +1729,7 @@ export default function WorkOrdersPage() {
                                 setWorkCompletedByFirstName('');
                                 setWorkCompletedByLastName('');
                             }}
-                            className="px-4 py-2 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-900 dark:text-white rounded-md transition-colors"
+                            className="px-4 py-2 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-900 dark:text-white rounded-md transition-colors cursor-pointer"
                         >
                             Cancel
                         </button>
@@ -1877,7 +1883,7 @@ export default function WorkOrdersPage() {
                                 setCategoryEmails([]);
                                 setSelectedCategoryId('');
                             }}
-                            className="px-4 py-2 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-900 dark:text-white rounded-md transition-colors"
+                            className="px-4 py-2 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-900 dark:text-white rounded-md transition-colors cursor-pointer"
                         >
                             Cancel
                         </button>

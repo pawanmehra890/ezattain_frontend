@@ -252,6 +252,9 @@ export default function EmployeesPage() {
     }
   };
 
+  // Shelter selected inside the Add Employee modal (admin only)
+  const [modalShelterId, setModalShelterId] = useState<string>('');
+
   const handleOpenModal = () => {
     setFormData({
       fullName: '',
@@ -263,6 +266,14 @@ export default function EmployeesPage() {
       password: '',
     });
     setAddName({ first: '', last: '' });
+    // Pre-seed with the currently-filtered shelter (if any) and load its departments
+    const preselected = selectedShelterId || '';
+    setModalShelterId(preselected);
+    if (preselected) {
+      fetchDepartments(preselected);
+    } else if (user?.role !== 'admin') {
+      // Non-admin: departments already loaded globally
+    }
     setIsModalOpen(true);
   };
 
@@ -749,7 +760,7 @@ export default function EmployeesPage() {
         {permissions.canAddEmployee && (
           <button
             onClick={() => handleOpenModal()}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -894,7 +905,7 @@ export default function EmployeesPage() {
               <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">per page</span>
               <button
                 onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
-                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer"
                 title={`Sort by name: ${sortOrder === 'asc' ? 'A→Z' : 'Z→A'}`}
               >
                 {sortOrder === 'asc' ? '↑' : '↓'} {sortOrder === 'asc' ? 'A→Z' : 'Z→A'}
@@ -1074,11 +1085,43 @@ export default function EmployeesPage() {
         isOpen={isModalOpen}
         onClose={handleCloseModal}
         title="Add New Employee"
-        description="Enter the employee's information below"
+        description="Fill in the details to add a new employee"
+        maxWidth="xl"
+        accent="blue"
+        footer={
+          <div className="flex justify-end gap-3">
+            <button
+              type="button"
+              form="add-employee-form"
+              onClick={handleCloseModal}
+              disabled={isSubmitting}
+              className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="add-employee-form"
+              disabled={isSubmitting}
+              className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+            >
+              {isSubmitting && (
+                <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                </svg>
+              )}
+              {isSubmitting ? 'Creating…' : 'Create Employee'}
+            </button>
+          </div>
+        }
       >
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="flex flex-col sm:flex-row gap-4">
-            <div className="flex-1">
+        <form id="add-employee-form" onSubmit={handleSubmit}>
+
+          {/* ── Section: Personal Info ── */}
+          <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Personal Info</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 mb-5">
+            <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 First Name <span className="text-red-500">*</span>
               </label>
@@ -1092,10 +1135,10 @@ export default function EmployeesPage() {
                   setFormData((prev) => ({ ...prev, fullName: `${first} ${addName.last}`.trim() }));
                 }}
                 placeholder="e.g., John"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
               />
             </div>
-            <div className="flex-1">
+            <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Last Name <span className="text-red-500">*</span>
               </label>
@@ -1109,84 +1152,111 @@ export default function EmployeesPage() {
                   setFormData((prev) => ({ ...prev, fullName: `${addName.first} ${last}`.trim() }));
                 }}
                 placeholder="e.g., Doe"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
               />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Gender <span className="text-red-500">*</span>
+              </label>
+              <select
+                required
+                value={formData.sex ?? 0}
+                onChange={(e) => setFormData({ ...formData, sex: Number(e.target.value) })}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+              >
+                <option value={0}>Male</option>
+                <option value={1}>Female</option>
+              </select>
             </div>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Email <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="email"
-              required
-              value={formData.email}
-              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              placeholder="john.doe@example.com"
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-            />
+          {/* ── Section: Contact ── */}
+          <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Contact</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 mb-5">
+            <div className="sm:col-span-2">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Email <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="email"
+                required
+                value={formData.email}
+                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                placeholder="john.doe@example.com"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Phone <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="tel"
+                required
+                value={formData.phone}
+                onChange={(e) => setFormData({ ...formData, phone: formatPhoneNumber(e.target.value) })}
+                placeholder="333-333-3333"
+                maxLength={12}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+              />
+              {formData.phone && removePhoneFormatting(formData.phone).length < 10 && (
+                <p className="mt-1 text-xs text-red-500">Must be exactly 10 digits</p>
+              )}
+            </div>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Phone <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="tel"
-              required
-              value={formData.phone}
-              onChange={(e) => {
-                // Format phone number as XXX-XXX-XXXX
-                const formatted = formatPhoneNumber(e.target.value);
-                setFormData({ ...formData, phone: formatted });
-              }}
-              placeholder="333-333-3333"
-              maxLength={12}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-            />
-            {formData.phone && removePhoneFormatting(formData.phone).length < 10 && (
-              <p className="mt-1 text-xs text-red-500">Phone number must be exactly 10 digits</p>
+          {/* ── Section: Assignment ── */}
+          <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Assignment</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 mb-5">
+            {user?.role === 'admin' && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  Facility <span className="text-red-500">*</span>
+                </label>
+                <select
+                  required
+                  value={modalShelterId}
+                  onChange={async (e) => {
+                    const val = e.target.value;
+                    setModalShelterId(val);
+                    setFormData((prev) => ({ ...prev, department: '' }));
+                    setDepartments([]);
+                    if (val) await fetchDepartments(val);
+                  }}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                >
+                  <option value="" disabled>Select facility</option>
+                  {shelters.map((s) => (
+                    <option key={s._id} value={s._id}>{s.name}</option>
+                  ))}
+                </select>
+              </div>
             )}
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Department <span className="text-red-500">*</span>
-            </label>
-            <select
-              required
-              value={formData.department}
-              onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-            >
-              <option value="" disabled>
-                Select department
-              </option>
-              {departments.map((dept) => (
-                <option key={dept.id} value={dept.id.toString()}>
-                  {dept.name}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Department <span className="text-red-500">*</span>
+              </label>
+              <select
+                required
+                value={formData.department}
+                onChange={(e) => setFormData({ ...formData, department: e.target.value })}
+                disabled={user?.role === 'admin' && !modalShelterId}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <option value="" disabled>
+                  {user?.role === 'admin' && !modalShelterId ? 'Select a facility first' : 'Select department'}
                 </option>
-              ))}
-            </select>
+                {departments.map((dept) => (
+                  <option key={dept.id} value={dept.id.toString()}>{dept.name}</option>
+                ))}
+              </select>
+            </div>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Gender <span className="text-red-500">*</span>
-            </label>
-            <select
-              required
-              value={formData.sex ?? 0}
-              onChange={(e) => setFormData({ ...formData, sex: Number(e.target.value) })}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-            >
-              <option value={0}>Male</option>
-              <option value={1}>Female</option>
-            </select>
-          </div>
-
-          <div>
+          {/* ── Section: Security ── */}
+          <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Security</p>
+          <div className="mb-2">
             <div className="flex items-center justify-between mb-1">
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
                 Password <span className="text-red-500">*</span>
@@ -1196,19 +1266,13 @@ export default function EmployeesPage() {
                 onClick={() => {
                   const newPassword = generateSecurePassword(16);
                   setFormData({ ...formData, password: newPassword });
-                  const validation = validatePasswordStrength(newPassword);
-                  setAddPasswordValidation(validation);
+                  setAddPasswordValidation(validatePasswordStrength(newPassword));
                   toast.success('Secure password generated!');
                 }}
-                className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 font-medium flex items-center gap-1"
+                className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 font-medium flex items-center gap-1"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                  />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                 </svg>
                 Generate Password
               </button>
@@ -1219,21 +1283,16 @@ export default function EmployeesPage() {
               value={formData.password}
               onChange={(e) => {
                 setFormData({ ...formData, password: e.target.value });
-                // Real-time validation
-                if (e.target.value) {
-                  const validation = validatePasswordStrength(e.target.value);
-                  setAddPasswordValidation(validation);
-                } else {
-                  setAddPasswordValidation(null);
-                }
+                setAddPasswordValidation(e.target.value ? validatePasswordStrength(e.target.value) : null);
               }}
               placeholder="Enter secure password or click 'Generate Password'"
-              className={`w-full px-3 py-2 border rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:border-transparent outline-none ${addPasswordValidation && !addPasswordValidation.isValid
-                ? 'border-red-500 dark:border-red-500 focus:ring-red-500'
-                : addPasswordValidation?.isValid
-                  ? 'border-green-500 dark:border-green-500 focus:ring-green-500'
-                  : 'border-gray-300 dark:border-gray-600 focus:ring-blue-500'
-                }`}
+              className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:border-transparent outline-none transition ${
+                addPasswordValidation && !addPasswordValidation.isValid
+                  ? 'border-red-500 focus:ring-red-500'
+                  : addPasswordValidation?.isValid
+                    ? 'border-green-500 focus:ring-green-500'
+                    : 'border-gray-300 dark:border-gray-600 focus:ring-blue-500'
+              }`}
             />
             {addPasswordValidation && (
               <div className="mt-2 space-y-1">
@@ -1260,23 +1319,6 @@ export default function EmployeesPage() {
             )}
           </div>
 
-          <div className="flex justify-end gap-3 pt-4">
-            <button
-              type="button"
-              onClick={handleCloseModal}
-              disabled={isSubmitting}
-              className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isSubmitting ? 'Submitting...' : 'Submit'}
-            </button>
-          </div>
         </form>
       </Modal>
 
@@ -1672,7 +1714,7 @@ export default function EmployeesPage() {
             <button
               type="button"
               onClick={handleClosePermissionsModal}
-              className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+              className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer"
             >
               Close
             </button>
@@ -1682,7 +1724,7 @@ export default function EmployeesPage() {
                 toast.success('Permissions updated (design only)');
                 handleClosePermissionsModal();
               }}
-              className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-md transition-colors"
+              className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-md transition-colors cursor-pointer"
             >
               Save
             </button>

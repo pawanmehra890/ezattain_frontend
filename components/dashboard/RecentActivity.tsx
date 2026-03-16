@@ -61,7 +61,7 @@ export function RecentActivity() {
                             <activity.icon className="w-4 h-4" />
                         </div>
                         <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-card-foreground group-hover:text-primary transition-colors">
+                            <p className="text-sm font-medium text-card-foreground group-hover:text-primary transition-colors cursor-pointer">
                                 {activity.title}
                             </p>
                             <p className="text-xs text-muted-foreground mt-0.5">{activity.time}</p>
@@ -69,7 +69,7 @@ export function RecentActivity() {
                     </div>
                 ))}
             </div>
-            <button className="w-full mt-4 py-2 text-sm font-medium text-primary hover:text-primary/80 transition-colors">
+            <button className="w-full mt-4 py-2 text-sm font-medium text-primary hover:text-primary/80 transition-colors cursor-pointer">
                 View all activity →
             </button>
         </div>

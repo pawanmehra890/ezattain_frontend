@@ -5,11 +5,13 @@ import { getAdminLogo, uploadAdminLogo, getShelterLogo, uploadShelterLogo, getAl
 import { getShelters, type Shelter } from '@/lib/api/shelters';
 import { getOrganisations, createOrganisation, updateOrganisation, deleteOrganisation, uploadOrganisationLogo, type Organisation } from '@/lib/api/organisations';
 import { useAuth } from '@/contexts/AuthContext';
+import { getPermissions } from '@/lib/permissions';
 import toast from 'react-hot-toast';
 import Modal from '@/components/Modal';
 
 export default function LogosPage() {
   const { user } = useAuth();
+  const permissions = getPermissions(user);
   const [adminLogo, setAdminLogo] = useState<string | null>(null);
   const [shelterLogo, setShelterLogo] = useState<string | null>(null);
   const [isLoadingAdmin, setIsLoadingAdmin] = useState(false);
@@ -744,12 +746,14 @@ export default function LogosPage() {
             <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
               Organisations
             </h2>
+            {permissions.canManageLogos && (
             <button
               onClick={() => setIsOrganisationModalOpen(true)}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
             >
               + Add Organisation
             </button>
+            )}
           </div>
 
           {isLoadingOrganisations ? (
@@ -897,6 +901,7 @@ export default function LogosPage() {
                                 />
                               </svg>
                             </label>
+                            {permissions.canManageLogos && (
                             <button
                               onClick={() => handleEditOrganisation(org)}
                               className="text-green-600 hover:text-green-800 dark:text-green-400 dark:hover:text-green-300 cursor-pointer"
@@ -916,6 +921,8 @@ export default function LogosPage() {
                                 />
                               </svg>
                             </button>
+                            )}
+                            {permissions.canManageLogos && (
                             <button
                               onClick={() => handleDeleteOrganisation(org._id)}
                               disabled={isDeletingOrganisation === org._id}
@@ -958,6 +965,7 @@ export default function LogosPage() {
                                 </svg>
                               )}
                             </button>
+                            )}
                           </div>
                         </td>
                       </tr>

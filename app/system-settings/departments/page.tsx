@@ -84,39 +84,30 @@ export default function DepartmentsPage() {
         }
     };
 
-    // Build department tree structure
+    // Root departments: those whose parentId doesn't match any dept's id in the list
     const buildDepartmentTree = (depts: Department[]): Department[] => {
-        const deptMap = new Map<number | string, Department>();
-        const rootDepts: Department[] = [];
-
-        // First pass: create map
-        depts.forEach((dept) => {
-            deptMap.set(dept.id, dept);
-        });
-
-        // Second pass: build tree
-        depts.forEach((dept) => {
-            if (!dept.parentId || dept.parentId === '') {
-                rootDepts.push(dept);
-            }
-        });
-
-        return rootDepts;
+        const ids = new Set(depts.map((d) => Number(d.id)));
+        return depts.filter((d) => !d.parentId || d.parentId === '' || !ids.has(Number(d.parentId)));
     };
 
+    // Children: depts whose parentId matches the given parent's numeric id
     const getChildDepartments = (parentId: number | string): Department[] => {
-        return departments.filter((dept) => dept.parentId === parentId);
+        return departments.filter((d) => d.parentId !== '' && Number(d.parentId) === Number(parentId));
     };
 
-    const renderDepartmentRow = (dept: Department, level: number = 0, serialNumber: number = 0): React.ReactNode => {
+    // Counter ref so serial numbers are continuous across recursive calls
+    const serialCounterRef = React.useRef(0);
+
+    const renderDepartmentRow = (dept: Department, level: number = 0): React.ReactNode => {
+        serialCounterRef.current += 1;
+        const serial = serialCounterRef.current;
         const children = getChildDepartments(dept.id);
-        const hasChildren = children.length > 0;
 
         return (
-            <React.Fragment key={dept.id}>
+            <React.Fragment key={`dept-${dept.id}-${level}`}>
                 <tr className="hover:bg-gray-50 dark:hover:bg-gray-700">
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {serialNumber}
+                        {serial}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         {dept.id}
@@ -126,13 +117,19 @@ export default function DepartmentsPage() {
                         {dept.name}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {dept.code || '-'}
+                        {dept.code && dept.code.trim() ? dept.code.trim() : <span className="text-gray-400 italic text-xs">N/A</span>}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {dept.phone || '-'}
+                        {dept.phone && dept.phone.trim() ? dept.phone.trim() : <span className="text-gray-400 italic text-xs">N/A</span>}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {dept.createDateStr || dept.createDate || '-'}
+                        {(() => {
+                            const raw = (dept.createDateStr || dept.createDate || '').trim();
+                            if (!raw) return <span className="text-gray-400 italic text-xs">N/A</span>;
+                            // Format "YYYY-MM-DD HH:mm:ss" → "MM/DD/YYYY"
+                            const d = new Date(raw);
+                            return isNaN(d.getTime()) ? raw : d.toLocaleDateString('en-US');
+                        })()}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         {dept.parentId && dept.parentId !== '' ? dept.parentId : 'Root'}
@@ -141,10 +138,10 @@ export default function DepartmentsPage() {
                         {dept.customerId}
                     </td>
                     <td className="px-6 py-4 text-sm text-gray-600 dark:text-gray-400 max-w-xs truncate" title={dept.remark || ''}>
-                        {dept.remark || '-'}
+                        {dept.remark && dept.remark.trim() ? dept.remark.trim() : <span className="text-gray-400 italic text-xs">N/A</span>}
                     </td>
                 </tr>
-                {hasChildren && children.map((child, index) => renderDepartmentRow(child, level + 1, serialNumber + index + 1))}
+                {children.map((child) => renderDepartmentRow(child, level + 1))}
             </React.Fragment>
         );
     };
@@ -153,6 +150,9 @@ export default function DepartmentsPage() {
     const displayDepartments = filters.deptId || filters.deptName
         ? departments
         : rootDepartments;
+
+    // Reset serial counter before each render
+    serialCounterRef.current = 0;
 
     return (
         <div>
@@ -205,7 +205,7 @@ export default function DepartmentsPage() {
                     <div className="flex gap-3 mt-4">
                         <button
                             onClick={handleApplyFilters}
-                            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
                         >
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -214,7 +214,7 @@ export default function DepartmentsPage() {
                         </button>
                         <button
                             onClick={handleResetFilters}
-                            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer"
                         >
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -316,10 +316,7 @@ export default function DepartmentsPage() {
                                 </tr>
                             </thead>
                             <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                                {displayDepartments.map((dept, index) => {
-                                    const isRoot = !dept.parentId || dept.parentId === '';
-                                    return renderDepartmentRow(dept, isRoot ? 0 : 1, index + 1);
-                                })}
+                                {displayDepartments.map((dept) => renderDepartmentRow(dept, 0))}
                             </tbody>
                         </table>
                     )}

@@ -15,6 +15,7 @@ import { getPermissions } from '@/lib/permissions';
 import { navigationItems } from '@/lib/routes';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import Pagination from '@/components/Pagination';
+import { Pencil, Lock, KeyRound, ShieldCheck, Upload } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import moment from 'moment';
@@ -87,7 +88,8 @@ export default function SheltersPage() {
                 path: child.path,
             })) ?? [];
         return [...base, ...children];
-    });
+    // Deduplicate by path — keep first occurrence only
+    }).filter((route, index, self) => self.findIndex((r) => r.path === route.path) === index);
 
     // Fetch shelters and organisations on mount
     useEffect(() => {
@@ -98,7 +100,7 @@ export default function SheltersPage() {
     // Re-fetch when search, org filter, or pageSize changes (debounce search)
     useEffect(() => {
         const timeoutId = setTimeout(() => {
-            fetchShelters({ page: 1 });
+            fetchShelters({ page: 1, organisationId: selectedOrganisationId, search: searchQuery });
             setCurrentPage(1);
         }, searchQuery ? 500 : 0);
         return () => clearTimeout(timeoutId);
@@ -118,13 +120,16 @@ export default function SheltersPage() {
         }
     };
 
-    const fetchShelters = async (opts?: { page?: number }) => {
+    const fetchShelters = async (opts?: { page?: number; organisationId?: string; search?: string }) => {
         setIsLoading(true);
         const page = opts?.page ?? currentPage;
+        // Use explicitly passed values when provided, otherwise fall back to current state
+        const orgId = opts?.organisationId !== undefined ? opts.organisationId : selectedOrganisationId;
+        const searchTerm = opts?.search !== undefined ? opts.search : searchQuery;
         try {
             const response = await getShelters({
-                search: searchQuery || undefined,
-                organisationId: selectedOrganisationId || undefined,
+                search: searchTerm || undefined,
+                organisationId: orgId || undefined,
                 page,
                 limit: pageSize,
             });
@@ -204,9 +209,6 @@ export default function SheltersPage() {
     };
 
     const handleOpenEditModal = (shelter: Shelter) => {
-        // Extract organisationId from shelter if it exists
-        const organisationId = (shelter as any).organisationId || '';
-        // Open same modal in "edit" mode with existing shelter data
         setEditingShelterId(shelter._id);
         setFormData({
             name: shelter.name,
@@ -214,11 +216,12 @@ export default function SheltersPage() {
             address: shelter.address || '',
             city: shelter.city,
             state: shelter.state || '',
-            phone: formatPhoneNumber(shelter.phone), // Format phone with dashes
+            phone: formatPhoneNumber(shelter.phone),
             dhsid: shelter.dhsid || '',
             zipCode: shelter.zipCode || '',
             billingEmail: shelter.billingEmail || '',
             isActive: shelter.isActive ?? true,
+            organisationId: shelter.organisationId || '',
         });
         setIsModalOpen(true);
     };
@@ -755,15 +758,17 @@ export default function SheltersPage() {
                     <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Facilities</h1>
                     <p className="text-gray-600 dark:text-gray-400">Manage all facility records</p>
                 </div>
+                {permissions.canAddFacility && (
                 <button
                     onClick={() => handleOpenModal()}
-                    className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors"
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
                 >
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
                     </svg>
                     Add Facility
                 </button>
+                )}
             </div>
 
             {/* Filters Section */}
@@ -784,7 +789,7 @@ export default function SheltersPage() {
                                 placeholder="Search facilities..."
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                className="block w-full pl-10 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                                className="block w-full pl-10 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none cursor-text"
                             />
                         </div>
                     </div>
@@ -796,7 +801,7 @@ export default function SheltersPage() {
                             <select
                                 value={selectedOrganisationId}
                                 onChange={(e) => setSelectedOrganisationId(e.target.value)}
-                                className="block w-full pl-3 pr-8 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none appearance-none"
+                                className="block w-full pl-3 pr-8 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none appearance-none cursor-pointer"
                             >
                                 <option value="">All Organizations</option>
                                 {organisations.map((org) => (
@@ -816,7 +821,7 @@ export default function SheltersPage() {
                     <div className="flex gap-3 mt-4 items-center justify-end flex-wrap">
                         <button
                             onClick={() => { setSearchQuery(''); setSelectedOrganisationId(''); }}
-                            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -826,7 +831,7 @@ export default function SheltersPage() {
                         <button
                             onClick={handleExportPDF}
                             disabled={isExportingPDF || totalCount === 0}
-                            className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -851,7 +856,7 @@ export default function SheltersPage() {
                             <select
                                 value={pageSize}
                                 onChange={(e) => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}
-                                className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                                className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none cursor-pointer"
                             >
                                 <option value={15}>15</option>
                                 <option value={25}>25</option>
@@ -863,7 +868,7 @@ export default function SheltersPage() {
                             <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">per page</span>
                             <button
                                 onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
-                                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer"
                                 title={`Sort by name: ${sortOrder === 'asc' ? 'A→Z' : 'Z→A'}`}
                             >
                                 {sortOrder === 'asc' ? '↑' : '↓'} {sortOrder === 'asc' ? 'A→Z' : 'Z→A'}
@@ -963,84 +968,39 @@ export default function SheltersPage() {
                                                 {permissions.canManageShelters && (
                                                     <button
                                                         onClick={() => handleOpenEditModal(shelter)}
-                                                        className="text-yellow-600 dark:text-yellow-400 hover:text-yellow-800 dark:hover:text-yellow-600"
+                                                        className="inline-flex items-center justify-center w-5 h-5 text-yellow-600 dark:text-yellow-400 hover:text-yellow-800 dark:hover:text-yellow-600 cursor-pointer"
                                                         title="Update Facility"
                                                     >
-                                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path
-                                                                strokeLinecap="round"
-                                                                strokeLinejoin="round"
-                                                                strokeWidth={2}
-                                                                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                                                            />
-                                                        </svg>
+                                                        <Pencil className="w-5 h-5" />
                                                     </button>
                                                 )}
                                                 <button
                                                     onClick={() => handleOpenCredentialsModal(shelter)}
-                                                    className="text-green-600 dark:text-green-400 hover:text-green-800 dark:hover:text-green-600"
+                                                    className="inline-flex items-center justify-center w-5 h-5 text-green-600 dark:text-green-400 hover:text-green-800 dark:hover:text-green-600 cursor-pointer"
                                                     title="Create/Update Credentials"
                                                 >
-                                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                        <path
-                                                            strokeLinecap="round"
-                                                            strokeLinejoin="round"
-                                                            strokeWidth={2}
-                                                            d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-                                                        />
-                                                    </svg>
+                                                    <Lock className="w-5 h-5" />
                                                 </button>
                                                 <button
                                                     onClick={() => handleOpenTokenModal(shelter)}
-                                                    className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600"
+                                                    className="inline-flex items-center justify-center w-5 h-5 text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 cursor-pointer"
                                                     title="Manage Token & Customer ID"
                                                 >
-                                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                        <path
-                                                            strokeLinecap="round"
-                                                            strokeLinejoin="round"
-                                                            strokeWidth={2}
-                                                            d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
-                                                        />
-                                                    </svg>
+                                                    <KeyRound className="w-5 h-5" />
                                                 </button>
                                                 <button
                                                     onClick={() => handleOpenPermissionsModal(shelter)}
-                                                    className="text-purple-600 dark:text-purple-400 hover:text-purple-800 dark:hover:text-purple-600"
+                                                    className="inline-flex items-center justify-center w-5 h-5 text-purple-600 dark:text-purple-400 hover:text-purple-800 dark:hover:text-purple-600 cursor-pointer"
                                                     title="Manage Route Permissions"
                                                 >
-                                                    <svg
-                                                        className="w-5 h-5"
-                                                        fill="none"
-                                                        stroke="currentColor"
-                                                        viewBox="0 0 24 24"
-                                                    >
-                                                        <path
-                                                            strokeLinecap="round"
-                                                            strokeLinejoin="round"
-                                                            strokeWidth={2}
-                                                            d="M12 11c1.657 0 3-1.343 3-3S13.657 5 12 5 9 6.343 9 8s1.343 3 3 3zm0 2c-2.21 0-4 1.343-4 3v1h8v-1c0-1.657-1.79-3-4-3z"
-                                                        />
-                                                    </svg>
+                                                    <ShieldCheck className="w-5 h-5" />
                                                 </button>
                                                 <button
                                                     onClick={() => handleOpenUploadModal(shelter)}
-                                                    className="text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-600"
+                                                    className="inline-flex items-center justify-center w-5 h-5 text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-600 cursor-pointer"
                                                     title="Upload Rooms & Beds Excel"
                                                 >
-                                                    <svg
-                                                        className="w-5 h-5"
-                                                        fill="none"
-                                                        stroke="currentColor"
-                                                        viewBox="0 0 24 24"
-                                                    >
-                                                        <path
-                                                            strokeLinecap="round"
-                                                            strokeLinejoin="round"
-                                                            strokeWidth={2}
-                                                            d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
-                                                        />
-                                                    </svg>
+                                                    <Upload className="w-5 h-5" />
                                                 </button>
                                             </div>
                                         </td>
@@ -1067,241 +1027,268 @@ export default function SheltersPage() {
                 isOpen={isModalOpen}
                 onClose={handleCloseModal}
                 title={editingShelterId ? 'Update Facility' : 'Add New Facility'}
-                description={editingShelterId ? 'Update the facility information below' : 'Enter the facility information below'}
-            >
-                <form onSubmit={handleSubmit} className="space-y-4">
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Facility Name <span className="text-red-500">*</span>
-                        </label>
-                        <input
-                            type="text"
-                            required
-                            value={formData.name}
-                            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                            placeholder="e.g., Downtown Facility"
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Facility ID <span className="text-red-500">*</span>
-                        </label>
-                        <input
-                            type="text"
-                            required
-                            value={formData.code}
-                            onChange={(e) => {
-                                // Only allow numbers and limit to 3 digits
-                                const value = e.target.value.replace(/\D/g, '').slice(0, 3);
-                                setFormData({ ...formData, code: value });
-                            }}
-                            placeholder="e.g., 001"
-                            maxLength={3}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                        {formData.code && formData.code.length !== 3 && (
-                            <p className="mt-1 text-xs text-red-500">Facility ID must be exactly 3 digits</p>
-                        )}
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Address <span className="text-red-500">*</span>
-                        </label>
-                        <input
-                            type="text"
-                            required
-                            value={formData.address}
-                            onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                            placeholder="e.g., 123 Main Street"
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            City <span className="text-red-500">*</span>
-                        </label>
-                        <input
-                            type="text"
-                            required
-                            value={formData.city}
-                            onChange={(e) => {
-                                // Only allow letters, spaces, hyphens, and apostrophes
-                                const value = e.target.value.replace(/[^a-zA-Z\s'-]/g, '');
-                                setFormData({ ...formData, city: value });
-                            }}
-                            placeholder="e.g., New York"
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                    </div>
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            State <span className="text-red-500">*</span>
-                        </label>
-                        <input
-                            type="text"
-                            required
-                            value={formData.state}
-                            onChange={(e) => {
-                                // Only allow letters, spaces, hyphens, and apostrophes
-                                const value = e.target.value.replace(/[^a-zA-Z\s'-]/g, '');
-                                setFormData({ ...formData, state: value });
-                            }}
-                            placeholder="e.g., New York"
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Zip Code <span className="text-red-500">*</span>
-                        </label>
-                        <input
-                            type="text"
-                            required
-                            value={formData.zipCode || ''}
-                            onChange={(e) => {
-                                // Only allow numbers and limit to 5 digits
-                                const value = e.target.value.replace(/\D/g, '').slice(0, 5);
-                                setFormData({ ...formData, zipCode: value });
-                            }}
-                            placeholder="e.g., 10001"
-                            maxLength={5}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                        {formData.zipCode && formData.zipCode.length !== 5 && (
-                            <p className="mt-1 text-xs text-red-500">Zip Code must be exactly 5 digits</p>
-                        )}
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Phone <span className="text-red-500">*</span>
-                        </label>
-                        <input
-                            type="tel"
-                            required
-                            value={formData.phone}
-                            onChange={(e) => {
-                                // Format phone number as XXX-XXX-XXXX
-                                const formatted = formatPhoneNumber(e.target.value);
-                                setFormData({ ...formData, phone: formatted });
-                            }}
-                            onBlur={(e) => {
-                                // Ensure phone is properly formatted on blur
-                                const digits = removePhoneFormatting(e.target.value);
-                                if (digits.length === 10) {
-                                    const formatted = formatPhoneNumber(digits);
-                                    setFormData({ ...formData, phone: formatted });
-                                }
-                            }}
-                            placeholder="e.g., 333-333-3333"
-                            maxLength={12}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                        {formData.phone && removePhoneFormatting(formData.phone).length !== 10 && (
-                            <p className="mt-1 text-xs text-red-500">Phone number must be exactly 10 digits</p>
-                        )}
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            DHS ID <span className="text-red-500">*</span>
-                        </label>
-                        <input
-                            type="text"
-                            required
-                            value={formData.dhsid || ''}
-                            onChange={(e) => {
-                                // Allow alphanumeric characters and limit to 7 characters
-                                const value = e.target.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 7);
-                                setFormData({ ...formData, dhsid: value });
-                            }}
-                            placeholder="e.g., 12345 or ABC12"
-                            maxLength={7}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                        {formData.dhsid && (formData.dhsid.length < 5 || formData.dhsid.length > 7) && (
-                            <p className="mt-1 text-xs text-red-500">DHS ID must be between 5 and 7 alphanumeric characters</p>
-                        )}
-                        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Unique field (sparse index allows multiple null values)</p>
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Billing Email
-                        </label>
-                        <input
-                            type="email"
-                            value={formData.billingEmail || ''}
-                            onChange={(e) => setFormData({ ...formData, billingEmail: e.target.value })}
-                            placeholder="e.g., billing@facility.com"
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                        {formData.billingEmail && formData.billingEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.billingEmail.trim()) && (
-                            <p className="mt-1 text-xs text-red-500">Please enter a valid email address</p>
-                        )}
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Organisation
-                        </label>
-                        <select
-                            value={formData.organisationId || ''}
-                            onChange={(e) => setFormData({ ...formData, organisationId: e.target.value })}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        >
-
-                            <option value="">-- Select an organisation  --</option>
-                            {organisations.map((org) => (
-                                <option key={org._id} value={org._id}>
-                                    {org.name} {org.country ? `(${org.country}${org.state ? `, ${org.state}` : ''})` : ''}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Status <span className="text-red-500">*</span>
-                        </label>
-                        <select
-                            required
-                            value={formData.isActive ? 'active' : 'inactive'}
-                            onChange={(e) => setFormData({ ...formData, isActive: e.target.value === 'active' })}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        >
-                            <option value="active">Active</option>
-                            <option value="inactive">Inactive</option>
-                        </select>
-                    </div>
-
-                    <div className="flex justify-end gap-3 pt-4">
+                description={editingShelterId ? 'Update the facility information below' : 'Fill in the details to register a new facility'}
+                maxWidth="xl"
+                accent="blue"
+                footer={
+                    <div className="flex justify-end gap-3">
                         <button
                             type="button"
+                            form="facility-form"
                             onClick={handleCloseModal}
                             disabled={isSubmitting}
-                            className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50"
+                            className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             Cancel
                         </button>
                         <button
                             type="submit"
+                            form="facility-form"
                             disabled={isSubmitting}
-                            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
                         >
+                            {isSubmitting && (
+                                <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                                </svg>
+                            )}
                             {isSubmitting
-                                ? editingShelterId
-                                    ? 'Updating...'
-                                    : 'Creating...'
-                                : editingShelterId
-                                    ? 'Update Shelter'
-                                    : 'Create Shelter'}
+                                ? (editingShelterId ? 'Updating…' : 'Creating…')
+                                : (editingShelterId ? 'Update Facility' : 'Create Facility')}
                         </button>
+                    </div>
+                }
+            >
+                <form id="facility-form" onSubmit={handleSubmit}>
+                    {/* ── Section: Identity ─────────────────────────────── */}
+                    <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">
+                        Identity
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 mb-5">
+                        {/* Facility Name – full width */}
+                        <div className="sm:col-span-2">
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Facility Name <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text"
+                                required
+                                value={formData.name}
+                                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                                placeholder="e.g., Downtown Facility"
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            />
+                        </div>
+
+                        {/* Facility ID */}
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Facility ID <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text"
+                                required
+                                value={formData.code}
+                                onChange={(e) => {
+                                    const value = e.target.value.replace(/\D/g, '').slice(0, 3);
+                                    setFormData({ ...formData, code: value });
+                                }}
+                                placeholder="e.g., 001"
+                                maxLength={3}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            />
+                            {formData.code && formData.code.length !== 3 && (
+                                <p className="mt-1 text-xs text-red-500">Must be exactly 3 digits</p>
+                            )}
+                        </div>
+
+                        {/* DHS ID */}
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                DHS ID <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text"
+                                required
+                                value={formData.dhsid || ''}
+                                onChange={(e) => {
+                                    const value = e.target.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 7);
+                                    setFormData({ ...formData, dhsid: value });
+                                }}
+                                placeholder="e.g., 12345 or ABC12"
+                                maxLength={7}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            />
+                            {formData.dhsid && (formData.dhsid.length < 5 || formData.dhsid.length > 7) && (
+                                <p className="mt-1 text-xs text-red-500">5–7 alphanumeric characters</p>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* ── Section: Location ─────────────────────────────── */}
+                    <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">
+                        Location
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 mb-5">
+                        {/* Address – full width */}
+                        <div className="sm:col-span-2">
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Address <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text"
+                                required
+                                value={formData.address}
+                                onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                                placeholder="e.g., 123 Main Street"
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            />
+                        </div>
+
+                        {/* City */}
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                City <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text"
+                                required
+                                value={formData.city}
+                                onChange={(e) => {
+                                    const value = e.target.value.replace(/[^a-zA-Z\s'-]/g, '');
+                                    setFormData({ ...formData, city: value });
+                                }}
+                                placeholder="e.g., New York"
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            />
+                        </div>
+
+                        {/* State */}
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                State <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text"
+                                required
+                                value={formData.state}
+                                onChange={(e) => {
+                                    const value = e.target.value.replace(/[^a-zA-Z\s'-]/g, '');
+                                    setFormData({ ...formData, state: value });
+                                }}
+                                placeholder="e.g., New York"
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            />
+                        </div>
+
+                        {/* Zip Code */}
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Zip Code <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text"
+                                required
+                                value={formData.zipCode || ''}
+                                onChange={(e) => {
+                                    const value = e.target.value.replace(/\D/g, '').slice(0, 5);
+                                    setFormData({ ...formData, zipCode: value });
+                                }}
+                                placeholder="e.g., 10001"
+                                maxLength={5}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            />
+                            {formData.zipCode && formData.zipCode.length !== 5 && (
+                                <p className="mt-1 text-xs text-red-500">Must be exactly 5 digits</p>
+                            )}
+                        </div>
+
+                        {/* Phone */}
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Phone <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="tel"
+                                required
+                                value={formData.phone}
+                                onChange={(e) => {
+                                    const formatted = formatPhoneNumber(e.target.value);
+                                    setFormData({ ...formData, phone: formatted });
+                                }}
+                                onBlur={(e) => {
+                                    const digits = removePhoneFormatting(e.target.value);
+                                    if (digits.length === 10) {
+                                        setFormData({ ...formData, phone: formatPhoneNumber(digits) });
+                                    }
+                                }}
+                                placeholder="e.g., 333-333-3333"
+                                maxLength={12}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            />
+                            {formData.phone && removePhoneFormatting(formData.phone).length !== 10 && (
+                                <p className="mt-1 text-xs text-red-500">Must be exactly 10 digits</p>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* ── Section: Admin ────────────────────────────────── */}
+                    <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">
+                        Admin
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 mb-6">
+                        {/* Billing Email – full width */}
+                        <div className="sm:col-span-2">
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Billing Email
+                            </label>
+                            <input
+                                type="email"
+                                value={formData.billingEmail || ''}
+                                onChange={(e) => setFormData({ ...formData, billingEmail: e.target.value })}
+                                placeholder="e.g., billing@facility.com"
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            />
+                            {formData.billingEmail && formData.billingEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.billingEmail.trim()) && (
+                                <p className="mt-1 text-xs text-red-500">Please enter a valid email address</p>
+                            )}
+                        </div>
+
+                        {/* Organisation */}
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Organisation
+                            </label>
+                            <select
+                                value={formData.organisationId || ''}
+                                onChange={(e) => setFormData({ ...formData, organisationId: e.target.value })}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            >
+                                <option value="">— Select an organisation —</option>
+                                {organisations.map((org) => (
+                                    <option key={org._id} value={org._id}>
+                                        {org.name} {org.country ? `(${org.country}${org.state ? `, ${org.state}` : ''})` : ''}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        {/* Status */}
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Status <span className="text-red-500">*</span>
+                            </label>
+                            <select
+                                required
+                                value={formData.isActive ? 'active' : 'inactive'}
+                                onChange={(e) => setFormData({ ...formData, isActive: e.target.value === 'active' })}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            >
+                                <option value="active">Active</option>
+                                <option value="inactive">Inactive</option>
+                            </select>
+                        </div>
                     </div>
                 </form>
             </Modal>
@@ -1310,10 +1297,37 @@ export default function SheltersPage() {
             <Modal
                 isOpen={isCredentialsModalOpen}
                 onClose={handleCloseCredentialsModal}
-                title={selectedShelter ? `Manage Credentials - ${selectedShelter.name}` : 'Manage Credentials'}
-                description="Update email and password for this shelter"
+                title={selectedShelter ? `Credentials — ${selectedShelter.name}` : 'Manage Credentials'}
+                description="Update the login email and password for this shelter account"
+                accent="green"
+                footer={
+                    <div className="flex justify-end gap-3">
+                        <button
+                            type="button"
+                            onClick={handleCloseCredentialsModal}
+                            disabled={isUpdatingCredentials}
+                            className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            form="credentials-form"
+                            disabled={isUpdatingCredentials}
+                            className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+                        >
+                            {isUpdatingCredentials && (
+                                <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                                </svg>
+                            )}
+                            {isUpdatingCredentials ? 'Updating…' : 'Update Credentials'}
+                        </button>
+                    </div>
+                }
             >
-                <form onSubmit={handleUpdateCredentials} className="space-y-4">
+                <form id="credentials-form" onSubmit={handleUpdateCredentials} className="space-y-5">
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                             Email <span className="text-red-500">*</span>
@@ -1324,7 +1338,7 @@ export default function SheltersPage() {
                             value={credentialsData.email}
                             onChange={(e) => setCredentialsData({ ...credentialsData, email: e.target.value })}
                             placeholder="shelter@example.com"
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none transition"
                         />
                     </div>
 
@@ -1342,17 +1356,12 @@ export default function SheltersPage() {
                                     setPasswordValidation(validation);
                                     toast.success('Secure password generated!');
                                 }}
-                                className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 font-medium flex items-center gap-1"
+                                className="text-xs text-green-600 dark:text-green-400 hover:text-green-800 dark:hover:text-green-300 font-medium flex items-center gap-1 transition-colors cursor-pointer"
                             >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth={2}
-                                        d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                                    />
+                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                                 </svg>
-                                Generate Password
+                                Generate
                             </button>
                         </div>
                         <input
@@ -1361,39 +1370,52 @@ export default function SheltersPage() {
                             value={credentialsData.password}
                             onChange={(e) => {
                                 setCredentialsData({ ...credentialsData, password: e.target.value });
-                                // Real-time validation
                                 if (e.target.value) {
-                                    const validation = validatePasswordStrength(e.target.value);
-                                    setPasswordValidation(validation);
+                                    setPasswordValidation(validatePasswordStrength(e.target.value));
                                 } else {
                                     setPasswordValidation(null);
                                 }
                             }}
-                            placeholder="Enter secure password or click 'Generate Password'"
-                            className={`w-full px-3 py-2 border rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:border-transparent outline-none ${passwordValidation && !passwordValidation.isValid
-                                ? 'border-red-500 dark:border-red-500 focus:ring-red-500'
-                                : 'border-gray-300 dark:border-gray-600 focus:ring-blue-500'
-                                }`}
+                            placeholder="Enter or generate a secure password"
+                            className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:border-transparent outline-none transition font-mono text-sm ${
+                                passwordValidation && !passwordValidation.isValid
+                                    ? 'border-red-400 dark:border-red-500 focus:ring-red-500'
+                                    : passwordValidation?.isValid
+                                    ? 'border-green-400 dark:border-green-500 focus:ring-green-500'
+                                    : 'border-gray-300 dark:border-gray-600 focus:ring-green-500'
+                            }`}
                         />
+                        {/* Password strength bar */}
+                        {credentialsData.password && (
+                            <div className="mt-2">
+                                <div className="flex gap-1 h-1.5 rounded-full overflow-hidden">
+                                    {[1,2,3,4].map((level) => {
+                                        const strength = passwordValidation?.isValid ? 4
+                                            : credentialsData.password.length >= 12 ? 3
+                                            : credentialsData.password.length >= 8 ? 2
+                                            : 1;
+                                        return (
+                                            <div
+                                                key={level}
+                                                className={`flex-1 rounded-full transition-colors ${
+                                                    level <= strength
+                                                        ? strength === 4 ? 'bg-green-500'
+                                                        : strength === 3 ? 'bg-yellow-400'
+                                                        : strength === 2 ? 'bg-orange-400'
+                                                        : 'bg-red-400'
+                                                        : 'bg-gray-200 dark:bg-gray-700'
+                                                }`}
+                                            />
+                                        );
+                                    })}
+                                </div>
+                                {passwordValidation && !passwordValidation.isValid && passwordValidation.errors.length > 0 && (
+                                    <p className="mt-1 text-xs text-red-500">{passwordValidation.errors[0]}</p>
+                                )}
+                            </div>
+                        )}
                     </div>
 
-                    <div className="flex justify-end gap-3 pt-4">
-                        <button
-                            type="button"
-                            onClick={handleCloseCredentialsModal}
-                            disabled={isUpdatingCredentials}
-                            className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50"
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            type="submit"
-                            disabled={isUpdatingCredentials}
-                            className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            {isUpdatingCredentials ? 'Updating...' : 'Update Credentials'}
-                        </button>
-                    </div>
                 </form>
             </Modal>
 
@@ -1401,10 +1423,37 @@ export default function SheltersPage() {
             <Modal
                 isOpen={isTokenModalOpen}
                 onClose={handleCloseTokenModal}
-                title={selectedShelter ? `Manage Token & Customer ID - ${selectedShelter.name}` : 'Manage Token & Customer ID'}
-                description="Update token and customer ID for this shelter"
+                title={selectedShelter ? `Token & Customer ID — ${selectedShelter.name}` : 'Manage Token & Customer ID'}
+                description="Update the API token and customer ID for this shelter"
+                accent="blue"
+                footer={
+                    <div className="flex justify-end gap-3">
+                        <button
+                            type="button"
+                            onClick={handleCloseTokenModal}
+                            disabled={isUpdatingToken}
+                            className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            form="token-form"
+                            disabled={isUpdatingToken}
+                            className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+                        >
+                            {isUpdatingToken && (
+                                <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                                </svg>
+                            )}
+                            {isUpdatingToken ? 'Updating…' : 'Update Token & Customer ID'}
+                        </button>
+                    </div>
+                }
             >
-                <form onSubmit={handleUpdateToken} className="space-y-4">
+                <form id="token-form" onSubmit={handleUpdateToken} className="space-y-5">
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                             Token <span className="text-red-500">*</span>
@@ -1415,10 +1464,9 @@ export default function SheltersPage() {
                             value={tokenData.token}
                             onChange={(e) => setTokenData({ ...tokenData, token: e.target.value })}
                             placeholder="Enter token"
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 font-mono text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
                         />
                     </div>
-
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                             Customer ID <span className="text-red-500">*</span>
@@ -1429,26 +1477,8 @@ export default function SheltersPage() {
                             value={tokenData.customerId}
                             onChange={(e) => setTokenData({ ...tokenData, customerId: e.target.value })}
                             placeholder="Enter customer ID"
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
                         />
-                    </div>
-
-                    <div className="flex justify-end gap-3 pt-4">
-                        <button
-                            type="button"
-                            onClick={handleCloseTokenModal}
-                            disabled={isUpdatingToken}
-                            className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50"
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            type="submit"
-                            disabled={isUpdatingToken}
-                            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            {isUpdatingToken ? 'Updating...' : 'Update Token & Customer ID'}
-                        </button>
                     </div>
                 </form>
             </Modal>
@@ -1457,57 +1487,59 @@ export default function SheltersPage() {
             <Modal
                 isOpen={isPermissionsModalOpen}
                 onClose={handleClosePermissionsModal}
-                title={
-                    permissionsShelter
-                        ? `Manage Permissions - ${permissionsShelter.name}`
-                        : 'Manage Permissions'
+                title={permissionsShelter ? `Route Permissions — ${permissionsShelter.name}` : 'Route Permissions'}
+                description="Choose which pages this shelter user can access. (UI preview — not yet connected to backend.)"
+                maxWidth="lg"
+                accent="purple"
+                footer={
+                    <div className="flex justify-end gap-3">
+                        <button
+                            type="button"
+                            onClick={handleClosePermissionsModal}
+                            className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors cursor-pointer"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                toast.success('Permissions saved (design preview)');
+                                handleClosePermissionsModal();
+                            }}
+                            className="px-5 py-2 text-sm font-semibold bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors shadow-sm cursor-pointer"
+                        >
+                            Save Permissions
+                        </button>
+                    </div>
                 }
-                description="Choose which pages this shelter user can see. (Design only, not yet connected to backend.)"
             >
                 <div className="space-y-4">
-                    <div className="max-h-80 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-md p-3 bg-gray-50 dark:bg-gray-900">
+                    <div className="max-h-72 overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-700 divide-y divide-gray-100 dark:divide-gray-700/60">
                         {routeOptions.map((route) => (
                             <label
                                 key={route.path}
-                                className="flex items-center justify-between gap-3 py-2 px-2 rounded hover:bg-white dark:hover:bg-gray-800"
+                                className="flex items-center justify-between gap-3 px-4 py-2.5 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/60 transition-colors cursor-pointer"
                             >
-                                <div className="flex flex-col">
-                                    <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                                <div>
+                                    <span className="block text-sm font-medium text-gray-900 dark:text-gray-100">
                                         {route.label}
                                     </span>
-                                    <span className="text-xs text-gray-500 dark:text-gray-400">
+                                    <span className="block text-xs text-gray-400 dark:text-gray-500 font-mono">
                                         {route.path}
                                     </span>
                                 </div>
                                 <input
                                     type="checkbox"
-                                    className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                    className="h-4 w-4 shrink-0 rounded border-gray-300 text-purple-600 focus:ring-purple-500 cursor-pointer"
                                     checked={selectedRoutes.includes(route.path)}
                                     onChange={() => handleToggleRoute(route.path)}
                                 />
                             </label>
                         ))}
                     </div>
-
-                    <div className="flex justify-end gap-3 pt-2">
-                        <button
-                            type="button"
-                            onClick={handleClosePermissionsModal}
-                            className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
-                        >
-                            Close
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                toast.success('Permissions updated (design only)');
-                                handleClosePermissionsModal();
-                            }}
-                            className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-md transition-colors"
-                        >
-                            Save
-                        </button>
-                    </div>
+                    <p className="text-xs text-gray-400 dark:text-gray-500">
+                        {selectedRoutes.length} route{selectedRoutes.length !== 1 ? 's' : ''} selected
+                    </p>
                 </div>
             </Modal>
 
@@ -1515,104 +1547,89 @@ export default function SheltersPage() {
             <Modal
                 isOpen={isUploadModalOpen}
                 onClose={handleCloseUploadModal}
-                title={uploadShelter ? `Upload Rooms & Beds - ${uploadShelter.name}` : 'Upload Rooms & Beds'}
-                description="Upload an Excel file to import rooms and beds in bulk for this shelter"
+                title={uploadShelter ? `Upload Rooms & Beds — ${uploadShelter.name}` : 'Upload Rooms & Beds'}
+                description="Import rooms and beds in bulk from an Excel file"
+                accent="indigo"
+                footer={
+                    <div className="flex justify-end">
+                        <button
+                            type="button"
+                            onClick={handleCloseUploadModal}
+                            disabled={isUploading}
+                            className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            Close
+                        </button>
+                    </div>
+                }
             >
-                <div className="space-y-4">
-                    {/* Download Template Button */}
-                    <div className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700">
+                <div className="space-y-5">
+                    {/* Download Template */}
+                    <div className="flex items-center justify-between gap-4 p-4 bg-gray-50 dark:bg-gray-800/60 rounded-lg border border-gray-200 dark:border-gray-700">
                         <div>
-                            <p className="text-sm font-medium text-gray-900 dark:text-gray-200">
-                                Need a template?
-                            </p>
-                            <p className="text-xs text-gray-500 dark:text-gray-400">
-                                Download a sample CSV template to get started
+                            <p className="text-sm font-medium text-gray-900 dark:text-gray-100">Need a template?</p>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                                Download the sample CSV to see the required format
                             </p>
                         </div>
                         <a
                             href="/roomtemplate.csv"
                             download="roomtemplate"
-                            className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-md transition-colors"
+                            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-lg transition-colors cursor-pointer"
                         >
-                            <svg
-                                className="w-4 h-4"
-                                fill="none"
-                                stroke="currentColor"
-                                viewBox="0 0 24 24"
-                            >
-                                <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    strokeWidth={2}
-                                    d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                                />
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                             </svg>
-                            Download Template
+                            Download
                         </a>
                     </div>
 
-                    {/* File Upload */}
+                    {/* File input */}
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                             Select Excel File <span className="text-red-500">*</span>
                         </label>
-                        <input
-                            type="file"
-                            accept=".xlsx,.xls"
-                            onChange={handleFileUpload}
-                            disabled={isUploading}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50"
-                        />
-                        <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                            Supported formats: .xlsx, .xls | Maximum file size: 10MB
-                        </p>
+                        <label className={`flex flex-col items-center justify-center w-full h-28 border-2 border-dashed rounded-lg cursor-pointer transition-colors ${isUploading ? 'opacity-50 cursor-not-allowed' : 'border-gray-300 dark:border-gray-600 hover:border-indigo-400 dark:hover:border-indigo-500 hover:bg-indigo-50/50 dark:hover:bg-indigo-900/10'}`}>
+                            <div className="flex flex-col items-center gap-1 pointer-events-none">
+                                <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                                </svg>
+                                <span className="text-sm text-gray-500 dark:text-gray-400">
+                                    <span className="font-medium text-indigo-600 dark:text-indigo-400">Click to upload</span> or drag & drop
+                                </span>
+                                <span className="text-xs text-gray-400">.xlsx, .xls — max 10MB</span>
+                            </div>
+                            <input
+                                type="file"
+                                accept=".xlsx,.xls"
+                                onChange={handleFileUpload}
+                                disabled={isUploading}
+                                className="hidden"
+                            />
+                        </label>
                     </div>
 
-                    {/* Error Display */}
+                    {/* Error */}
                     {uploadError && (
-                        <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-3">
-                            <p className="text-sm text-red-800 dark:text-red-200">{uploadError}</p>
-                        </div>
-                    )}
-
-                    {/* Uploading Status */}
-                    {isUploading && (
-                        <div className="flex items-center gap-2 text-sm text-blue-600 dark:text-blue-400">
-                            <svg
-                                className="animate-spin h-4 w-4"
-                                xmlns="http://www.w3.org/2000/svg"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                            >
-                                <circle
-                                    className="opacity-25"
-                                    cx="12"
-                                    cy="12"
-                                    r="10"
-                                    stroke="currentColor"
-                                    strokeWidth="4"
-                                ></circle>
-                                <path
-                                    className="opacity-75"
-                                    fill="currentColor"
-                                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                                ></path>
+                        <div className="flex items-start gap-3 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
+                            <svg className="w-5 h-5 text-red-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                             </svg>
-                            Uploading and processing file...
+                            <p className="text-sm text-red-700 dark:text-red-300">{uploadError}</p>
                         </div>
                     )}
 
-                    {/* Actions */}
-                    <div className="flex justify-end gap-3 pt-4">
-                        <button
-                            type="button"
-                            onClick={handleCloseUploadModal}
-                            disabled={isUploading}
-                            className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50"
-                        >
-                            Close
-                        </button>
-                    </div>
+                    {/* Uploading state */}
+                    {isUploading && (
+                        <div className="flex items-center gap-2.5 p-3 bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800 rounded-lg">
+                            <svg className="animate-spin w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" fill="none" viewBox="0 0 24 24">
+                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                            </svg>
+                            <p className="text-sm font-medium text-indigo-700 dark:text-indigo-300">Uploading and processing…</p>
+                        </div>
+                    )}
+
                 </div>
             </Modal>
         </div>

@@ -4,6 +4,7 @@ import { extractApiErrorMessage } from './errorHandler';
 
 export interface Organisation {
   _id: string;
+  id?: string; // Backend (TypeORM/PostgreSQL) returns 'id'; normalised to '_id' at API layer
   name: string;
   country?: string;
   state?: string;
@@ -11,6 +12,11 @@ export interface Organisation {
   isActive: boolean;
   createdAt?: string;
   updatedAt?: string;
+}
+
+/** Normalise backend `id` → `_id` so all consumers work unchanged */
+function normaliseOrganisation(raw: any): Organisation {
+  return { ...raw, _id: raw._id || raw.id };
 }
 
 export interface CreateOrganisationRequest {
@@ -49,7 +55,8 @@ export async function getOrganisations(): Promise<ApiResponse<{ data: Organisati
 
     if (response.data.statusCode === 200 || response.data.statusCode === 201) {
       const data = response.data.data;
-      const organisations = Array.isArray(data) ? data : (data ? [data] : []);
+      const raw = Array.isArray(data) ? data : (data ? [data] : []);
+      const organisations = raw.map(normaliseOrganisation);
       return {
         data: { data: organisations },
         message: response.data.message || 'Organisations retrieved successfully',
@@ -82,7 +89,7 @@ export async function createOrganisation(
 
     if (response.data.statusCode === 200 || response.data.statusCode === 201) {
       return {
-        data: response.data.data,
+        data: response.data.data ? normaliseOrganisation(response.data.data) : undefined,
         message: response.data.message || 'Organisation created successfully',
       };
     }
@@ -114,7 +121,7 @@ export async function updateOrganisation(
 
     if (response.data.statusCode === 200 || response.data.statusCode === 201) {
       return {
-        data: response.data.data,
+        data: response.data.data ? normaliseOrganisation(response.data.data) : undefined,
         message: response.data.message || 'Organisation updated successfully',
       };
     }

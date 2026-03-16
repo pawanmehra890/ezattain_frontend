@@ -11,6 +11,7 @@ export interface LoginUser {
   shelterCode?: string;
   shelterId?: string;
   shelterName?: string;
+  customRole?: string;
 }
 
 export interface LoginResponseData {
@@ -33,5 +34,8 @@ export interface AuthUser {
   shelterCode?: string;
   shelterId?: string;
   shelterName?: string;
+  // team_member specific
+  customRole?: string;          // Role name e.g. "Manager"
+  permissions?: Record<string, { add: boolean; view: boolean; edit: boolean; delete: boolean }>;
 }
 

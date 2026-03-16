@@ -131,7 +131,7 @@ export function Features() {
                 >
                   <feature.icon className="w-7 h-7 text-white" />
                 </div>
-                <h3 className="text-lg font-bold text-card-foreground mb-2 group-hover:text-primary transition-colors">
+                <h3 className="text-lg font-bold text-card-foreground mb-2 group-hover:text-primary transition-colors cursor-pointer">
                   {feature.title}
                 </h3>
                 <p className="text-muted-foreground text-sm leading-relaxed">
