@@ -183,6 +183,12 @@ export const navigationItems: NavItem[] = [
         roles: ['admin', 'team_member'],
     },
     {
+        label: 'Organisations',
+        path: routes.organisations,
+        icon: 'tag',
+        roles: ['admin'],
+    },
+    {
         label: 'Employees',
         path: routes.employees,
         icon: 'users',
