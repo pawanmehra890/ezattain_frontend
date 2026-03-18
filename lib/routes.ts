@@ -177,16 +177,16 @@ export const navigationItems: NavItem[] = [
         icon: 'grid',
     },
     {
-        label: 'Facilities',
-        path: routes.shelters,
-        icon: 'building',
-        roles: ['admin', 'team_member'],
-    },
-    {
         label: 'Organisations',
         path: routes.organisations,
         icon: 'tag',
         roles: ['admin'],
+    },
+    {
+        label: 'Facilities',
+        path: routes.shelters,
+        icon: 'building',
+        roles: ['admin', 'team_member'],
     },
     {
         label: 'Employees',
