@@ -50,14 +50,16 @@ export default function OTPVerifyScreen({
         }
     };
 
-    const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>, index: number) => {
         e.preventDefault();
         const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
         if (!pasted) return;
         const newOtp = [...otp];
-        pasted.split('').forEach((char, i) => { newOtp[i] = char; });
+        pasted.split('').forEach((char, i) => {
+            if (index + i < 6) newOtp[index + i] = char;
+        });
         setOtp(newOtp);
-        const nextIndex = Math.min(pasted.length, 5);
+        const nextIndex = Math.min(index + pasted.length, 5);
         document.getElementById(`${inputIdPrefix}-${nextIndex}`)?.focus();
     };
 
@@ -82,7 +84,7 @@ export default function OTPVerifyScreen({
                             value={digit}
                             onChange={(e) => handleOtpChange(index, e.target.value)}
                             onKeyDown={(e) => handleOtpKeyDown(index, e)}
-                            onPaste={handlePaste}
+                            onPaste={(e) => handlePaste(e, index)}
                             className="w-12 h-14 text-xl font-bold border-2 border-input rounded-lg text-center text-foreground bg-card focus:border-primary focus:ring-2 focus:ring-primary outline-none transition-all"
                         />
                     ))}
