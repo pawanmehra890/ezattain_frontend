@@ -9,11 +9,13 @@ import {
   updateEmployeePassword,
   updateEmployee,
   deleteEmployee,
+  assignEmployeeRole,
   type Employee,
   type CreateEmployeeRequest,
   type UpdateEmployeePasswordRequest,
   type UpdateEmployeeRequest,
 } from '@/lib/api/employees';
+import { getRoles, type Role } from '@/lib/api/roles';
 import { getShelters, getCurrentShelter, getShelterById, type Shelter } from '@/lib/api/shelters';
 import { getDepartments as getDepartmentsApi, syncDepartments, type Department as DepartmentApi } from '@/lib/api/departments';
 import { formatDateMDY } from '@/lib/utils/date';
@@ -24,7 +26,6 @@ import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import Modal from '@/components/Modal';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
-import { navigationItems } from '@/lib/routes';
 import Pagination from '@/components/Pagination';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -90,21 +91,12 @@ export default function EmployeesPage() {
   const [addName, setAddName] = useState({ first: '', last: '' });
   const [updateName, setUpdateName] = useState({ first: '', last: '' });
 
-  // Design-only: per-employee route visibility (UI only for now)
-  const [isPermissionsModalOpen, setIsPermissionsModalOpen] = useState(false);
-  const [permissionsEmployee, setPermissionsEmployee] = useState<Employee | null>(null);
-  const [selectedRoutes, setSelectedRoutes] = useState<string[]>([]);
-
-  // Flattened list of routes from navigation config for checkbox UI
-  const routeOptions = navigationItems.flatMap((item) => {
-    const base = [{ label: item.label, path: item.path }].filter((r) => r.path !== '#');
-    const children =
-      item.children?.map((child) => ({
-        label: `${item.label} › ${child.label}`,
-        path: child.path,
-      })) ?? [];
-    return [...base, ...children];
-  });
+  // Assign Role modal
+  const [isAssignRoleOpen, setIsAssignRoleOpen] = useState(false);
+  const [assignRoleEmployee, setAssignRoleEmployee] = useState<Employee | null>(null);
+  const [assignRoleValue, setAssignRoleValue] = useState<string>('');
+  const [isAssigningRole, setIsAssigningRole] = useState(false);
+  const [roles, setRoles] = useState<Role[]>([]);
 
   const [formData, setFormData] = useState<CreateEmployeeRequest>({
     fullName: '',
@@ -175,6 +167,8 @@ export default function EmployeesPage() {
       if (user?.role === 'admin') {
         await fetchShelters();
       }
+      // Fetch roles for assign-role modal (shelter and admin)
+      await fetchRoles();
       // Fetch employees once after all initialization is complete (active tab by default)
       await fetchEmployees({ isDeleted: false });
       setIsInitializing(false);
@@ -182,6 +176,16 @@ export default function EmployeesPage() {
     initializeData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.role]);
+
+  const fetchRoles = async () => {
+    try {
+      const data = await getRoles();
+      setRoles(Array.isArray(data) ? data : []);
+    } catch (err) {
+      // non-fatal — roles dropdown will just be empty
+      console.error('Failed to load roles:', err);
+    }
+  };
 
   // Fetch employees when search query, shelter, department, or tab changes (with debounce for search)
   // Only run after initialization is complete
@@ -489,23 +493,43 @@ export default function EmployeesPage() {
     }
   };
 
-  const handleOpenPermissionsModal = (employee: Employee) => {
-    // For now we only focus on UI design: start with all routes unchecked
-    setPermissionsEmployee(employee);
-    setSelectedRoutes([]);
-    setIsPermissionsModalOpen(true);
+  const handleOpenAssignRole = (employee: Employee) => {
+    setAssignRoleEmployee(employee);
+    setAssignRoleValue(employee.customRole ?? '');
+    setIsAssignRoleOpen(true);
   };
 
-  const handleClosePermissionsModal = () => {
-    setIsPermissionsModalOpen(false);
-    setPermissionsEmployee(null);
-    setSelectedRoutes([]);
+  const handleCloseAssignRole = () => {
+    setIsAssignRoleOpen(false);
+    setAssignRoleEmployee(null);
+    setAssignRoleValue('');
   };
 
-  const handleToggleRoute = (path: string) => {
-    setSelectedRoutes((prev) =>
-      prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path]
-    );
+  const handleSaveAssignRole = async () => {
+    if (!assignRoleEmployee) return;
+    setIsAssigningRole(true);
+    try {
+      const result = await assignEmployeeRole(
+        assignRoleEmployee._id,
+        assignRoleValue || null,
+      );
+      if (result.error) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(assignRoleValue ? `Role "${assignRoleValue}" assigned successfully` : 'Role removed successfully');
+      handleCloseAssignRole();
+      await fetchEmployees({
+        shelterId: selectedShelterId || undefined,
+        departmentId: selectedDepartmentId ? Number(selectedDepartmentId) : undefined,
+        search: searchQuery || undefined,
+        isDeleted: activeTab === 'deleted',
+      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to assign role');
+    } finally {
+      setIsAssigningRole(false);
+    }
   };
 
   const handleDeleteEmployee = async (employee: Employee) => {
@@ -932,6 +956,9 @@ export default function EmployeesPage() {
                 <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                   Department
                 </th>
+                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
+                  Role
+                </th>
                 {user?.role === 'admin' && (
                   <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
                     Facility
@@ -948,7 +975,7 @@ export default function EmployeesPage() {
             <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
               {isLoading ? (
                 <tr>
-                  <td colSpan={user?.role === 'admin' ? 8 : 7} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                  <td colSpan={user?.role === 'admin' ? 9 : 8} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                     <svg className="animate-spin h-8 w-8 mx-auto mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -958,7 +985,7 @@ export default function EmployeesPage() {
                 </tr>
               ) : employees.length === 0 ? (
                 <tr>
-                  <td colSpan={user?.role === 'admin' ? 8 : 7} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                  <td colSpan={user?.role === 'admin' ? 9 : 8} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                     No employees found
                   </td>
                 </tr>
@@ -981,6 +1008,15 @@ export default function EmployeesPage() {
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                       {employee.departmentName}
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap text-sm">
+                      {employee.customRole ? (
+                        <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300">
+                          {employee.customRole}
+                        </span>
+                      ) : (
+                        <span className="text-gray-400 dark:text-gray-500 text-xs italic">No role</span>
+                      )}
                     </td>
                     {user?.role === 'admin' && (
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
@@ -1041,9 +1077,9 @@ export default function EmployeesPage() {
 
                         {permissions.canUpdateEmployee && (
                           <button
-                            onClick={() => handleOpenPermissionsModal(employee)}
+                            onClick={() => handleOpenAssignRole(employee)}
                             className="text-purple-600 dark:text-purple-400 hover:text-purple-800 dark:hover:text-purple-600"
-                            title="Manage Permissions"
+                            title="Assign Role"
                           >
                             <svg
                               className="w-5 h-5"
@@ -1055,7 +1091,7 @@ export default function EmployeesPage() {
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
                                 strokeWidth={2}
-                                d="M12 11c1.657 0 3-1.343 3-3S13.657 5 12 5 9 6.343 9 8s1.343 3 3 3zm0 2c-2.21 0-4 1.343-4 3v1h8v-1c0-1.657-1.79-3-4-3z"
+                                d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
                               />
                             </svg>
                           </button>
@@ -1674,60 +1710,74 @@ export default function EmployeesPage() {
         </form>
       </Modal>
 
-      {/* Design-only: Route Permissions Modal */}
+      {/* Assign Role Modal */}
       <Modal
-        isOpen={isPermissionsModalOpen}
-        onClose={handleClosePermissionsModal}
-        title={
-          permissionsEmployee
-            ? `Manage Permissions - ${permissionsEmployee.fullName}`
-            : 'Manage Permissions'
+        isOpen={isAssignRoleOpen}
+        onClose={handleCloseAssignRole}
+        title={assignRoleEmployee ? `Assign Role — ${assignRoleEmployee.fullName}` : 'Assign Role'}
+        description="Select a role to assign to this employee, or clear to remove their current role."
+        maxWidth="md"
+        accent="blue"
+        footer={
+          <div className="flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={handleCloseAssignRole}
+              disabled={isAssigningRole}
+              className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveAssignRole}
+              disabled={isAssigningRole}
+              className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors disabled:opacity-50 shadow-sm"
+            >
+              {isAssigningRole && (
+                <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                </svg>
+              )}
+              {isAssigningRole ? 'Saving…' : 'Save Role'}
+            </button>
+          </div>
         }
-        description="Choose which pages this employee can see. (Design only, not yet connected to backend.)"
       >
         <div className="space-y-4">
-          <div className="max-h-80 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-md p-3 bg-gray-50 dark:bg-gray-900">
-            {routeOptions.map((route) => (
-              <label
-                key={route.path}
-                className="flex items-center justify-between gap-3 py-2 px-2 rounded hover:bg-white dark:hover:bg-gray-800"
-              >
-                <div className="flex flex-col">
-                  <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
-                    {route.label}
-                  </span>
-                  <span className="text-xs text-gray-500 dark:text-gray-400">
-                    {route.path}
-                  </span>
-                </div>
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                  checked={selectedRoutes.includes(route.path)}
-                  onChange={() => handleToggleRoute(route.path)}
-                />
-              </label>
-            ))}
-          </div>
+          {/* Current role badge */}
+          {assignRoleEmployee?.customRole && (
+            <div className="flex items-center gap-2 p-3 bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800 rounded-lg">
+              <svg className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+              </svg>
+              <span className="text-sm text-purple-700 dark:text-purple-300">
+                Current role: <span className="font-semibold">{assignRoleEmployee.customRole}</span>
+              </span>
+            </div>
+          )}
 
-          <div className="flex justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={handleClosePermissionsModal}
-              className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer"
+          {/* Role dropdown */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Role
+            </label>
+            <select
+              value={assignRoleValue}
+              onChange={(e) => setAssignRoleValue(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition"
             >
-              Close
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                toast.success('Permissions updated (design only)');
-                handleClosePermissionsModal();
-              }}
-              className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-md transition-colors cursor-pointer"
-            >
-              Save
-            </button>
+              <option value="">— No role (remove) —</option>
+              {roles.map((r) => (
+                <option key={r.id} value={r.name}>{r.name}</option>
+              ))}
+            </select>
+            {roles.length === 0 && (
+              <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                No roles found. Create roles in Roles &amp; Permissions first.
+              </p>
+            )}
           </div>
         </div>
       </Modal>

@@ -258,10 +258,10 @@ export function getPermissions(user: AuthUser | null): Permissions {
     canDeleteAnnouncement:       role === 'admin' || role === 'shelter' || role === 'staff',
 
     // Roles & Permissions
-    canManageRoles:              role === 'admin',
-    canAddRole:                  role === 'admin',
-    canEditRole:                 role === 'admin',
-    canDeleteRole:               role === 'admin',
+    canManageRoles:              role === 'admin' || role === 'shelter',
+    canAddRole:                  role === 'admin' || role === 'shelter',
+    canEditRole:                 role === 'admin' || role === 'shelter',
+    canDeleteRole:               role === 'admin' || role === 'shelter',
 
     // Logos
     canManageLogos:              role === 'admin' || role === 'shelter',

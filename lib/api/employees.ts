@@ -22,6 +22,7 @@ export interface Employee {
     } | string;
     status: string;
     role?: string;
+    customRole?: string;
     isActive?: boolean;
     isDeleted?: boolean;
     sex?: number; // 0 or 1
@@ -84,6 +85,10 @@ export interface UpdateEmployeeRequest {
     status: string;
     isActive?: boolean;
     password?: string; // Optional - only update if provided
+}
+
+export interface AssignEmployeeRoleRequest {
+  customRole: string | null;
 }
 
 export interface ActiveEmployeeEmail {
@@ -370,4 +375,30 @@ export async function getMe(): Promise<ApiResponse<Employee>> {
                 'Failed to fetch employee details',
         };
     }
+}
+
+/**
+ * Assign (or remove) a role for an employee
+ */
+export async function assignEmployeeRole(
+  employeeId: string,
+  customRole: string | null,
+): Promise<ApiResponse<{ message: string; employee: Employee }>> {
+  try {
+    const response = await axiosInstance.patch(
+      `/employees/${employeeId}/assign-role`,
+      { customRole },
+    );
+    const payload = response.data?.data ?? response.data;
+    return { data: payload };
+  } catch (error) {
+    const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+    return {
+      error:
+        axiosError.response?.data?.message ||
+        axiosError.response?.data?.error ||
+        axiosError.message ||
+        'Failed to assign role',
+    };
+  }
 }
