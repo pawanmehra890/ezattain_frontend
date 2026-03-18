@@ -41,6 +41,7 @@ export interface CreateEmployeeRequest {
     status: string;
     sex?: number; // 0 or 1
     password: string;
+    customRole?: string;
 }
 
 export interface EmployeeApiResponse {

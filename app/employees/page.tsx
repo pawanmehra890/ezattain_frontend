@@ -106,6 +106,7 @@ export default function EmployeesPage() {
     status: 'active', // Keep for API but not shown in form
     sex: 0,
     password: '',
+    customRole: '',
   });
 
   // fetchEmployees must be defined before the useEffects that call it
@@ -288,9 +289,10 @@ export default function EmployeesPage() {
       email: '',
       phone: '',
       department: '',
-      status: 'active', // Keep for API but not shown in form
+      status: 'active',
       sex: 0,
       password: '',
+      customRole: '',
     });
     setAddName({ first: '', last: '' });
     setAddPasswordValidation(null);
@@ -322,7 +324,8 @@ export default function EmployeesPage() {
 
       const response = await createEmployee({
         ...formData,
-        phone: formData.phone, // Send without dashes
+        phone: formData.phone,
+        customRole: formData.customRole || undefined,
       });
       if (response.error) {
         toast.error(response.error);
@@ -1289,6 +1292,28 @@ export default function EmployeesPage() {
               </select>
             </div>
           </div>
+
+          {/* ── Section: Role Assignment (team_member/shelter with role permissions) ── */}
+          {permissions.canManageRoles && roles.length > 0 && (
+            <>
+              <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Role Assignment</p>
+              <div className="mb-5">
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  Assign Role <span className="text-gray-400 text-xs font-normal">(optional)</span>
+                </label>
+                <select
+                  value={formData.customRole ?? ''}
+                  onChange={(e) => setFormData({ ...formData, customRole: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                >
+                  <option value="">No role assigned</option>
+                  {roles.map((role) => (
+                    <option key={role.id} value={role.name}>{role.name}</option>
+                  ))}
+                </select>
+              </div>
+            </>
+          )}
 
           {/* ── Section: Security ── */}
           <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Security</p>
