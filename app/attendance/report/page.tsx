@@ -12,6 +12,8 @@ import {
   type GetMonthlyReportParams,
 } from '@/lib/api/reports';
 import { getDepartments } from '@/lib/api/departments';
+import { useAuth } from '@/contexts/AuthContext';
+import { getPermissions } from '@/lib/permissions';
 import Link from 'next/link';
 import Pagination from '@/components/Pagination';
 import toast from 'react-hot-toast';
@@ -19,6 +21,8 @@ import toast from 'react-hot-toast';
 type TabType = 'daily' | 'monthly';
 
 export default function AttendanceReportPage() {
+  const { user } = useAuth();
+  const permissions = getPermissions(user);
   const [activeTab, setActiveTab] = useState<TabType>('daily');
 
   // Daily Report States
@@ -288,6 +292,14 @@ export default function AttendanceReportPage() {
       setMonthlySyncing(false);
     }
   };
+
+  if (!permissions.canViewAttendanceReport) {
+    return (
+      <div className="text-center py-8">
+        <p className="text-gray-600 dark:text-gray-400">You don&apos;t have permission to access this page.</p>
+      </div>
+    );
+  }
 
   return (
     <div>

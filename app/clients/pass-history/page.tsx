@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { useAuth } from '@/contexts/AuthContext';
+import { getPermissions } from '@/lib/permissions';
 import { getAllClients, type ExtendedClient } from '@/lib/api/clients';
 import { getPassesByClient, type PassRecord } from '@/lib/api/passes';
 import moment from 'moment';
@@ -11,6 +12,7 @@ type FilterStatus = 'all' | 'active' | 'expired';
 
 export default function PassHistoryPage() {
   const { user } = useAuth();
+  const permissions = getPermissions(user);
   const [clients, setClients] = useState<ExtendedClient[]>([]);
   const [selectedClientId, setSelectedClientId] = useState<string>('');
   const [passes, setPasses] = useState<PassRecord[]>([]);
@@ -85,6 +87,14 @@ export default function PassHistoryPage() {
 
   const formatDate = (iso: string) =>
     iso ? moment(iso).format('MM/DD/YYYY') : '—';
+
+  if (!permissions.canViewClients) {
+    return (
+      <div className="text-center py-8">
+        <p className="text-gray-600 dark:text-gray-400">You don&apos;t have permission to access this page.</p>
+      </div>
+    );
+  }
 
   return (
     <div>

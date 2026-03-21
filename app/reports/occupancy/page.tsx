@@ -3,9 +3,13 @@
 import { Download, Building2, BedDouble, Users, TrendingUp, AlertTriangle } from "lucide-react";
 import { useState, useEffect } from "react";
 import { getOccupancyReport, type OccupancyReportData, type ShelterBreakdown } from "@/lib/api/dashboard";
+import { useAuth } from "@/contexts/AuthContext";
+import { getPermissions } from "@/lib/permissions";
 import toast from "react-hot-toast";
 
 const OccupancyReport = () => {
+    const { user } = useAuth();
+    const permissions = getPermissions(user);
     const [selectedShelter, setSelectedShelter] = useState("all");
     const [selectedPeriod, setSelectedPeriod] = useState("month");
     const [data, setData] = useState<OccupancyReportData | null>(null);
@@ -30,6 +34,14 @@ const OccupancyReport = () => {
             setIsLoading(false);
         }
     };
+
+    if (!permissions.canViewOccupancyReport) {
+        return (
+            <div className="text-center py-8">
+                <p className="text-gray-600 dark:text-gray-400">You don&apos;t have permission to access this page.</p>
+            </div>
+        );
+    }
 
     if (isLoading && !data) {
         return (

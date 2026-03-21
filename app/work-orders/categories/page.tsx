@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import Modal from '@/components/Modal';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useAuth } from '@/contexts/AuthContext';
+import { getPermissions } from '@/lib/permissions';
 import {
     getWorkOrderCategories,
     createWorkOrderCategory,
@@ -17,6 +18,7 @@ import {
 
 export default function WorkOrderCategoriesPage() {
     const { user } = useAuth();
+    const permissions = getPermissions(user);
     const [categories, setCategories] = useState<WorkOrderCategory[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -27,6 +29,8 @@ export default function WorkOrderCategoriesPage() {
     const [isDeleting, setIsDeleting] = useState(false);
 
     const isShelter = user?.role === 'shelter';
+    // Allow shelter users AND team_members with work order edit/add permissions
+    const canAccess = isShelter || permissions.canAddWorkOrder || permissions.canEditWorkOrder;
 
     const [formData, setFormData] = useState<CreateWorkOrderCategoryRequest>({
         name: '',
@@ -35,10 +39,10 @@ export default function WorkOrderCategoriesPage() {
     });
 
     useEffect(() => {
-        if (isShelter) {
+        if (canAccess) {
             fetchCategories();
         }
-    }, [isShelter]);
+    }, [canAccess]);
 
     const fetchCategories = async () => {
         setIsLoading(true);
@@ -193,7 +197,7 @@ export default function WorkOrderCategoriesPage() {
         }
     };
 
-    if (!isShelter) {
+    if (!canAccess) {
         return (
             <div className="text-center py-8">
                 <p className="text-gray-600 dark:text-gray-400">You don't have permission to access this page.</p>

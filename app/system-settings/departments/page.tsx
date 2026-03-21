@@ -2,9 +2,13 @@
 
 import React, { useState, useEffect } from 'react';
 import { getDepartments, syncDepartments, type Department, type GetDepartmentsParams } from '@/lib/api/departments';
+import { useAuth } from '@/contexts/AuthContext';
+import { getPermissions } from '@/lib/permissions';
 import toast from 'react-hot-toast';
 
 export default function DepartmentsPage() {
+    const { user } = useAuth();
+    const permissions = getPermissions(user);
     const [departments, setDepartments] = useState<Department[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -153,6 +157,14 @@ export default function DepartmentsPage() {
 
     // Reset serial counter before each render
     serialCounterRef.current = 0;
+
+    if (!permissions.canManageDepartments) {
+        return (
+            <div className="text-center py-8">
+                <p className="text-gray-600 dark:text-gray-400">You don&apos;t have permission to access this page.</p>
+            </div>
+        );
+    }
 
     return (
         <div>

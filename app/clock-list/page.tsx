@@ -18,9 +18,11 @@ import 'react-datepicker/dist/react-datepicker.css';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { useAuth } from '@/contexts/AuthContext';
+import { getPermissions } from '@/lib/permissions';
 
 export default function ClockListPage() {
     const { user } = useAuth();
+    const permissions = getPermissions(user);
     const [records, setRecords] = useState<AttendanceRecord[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [isExportingPDF, setIsExportingPDF] = useState(false);
@@ -995,6 +997,14 @@ export default function ClockListPage() {
         }
     };
 
+    if (!permissions.canViewClockList) {
+        return (
+            <div className="text-center py-8">
+                <p className="text-gray-600 dark:text-gray-400">You don&apos;t have permission to access this page.</p>
+            </div>
+        );
+    }
+
     return (
         <div>
             <div className="mb-6 flex items-center justify-between">
@@ -1017,7 +1027,7 @@ export default function ClockListPage() {
                         </div>
                     )} */}
                     {
-                        user?.role !== 'admin' && (
+                        permissions.canManualPunch && (
                             <button
                                 onClick={handleOpenAddPunchModal}
                                 className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"

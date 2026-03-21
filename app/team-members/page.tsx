@@ -34,7 +34,7 @@ const TrashIcon = () => (
 );
 
 export default function TeamMembersPage() {
-  useAuth();
+  const { user } = useAuth();
 
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
@@ -170,6 +170,14 @@ export default function TeamMembersPage() {
   };
 
   // ── Render ─────────────────────────────────────────────────────────────────
+  if (user?.role !== 'admin') {
+    return (
+      <div className="text-center py-8">
+        <p className="text-gray-600 dark:text-gray-400">You don&apos;t have permission to access this page.</p>
+      </div>
+    );
+  }
+
   return (
     <div>
       {/* Header */}

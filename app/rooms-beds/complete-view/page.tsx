@@ -7,6 +7,7 @@ import { getCompleteRoomsData, type CompleteRoomsData, type CompleteRoom, type C
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import { getMe } from '@/lib/api/employees';
 import { useAuth } from '@/contexts/AuthContext';
+import { getPermissions } from '@/lib/permissions';
 import Pagination from '@/components/Pagination';
 import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
 import moment from 'moment';
@@ -16,6 +17,7 @@ import autoTable from 'jspdf-autotable';
 export default function CompleteRoomsViewPage() {
     const router = useRouter();
     const { user } = useAuth();
+    const permissions = getPermissions(user);
     const [data, setData] = useState<CompleteRoomsData | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [isExportingPDF, setIsExportingPDF] = useState(false);
@@ -438,6 +440,14 @@ export default function CompleteRoomsViewPage() {
             setIsExportingPDF(false);
         }
     };
+
+    if (!permissions.canViewRooms) {
+        return (
+            <div className="text-center py-8">
+                <p className="text-gray-600 dark:text-gray-400">You don&apos;t have permission to access this page.</p>
+            </div>
+        );
+    }
 
     return (
         <div>

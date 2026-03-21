@@ -2,10 +2,14 @@
 
 import { useState, useEffect } from 'react';
 import { getLeaveRecords, syncLeaveRecords, type LeaveRecord, type GetLeaveRecordsParams } from '@/lib/api/leaveRecords';
+import { useAuth } from '@/contexts/AuthContext';
+import { getPermissions } from '@/lib/permissions';
 import Pagination from '@/components/Pagination';
 import toast from 'react-hot-toast';
 
 export default function LeaveManagementPage() {
+  const { user } = useAuth();
+  const permissions = getPermissions(user);
   const [records, setRecords] = useState<LeaveRecord[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -193,6 +197,14 @@ export default function LeaveManagementPage() {
   };
 
   const totalPages = Math.ceil(totalRecords / pageSize);
+
+  if (!permissions.canViewAttendance) {
+    return (
+      <div className="text-center py-8">
+        <p className="text-gray-600 dark:text-gray-400">You don&apos;t have permission to access this page.</p>
+      </div>
+    );
+  }
 
   return (
     <div>

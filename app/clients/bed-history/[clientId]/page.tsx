@@ -4,11 +4,15 @@ import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { getBedHistory, type BedHistoryEntry } from '@/lib/api/clients';
+import { useAuth } from '@/contexts/AuthContext';
+import { getPermissions } from '@/lib/permissions';
 import moment from 'moment';
 
 export default function BedHistoryPage() {
   const params = useParams();
   const router = useRouter();
+  const { user } = useAuth();
+  const permissions = getPermissions(user);
   const enrollId = params?.clientId as string; // Using clientId from URL but it's actually enrollId
   const [bedHistory, setBedHistory] = useState<BedHistoryEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -55,6 +59,14 @@ export default function BedHistoryPage() {
       setIsLoading(false);
     }
   };
+
+  if (!permissions.canViewClients) {
+    return (
+      <div className="text-center py-8">
+        <p className="text-gray-600 dark:text-gray-400">You don&apos;t have permission to access this page.</p>
+      </div>
+    );
+  }
 
   return (
     <div>

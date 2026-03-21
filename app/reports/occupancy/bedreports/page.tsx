@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 import { getCompleteRoomsData, type CompleteRoomsData, type CompleteRoom, type CompleteRoomBed, type AssignmentHistoryEntry } from '@/lib/api/rooms';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
 import { useAuth } from '@/contexts/AuthContext';
+import { getPermissions } from '@/lib/permissions';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import toast from 'react-hot-toast';
 import moment from 'moment';
@@ -13,6 +14,7 @@ import autoTable from 'jspdf-autotable';
 
 const BedsReport = () => {
     const { user } = useAuth();
+    const permissions = getPermissions(user);
     const [data, setData] = useState<CompleteRoomsData | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [shelters, setShelters] = useState<Shelter[]>([]);
@@ -243,6 +245,14 @@ const BedsReport = () => {
             toast.error('Failed to export PDF', { id: 'pdf-export' });
         }
     };
+
+    if (!permissions.canViewBedsReport) {
+        return (
+            <div className="text-center py-8">
+                <p className="text-gray-600 dark:text-gray-400">You don&apos;t have permission to access this page.</p>
+            </div>
+        );
+    }
 
     if (isLoading && !data) {
         return (

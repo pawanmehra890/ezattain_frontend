@@ -1,6 +1,8 @@
 'use client';
 
 import { filterNumbersFromName } from '@/lib/utils/nameValidation';
+import { useAuth } from '@/contexts/AuthContext';
+import { getPermissions } from '@/lib/permissions';
 
 import { useState, useMemo } from 'react';
 
@@ -86,6 +88,8 @@ const initialMealEntries: MealEntry[] = [
 ];
 
 export default function MealsRosterPage() {
+    const { user } = useAuth();
+    const permissions = getPermissions(user);
     const [selectedDate, setSelectedDate] = useState(new Date('2025-12-17'));
     const [mealEntries, setMealEntries] = useState<MealEntry[]>(initialMealEntries);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -240,6 +244,14 @@ export default function MealsRosterPage() {
             setMealEntries(mealEntries.filter((e) => e.id !== entryId));
         }
     };
+
+    if (!permissions.canViewClients) {
+        return (
+            <div className="text-center py-8">
+                <p className="text-gray-600 dark:text-gray-400">You don&apos;t have permission to access this page.</p>
+            </div>
+        );
+    }
 
     return (
         <div>

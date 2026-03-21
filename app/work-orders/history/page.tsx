@@ -4,10 +4,14 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { getAllWorkOrderHistory, type WorkOrderHistory } from '@/lib/api/workOrders';
+import { useAuth } from '@/contexts/AuthContext';
+import { getPermissions } from '@/lib/permissions';
 import moment from 'moment';
 
 export default function AllWorkOrderHistoryPage() {
     const router = useRouter();
+    const { user } = useAuth();
+    const permissions = getPermissions(user);
     const [historyEntries, setHistoryEntries] = useState<WorkOrderHistory[]>([]);
     const [isLoading, setIsLoading] = useState(true);
 
@@ -59,6 +63,14 @@ export default function AllWorkOrderHistoryPage() {
     const handleWorkOrderClick = (workOrderId: string) => {
         router.push(`/work-orders/history/${workOrderId}`);
     };
+
+    if (!permissions.canViewWorkOrders) {
+        return (
+            <div className="text-center py-8">
+                <p className="text-gray-600 dark:text-gray-400">You don&apos;t have permission to access this page.</p>
+            </div>
+        );
+    }
 
     return (
         <div className="">

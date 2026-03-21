@@ -4,11 +4,15 @@ import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { getWorkOrderHistory, getWorkOrderById, type WorkOrderHistory, type WorkOrder } from '@/lib/api/workOrders';
+import { useAuth } from '@/contexts/AuthContext';
+import { getPermissions } from '@/lib/permissions';
 import moment from 'moment';
 
 export default function WorkOrderHistoryPage() {
     const params = useParams();
     const router = useRouter();
+    const { user } = useAuth();
+    const permissions = getPermissions(user);
     const workOrderId = params?.workOrderId as string;
     const [historyEntries, setHistoryEntries] = useState<WorkOrderHistory[]>([]);
     const [workOrder, setWorkOrder] = useState<WorkOrder | null>(null);
@@ -84,6 +88,14 @@ export default function WorkOrderHistoryPage() {
         if (wo.bedNo) parts.push(`Bed ${wo.bedNo}`);
         return parts.length ? parts.join(', ') : '-';
     };
+
+    if (!permissions.canViewWorkOrders) {
+        return (
+            <div className="text-center py-8">
+                <p className="text-gray-600 dark:text-gray-400">You don&apos;t have permission to access this page.</p>
+            </div>
+        );
+    }
 
     return (
         <div>

@@ -2,9 +2,11 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
 
 export default function CheckOutPage() {
   const router = useRouter();
+  useAuth(); // Ensure auth context is loaded; ProtectedRoute in layout handles redirect if unauthenticated
 
   useEffect(() => {
     // Redirect to check-in page which has both check-in and check-out functionality

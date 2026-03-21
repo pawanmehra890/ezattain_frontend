@@ -5,8 +5,12 @@ import toast from 'react-hot-toast';
 import { getRooms, type Room } from '@/lib/api/rooms';
 import { getRoomBeds, getBedUser, checkIn, checkOut, type BedUser } from '@/lib/api/checkInOut';
 import ConfirmationModal from '@/components/ConfirmationModal';
+import { useAuth } from '@/contexts/AuthContext';
+import { getPermissions } from '@/lib/permissions';
 
 export default function CheckInPage() {
+  const { user } = useAuth();
+  const permissions = getPermissions(user);
   const [actionType, setActionType] = useState<'check-in' | 'check-out'>('check-in'); // Keep internal as check-in/check-out for API
   const [rooms, setRooms] = useState<Room[]>([]);
   const [selectedRoom, setSelectedRoom] = useState<string>('');
@@ -242,6 +246,14 @@ export default function CheckInPage() {
       }
     }
   };
+
+  if (!permissions.canCheckInOut) {
+    return (
+      <div className="text-center py-8">
+        <p className="text-gray-600 dark:text-gray-400">You don&apos;t have permission to access this page.</p>
+      </div>
+    );
+  }
 
   return (
     <div>

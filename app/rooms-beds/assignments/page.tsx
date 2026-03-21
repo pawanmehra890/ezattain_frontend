@@ -5,10 +5,14 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { getRoomsWithAssignments, unassignBed, getAllBedAssignments, type RoomWithAssignments } from '@/lib/api/rooms';
 import ConfirmationModal from '@/components/ConfirmationModal';
+import { useAuth } from '@/contexts/AuthContext';
+import { getPermissions } from '@/lib/permissions';
 
 export default function BedAssignmentsPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { user } = useAuth();
+  const permissions = getPermissions(user);
   const roomId = searchParams.get('roomId');
   const [rooms, setRooms] = useState<RoomWithAssignments[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -143,6 +147,14 @@ export default function BedAssignmentsPage() {
       </span>
     );
   };
+
+  if (!permissions.canViewRooms) {
+    return (
+      <div className="text-center py-8">
+        <p className="text-gray-600 dark:text-gray-400">You don&apos;t have permission to access this page.</p>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -310,7 +322,7 @@ export default function BedAssignmentsPage() {
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                      {bed.assignedUserId || bed.status === 'occupied' ? (
+                      {(bed.assignedUserId || bed.status === 'occupied') && permissions.canManageRooms ? (
                         <button
                           onClick={() => handleUnassignBedClick(bed.roomId, bed.bedNumber)}
                           className="text-orange-600 dark:text-orange-400 hover:text-orange-800 dark:hover:text-orange-600"
