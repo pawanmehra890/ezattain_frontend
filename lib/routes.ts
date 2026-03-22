@@ -40,6 +40,7 @@ export const routes = {
     curfewLateComing: '/attendance/curfew',
     rolesPermissions: '/roles-permissions',
     teamMembers: '/team-members',
+    memberPlans: '/member-plans',
 } as const;
 
 // Navigation menu structure
@@ -204,6 +205,12 @@ export const navigationItems: NavItem[] = [
         label: 'Team Members',
         path: routes.teamMembers,
         icon: 'users',
+        roles: ['admin'],
+    },
+    {
+        label: 'Member Plans',
+        path: routes.memberPlans,
+        icon: 'credit-card',
         roles: ['admin'],
     },
     {
