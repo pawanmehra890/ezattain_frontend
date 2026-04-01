@@ -5,6 +5,7 @@ import type { AxiosError } from 'axios';
 import { API_CONFIG } from '@/lib/config';
 import axiosInstance from '@/lib/api/interceptor';
 import { getShelterLogo } from '@/lib/api/logos';
+import { getShelterProfile } from '@/lib/api/profile';
 import { verifyLoginOTP } from '@/lib/api/auth';
 import type { LoginRequest, LoginResponse, AuthUser } from '@/types/auth';
 
@@ -76,6 +77,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                                 }
                             });
                         }
+
+                        // If shelter user is missing dhsid (stale session), backfill from /shelters/me
+                        if (parsedUser.role === 'shelter' && !parsedUser.dhsid) {
+                            getShelterProfile().then((profile) => {
+                                if (profile?.dhsid) {
+                                    const updated = { ...parsedUser, dhsid: profile.dhsid };
+                                    setUser(updated);
+                                    localStorage.setItem('user', JSON.stringify(updated));
+                                }
+                            }).catch(() => { /* non-critical — silently ignore */ });
+                        }
                     } catch (parseError) {
                         console.error('Failed to parse user data from localStorage:', parseError);
                         localStorage.removeItem('isAuthenticated');
@@ -130,6 +142,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     shelterCode: apiUser.shelterCode,
                     shelterId: apiUser.shelterId,
                     shelterName: apiUser.shelterName,
+                    dhsid: (apiUser as any).dhsid,
                     customRole: apiUser.customRole,
                 };
 
@@ -238,6 +251,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 shelterCode: apiUser.shelterCode,
                 shelterId: apiUser.shelterId,
                 shelterName: apiUser.shelterName,
+                dhsid: (apiUser as any).dhsid,
                 customRole: (apiUser as any).customRole,
             };
 
@@ -324,6 +338,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             shelterCode: apiUser.shelterCode,
             shelterId: apiUser.shelterId,
             shelterName: apiUser.shelterName,
+            dhsid: apiUser.dhsid,
             customRole: apiUser.customRole,
         };
 

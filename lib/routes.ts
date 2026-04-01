@@ -41,6 +41,7 @@ export const routes = {
     rolesPermissions: '/roles-permissions',
     teamMembers: '/team-members',
     memberPlans: '/member-plans',
+    logs: '/logs',
 } as const;
 
 // Navigation menu structure
@@ -211,6 +212,12 @@ export const navigationItems: NavItem[] = [
         label: 'Member Plans',
         path: routes.memberPlans,
         icon: 'credit-card',
+        roles: ['admin'],
+    },
+    {
+        label: 'Logs',
+        path: routes.logs,
+        icon: 'file-text',
         roles: ['admin'],
     },
     {

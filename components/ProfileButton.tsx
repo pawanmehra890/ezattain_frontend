@@ -148,6 +148,22 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
                 <p className="text-xs text-muted-foreground">
                   {getRoleDisplay()}
                 </p>
+                {user?.role === 'shelter' && (
+                  <div className="mt-1 space-y-0.5">
+                    {user?.shelterCode && (
+                      <p className="text-xs text-muted-foreground">
+                        <span className="font-medium text-card-foreground">SID:</span>{' '}
+                        <span className="font-mono">{user.shelterCode}</span>
+                      </p>
+                    )}
+                    {user?.dhsid && (
+                      <p className="text-xs text-muted-foreground">
+                        <span className="font-medium text-card-foreground">DHS ID:</span>{' '}
+                        <span className="font-mono">{user.dhsid}</span>
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </div>
