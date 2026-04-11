@@ -20,6 +20,8 @@ import { getDepartments, type Department } from '@/lib/api/departments';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 import { filterNumbersFromName } from '@/lib/utils/nameValidation';
 import { validatePasswordStrength } from '@/lib/utils/password';
+import ImageCropper from '@/components/ImageCropper';
+import Modal from '@/components/Modal';
 
 export default function ProfilePage() {
     const { user } = useAuth();
@@ -93,6 +95,11 @@ export default function ProfilePage() {
     // Per-form password validation state
     const [mfaEnabled, setMfaEnabled] = useState(true);
     const [isUpdatingMfa, setIsUpdatingMfa] = useState(false);
+
+    // Crop state
+    type CropTarget = 'adminPicture' | 'shelterProfileLogo' | 'shelterLogo' | 'employeePicture';
+    const [cropSrc, setCropSrc] = useState<string | null>(null);
+    const [cropTarget, setCropTarget] = useState<CropTarget | null>(null);
 
     const [adminPasswordValidation, setAdminPasswordValidation] = useState<{        isValid: boolean;
         message: string;
@@ -226,7 +233,7 @@ export default function ProfilePage() {
 
                     // Fetch departments for employee
                     try {
-                        const deptResponse = await getDepartments({});
+                        const deptResponse = await getDepartments(user?.shelterId ? { shelterId: user.shelterId } : {});
                         if (deptResponse.data?.data) {
                             setDepartments(deptResponse.data.data);
                         }
@@ -340,74 +347,19 @@ export default function ProfilePage() {
     };
 
     // Handle profile image upload
-    const handleProfileImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleProfileImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
-
-        // Check file size (5MB limit)
-        const maxSize = 5 * 1024 * 1024; // 5MB
-        if (file.size > maxSize) {
-            toast.error('File size exceeds 5MB limit. Please upload a smaller image.');
-            return;
-        }
-
-        // Check if file is an image
-        if (!file.type.startsWith('image/')) {
-            toast.error('Please upload a valid image file');
-            return;
-        }
-
-        setIsUploadingLogo(true);
-        try {
-            // Convert file to base64
-            const reader = new FileReader();
-            reader.onloadend = async () => {
-                const base64String = reader.result as string;
-                // Remove data URL prefix if present
-                const base64Data = base64String.includes(',') ? base64String.split(',')[1] : base64String;
-
-                // Check image dimensions
-                const img = new Image();
-                img.onload = async () => {
-                    const width = img.width;
-                    const height = img.height;
-
-                    // If dimensions are more than 250px, allow upload
-                    if (width > 250 || height > 250) {
-                        try {
-                            await updateShelterProfile({ profileLogo: base64Data });
-                            setProfileLogo(base64String); // Store full data URL for display
-                            // Update localStorage so it shows in profile button immediately
-                            if (typeof window !== 'undefined') {
-                                localStorage.setItem('shelter_profile_logo', base64String);
-                            }
-                            toast.success('Profile image updated successfully!');
-                        } catch (error: any) {
-                            console.error('Failed to update profile image:', error);
-                            toast.error(error.message || 'Failed to update profile image');
-                        } finally {
-                            setIsUploadingLogo(false);
-                        }
-                    } else {
-                        toast.error('Image dimensions must be greater than 250px (width or height). Current size: ' + width + 'x' + height);
-                        setIsUploadingLogo(false);
-                    }
-                };
-                img.onerror = () => {
-                    toast.error('Failed to load image');
-                    setIsUploadingLogo(false);
-                };
-                img.src = base64String;
-            };
-            reader.onerror = () => {
-                toast.error('Failed to read image file');
-                setIsUploadingLogo(false);
-            };
-            reader.readAsDataURL(file);
-        } catch (error: any) {
-            toast.error(error.message || 'Failed to upload image');
-            setIsUploadingLogo(false);
-        }
+        e.target.value = '';
+        if (file.size > 5 * 1024 * 1024) { toast.error('File size exceeds 5MB limit.'); return; }
+        if (!file.type.startsWith('image/')) { toast.error('Please upload a valid image file'); return; }
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            const base64 = ev.target?.result as string;
+            if (base64) { setCropSrc(base64); setCropTarget('shelterProfileLogo'); }
+        };
+        reader.onerror = () => toast.error('Failed to read image file');
+        reader.readAsDataURL(file);
     };
 
     const handleShelterPasswordUpdate = async (e: React.FormEvent) => {
@@ -474,55 +426,19 @@ export default function ProfilePage() {
     };
 
     // Handle employee profile picture upload
-    const handleEmployeeProfileImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleEmployeeProfileImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
-
-        // Check file size (5MB limit)
-        const maxSize = 5 * 1024 * 1024; // 5MB
-        if (file.size > maxSize) {
-            toast.error('File size exceeds 5MB limit. Please upload a smaller image.');
-            return;
-        }
-
-        // Check if file is an image
-        if (!file.type.startsWith('image/')) {
-            toast.error('Please upload a valid image file');
-            return;
-        }
-
-        setIsUploadingEmployeePicture(true);
-        try {
-            const reader = new FileReader();
-            reader.onloadend = async () => {
-                const base64String = reader.result as string;
-                const base64Data = base64String.includes(',') ? base64String.split(',')[1] : base64String;
-
-                try {
-                    await updateEmployeeProfile({ profilePicture: base64Data });
-                    // Store full data URL for display
-                    setEmployeeProfilePicture(base64String);
-                    // Update localStorage so it shows in profile button immediately
-                    if (typeof window !== 'undefined') {
-                        localStorage.setItem('employee_profile_picture', base64String);
-                    }
-                    toast.success('Profile image updated successfully!');
-                } catch (error: any) {
-                    console.error('Failed to update employee profile image:', error);
-                    toast.error(error.message || 'Failed to update profile image');
-                } finally {
-                    setIsUploadingEmployeePicture(false);
-                }
-            };
-            reader.onerror = () => {
-                toast.error('Failed to read image file');
-                setIsUploadingEmployeePicture(false);
-            };
-            reader.readAsDataURL(file);
-        } catch (error: any) {
-            toast.error(error.message || 'Failed to upload image');
-            setIsUploadingEmployeePicture(false);
-        }
+        e.target.value = '';
+        if (file.size > 5 * 1024 * 1024) { toast.error('File size exceeds 5MB limit.'); return; }
+        if (!file.type.startsWith('image/')) { toast.error('Please upload a valid image file'); return; }
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            const base64 = ev.target?.result as string;
+            if (base64) { setCropSrc(base64); setCropTarget('employeePicture'); }
+        };
+        reader.onerror = () => toast.error('Failed to read image file');
+        reader.readAsDataURL(file);
     };
 
     const handleEmployeePasswordUpdate = async (e: React.FormEvent) => {
@@ -586,158 +502,113 @@ export default function ProfilePage() {
     };
 
     // Handle admin profile picture upload
-    const handleAdminProfileImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleAdminProfileImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
-
-        // Check file size (5MB limit)
-        const maxSize = 5 * 1024 * 1024; // 5MB
-        if (file.size > maxSize) {
-            toast.error('File size exceeds 5MB limit. Please upload a smaller image.');
-            return;
-        }
-
-        // Check if file is an image
-        if (!file.type.startsWith('image/')) {
-            toast.error('Please upload a valid image file');
-            return;
-        }
-
-        setIsUploadingAdminPicture(true);
-        try {
-            // Convert file to base64
-            const reader = new FileReader();
-            reader.onloadend = async () => {
-                const base64String = reader.result as string;
-                // Remove data URL prefix if present
-                const base64Data = base64String.includes(',') ? base64String.split(',')[1] : base64String;
-
-                // Check image dimensions
-                const img = new Image();
-                img.onload = async () => {
-                    const width = img.width;
-                    const height = img.height;
-
-                    // If dimensions are more than 250px, allow upload
-                    if (width > 250 || height > 250) {
-                        try {
-                            const response = await uploadAdminLogo(base64Data);
-                            if (response.error) {
-                                toast.error(response.error);
-                            } else {
-                                setAdminProfilePicture(base64String); // Store full data URL for display
-                                // Update localStorage
-                                if (typeof window !== 'undefined') {
-                                    localStorage.setItem('admin_profile_picture', base64String);
-                                }
-                                toast.success('Profile image updated successfully!');
-                            }
-                        } catch (error: any) {
-                            console.error('Failed to upload admin profile image:', error);
-                            toast.error(error.message || 'Failed to upload profile image');
-                        } finally {
-                            setIsUploadingAdminPicture(false);
-                        }
-                    } else {
-                        toast.error('Image dimensions must be greater than 250px (width or height). Current size: ' + width + 'x' + height);
-                        setIsUploadingAdminPicture(false);
-                    }
-                };
-                img.onerror = () => {
-                    toast.error('Failed to load image');
-                    setIsUploadingAdminPicture(false);
-                };
-                img.src = base64String;
-            };
-            reader.onerror = () => {
-                toast.error('Failed to read image file');
-                setIsUploadingAdminPicture(false);
-            };
-            reader.readAsDataURL(file);
-        } catch (error: any) {
-            toast.error(error.message || 'Failed to upload image');
-            setIsUploadingAdminPicture(false);
-        }
+        e.target.value = '';
+        if (file.size > 5 * 1024 * 1024) { toast.error('File size exceeds 5MB limit.'); return; }
+        if (!file.type.startsWith('image/')) { toast.error('Please upload a valid image file'); return; }
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            const base64 = ev.target?.result as string;
+            if (base64) { setCropSrc(base64); setCropTarget('adminPicture'); }
+        };
+        reader.onerror = () => toast.error('Failed to read image file');
+        reader.readAsDataURL(file);
     };
 
     // Handle shelter logo upload
-    const handleShelterLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleShelterLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
+        e.target.value = '';
+        if (file.size > 5 * 1024 * 1024) { toast.error('File size exceeds 5MB limit.'); return; }
+        if (!file.type.startsWith('image/')) { toast.error('Please upload a valid image file'); return; }
+        if (!user?.shelterId) { toast.error('Shelter ID is required. Please refresh the page or contact support.'); return; }
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            const base64 = ev.target?.result as string;
+            if (base64) { setCropSrc(base64); setCropTarget('shelterLogo'); }
+        };
+        reader.onerror = () => toast.error('Failed to read image file');
+        reader.readAsDataURL(file);
+    };
 
-        // Check file size (5MB limit)
-        const maxSize = 5 * 1024 * 1024; // 5MB
-        if (file.size > maxSize) {
-            toast.error('File size exceeds 5MB limit. Please upload a smaller image.');
-            return;
-        }
+    // Handle crop completion — routes cropped image to the right upload flow
+    const handleCropDone = async (cropped: string) => {
+        const base64Data = cropped.includes(',') ? cropped.split(',')[1] : cropped;
+        setCropSrc(null);
 
-        // Check if file is an image
-        if (!file.type.startsWith('image/')) {
-            toast.error('Please upload a valid image file');
-            return;
-        }
+        if (cropTarget === 'adminPicture') {
+            setCropTarget(null);
+            setIsUploadingAdminPicture(true);
+            try {
+                const response = await uploadAdminLogo(base64Data);
+                if (response.error) { toast.error(response.error); }
+                else {
+                    setAdminProfilePicture(cropped);
+                    if (typeof window !== 'undefined') localStorage.setItem('admin_profile_picture', cropped);
+                    toast.success('Profile image updated successfully!');
+                }
+            } catch (error: any) {
+                toast.error(error.message || 'Failed to upload profile image');
+            } finally {
+                setIsUploadingAdminPicture(false);
+            }
 
-        if (!user?.shelterId) {
-            toast.error('Shelter ID is required. Please refresh the page or contact support.');
-            return;
-        }
+        } else if (cropTarget === 'shelterProfileLogo') {
+            setCropTarget(null);
+            setIsUploadingLogo(true);
+            try {
+                await updateShelterProfile({ profileLogo: base64Data });
+                setProfileLogo(cropped);
+                if (typeof window !== 'undefined') localStorage.setItem('shelter_profile_logo', cropped);
+                toast.success('Profile image updated successfully!');
+            } catch (error: any) {
+                toast.error(error.message || 'Failed to update profile image');
+            } finally {
+                setIsUploadingLogo(false);
+            }
 
-        setIsUploadingShelterLogo(true);
-        try {
-            // Convert file to base64
-            const reader = new FileReader();
-            reader.onloadend = async () => {
-                const base64String = reader.result as string;
-                // Remove data URL prefix if present
-                const base64Data = base64String.includes(',') ? base64String.split(',')[1] : base64String;
-
-                // Check image dimensions
-                const img = new Image();
-                img.onload = async () => {
-                    const width = img.width;
-                    const height = img.height;
-
-                    // If dimensions are more than 250px, allow upload
-                    if (width > 250 || height > 250) {
-                        try {
-                            const response = await uploadShelterLogo(base64Data, user.shelterId);
-                            if (response.error) {
-                                toast.error(response.error);
-                            } else {
-                                setShelterLogo(base64String); // Store full data URL for display
-                                // Update localStorage
-                                if (typeof window !== 'undefined') {
-                                    localStorage.setItem('shelter_logo', base64String);
-                                }
-                                toast.success('Logo uploaded successfully!');
-                            }
-                        } catch (error: any) {
-                            console.error('Failed to upload shelter logo:', error);
-                            toast.error(error.message || 'Failed to upload logo');
-                        } finally {
-                            setIsUploadingShelterLogo(false);
-                        }
-                    } else {
-                        toast.error('Image dimensions must be greater than 250px (width or height). Current size: ' + width + 'x' + height);
-                        setIsUploadingShelterLogo(false);
-                    }
-                };
-                img.onerror = () => {
-                    toast.error('Failed to load image');
-                    setIsUploadingShelterLogo(false);
-                };
-                img.src = base64String;
-            };
-            reader.onerror = () => {
-                toast.error('Failed to read image file');
+        } else if (cropTarget === 'shelterLogo') {
+            setCropTarget(null);
+            if (!user?.shelterId) { toast.error('Shelter ID is required.'); return; }
+            setIsUploadingShelterLogo(true);
+            try {
+                const response = await uploadShelterLogo(base64Data, user.shelterId);
+                if (response.error) { toast.error(response.error); }
+                else {
+                    setShelterLogo(cropped);
+                    if (typeof window !== 'undefined') localStorage.setItem('shelter_logo', cropped);
+                    toast.success('Logo uploaded successfully!');
+                }
+            } catch (error: any) {
+                toast.error(error.message || 'Failed to upload logo');
+            } finally {
                 setIsUploadingShelterLogo(false);
-            };
-            reader.readAsDataURL(file);
-        } catch (error: any) {
-            toast.error(error.message || 'Failed to upload image');
-            setIsUploadingShelterLogo(false);
+            }
+
+        } else if (cropTarget === 'employeePicture') {
+            setCropTarget(null);
+            setIsUploadingEmployeePicture(true);
+            try {
+                await updateEmployeeProfile({ profilePicture: base64Data });
+                setEmployeeProfilePicture(cropped);
+                if (typeof window !== 'undefined') localStorage.setItem('employee_profile_picture', cropped);
+                toast.success('Profile image updated successfully!');
+            } catch (error: any) {
+                toast.error(error.message || 'Failed to update profile image');
+            } finally {
+                setIsUploadingEmployeePicture(false);
+            }
+        } else {
+            setCropTarget(null);
         }
+    };
+
+    const handleCropCancel = () => {
+        setCropSrc(null);
+        setCropTarget(null);
     };
 
     // Handle MFA toggle
@@ -774,6 +645,7 @@ export default function ProfilePage() {
     }
 
     return (
+        <>
         <div className="space-y-6">
             <div>
                 <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Profile Settings</h1>
@@ -1697,5 +1569,26 @@ export default function ProfilePage() {
                 )}
             </div>
         </div>
+
+      {/* Crop Modal */}
+      <Modal
+        isOpen={!!cropSrc}
+        onClose={handleCropCancel}
+        title="Crop Image"
+        description="Adjust the crop area and click Apply Crop."
+        maxWidth="lg"
+        accent="blue"
+      >
+        {cropSrc && (
+          <ImageCropper
+            imageSrc={cropSrc}
+            aspectRatio={1}
+            maxOutputPx={500}
+            onCrop={handleCropDone}
+            onCancel={handleCropCancel}
+          />
+        )}
+      </Modal>
+        </>
     );
 }

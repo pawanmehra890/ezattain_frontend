@@ -1186,6 +1186,7 @@ export default function MealsPage() {
                 <div className="p-4 border-b border-gray-200 dark:border-gray-700">
                     <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Filters</h2>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+                        {user?.role !== 'shelter' && user?.role !== 'employee' && (
                         <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 Facility
@@ -1196,33 +1197,17 @@ export default function MealsPage() {
                                     setSelectedShelterId(e.target.value);
                                     setRooms([]);
                                 }}
-                                disabled={user?.role === 'shelter' || user?.role === 'employee'}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-60 disabled:cursor-not-allowed"
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                             >
-                                {user?.role === 'shelter' || user?.role === 'employee' ? (
-                                    // For shelter/employee users, only show their shelter (no "Select" option)
-                                    shelters.length > 0 ? (
-                                        shelters.map((shelter, i) => (
-                                            <option key={shelter._id || i} value={shelter._id}>
-                                                {shelter.name}
-                                            </option>
-                                        ))
-                                    ) : (
-                                        <option value="">No facility found</option>
-                                    )
-                                ) : (
-                                    // For admin/other users, show all shelters with "All Shelters" option
-                                    <>
-                                        <option value="">All Facilities</option>
-                                        {shelters.map((shelter, i) => (
-                                            <option key={shelter._id || i} value={shelter._id}>
-                                                {shelter.name}
-                                            </option>
-                                        ))}
-                                    </>
-                                )}
+                                <option value="">All Facilities</option>
+                                {shelters.map((shelter, i) => (
+                                    <option key={shelter._id || i} value={shelter._id}>
+                                        {shelter.name}
+                                    </option>
+                                ))}
                             </select>
                         </div>
+                        )}
                         {/* Meal Type */}
                         <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">

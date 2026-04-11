@@ -3,19 +3,22 @@ import { API_CONFIG, getApiUrl } from '../config';
 import axiosInstance from './interceptor';
 
 export interface Employee {
-    _id: string;
+    id: string;
+    _id?: string; // legacy alias
     fullName: string;
     email: string;
     phone: string;
     department: string;
     shelterId: {
-        _id: string;
+        id: string;
+        _id?: string; // legacy alias
         name: string;
         code: string;
         logo?: string; // Shelter logo URL
         profileLogo?: string; // Shelter profile logo (base64)
         organisationId?: {
-            _id: string;
+            id: string;
+            _id?: string; // legacy alias
             logo?: string; // Organisation logo URL
             isActive?: boolean;
         };

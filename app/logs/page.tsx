@@ -8,12 +8,14 @@ import {
     getApiSyncLogs,
     type LoginOtpLog,
     type ApiSyncLog,
+    type OtpLogsPagination,
     type ApiSyncLogsPagination,
 } from '@/lib/api/logs';
 import Pagination from '@/components/Pagination';
-import { formatDateMDY } from '@/lib/utils/date';
 
 type Tab = 'otp' | 'sync';
+
+const PAGE_LIMIT = 10;
 
 export default function LogsPage() {
     const { user } = useAuth();
@@ -36,6 +38,8 @@ export default function LogsPage() {
     const [otpLogs, setOtpLogs] = useState<LoginOtpLog[]>([]);
     const [otpLoading, setOtpLoading] = useState(false);
     const [otpSearch, setOtpSearch] = useState('');
+    const [otpPage, setOtpPage] = useState(1);
+    const [otpPagination, setOtpPagination] = useState<OtpLogsPagination | null>(null);
 
     // ── Sync Logs state ───────────────────────────────────────────────────────
     const [syncLogs, setSyncLogs] = useState<ApiSyncLog[]>([]);
@@ -44,15 +48,17 @@ export default function LogsPage() {
     const [syncPagination, setSyncPagination] = useState<ApiSyncLogsPagination | null>(null);
     const [syncModule, setSyncModule] = useState('');
     const [syncStatus, setSyncStatus] = useState('');
-    const SYNC_PAGE_LIMIT = 20;
 
     // ── Fetch OTP logs ─────────────────────────────────────────────────────────
-    const fetchOtpLogs = async () => {
+    const fetchOtpLogs = async (opts?: { page?: number }) => {
         setOtpLoading(true);
+        const page = opts?.page ?? otpPage;
         try {
-            const res = await getLoginOtpLogs();
+            const res = await getLoginOtpLogs(page, PAGE_LIMIT);
             if (res.error) { toast.error(res.error); return; }
-            setOtpLogs(res.data ?? []);
+            setOtpLogs(res.data?.data ?? []);
+            setOtpPagination(res.data?.pagination ?? null);
+            setOtpPage(res.data?.pagination?.page ?? page);
         } catch {
             toast.error('Failed to fetch login OTP logs');
         } finally {
@@ -67,7 +73,7 @@ export default function LogsPage() {
         try {
             const res = await getApiSyncLogs({
                 page,
-                limit: SYNC_PAGE_LIMIT,
+                limit: PAGE_LIMIT,
                 module: syncModule || undefined,
                 status: syncStatus || undefined,
             });
@@ -84,20 +90,20 @@ export default function LogsPage() {
 
     // Load on tab switch
     useEffect(() => {
-        if (activeTab === 'otp') fetchOtpLogs();
+        if (activeTab === 'otp') fetchOtpLogs({ page: 1 });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [activeTab]);
 
-    // Reload sync logs when filters change (debounced by tab activation too)
+    // Reload sync logs when filters change
     useEffect(() => {
         if (activeTab === 'sync') {
-            fetchSyncLogs({ page: 1 });
             setSyncPage(1);
+            fetchSyncLogs({ page: 1 });
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [syncModule, syncStatus, activeTab]);
 
-    // ── OTP client-side search ─────────────────────────────────────────────────
+    // OTP client-side search filter (searches within current page)
     const filteredOtpLogs = otpLogs.filter((log) => {
         const q = otpSearch.toLowerCase();
         if (!q) return true;
@@ -188,7 +194,9 @@ export default function LogsPage() {
                             />
                         </div>
                         <span className="text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
-                            {filteredOtpLogs.length} record{filteredOtpLogs.length !== 1 ? 's' : ''}
+                            {otpPagination
+                                ? `${otpPagination.total} record${otpPagination.total !== 1 ? 's' : ''} · Page ${otpPage} of ${otpPagination.totalPages}`
+                                : ''}
                         </span>
                     </div>
 
@@ -198,6 +206,7 @@ export default function LogsPage() {
                             <thead>
                                 <tr className="bg-gray-50 dark:bg-gray-700/50">
                                     <th className="px-5 py-3 text-left text-xs font-bold tracking-wider text-gray-600 dark:text-gray-300">S.No</th>
+                                    <th className="px-5 py-3 text-left text-xs font-bold tracking-wider text-gray-600 dark:text-gray-300">OTP</th>
                                     <th className="px-5 py-3 text-left text-xs font-bold tracking-wider text-gray-600 dark:text-gray-300">Email</th>
                                     <th className="px-5 py-3 text-left text-xs font-bold tracking-wider text-gray-600 dark:text-gray-300">Role</th>
                                     <th className="px-5 py-3 text-left text-xs font-bold tracking-wider text-gray-600 dark:text-gray-300">Shelter</th>
@@ -207,12 +216,25 @@ export default function LogsPage() {
                             </thead>
                             <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                                 {otpLoading ? (
-                                    <tr><td colSpan={6} className="px-5 py-8 text-center text-gray-500 dark:text-gray-400">Loading…</td></tr>
+                                    <tr>
+                                        <td colSpan={7} className="px-5 py-8 text-center text-gray-500 dark:text-gray-400">
+                                            <svg className="animate-spin h-6 w-6 mx-auto mb-2" fill="none" viewBox="0 0 24 24">
+                                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                                            </svg>
+                                            Loading…
+                                        </td>
+                                    </tr>
                                 ) : filteredOtpLogs.length === 0 ? (
-                                    <tr><td colSpan={6} className="px-5 py-8 text-center text-gray-500 dark:text-gray-400">No login OTP logs found</td></tr>
+                                    <tr><td colSpan={7} className="px-5 py-8 text-center text-gray-500 dark:text-gray-400">No login OTP logs found</td></tr>
                                 ) : filteredOtpLogs.map((log, i) => (
                                     <tr key={log.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/40">
-                                        <td className="px-5 py-4 text-sm text-gray-600 dark:text-gray-400">{i + 1}</td>
+                                        <td className="px-5 py-4 text-sm text-gray-600 dark:text-gray-400">
+                                            {(otpPage - 1) * PAGE_LIMIT + i + 1}
+                                        </td>
+                                        <td className="px-5 py-4 text-sm font-mono font-semibold tracking-widest text-gray-900 dark:text-white">
+                                            {log.otp || '-'}
+                                        </td>
                                         <td className="px-5 py-4 text-sm font-medium text-gray-900 dark:text-white">{log.email}</td>
                                         <td className="px-5 py-4 text-sm">{roleBadge(log.role)}</td>
                                         <td className="px-5 py-4 text-sm text-gray-600 dark:text-gray-400">{log.shelterName || '-'}</td>
@@ -225,6 +247,19 @@ export default function LogsPage() {
                             </tbody>
                         </table>
                     </div>
+
+                    {/* OTP Pagination */}
+                    {otpPagination && otpPagination.total > PAGE_LIMIT && (
+                        <Pagination
+                            currentPage={otpPage}
+                            total={otpPagination.total}
+                            pageSize={PAGE_LIMIT}
+                            onPageChange={(page) => {
+                                setOtpPage(page);
+                                fetchOtpLogs({ page });
+                            }}
+                        />
+                    )}
                 </div>
             )}
 
@@ -233,7 +268,6 @@ export default function LogsPage() {
                 <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
                     {/* Toolbar */}
                     <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex flex-col sm:flex-row sm:items-center gap-3">
-                        {/* Module filter */}
                         <select
                             value={syncModule}
                             onChange={(e) => setSyncModule(e.target.value)}
@@ -244,7 +278,6 @@ export default function LogsPage() {
                                 <option key={m} value={m}>{m}</option>
                             ))}
                         </select>
-                        {/* Status filter */}
                         <select
                             value={syncStatus}
                             onChange={(e) => setSyncStatus(e.target.value)}
@@ -256,7 +289,9 @@ export default function LogsPage() {
                             ))}
                         </select>
                         <span className="text-sm text-gray-500 dark:text-gray-400 ml-auto whitespace-nowrap">
-                            {syncPagination ? `${syncPagination.total} record${syncPagination.total !== 1 ? 's' : ''}` : ''}
+                            {syncPagination
+                                ? `${syncPagination.total} record${syncPagination.total !== 1 ? 's' : ''} · Page ${syncPage} of ${syncPagination.totalPages}`
+                                : ''}
                         </span>
                     </div>
 
@@ -277,13 +312,21 @@ export default function LogsPage() {
                             </thead>
                             <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                                 {syncLoading ? (
-                                    <tr><td colSpan={8} className="px-5 py-8 text-center text-gray-500 dark:text-gray-400">Loading…</td></tr>
+                                    <tr>
+                                        <td colSpan={8} className="px-5 py-8 text-center text-gray-500 dark:text-gray-400">
+                                            <svg className="animate-spin h-6 w-6 mx-auto mb-2" fill="none" viewBox="0 0 24 24">
+                                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                                            </svg>
+                                            Loading…
+                                        </td>
+                                    </tr>
                                 ) : syncLogs.length === 0 ? (
                                     <tr><td colSpan={8} className="px-5 py-8 text-center text-gray-500 dark:text-gray-400">No API sync logs found</td></tr>
                                 ) : syncLogs.map((log, i) => (
                                     <tr key={log.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/40">
                                         <td className="px-5 py-4 text-sm text-gray-600 dark:text-gray-400">
-                                            {(syncPage - 1) * SYNC_PAGE_LIMIT + i + 1}
+                                            {(syncPage - 1) * PAGE_LIMIT + i + 1}
                                         </td>
                                         <td className="px-5 py-4 text-sm font-medium text-gray-900 dark:text-white">{log.module}</td>
                                         <td className="px-5 py-4 text-sm">{statusBadge(log.status)}</td>
@@ -308,12 +351,12 @@ export default function LogsPage() {
                         </table>
                     </div>
 
-                    {/* Pagination */}
-                    {syncPagination && syncPagination.total > 0 && (
+                    {/* Sync Pagination */}
+                    {syncPagination && syncPagination.total > PAGE_LIMIT && (
                         <Pagination
                             currentPage={syncPage}
                             total={syncPagination.total}
-                            pageSize={SYNC_PAGE_LIMIT}
+                            pageSize={PAGE_LIMIT}
                             onPageChange={(page) => {
                                 setSyncPage(page);
                                 fetchSyncLogs({ page });

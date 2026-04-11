@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
 import toast from 'react-hot-toast';
 import Modal from '@/components/Modal';
+import ImageCropper from '@/components/ImageCropper';
 
 export default function LogosPage() {
   const { user } = useAuth();
@@ -22,6 +23,10 @@ export default function LogosPage() {
 
   const isAdmin = user?.role === 'admin';
   const isShelter = user?.role === 'shelter';
+
+  // Crop state
+  const [cropSrc, setCropSrc] = useState<string | null>(null);
+  const [cropType, setCropType] = useState<'admin' | 'shelter' | null>(null);
 
   // Fetch shelters on mount (for admin and shelter users)
   useEffect(() => {
@@ -211,14 +216,13 @@ export default function LogosPage() {
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>, type: 'admin' | 'shelter') => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = '';
 
-    // Validate file type
     if (!file.type.startsWith('image/')) {
       toast.error('Please select an image file');
       return;
     }
 
-    // Validate file size (max 2MB for shelter)
     const maxSize = type === 'shelter' ? 2 * 1024 * 1024 : 5 * 1024 * 1024;
     if (file.size > maxSize) {
       const sizeLimit = type === 'shelter' ? '2MB' : '5MB';
@@ -226,54 +230,27 @@ export default function LogosPage() {
       return;
     }
 
-    // Check image dimensions for shelter (max 250x250px)
-    if (type === 'shelter') {
-      const img = new Image();
-      const objectUrl = URL.createObjectURL(file);
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const base64 = ev.target?.result as string;
+      if (base64) {
+        setCropSrc(base64);
+        setCropType(type);
+      }
+    };
+    reader.onerror = () => toast.error('Failed to read file');
+    reader.readAsDataURL(file);
+  };
 
-      img.onload = () => {
-        URL.revokeObjectURL(objectUrl);
+  const handleCropDone = (cropped: string) => {
+    if (cropType) handleUpload(cropped, cropType);
+    setCropSrc(null);
+    setCropType(null);
+  };
 
-        if (img.width > 250 || img.height > 250) {
-          toast.error('Image dimensions exceed 250x250 pixels. Please upload a smaller image.');
-          return;
-        }
-
-        // Convert to base64
-        const reader = new FileReader();
-        reader.onload = (event) => {
-          const base64String = event.target?.result as string;
-          if (base64String) {
-            handleUpload(base64String, type);
-          }
-        };
-        reader.onerror = () => {
-          toast.error('Failed to read file');
-        };
-        reader.readAsDataURL(file);
-      };
-
-      img.onerror = () => {
-        URL.revokeObjectURL(objectUrl);
-        toast.error('Failed to load image for validation');
-      };
-
-      img.src = objectUrl;
-    } else {
-      // For admin logo, no dimension check
-      // Convert to base64
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const base64String = event.target?.result as string;
-        if (base64String) {
-          handleUpload(base64String, type);
-        }
-      };
-      reader.onerror = () => {
-        toast.error('Failed to read file');
-      };
-      reader.readAsDataURL(file);
-    }
+  const handleCropCancel = () => {
+    setCropSrc(null);
+    setCropType(null);
   };
 
   const handleUpload = async (base64String: string, type: 'admin' | 'shelter') => {
@@ -331,6 +308,7 @@ export default function LogosPage() {
   };
 
   return (
+    <>
     <div className="p-6">
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Logo Management</h1>
@@ -510,5 +488,26 @@ export default function LogosPage() {
         )}
       </div>
     </div>
+
+      {/* Crop Modal */}
+      <Modal
+        isOpen={!!cropSrc}
+        onClose={handleCropCancel}
+        title="Crop Logo"
+        description="Adjust the crop area and click Apply Crop."
+        maxWidth="lg"
+        accent="blue"
+      >
+        {cropSrc && (
+          <ImageCropper
+            imageSrc={cropSrc}
+            aspectRatio={1}
+            maxOutputPx={250}
+            onCrop={handleCropDone}
+            onCancel={handleCropCancel}
+          />
+        )}
+      </Modal>
+    </>
   );
 }

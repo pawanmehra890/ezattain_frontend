@@ -68,7 +68,7 @@ export default function AttendanceReportPage() {
 
   // Fetch departments once on mount
   useEffect(() => {
-    fetchDepartments();
+    fetchDepartments(user?.shelterId || undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -98,9 +98,9 @@ export default function AttendanceReportPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [monthlyCurrentPage, monthlyPageSize]);
 
-  const fetchDepartments = async () => {
+  const fetchDepartments = async (shelterId?: string) => {
     try {
-      const response = await getDepartments({});
+      const response = await getDepartments(shelterId ? { shelterId } : {});
       if (response.data && Array.isArray(response.data)) {
         const flattenDepartments = (depts: any[]): any[] => {
           const result: any[] = [];

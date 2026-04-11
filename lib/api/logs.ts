@@ -6,6 +6,7 @@ import { extractApiErrorMessage } from './errorHandler';
 
 export interface LoginOtpLog {
   id: string;
+  otp?: string;
   email: string;
   role: string;
   userId?: string;
@@ -40,6 +41,18 @@ export interface ApiSyncLog {
   updatedAt: string;
 }
 
+export interface OtpLogsPagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface OtpLogsResponse {
+  data: LoginOtpLog[];
+  pagination: OtpLogsPagination;
+}
+
 export interface ApiSyncLogsPagination {
   page: number;
   limit: number;
@@ -58,15 +71,19 @@ export interface ApiResponse<T> {
 }
 
 /**
- * Get login OTP logs (admin only)
+ * Get login OTP logs with pagination (admin only)
  */
-export async function getLoginOtpLogs(): Promise<ApiResponse<LoginOtpLog[]>> {
+export async function getLoginOtpLogs(page = 1, limit = 10): Promise<ApiResponse<OtpLogsResponse>> {
   try {
-    const response = await axiosInstance.get(getApiUrl('/auth/login-otp-logs'));
+    const response = await axiosInstance.get(getApiUrl('/auth/login-otp-logs'), { params: { page, limit } });
     const raw = response.data;
-    // Backend returns array directly or wrapped
-    const list: LoginOtpLog[] = Array.isArray(raw) ? raw : (Array.isArray(raw?.data) ? raw.data : []);
-    return { data: list };
+    // TransformInterceptor wraps as { statusCode, message, data: { data: [...], pagination: {...} } }
+    const payload: OtpLogsResponse = raw?.data?.data !== undefined
+      ? { data: Array.isArray(raw.data.data) ? raw.data.data : [], pagination: raw.data.pagination }
+      : raw?.data !== undefined && Array.isArray(raw.data)
+        ? { data: raw.data, pagination: { page, limit, total: raw.data.length, totalPages: 1 } }
+        : { data: [], pagination: { page, limit, total: 0, totalPages: 0 } };
+    return { data: payload };
   } catch (error) {
     return { error: extractApiErrorMessage(error, 'Failed to fetch login OTP logs') };
   }
@@ -85,7 +102,14 @@ export async function getApiSyncLogs(params: {
   try {
     const response = await axiosInstance.get(getApiUrl('/api-sync/logs'), { params });
     const raw = response.data;
-    return { data: raw };
+    // TransformInterceptor wraps as { statusCode, message, data: { data: [...], pagination: {...} } }
+    // Unwrap one level if needed
+    const payload: ApiSyncLogsResponse = raw?.data?.data !== undefined
+      ? { data: Array.isArray(raw.data.data) ? raw.data.data : [], pagination: raw.data.pagination }
+      : raw?.data !== undefined
+        ? { data: Array.isArray(raw.data) ? raw.data : [], pagination: raw.pagination }
+        : { data: [], pagination: { page: 1, limit: params.limit ?? 20, total: 0, totalPages: 0 } };
+    return { data: payload };
   } catch (error) {
     return { error: extractApiErrorMessage(error, 'Failed to fetch API sync logs') };
   }

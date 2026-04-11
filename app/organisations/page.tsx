@@ -2,10 +2,21 @@
 
 import React, { useState, useEffect } from 'react';
 import { getOrganisations, createOrganisation, updateOrganisation, deleteOrganisation, uploadOrganisationLogo, type Organisation } from '@/lib/api/organisations';
+import { getCountries, getStatesByCountry, type Country, type State } from '@/lib/api/geo';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
+import { API_CONFIG } from '@/lib/config';
+
+/** Resolve logo URL — handles CloudFront URLs, relative /uploads paths (legacy), and base64 */
+function resolveLogoUrl(logo: string | undefined): string | undefined {
+  if (!logo) return undefined;
+  if (logo.startsWith('data:') || logo.startsWith('http')) return logo;
+  // Legacy local path e.g. /uploads/organisations/xxx.png — serve from API origin
+  return `${API_CONFIG.BASE_URL.replace(/\/$/, '')}${logo.startsWith('/') ? '' : '/'}${logo}`;
+}
 import toast from 'react-hot-toast';
 import Modal from '@/components/Modal';
+import ImageCropper from '@/components/ImageCropper';
 
 export default function OrganisationsPage() {
   const { user } = useAuth();
@@ -24,7 +35,30 @@ export default function OrganisationsPage() {
     logo: '',
   });
 
+  // Crop modal state
+  const [cropSrc, setCropSrc] = useState<string | null>(null);         // raw image before crop
+  const [cropTarget, setCropTarget] = useState<'modal' | 'row' | null>(null); // which flow triggered crop
+  const [cropRowId, setCropRowId] = useState<string | null>(null);     // org id for row-level upload
+
+  // Geo data
+  const [countries, setCountries] = useState<Country[]>([]);
+  const [states, setStates] = useState<State[]>([]);
+  const [isLoadingStates, setIsLoadingStates] = useState(false);
+
   const isAdmin = user?.role === 'admin';
+
+  const fetchCountries = async () => {
+    const res = await getCountries();
+    if (res.data) setCountries(res.data);
+  };
+
+  const fetchStatesByCountry = async (countryId: string) => {
+    if (!countryId) { setStates([]); return; }
+    setIsLoadingStates(true);
+    const res = await getStatesByCountry(countryId);
+    if (res.data) setStates(res.data);
+    setIsLoadingStates(false);
+  };
 
   const fetchOrganisations = async () => {
     setIsLoadingOrganisations(true);
@@ -45,6 +79,7 @@ export default function OrganisationsPage() {
   useEffect(() => {
     if (isAdmin) {
       fetchOrganisations();
+      fetchCountries();
     }
   }, [isAdmin]);
 
@@ -99,10 +134,7 @@ export default function OrganisationsPage() {
         toast.error(response.error);
       } else {
         toast.success('Organisation created successfully');
-        const createdOrgId = response.data?._id;
-        if (createdOrgId && newOrganisation.logo.trim()) {
-          await uploadOrganisationLogo(newOrganisation.logo, createdOrgId).catch(console.error);
-        }
+        // Logo is already handled by the backend create() — no separate upload needed
         setIsOrganisationModalOpen(false);
         setNewOrganisation({ name: '', country: '', state: '', logo: '' });
         await fetchOrganisations();
@@ -139,9 +171,7 @@ export default function OrganisationsPage() {
       if (response.error) {
         toast.error(response.error);
       } else {
-        if (newOrganisation.logo.trim() && newOrganisation.logo !== editingOrganisation.logo) {
-          await uploadOrganisationLogo(newOrganisation.logo, editingOrganisation._id).catch(console.error);
-        }
+        // Logo is already handled by the backend update() — no separate upload needed
         toast.success('Organisation updated successfully');
         setIsOrganisationModalOpen(false);
         setEditingOrganisation(null);
@@ -176,6 +206,13 @@ export default function OrganisationsPage() {
   const handleEditOrganisation = (org: Organisation) => {
     setEditingOrganisation(org);
     setNewOrganisation({ name: org.name, country: org.country || '', state: org.state || '', logo: org.logo || '' });
+    // Pre-load states for the org's existing country
+    if (org.country) {
+      const matchedCountry = countries.find(
+        (c) => c.name === org.country || c.id === org.country || c.code === org.country
+      );
+      if (matchedCountry) fetchStatesByCountry(matchedCountry.id);
+    }
     setIsOrganisationModalOpen(true);
   };
 
@@ -184,44 +221,67 @@ export default function OrganisationsPage() {
     if (!file) return;
     if (!file.type.startsWith('image/')) { toast.error('Please select an image file'); return; }
     if (file.size > 2 * 1024 * 1024) { toast.error('File size exceeds 2MB limit.'); return; }
-    const img = new Image();
-    const objectUrl = URL.createObjectURL(file);
-    img.onload = () => {
-      URL.revokeObjectURL(objectUrl);
-      if (img.width > 250 || img.height > 250) { toast.error('Image dimensions exceed 250x250 pixels.'); return; }
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        const base64 = ev.target?.result as string;
-        if (base64) handleUploadLogo(base64, orgId);
-      };
-      reader.onerror = () => toast.error('Failed to read file');
-      reader.readAsDataURL(file);
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const base64 = ev.target?.result as string;
+      if (base64) {
+        setCropSrc(base64);
+        setCropTarget('row');
+        setCropRowId(orgId);
+      }
     };
-    img.onerror = () => { URL.revokeObjectURL(objectUrl); toast.error('Failed to load image'); };
-    img.src = objectUrl;
+    reader.onerror = () => toast.error('Failed to read file');
+    reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
   const handleModalLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = '';
     if (!file.type.startsWith('image/')) { toast.error('Please select an image file'); return; }
     if (file.size > 2 * 1024 * 1024) { toast.error('File size exceeds 2MB limit.'); return; }
-    const img = new Image();
-    const objectUrl = URL.createObjectURL(file);
-    const input = e.target;
-    img.onload = () => {
-      URL.revokeObjectURL(objectUrl);
-      if (img.width > 250 || img.height > 250) { toast.error('Image dimensions exceed 250x250 pixels.'); input.value = ''; return; }
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        const base64 = ev.target?.result as string;
-        if (base64) setNewOrganisation(prev => ({ ...prev, logo: base64 }));
-      };
-      reader.onerror = () => toast.error('Failed to read file');
-      reader.readAsDataURL(file);
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const base64 = ev.target?.result as string;
+      if (base64) {
+        // Hide org modal so the crop modal can render on top
+        setIsOrganisationModalOpen(false);
+        setCropSrc(base64);
+        setCropTarget('modal');
+      }
     };
-    img.onerror = () => { URL.revokeObjectURL(objectUrl); toast.error('Failed to load image'); };
-    img.src = objectUrl;
+    reader.onerror = () => toast.error('Failed to read file');
+    reader.readAsDataURL(file);
+  };
+
+  const handleCropDone = (croppedBase64: string) => {
+    if (cropTarget === 'modal') {
+      setNewOrganisation(prev => ({ ...prev, logo: croppedBase64 }));
+      setCropSrc(null);
+      setCropTarget(null);
+      setCropRowId(null);
+      // Reopen org modal now that crop is done
+      setIsOrganisationModalOpen(true);
+    } else if (cropTarget === 'row' && cropRowId) {
+      handleUploadLogo(croppedBase64, cropRowId);
+      setCropSrc(null);
+      setCropTarget(null);
+      setCropRowId(null);
+    } else {
+      setCropSrc(null);
+      setCropTarget(null);
+      setCropRowId(null);
+    }
+  };
+
+  const handleCropCancel = () => {
+    const wasModal = cropTarget === 'modal';
+    setCropSrc(null);
+    setCropTarget(null);
+    setCropRowId(null);
+    // Restore org modal if crop was triggered from it
+    if (wasModal) setIsOrganisationModalOpen(true);
   };
 
   if (!isAdmin) {
@@ -280,7 +340,7 @@ export default function OrganisationsPage() {
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="h-12 w-12 flex items-center justify-center bg-gray-100 dark:bg-gray-700 rounded">
                           {org.logo ? (
-                            <img src={org.logo} alt={org.name} className="h-full w-full object-contain rounded" />
+                            <img src={resolveLogoUrl(org.logo)} alt={org.name} className="h-full w-full object-contain rounded" />
                           ) : (
                             <svg className="h-6 w-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -336,6 +396,26 @@ export default function OrganisationsPage() {
         )}
       </div>
 
+      {/* Crop Modal */}
+      <Modal
+        isOpen={!!cropSrc}
+        onClose={handleCropCancel}
+        title="Crop Logo"
+        description="Adjust the crop area and click Apply Crop."
+        maxWidth="lg"
+        accent="blue"
+      >
+        {cropSrc && (
+          <ImageCropper
+            imageSrc={cropSrc}
+            aspectRatio={1}
+            maxOutputPx={250}
+            onCrop={handleCropDone}
+            onCancel={handleCropCancel}
+          />
+        )}
+      </Modal>
+
       {/* Create/Edit Modal */}
       <Modal
         isOpen={isOrganisationModalOpen}
@@ -349,12 +429,52 @@ export default function OrganisationsPage() {
             <input type="text" value={newOrganisation.name} onChange={(e) => setNewOrganisation({ ...newOrganisation, name: e.target.value })} placeholder="Enter organisation name" className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none" />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Country <span className="text-red-500">*</span></label>
-            <input type="text" value={newOrganisation.country} onChange={(e) => setNewOrganisation({ ...newOrganisation, country: e.target.value })} placeholder="Enter country" className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none" />
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Country</label>
+            <select
+              value={newOrganisation.country}
+              onChange={(e) => {
+                const selectedName = e.target.value;
+                setNewOrganisation({ ...newOrganisation, country: selectedName, state: '' });
+                setStates([]);
+                const matched = countries.find((c) => c.name === selectedName);
+                if (matched) fetchStatesByCountry(matched.id);
+              }}
+              className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+            >
+              <option value="">-- Select Country --</option>
+              {countries.map((c) => (
+                <option key={c.id} value={c.name}>{c.name}</option>
+              ))}
+            </select>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">State <span className="text-red-500">*</span></label>
-            <input type="text" value={newOrganisation.state} onChange={(e) => setNewOrganisation({ ...newOrganisation, state: e.target.value })} placeholder="Enter state" className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none" />
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">State / Province</label>
+            {isLoadingStates ? (
+              <div className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-400 dark:text-gray-500 flex items-center gap-2">
+                <div className="w-3 h-3 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
+                Loading states...
+              </div>
+            ) : states.length > 0 ? (
+              <select
+                value={newOrganisation.state}
+                onChange={(e) => setNewOrganisation({ ...newOrganisation, state: e.target.value })}
+                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              >
+                <option value="">-- Select State --</option>
+                {states.map((s) => (
+                  <option key={s.id} value={s.name}>{s.name}</option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="text"
+                value={newOrganisation.state}
+                onChange={(e) => setNewOrganisation({ ...newOrganisation, state: e.target.value })}
+                placeholder={newOrganisation.country ? 'Enter state / province' : 'Select a country first'}
+                disabled={!newOrganisation.country}
+                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50"
+              />
+            )}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Logo</label>
@@ -363,7 +483,7 @@ export default function OrganisationsPage() {
             {newOrganisation.logo && (
               <div className="mt-3 flex items-center gap-4">
                 <div className="h-20 w-20 flex items-center justify-center bg-gray-100 dark:bg-gray-700 rounded border">
-                  <img src={newOrganisation.logo} alt="Preview" className="h-full w-full object-contain rounded" />
+                  <img src={resolveLogoUrl(newOrganisation.logo)} alt="Preview" className="h-full w-full object-contain rounded" />
                 </div>
                 <button type="button" onClick={() => setNewOrganisation({ ...newOrganisation, logo: '' })} className="text-sm text-red-600 hover:text-red-800 dark:text-red-400">Remove Logo</button>
               </div>

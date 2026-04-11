@@ -10,6 +10,7 @@ export interface Shelter {
     address: string;
     city: string;
     state?: string;
+    country?: string;
     phone: string;
     email?: string;
     dhsid?: string; // Unique field (sparse index allows multiple null values)
@@ -34,6 +35,7 @@ export interface CreateShelterRequest {
     address: string;
     city: string;
     state?: string;
+    country?: string;
     phone: string;
     email?: string;
     dhsid?: string; // Unique field (sparse index allows multiple null values)

@@ -30,7 +30,10 @@ export default function DepartmentsPage() {
         setError(null);
 
         try {
-            const response = await getDepartments(filters);
+            const effectiveFilters = user?.shelterId
+            ? { ...filters, shelterId: user.shelterId }
+            : filters;
+        const response = await getDepartments(effectiveFilters);
 
             if (response.error) {
                 setError(response.error);
@@ -158,7 +161,7 @@ export default function DepartmentsPage() {
     // Reset serial counter before each render
     serialCounterRef.current = 0;
 
-    if (!permissions.canManageDepartments) {
+    if (!permissions.canViewDepartments) {
         return (
             <div className="text-center py-8">
                 <p className="text-gray-600 dark:text-gray-400">You don&apos;t have permission to access this page.</p>
@@ -247,6 +250,7 @@ export default function DepartmentsPage() {
                                 Total: {departments.length} departments
                             </p>
                         </div>
+                        {permissions.canManageDepartments && (
                         <button
                             onClick={handleSyncDepartments}
                             disabled={isSyncing}
@@ -269,6 +273,7 @@ export default function DepartmentsPage() {
                                 </>
                             )}
                         </button>
+                        )}
                     </div>
                 </div>
 

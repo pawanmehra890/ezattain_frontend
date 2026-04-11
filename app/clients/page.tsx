@@ -154,7 +154,7 @@ export default function ClientsPage() {
     firstName: '',
     lastName: '',
     name: '', // Will be concatenated from firstName + lastName
-    departmentId: '28581', // Default department ID
+    departmentId: '', // Will be selected by user
     punchPwd: '',
     sex: '' as '' | '0' | '1',
     shelterId: '',
@@ -174,15 +174,16 @@ export default function ClientsPage() {
   useEffect(() => {
     // Sync departments first, then fetch clients and departments
     const initializeData = async () => {
-      // Sync departments from live server to database
-      try {
-        syncDepartments();
-      } catch (err) {
-        console.error('Failed to sync departments:', err);
-        // Continue even if sync fails
+      // Sync departments from live server to database (admin only)
+      if (user?.role === 'admin') {
+        try {
+          syncDepartments();
+        } catch (err) {
+          console.error('Failed to sync departments:', err);
+        }
       }
       // Fetch data after sync - await to ensure departments are loaded before rendering
-      await fetchDepartments();
+      await fetchDepartments(user?.shelterId || undefined);
       fetchClients();
       fetchShelters();
     };
@@ -200,9 +201,9 @@ export default function ClientsPage() {
     return () => clearTimeout(delayDebounceFn);
   }, [searchQuery, selectedShelterId, pageSize]);
 
-  const fetchDepartments = async () => {
+  const fetchDepartments = async (shelterId?: string) => {
     try {
-      const response = await getDepartments({});
+      const response = await getDepartments(shelterId ? { shelterId } : {});
       if (response.data && response.data.data) {
         // Filter to show only sub-departments (those WITH a parentId)
         // This excludes the root/parent department
@@ -413,8 +414,7 @@ export default function ClientsPage() {
       }
       // For shelter/staff users, auto-select their shelter
       if ((user?.role === 'shelter' || user?.role === 'staff') && !shelterId) {
-        const userShelter = shelters.find(s => s.name === user.name);
-        shelterId = userShelter?._id || '';
+        shelterId = user?.shelterId || '';
       }
       // Format phone number for display
       const phoneValue = client.phone || client.mobile || '';
@@ -460,7 +460,7 @@ export default function ClientsPage() {
         firstName: firstName,
         lastName: lastName,
         name: `${firstName} ${lastName}`.trim(), // Concatenate for API
-        departmentId: client.departmentId?.toString() || '28581', // Use client's departmentId or default
+        departmentId: client.departmentId?.toString() || '',
         punchPwd: client.punchPwd || '',
         sex: sexValue, // Set gender field by default
         shelterId: shelterId,
@@ -473,8 +473,7 @@ export default function ClientsPage() {
       // For shelter/staff users, auto-select their shelter
       let shelterId = '';
       if (user?.role === 'shelter' || user?.role === 'staff') {
-        const userShelter = shelters.find(s => s.name === user.name);
-        shelterId = userShelter?._id || '';
+        shelterId = user?.shelterId || '';
       }
       setFormData({
         enrollId: '',
@@ -483,7 +482,7 @@ export default function ClientsPage() {
         firstName: '',
         lastName: '',
         name: '',
-        departmentId: '28581', // Default department ID
+        departmentId: '', // Will be selected by user
         punchPwd: '',
         sex: '',
         shelterId: shelterId,
@@ -657,8 +656,7 @@ export default function ClientsPage() {
     // For shelter/staff users, auto-select their shelter
     let shelterId = '';
     if (user?.role === 'shelter' || user?.role === 'staff') {
-      const userShelter = shelters.find(s => s.name === user.name);
-      shelterId = userShelter?._id || '';
+      shelterId = user?.shelterId || '';
     }
     setFormData({
       enrollId: '',
@@ -667,7 +665,7 @@ export default function ClientsPage() {
       firstName: '',
       lastName: '',
       name: '',
-      departmentId: '28581', // Default department ID
+      departmentId: '', // Will be selected by user
       punchPwd: '',
       sex: '',
       shelterId: shelterId,

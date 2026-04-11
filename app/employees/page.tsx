@@ -87,6 +87,10 @@ export default function EmployeesPage() {
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [isInitializing, setIsInitializing] = useState(true);
 
+  // Shelter users without departments cannot create or edit employees
+  const isShelterUser = user?.role === 'shelter';
+  const noDepartments = isShelterUser && !isInitializing && departments.length === 0;
+
   // Name split states
   const [addName, setAddName] = useState({ first: '', last: '' });
   const [updateName, setUpdateName] = useState({ first: '', last: '' });
@@ -151,18 +155,19 @@ export default function EmployeesPage() {
     // Sync departments first, then fetch data
     const initializeData = async () => {
       setIsInitializing(true);
-      // Sync departments from live server to database
-      try {
-        syncDepartments();
-      } catch (err) {
-        console.error('Failed to sync departments:', err);
-        // Continue even if sync fails
+      // Sync departments from live server to database (admin only)
+      if (user?.role === 'admin') {
+        try {
+          syncDepartments();
+        } catch (err) {
+          console.error('Failed to sync departments:', err);
+        }
       }
       // Fetch data after sync
       // For non-admin users, fetch their departments (scoped by JWT on BE)
       // For admin, departments start empty until a facility is selected
       if (user?.role !== 'admin') {
-        await fetchDepartments();
+        await fetchDepartments(user?.shelterId || undefined);
       }
       // Only fetch shelters if user is admin
       if (user?.role === 'admin') {
@@ -386,7 +391,7 @@ export default function EmployeesPage() {
     setIsUpdatingPassword(true);
 
     try {
-      const response = await updateEmployeePassword(selectedEmployee._id, passwordData);
+      const response = await updateEmployeePassword(selectedEmployee.id, passwordData);
       if (response.error) {
         toast.error(response.error);
         return;
@@ -480,7 +485,7 @@ export default function EmployeesPage() {
         payload.password = updateFormData.password;
       }
 
-      const response = await updateEmployee(selectedEmployee._id, payload);
+      const response = await updateEmployee(selectedEmployee.id, payload);
       if (response.error) {
         toast.error(response.error);
         return;
@@ -513,7 +518,7 @@ export default function EmployeesPage() {
     setIsAssigningRole(true);
     try {
       const result = await assignEmployeeRole(
-        assignRoleEmployee._id,
+        assignRoleEmployee.id,
         assignRoleValue || null,
       );
       if (result.error) {
@@ -541,7 +546,7 @@ export default function EmployeesPage() {
     }
 
     try {
-      const response = await deleteEmployee(employee._id);
+      const response = await deleteEmployee(employee.id);
       if (response.error) {
         toast.error(response.error);
         return;
@@ -779,12 +784,22 @@ export default function EmployeesPage() {
 
   return (
     <div>
+      {noDepartments && (
+        <div className="mb-4 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/20 px-4 py-3">
+          <svg className="mt-0.5 w-5 h-5 shrink-0 text-amber-600 dark:text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+          </svg>
+          <p className="text-sm text-amber-800 dark:text-amber-300">
+            <span className="font-semibold">No departments found.</span> Employees can only be created or edited once your facility has at least one department configured.
+          </p>
+        </div>
+      )}
       <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Employees</h1>
           <p className="text-gray-600 dark:text-gray-400">Manage staff and supervisors</p>
         </div>
-        {permissions.canAddEmployee && (
+        {permissions.canAddEmployee && !noDepartments && (
           <button
             onClick={() => handleOpenModal()}
             className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
@@ -994,7 +1009,7 @@ export default function EmployeesPage() {
                 </tr>
               ) : (
                 sortEmployees(employees, sortOrder).map((employee, index) => (
-                  <tr key={employee._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                  <tr key={employee.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                     <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                       {index + 1}
                     </td>
@@ -1044,7 +1059,7 @@ export default function EmployeesPage() {
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
                       <div className="flex items-center gap-2">
-                        {permissions.canUpdateEmployee && (
+                        {permissions.canUpdateEmployee && !noDepartments && (
                           <button
                             onClick={() => handleOpenUpdateModal(employee)}
                             className="text-yellow-600 dark:text-yellow-400 hover:text-yellow-800 dark:hover:text-yellow-600"
@@ -1347,13 +1362,12 @@ export default function EmployeesPage() {
                 setAddPasswordValidation(e.target.value ? validatePasswordStrength(e.target.value) : null);
               }}
               placeholder="Enter secure password or click 'Generate Password'"
-              className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:border-transparent outline-none transition ${
-                addPasswordValidation && !addPasswordValidation.isValid
+              className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:border-transparent outline-none transition ${addPasswordValidation && !addPasswordValidation.isValid
                   ? 'border-red-500 focus:ring-red-500'
                   : addPasswordValidation?.isValid
                     ? 'border-green-500 focus:ring-green-500'
                     : 'border-gray-300 dark:border-gray-600 focus:ring-blue-500'
-              }`}
+                }`}
             />
             {addPasswordValidation && (
               <div className="mt-2 space-y-1">

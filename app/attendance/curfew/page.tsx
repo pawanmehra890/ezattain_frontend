@@ -1206,7 +1206,7 @@ export default function MealsPage() {
                 <div className="p-4 border-b border-gray-200 dark:border-gray-700">
                     <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Filters</h2>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-                        <div>
+                        {(user?.role !== 'shelter' && user?.role !== 'employee') && <div>
                             {/* <pre>{JSON.stringify(shelters, null, 2)}</pre> */}
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 Facility
@@ -1243,7 +1243,7 @@ export default function MealsPage() {
                                     </>
                                 )}
                             </select>
-                        </div>
+                        </div>}
                         {/* Meal Type */}
 
                         {/* Start Date */}

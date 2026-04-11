@@ -40,6 +40,7 @@ export interface Permissions {
   canDeleteDevice: boolean;
 
   // Department permissions
+  canViewDepartments: boolean;
   canManageDepartments: boolean;
   canAddDepartment: boolean;
   canEditDepartment: boolean;
@@ -77,6 +78,9 @@ export interface Permissions {
   canAddRole: boolean;
   canEditRole: boolean;
   canDeleteRole: boolean;
+
+  // Team Members
+  canViewTeamMembers: boolean;
 
   // Logos
   canManageLogos: boolean;
@@ -133,6 +137,7 @@ function getTeamMemberPermissions(perms: AuthUser['permissions']): Permissions {
     canDeleteDevice:             tp(perms, 'devices', 'delete'),
 
     // Departments
+    canViewDepartments:          tp(perms, 'departments', 'view') || tp(perms, 'departments', 'add') || tp(perms, 'departments', 'edit'),
     canManageDepartments:        tp(perms, 'departments', 'add') || tp(perms, 'departments', 'edit'),
     canAddDepartment:            tp(perms, 'departments', 'add'),
     canEditDepartment:           tp(perms, 'departments', 'edit'),
@@ -150,14 +155,14 @@ function getTeamMemberPermissions(perms: AuthUser['permissions']): Permissions {
     canDeleteRoom:               tp(perms, 'rooms_beds', 'delete'),
 
     // Attendance
-    canViewAttendance:           tp(perms, 'attendance_daily', 'view'),
+    canViewAttendance:           tp(perms, 'attendance_daily', 'view') || tp(perms, 'attendance_meals', 'view') || tp(perms, 'attendance_curfew', 'view'),
     canManualPunch:              tp(perms, 'manual_punch', 'add') || tp(perms, 'manual_punch', 'view'),
 
     // Work Orders
-    canViewWorkOrders:           tp(perms, 'work_orders', 'view'),
-    canAddWorkOrder:             tp(perms, 'work_orders', 'add'),
-    canEditWorkOrder:            tp(perms, 'work_orders', 'edit'),
-    canDeleteWorkOrder:          tp(perms, 'work_orders', 'delete'),
+    canViewWorkOrders:           tp(perms, 'work_orders', 'view') || tp(perms, 'work_order_categories', 'view') || tp(perms, 'work_order_email_settings', 'view'),
+    canAddWorkOrder:             tp(perms, 'work_orders', 'add') || tp(perms, 'work_order_categories', 'add'),
+    canEditWorkOrder:            tp(perms, 'work_orders', 'edit') || tp(perms, 'work_order_categories', 'edit') || tp(perms, 'work_order_email_settings', 'edit'),
+    canDeleteWorkOrder:          tp(perms, 'work_orders', 'delete') || tp(perms, 'work_order_categories', 'delete'),
 
     // Announcements
     canViewAnnouncements:        tp(perms, 'announcements', 'view'),
@@ -171,6 +176,9 @@ function getTeamMemberPermissions(perms: AuthUser['permissions']): Permissions {
     canEditRole:                 tp(perms, 'roles_permissions', 'edit'),
     canDeleteRole:               tp(perms, 'roles_permissions', 'delete'),
 
+    // Team Members
+    canViewTeamMembers:          tp(perms, 'team_members', 'view') || tp(perms, 'team_members', 'add') || tp(perms, 'team_members', 'edit'),
+
     // Logos
     canManageLogos:              tp(perms, 'logos', 'edit') || tp(perms, 'logos', 'add'),
 
@@ -179,7 +187,7 @@ function getTeamMemberPermissions(perms: AuthUser['permissions']): Permissions {
     canViewBedsReport:           tp(perms, 'report_beds', 'view'),
     canViewClientsReport:        tp(perms, 'report_clients', 'view'),
     canViewMealsReport:          tp(perms, 'report_meals', 'view'),
-    canViewAttendanceReport:     tp(perms, 'report_attendance', 'view'),
+    canViewAttendanceReport:     tp(perms, 'report_attendance', 'view') || tp(perms, 'report_daily_logs', 'view'),
     canViewWorkOrderReport:      tp(perms, 'report_work_orders', 'view'),
   };
 }
@@ -201,7 +209,7 @@ export function getPermissions(user: AuthUser | null): Permissions {
     canAddEmployee:              role === 'shelter',
     canViewEmployees:            role === 'admin' || role === 'shelter' || role === 'staff',
     canUpdateEmployeePassword:   role === 'admin',
-    canUpdateEmployee:           role === 'admin' || role === 'shelter',
+    canUpdateEmployee:           role === 'shelter',
     canDeleteEmployee:           role === 'admin' || role === 'shelter',
 
     // Clients
@@ -225,6 +233,7 @@ export function getPermissions(user: AuthUser | null): Permissions {
     canDeleteDevice:             role === 'shelter',
 
     // Departments
+    canViewDepartments:          role === 'admin' || role === 'shelter' || role === 'staff',
     canManageDepartments:        role === 'admin',
     canAddDepartment:            role === 'admin',
     canEditDepartment:           role === 'admin',
@@ -262,6 +271,9 @@ export function getPermissions(user: AuthUser | null): Permissions {
     canAddRole:                  role === 'admin' || role === 'shelter',
     canEditRole:                 role === 'admin' || role === 'shelter',
     canDeleteRole:               role === 'admin' || role === 'shelter',
+
+    // Team Members
+    canViewTeamMembers:          role === 'admin' || role === 'shelter',
 
     // Logos
     canManageLogos:              role === 'admin' || role === 'shelter',

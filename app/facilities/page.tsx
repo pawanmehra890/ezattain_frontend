@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { getShelters, createShelter, updateShelterCredentials, deleteShelter, type Shelter, type CreateShelterRequest } from '@/lib/api/shelters';
+import { getCountries, getStatesByCountry, type Country, type State } from '@/lib/api/geo';
 import { getOrganisations, type Organisation } from '@/lib/api/organisations';
 import { formatDateMDY } from '@/lib/utils/date';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
@@ -12,10 +13,9 @@ import { uploadRoomsExcelAdmin } from '@/lib/api/rooms';
 import Modal from '@/components/Modal';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
-import { navigationItems } from '@/lib/routes';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import Pagination from '@/components/Pagination';
-import { Pencil, Lock, KeyRound, ShieldCheck, Upload } from 'lucide-react';
+import { Pencil, Lock, KeyRound, Upload } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import moment from 'moment';
@@ -68,10 +68,11 @@ export default function SheltersPage() {
         customerId: '',
     });
 
-    // Design-only: per-shelter route visibility (UI only for now)
-    const [isPermissionsModalOpen, setIsPermissionsModalOpen] = useState(false);
-    const [permissionsShelter, setPermissionsShelter] = useState<Shelter | null>(null);
-    const [selectedRoutes, setSelectedRoutes] = useState<string[]>([]);
+    // Geo data for country/state dropdowns
+    const [geoCountries, setGeoCountries] = useState<Country[]>([]);
+    const [geoStates, setGeoStates] = useState<State[]>([]);
+    const [isLoadingGeoStates, setIsLoadingGeoStates] = useState(false);
+
 
     // Upload Excel modal states
     const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
@@ -79,22 +80,11 @@ export default function SheltersPage() {
     const [uploadError, setUploadError] = useState<string | null>(null);
     const [uploadShelter, setUploadShelter] = useState<Shelter | null>(null);
 
-    // Flattened list of routes from navigation config for checkbox UI
-    const routeOptions = navigationItems.flatMap((item) => {
-        const base = [{ label: item.label, path: item.path }].filter((r) => r.path !== '#');
-        const children =
-            item.children?.map((child) => ({
-                label: `${item.label} › ${child.label}`,
-                path: child.path,
-            })) ?? [];
-        return [...base, ...children];
-    // Deduplicate by path — keep first occurrence only
-    }).filter((route, index, self) => self.findIndex((r) => r.path === route.path) === index);
-
-    // Fetch shelters and organisations on mount
+    // Fetch shelters, organisations, and countries on mount
     useEffect(() => {
         fetchShelters({ page: 1 });
         fetchOrganisations();
+        getCountries().then((r) => { if (r.data) setGeoCountries(r.data); });
     }, []);
 
     // Re-fetch when search, org filter, or pageSize changes (debounce search)
@@ -181,12 +171,14 @@ export default function SheltersPage() {
             address: '',
             city: '',
             state: '',
+            country: '',
             phone: '',
             dhsid: '',
             zipCode: '',
             billingEmail: '',
             isActive: true,
         });
+        setGeoStates([]);
         setIsModalOpen(true);
     };
 
@@ -199,6 +191,7 @@ export default function SheltersPage() {
             address: '',
             city: '',
             state: '',
+            country: '',
             phone: '',
             dhsid: '',
             zipCode: '',
@@ -206,9 +199,10 @@ export default function SheltersPage() {
             isActive: true,
             organisationId: '',
         });
+        setGeoStates([]);
     };
 
-    const handleOpenEditModal = (shelter: Shelter) => {
+    const handleOpenEditModal = async (shelter: Shelter) => {
         setEditingShelterId(shelter._id);
         setFormData({
             name: shelter.name,
@@ -216,6 +210,7 @@ export default function SheltersPage() {
             address: shelter.address || '',
             city: shelter.city,
             state: shelter.state || '',
+            country: shelter.country || '',
             phone: formatPhoneNumber(shelter.phone),
             dhsid: shelter.dhsid || '',
             zipCode: shelter.zipCode || '',
@@ -223,6 +218,29 @@ export default function SheltersPage() {
             isActive: shelter.isActive ?? true,
             organisationId: shelter.organisationId || '',
         });
+
+        // Pre-load states for the shelter's existing country
+        // Guard against race condition: countries may not be loaded yet
+        setGeoStates([]);
+        if (shelter.country) {
+            // Use already-loaded countries list or fetch fresh
+            let countriesList = geoCountries;
+            if (countriesList.length === 0) {
+                const res = await getCountries();
+                if (res.data) {
+                    setGeoCountries(res.data);
+                    countriesList = res.data;
+                }
+            }
+            const matched = countriesList.find((c) => c.name === shelter.country);
+            if (matched) {
+                setIsLoadingGeoStates(true);
+                const statesRes = await getStatesByCountry(matched.id);
+                if (statesRes.data) setGeoStates(statesRes.data);
+                setIsLoadingGeoStates(false);
+            }
+        }
+
         setIsModalOpen(true);
     };
 
@@ -261,25 +279,6 @@ export default function SheltersPage() {
             token: '',
             customerId: '',
         });
-    };
-
-    const handleOpenPermissionsModal = (shelter: Shelter) => {
-        // For now we only focus on UI design: start with all routes unchecked
-        setPermissionsShelter(shelter);
-        setSelectedRoutes([]);
-        setIsPermissionsModalOpen(true);
-    };
-
-    const handleClosePermissionsModal = () => {
-        setIsPermissionsModalOpen(false);
-        setPermissionsShelter(null);
-        setSelectedRoutes([]);
-    };
-
-    const handleToggleRoute = (path: string) => {
-        setSelectedRoutes((prev) =>
-            prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path]
-        );
     };
 
     const handleOpenUploadModal = (shelter: Shelter) => {
@@ -391,17 +390,14 @@ export default function SheltersPage() {
                 return;
             }
 
-            // Validate zipCode is required and must be exactly 5 digits
-            if (!formData.zipCode || !formData.zipCode.trim()) {
-                toast.error('Zip Code is required');
-                setIsSubmitting(false);
-                return;
-            }
-            const zipCodeRegex = /^\d{5}$/;
-            if (!zipCodeRegex.test(formData.zipCode.trim())) {
-                toast.error('Zip Code must be exactly 5 digits');
-                setIsSubmitting(false);
-                return;
+            // Validate zipCode / pincode — optional but if provided must be 3-10 alphanumeric chars
+            if (formData.zipCode && formData.zipCode.trim()) {
+                const zipCodeRegex = /^[A-Za-z0-9\s-]{3,10}$/;
+                if (!zipCodeRegex.test(formData.zipCode.trim())) {
+                    toast.error('Zip Code / Pincode must be 3–10 alphanumeric characters');
+                    setIsSubmitting(false);
+                    return;
+                }
             }
 
             // Validate billing email if provided
@@ -422,9 +418,10 @@ export default function SheltersPage() {
                 address: formData.address,
                 city: formData.city,
                 state: formData.state,
+                ...(formData.country && formData.country.trim() && { country: formData.country.trim() }),
                 phone: phoneDigits, // Send without dashes (10 digits only)
                 dhsid: formData.dhsid.trim(), // Required field
-                zipCode: formData.zipCode.trim(), // Required field
+                ...(formData.zipCode && formData.zipCode.trim() && { zipCode: formData.zipCode.trim() }),
                 ...(formData.billingEmail && formData.billingEmail.trim() && { billingEmail: formData.billingEmail.trim() }),
                 isActive: formData.isActive ?? true,
                 ...(formData.organisationId && formData.organisationId.trim() && { organisationId: formData.organisationId }),
@@ -989,13 +986,6 @@ export default function SheltersPage() {
                                                     <KeyRound className="w-5 h-5" />
                                                 </button>
                                                 <button
-                                                    onClick={() => handleOpenPermissionsModal(shelter)}
-                                                    className="inline-flex items-center justify-center w-5 h-5 text-purple-600 dark:text-purple-400 hover:text-purple-800 dark:hover:text-purple-600 cursor-pointer"
-                                                    title="Manage Route Permissions"
-                                                >
-                                                    <ShieldCheck className="w-5 h-5" />
-                                                </button>
-                                                <button
                                                     onClick={() => handleOpenUploadModal(shelter)}
                                                     className="inline-flex items-center justify-center w-5 h-5 text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-600 cursor-pointer"
                                                     title="Upload Rooms & Beds Excel"
@@ -1146,6 +1136,72 @@ export default function SheltersPage() {
                             />
                         </div>
 
+                        {/* Country */}
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Country
+                            </label>
+                            <select
+                                value={formData.country || ''}
+                                onChange={(e) => {
+                                    const selectedName = e.target.value;
+                                    setFormData({ ...formData, country: selectedName, state: '' });
+                                    setGeoStates([]);
+                                    const matched = geoCountries.find((c) => c.name === selectedName);
+                                    if (matched) {
+                                        setIsLoadingGeoStates(true);
+                                        getStatesByCountry(matched.id).then((r) => {
+                                            if (r.data) setGeoStates(r.data);
+                                            setIsLoadingGeoStates(false);
+                                        });
+                                    }
+                                }}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            >
+                                <option value="">-- Select Country --</option>
+                                {geoCountries.map((c) => (
+                                    <option key={c.id} value={c.name}>{c.name}</option>
+                                ))}
+                            </select>
+                        </div>
+
+                        {/* State */}
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                State <span className="text-red-500">*</span>
+                            </label>
+                            {isLoadingGeoStates ? (
+                                <div className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-400 flex items-center gap-2">
+                                    <div className="w-3 h-3 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
+                                    Loading states...
+                                </div>
+                            ) : geoStates.length > 0 ? (
+                                <select
+                                    value={formData.state}
+                                    onChange={(e) => setFormData({ ...formData, state: e.target.value })}
+                                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                                >
+                                    <option value="">-- Select State --</option>
+                                    {geoStates.map((s) => (
+                                        <option key={s.id} value={s.name}>{s.name}</option>
+                                    ))}
+                                </select>
+                            ) : (
+                                <input
+                                    type="text"
+                                    required
+                                    value={formData.state}
+                                    onChange={(e) => {
+                                        const value = e.target.value.replace(/[^a-zA-Z\s'-]/g, '');
+                                        setFormData({ ...formData, state: value });
+                                    }}
+                                    placeholder={formData.country ? 'Enter state / province' : 'Select a country first'}
+                                    disabled={!formData.country}
+                                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition disabled:opacity-50"
+                                />
+                            )}
+                        </div>
+
                         {/* City */}
                         <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -1164,43 +1220,24 @@ export default function SheltersPage() {
                             />
                         </div>
 
-                        {/* State */}
+                        {/* Zip Code / Pincode */}
                         <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                State <span className="text-red-500">*</span>
+                                Zip Code / Pincode
                             </label>
                             <input
                                 type="text"
-                                required
-                                value={formData.state}
-                                onChange={(e) => {
-                                    const value = e.target.value.replace(/[^a-zA-Z\s'-]/g, '');
-                                    setFormData({ ...formData, state: value });
-                                }}
-                                placeholder="e.g., New York"
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
-                            />
-                        </div>
-
-                        {/* Zip Code */}
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Zip Code <span className="text-red-500">*</span>
-                            </label>
-                            <input
-                                type="text"
-                                required
                                 value={formData.zipCode || ''}
                                 onChange={(e) => {
-                                    const value = e.target.value.replace(/\D/g, '').slice(0, 5);
+                                    const value = e.target.value.slice(0, 10);
                                     setFormData({ ...formData, zipCode: value });
                                 }}
-                                placeholder="e.g., 10001"
-                                maxLength={5}
+                                placeholder="e.g., 10001 / 400001 / K1A 0B1"
+                                maxLength={10}
                                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
                             />
-                            {formData.zipCode && formData.zipCode.length !== 5 && (
-                                <p className="mt-1 text-xs text-red-500">Must be exactly 5 digits</p>
+                            {formData.zipCode && formData.zipCode.trim() && !/^[A-Za-z0-9\s-]{3,10}$/.test(formData.zipCode.trim()) && (
+                                <p className="mt-1 text-xs text-red-500">Must be 3–10 alphanumeric characters</p>
                             )}
                         </div>
 
@@ -1481,66 +1518,6 @@ export default function SheltersPage() {
                         />
                     </div>
                 </form>
-            </Modal>
-
-            {/* Design-only: Route Permissions Modal */}
-            <Modal
-                isOpen={isPermissionsModalOpen}
-                onClose={handleClosePermissionsModal}
-                title={permissionsShelter ? `Route Permissions — ${permissionsShelter.name}` : 'Route Permissions'}
-                description="Choose which pages this shelter user can access. (UI preview — not yet connected to backend.)"
-                maxWidth="lg"
-                accent="purple"
-                footer={
-                    <div className="flex justify-end gap-3">
-                        <button
-                            type="button"
-                            onClick={handleClosePermissionsModal}
-                            className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors cursor-pointer"
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                toast.success('Permissions saved (design preview)');
-                                handleClosePermissionsModal();
-                            }}
-                            className="px-5 py-2 text-sm font-semibold bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors shadow-sm cursor-pointer"
-                        >
-                            Save Permissions
-                        </button>
-                    </div>
-                }
-            >
-                <div className="space-y-4">
-                    <div className="max-h-72 overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-700 divide-y divide-gray-100 dark:divide-gray-700/60">
-                        {routeOptions.map((route) => (
-                            <label
-                                key={route.path}
-                                className="flex items-center justify-between gap-3 px-4 py-2.5 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/60 transition-colors cursor-pointer"
-                            >
-                                <div>
-                                    <span className="block text-sm font-medium text-gray-900 dark:text-gray-100">
-                                        {route.label}
-                                    </span>
-                                    <span className="block text-xs text-gray-400 dark:text-gray-500 font-mono">
-                                        {route.path}
-                                    </span>
-                                </div>
-                                <input
-                                    type="checkbox"
-                                    className="h-4 w-4 shrink-0 rounded border-gray-300 text-purple-600 focus:ring-purple-500 cursor-pointer"
-                                    checked={selectedRoutes.includes(route.path)}
-                                    onChange={() => handleToggleRoute(route.path)}
-                                />
-                            </label>
-                        ))}
-                    </div>
-                    <p className="text-xs text-gray-400 dark:text-gray-500">
-                        {selectedRoutes.length} route{selectedRoutes.length !== 1 ? 's' : ''} selected
-                    </p>
-                </div>
             </Modal>
 
             {/* Upload Excel Modal */}

@@ -73,16 +73,18 @@ export default function MachinesPage() {
     // Fetch departments, shelters and devices on mount (with auto-sync for departments)
     useEffect(() => {
         const initializeData = async () => {
-            // First sync departments from live server to database
-            try {
-                syncDepartments();
-            } catch (err) {
-                console.error('Failed to sync departments:', err);
-                // Continue even if sync fails so page still works with existing data
+            // Sync departments from live server to database (admin only)
+            if (user?.role === 'admin') {
+                try {
+                    syncDepartments();
+                } catch (err) {
+                    console.error('Failed to sync departments:', err);
+                }
             }
 
             // Then fetch latest departments and shelters
-            await fetchDepartments();
+            // Pass shelterId so shelter-role users only see their own departments on init
+            await fetchDepartments(user?.shelterId || undefined);
             await fetchShelters();
 
             // For shelter users, set their shelter ID

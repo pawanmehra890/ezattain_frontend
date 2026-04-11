@@ -42,29 +42,38 @@ export interface ApiResponse<T> {
 }
 
 /**
+ * Extract a single organisation from any response shape the backend may return.
+ * Backend controllers return the raw TypeORM entity (no statusCode envelope).
+ */
+function extractOrganisation(responseData: any): Organisation | undefined {
+  if (!responseData) return undefined;
+  // Enveloped: { statusCode, data: { id, name, ... } }
+  if (responseData.statusCode && responseData.data) return normaliseOrganisation(responseData.data);
+  // Raw entity: { id, name, ... }
+  if (responseData.id || responseData._id) return normaliseOrganisation(responseData);
+  return undefined;
+}
+
+/**
  * Get all organisations
  */
 export async function getOrganisations(): Promise<ApiResponse<{ data: Organisation[] }>> {
   try {
-    const response = await axiosInstance.get<{
-      statusCode?: number;
-      message?: string;
-      error?: string;
-      data?: Organisation | Organisation[];
-    }>(getApiUrl('/organisations'));
+    const response = await axiosInstance.get<any>(getApiUrl('/organisations'));
 
-    if (response.data.statusCode === 200 || response.data.statusCode === 201) {
-      const data = response.data.data;
-      const raw = Array.isArray(data) ? data : (data ? [data] : []);
-      const organisations = raw.map(normaliseOrganisation);
-      return {
-        data: { data: organisations },
-        message: response.data.message || 'Organisations retrieved successfully',
-      };
-    }
+    // Backend returns a plain array directly (no statusCode envelope)
+    const raw: any[] = Array.isArray(response.data)
+      ? response.data
+      : Array.isArray(response.data?.data)
+        ? response.data.data
+        : response.data?.data
+          ? [response.data.data]
+          : [];
 
+    const organisations = raw.map(normaliseOrganisation);
     return {
-      error: response.data.error || response.data.message || 'Failed to get organisations',
+      data: { data: organisations },
+      message: 'Organisations retrieved successfully',
     };
   } catch (error) {
     return {
@@ -75,128 +84,83 @@ export async function getOrganisations(): Promise<ApiResponse<{ data: Organisati
 
 /**
  * Create organisation
+ * Backend returns raw saved entity (no statusCode envelope).
  */
 export async function createOrganisation(
   organisation: CreateOrganisationRequest
 ): Promise<ApiResponse<Organisation>> {
   try {
-    const response = await axiosInstance.post<{
-      statusCode?: number;
-      message?: string;
-      error?: string;
-      data?: Organisation;
-    }>(getApiUrl('/organisations'), organisation);
-
-    if (response.data.statusCode === 200 || response.data.statusCode === 201) {
-      return {
-        data: response.data.data ? normaliseOrganisation(response.data.data) : undefined,
-        message: response.data.message || 'Organisation created successfully',
-      };
+    const response = await axiosInstance.post<any>(getApiUrl('/organisations'), organisation);
+    const org = extractOrganisation(response.data);
+    if (org) {
+      return { data: org, message: 'Organisation created successfully' };
     }
-
-    return {
-      error: response.data.error || response.data.message || 'Failed to create organisation',
-    };
+    return { error: response.data?.message || response.data?.error || 'Failed to create organisation' };
   } catch (error) {
-    return {
-      error: extractApiErrorMessage(error, 'Failed to create organisation'),
-    };
+    return { error: extractApiErrorMessage(error, 'Failed to create organisation') };
   }
 }
 
 /**
  * Update organisation
+ * Backend returns raw saved entity (no statusCode envelope).
  */
 export async function updateOrganisation(
   id: string,
   organisation: UpdateOrganisationRequest
 ): Promise<ApiResponse<Organisation>> {
   try {
-    const response = await axiosInstance.patch<{
-      statusCode?: number;
-      message?: string;
-      error?: string;
-      data?: Organisation;
-    }>(getApiUrl(`/organisations/${id}`), organisation);
-
-    if (response.data.statusCode === 200 || response.data.statusCode === 201) {
-      return {
-        data: response.data.data ? normaliseOrganisation(response.data.data) : undefined,
-        message: response.data.message || 'Organisation updated successfully',
-      };
+    const response = await axiosInstance.patch<any>(getApiUrl(`/organisations/${id}`), organisation);
+    const org = extractOrganisation(response.data);
+    if (org) {
+      return { data: org, message: 'Organisation updated successfully' };
     }
-
-    return {
-      error: response.data.error || response.data.message || 'Failed to update organisation',
-    };
+    return { error: response.data?.message || response.data?.error || 'Failed to update organisation' };
   } catch (error) {
-    return {
-      error: extractApiErrorMessage(error, 'Failed to update organisation'),
-    };
+    return { error: extractApiErrorMessage(error, 'Failed to update organisation') };
   }
 }
 
 /**
  * Upload organisation logo
+ * Backend (LogoService.uploadOrganisationLogo) returns { logo: string, message: string } directly.
  */
 export async function uploadOrganisationLogo(
   file: string,
   organisationId: string
 ): Promise<ApiResponse<{ logo: string }>> {
   try {
-    const response = await axiosInstance.post<{
-      statusCode?: number;
-      message?: string;
-      error?: string;
-      data?: { logo: string };
-    }>(getApiUrl(`/organisations/${organisationId}/logo`), {
-      file,
-    });
-
-    if (response.data.statusCode === 200 || response.data.statusCode === 201) {
-      return {
-        data: response.data.data,
-        message: response.data.message || 'Organisation logo uploaded successfully',
-      };
+    const response = await axiosInstance.post<any>(
+      getApiUrl(`/organisations/${organisationId}/logo`),
+      { file },
+    );
+    const data = response.data;
+    // Raw: { logo: '...', message: '...' }
+    if (data?.logo) {
+      return { data: { logo: data.logo }, message: data.message || 'Organisation logo uploaded successfully' };
     }
-
-    return {
-      error: response.data.error || response.data.message || 'Failed to upload organisation logo',
-    };
+    // Enveloped: { statusCode, data: { logo, message } }
+    if (data?.data?.logo) {
+      return { data: { logo: data.data.logo }, message: data.data.message || 'Organisation logo uploaded successfully' };
+    }
+    return { error: data?.message || data?.error || 'Failed to upload organisation logo' };
   } catch (error) {
-    return {
-      error: extractApiErrorMessage(error, 'Failed to upload organisation logo'),
-    };
+    return { error: extractApiErrorMessage(error, 'Failed to upload organisation logo') };
   }
 }
 
 /**
  * Delete organisation
+ * Backend returns { message: string } directly.
  */
 export async function deleteOrganisation(id: string): Promise<ApiResponse<{ success: boolean; message: string }>> {
   try {
-    const response = await axiosInstance.delete<{
-      statusCode?: number;
-      message?: string;
-      error?: string;
-      data?: Organisation;
-    }>(getApiUrl(`/organisations/${id}`));
-
-    if (response.data.statusCode === 200 || response.data.statusCode === 201 || response.data.statusCode === 204) {
-      return {
-        data: {
-          success: true,
-          message: response.data.message || 'Organisation deleted successfully',
-        },
-      };
-    }
-
-    return {
-      error: response.data.error || response.data.message || 'Failed to delete organisation',
-    };
+    const response = await axiosInstance.delete<any>(getApiUrl(`/organisations/${id}`));
+    const data = response.data;
+    // Success if HTTP 2xx (axios doesn't throw) and response has a message or is empty
+    const message = data?.message || data?.data?.message || 'Organisation deleted successfully';
+    return { data: { success: true, message } };
   } catch (error) {
-    return {
-      error: extractApiErrorMessage(error, 'Failed to delete organisation'),
-    };
+    return { error: extractApiErrorMessage(error, 'Failed to delete organisation') };
   }
 }
