@@ -26,6 +26,7 @@ import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import Modal from '@/components/Modal';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
+import { getShelterProfile } from '@/lib/api/profile';
 import Pagination from '@/components/Pagination';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -39,6 +40,7 @@ export default function EmployeesPage() {
   const [isExportingPDF, setIsExportingPDF] = useState(false);
   const [shelters, setShelters] = useState<Shelter[]>([]);
   const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+  const [shelterHasCredentials, setShelterHasCredentials] = useState<boolean>(true);
   const [selectedDepartmentId, setSelectedDepartmentId] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -196,6 +198,14 @@ export default function EmployeesPage() {
   // Fetch employees when search query, shelter, department, or tab changes (with debounce for search)
   // Only run after initialization is complete
   useEffect(() => {
+    if (user?.role === 'shelter') {
+      getShelterProfile()
+        .then((profile) => setShelterHasCredentials(!!(profile.token && profile.customerId)))
+        .catch(() => setShelterHasCredentials(false));
+    }
+  }, [user?.role]);
+
+  useEffect(() => {
     if (isInitializing) return; // Don't run during initialization
 
     setIsLoading(true); // Show loader immediately on filter change
@@ -266,6 +276,10 @@ export default function EmployeesPage() {
   const [modalShelterId, setModalShelterId] = useState<string>('');
 
   const handleOpenModal = () => {
+    if (user?.role === 'shelter' && !shelterHasCredentials) {
+      toast.error('Please connect admin to add token and customer ID for this page to work');
+      return;
+    }
     setFormData({
       fullName: '',
       email: '',

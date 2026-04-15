@@ -7,6 +7,7 @@ import Modal from '@/components/Modal';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
+import { getShelterProfile } from '@/lib/api/profile';
 import { Upload, Plus, Search, X, RefreshCw, FileDown, Loader2, ClipboardList, Ticket, Pencil, Trash2, Download, Check } from 'lucide-react';
 import {
   getAllClients,
@@ -106,6 +107,7 @@ export default function ClientsPage() {
   const [clients, setClients] = useState<Client[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [shelterHasCredentials, setShelterHasCredentials] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [filters, setFilters] = useState<GetEmployeesParams & { shelterId?: string }>({
     pageNum: 1,
@@ -169,6 +171,15 @@ export default function ClientsPage() {
     { id: 'MACH-002', name: 'MACH-002 (192.168.1.101)' },
     { id: 'MACH-003', name: 'MACH-003 (192.168.1.102)' },
   ];
+
+  // Check if shelter has token and customerId configured
+  useEffect(() => {
+    if (user?.role === 'shelter') {
+      getShelterProfile()
+        .then((profile) => setShelterHasCredentials(!!(profile.token && profile.customerId)))
+        .catch(() => setShelterHasCredentials(false));
+    }
+  }, [user?.role]);
 
   // Fetch clients, departments, and shelters on mount
   useEffect(() => {
@@ -393,6 +404,10 @@ export default function ClientsPage() {
     });
 
   const handleOpenModal = (client?: Client) => {
+    if (!client && user?.role === 'shelter' && !shelterHasCredentials) {
+      toast.error('Please connect admin to add token and customer ID for this page to work');
+      return;
+    }
     if (client) {
       setEditingClient(client);
       // Split name into firstName and lastName if available, otherwise use firstName and lastName from client
