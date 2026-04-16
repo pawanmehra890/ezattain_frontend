@@ -4,7 +4,7 @@ module.exports = {
       name: 'shelterly-fe',
       script: 'node_modules/.bin/next',
       args: 'start',
-      cwd: '/var/www/shelterly_frontend',   // adjust to your server path
+      cwd: '/www/wwwroot/ezattain.com/ezattain_frontend',
       instances: 1,
       exec_mode: 'fork',
       watch: false,
