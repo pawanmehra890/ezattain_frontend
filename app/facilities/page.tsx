@@ -8,9 +8,10 @@ import { getOrganisations, type Organisation } from '@/lib/api/organisations';
 import { formatDateMDY } from '@/lib/utils/date';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
-import { getAdminLogo } from '@/lib/api/logos';
+import { getAdminLogo, getShelterLogo, uploadShelterLogo } from '@/lib/api/logos';
 import { uploadRoomsExcelAdmin } from '@/lib/api/rooms';
 import Modal from '@/components/Modal';
+import ImageCropper from '@/components/ImageCropper';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
@@ -79,6 +80,11 @@ export default function SheltersPage() {
     const [isUploading, setIsUploading] = useState(false);
     const [uploadError, setUploadError] = useState<string | null>(null);
     const [uploadShelter, setUploadShelter] = useState<Shelter | null>(null);
+
+    // Logo states (embedded in Add/Edit modal)
+    const [modalLogoPreview, setModalLogoPreview] = useState<string | null>(null);
+    const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+    const [logoCropSrc, setLogoCropSrc] = useState<string | null>(null);
 
     // Fetch shelters, organisations, and countries on mount
     useEffect(() => {
@@ -179,6 +185,7 @@ export default function SheltersPage() {
             isActive: true,
         });
         setGeoStates([]);
+        setModalLogoPreview(null);
         setIsModalOpen(true);
     };
 
@@ -200,6 +207,8 @@ export default function SheltersPage() {
             organisationId: '',
         });
         setGeoStates([]);
+        setModalLogoPreview(null);
+        setLogoCropSrc(null);
     };
 
     const handleOpenEditModal = async (shelter: Shelter) => {
@@ -242,6 +251,14 @@ export default function SheltersPage() {
         }
 
         setIsModalOpen(true);
+        // Load existing shelter logo for preview
+        setModalLogoPreview(shelter.logo || null);
+        if (!shelter.logo) {
+            getShelterLogo(shelter._id).then((r) => {
+                if (r.data?.logo) setModalLogoPreview(r.data.logo);
+                else if (r.data?.file) setModalLogoPreview(r.data.file);
+            });
+        }
     };
 
     const handleOpenCredentialsModal = (shelter: Shelter) => {
@@ -334,6 +351,36 @@ export default function SheltersPage() {
             toast.error(errorMessage);
             setIsUploading(false);
         }
+    };
+
+    const handleLogoFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        e.target.value = '';
+        if (!file.type.startsWith('image/')) { toast.error('Please select an image file'); return; }
+        if (file.size > 2 * 1024 * 1024) { toast.error('Logo must be under 2MB'); return; }
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            const base64 = ev.target?.result as string;
+            if (base64) setLogoCropSrc(base64);
+        };
+        reader.readAsDataURL(file);
+    };
+
+    const handleLogoCropDone = async (cropped: string) => {
+        setLogoCropSrc(null);
+        setModalLogoPreview(cropped);
+        // If editing an existing shelter, upload immediately
+        if (editingShelterId) {
+            setIsUploadingLogo(true);
+            try {
+                const res = await uploadShelterLogo(cropped, editingShelterId);
+                if (res.error) toast.error(res.error);
+                else toast.success('Logo updated successfully');
+            } catch { toast.error('Failed to upload logo'); }
+            finally { setIsUploadingLogo(false); }
+        }
+        // For new shelters, we'll upload after creation via handleSubmit
     };
 
     const handleDeleteShelter = async (shelter: Shelter) => {
@@ -443,6 +490,14 @@ export default function SheltersPage() {
             }
 
             toast.success(editingShelterId ? 'Shelter updated successfully!' : 'Shelter created successfully!');
+
+            // Upload logo for newly created shelter
+            if (!editingShelterId && modalLogoPreview && response.data) {
+                const newId = (response.data as any)?._id || (response.data as any)?.id;
+                if (newId) {
+                    try { await uploadShelterLogo(modalLogoPreview, newId); } catch { /* non-fatal */ }
+                }
+            }
 
             handleCloseModal();
             await fetchShelters();
@@ -881,6 +936,9 @@ export default function SheltersPage() {
                                     S.No
                                 </th>
                                 <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
+                                    Logo
+                                </th>
+                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
                                     SID
                                 </th>
                                 <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
@@ -912,7 +970,7 @@ export default function SheltersPage() {
                         <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                             {isLoading ? (
                                 <tr>
-                                    <td colSpan={10} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={11} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         <svg className="animate-spin h-8 w-8 mx-auto mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                                             <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                                             <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -922,7 +980,7 @@ export default function SheltersPage() {
                                 </tr>
                             ) : filteredShelters.length === 0 ? (
                                 <tr>
-                                    <td colSpan={10} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={11} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         No facilities found
                                     </td>
                                 </tr>
@@ -931,6 +989,21 @@ export default function SheltersPage() {
                                     <tr key={shelter._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {(currentPage - 1) * pageSize + index + 1}
+                                        </td>
+                                        <td className="px-4 py-3 whitespace-nowrap">
+                                            {shelter.logo ? (
+                                                <img
+                                                    src={shelter.logo}
+                                                    alt={`${shelter.name} logo`}
+                                                    className="h-8 w-8 object-contain rounded"
+                                                />
+                                            ) : (
+                                                <div className="h-8 w-8 rounded border border-dashed border-gray-300 dark:border-gray-600 flex items-center justify-center">
+                                                    <svg className="w-4 h-4 text-gray-300 dark:text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                                    </svg>
+                                                </div>
+                                            )}
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {shelter.code}
@@ -1327,7 +1400,69 @@ export default function SheltersPage() {
                             </select>
                         </div>
                     </div>
+
+                    {/* ── Section: Logo ─────────────────────────────── */}
+                    <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">
+                        Facility Logo
+                    </p>
+                    <div className="mb-4">
+                        <div className="flex items-start gap-4">
+                            {/* Preview */}
+                            <div className="flex-shrink-0 w-20 h-20 rounded-lg border-2 border-dashed border-gray-300 dark:border-gray-600 flex items-center justify-center bg-gray-50 dark:bg-gray-800 overflow-hidden">
+                                {modalLogoPreview ? (
+                                    <img src={modalLogoPreview} alt="Facility Logo" className="w-full h-full object-contain p-1" />
+                                ) : (
+                                    <svg className="w-8 h-8 text-gray-300 dark:text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                    </svg>
+                                )}
+                            </div>
+                            {/* Upload button */}
+                            <div className="flex-1">
+                                <label className={`inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border cursor-pointer transition-colors ${isUploadingLogo ? 'opacity-50 cursor-not-allowed' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600'}`}>
+                                    {isUploadingLogo ? (
+                                        <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                                        </svg>
+                                    ) : (
+                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                                        </svg>
+                                    )}
+                                    {isUploadingLogo ? 'Uploading…' : modalLogoPreview ? 'Change Logo' : 'Upload Logo'}
+                                    <input type="file" accept="image/*" className="hidden" disabled={isUploadingLogo} onChange={handleLogoFileSelect} />
+                                </label>
+                                {modalLogoPreview && (
+                                    <button type="button" onClick={() => setModalLogoPreview(null)} className="ml-2 text-xs text-red-500 hover:text-red-700 transition-colors">
+                                        Remove
+                                    </button>
+                                )}
+                                <p className="mt-1.5 text-xs text-gray-400 dark:text-gray-500">JPG, PNG — max 2MB</p>
+                            </div>
+                        </div>
+                    </div>
                 </form>
+            </Modal>
+
+            {/* Logo Crop Modal */}
+            <Modal
+                isOpen={!!logoCropSrc}
+                onClose={() => setLogoCropSrc(null)}
+                title="Crop Facility Logo"
+                description="Adjust the crop area and click Apply Crop."
+                maxWidth="lg"
+                accent="blue"
+            >
+                {logoCropSrc && (
+                    <ImageCropper
+                        imageSrc={logoCropSrc}
+                        aspectRatio={1}
+                        maxOutputPx={250}
+                        onCrop={handleLogoCropDone}
+                        onCancel={() => setLogoCropSrc(null)}
+                    />
+                )}
             </Modal>
 
             {/* Credentials Modal */}

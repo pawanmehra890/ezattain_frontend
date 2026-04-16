@@ -5,35 +5,26 @@ import toast from 'react-hot-toast';
 import {
   TrendingUp, Users, CreditCard, Crown, Building2,
   Plus, Search, Filter, MoreVertical, Check, X,
-  Pencil, Trash2, Clock, Calendar, ChevronDown,
+  Pencil, Trash2, Clock, Calendar, ChevronDown, ListChecks,
 } from 'lucide-react';
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL;
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-interface PlanFeature { label: string; included: boolean; }
+interface MasterFeature { id: string; name: string; description?: string; isActive: boolean; }
+
+interface PlanFeature { featureId: string; label: string; value?: string; included: boolean; }
 
 interface Plan {
-  id: string;
-  name: string;
-  description?: string;
-  price: number;
-  billingInterval: string;
-  isPopular: boolean;
-  isActive: boolean;
-  features: PlanFeature[];
-  subscribers: number;
+  id: string; name: string; description?: string; price: number;
+  billingInterval: string; isPopular: boolean; isActive: boolean;
+  features: PlanFeature[]; subscribers: number;
 }
 
 interface Subscription {
-  id: string;
-  shelterId: string;
-  shelterName?: string;
-  planId: string;
-  plan: Plan;
-  status: 'active' | 'trial' | 'past_due' | 'expired' | 'cancelled';
-  startDate?: string;
-  endDate?: string;
+  id: string; shelterId: string; shelterName?: string; planId: string;
+  plan: Plan; status: 'active'|'trial'|'past_due'|'expired'|'cancelled';
+  startDate?: string; endDate?: string;
 }
 
 interface Shelter { id: string; name: string; }
@@ -53,7 +44,6 @@ async function apiFetch(path: string, opts?: RequestInit) {
   const res = await fetch(`${API}${path}`, { ...opts, headers: authHeaders() });
   if (!res.ok) throw new Error(await res.text());
   const json = await res.json();
-  // unwrap { statusCode, data } envelope if present
   return json?.data !== undefined ? json.data : json;
 }
 
@@ -107,37 +97,235 @@ function DotsMenu({ items }: { items: { label: string; icon: React.ReactNode; da
   );
 }
 
-// ─── Feature row editor ───────────────────────────────────────────────────────
-function FeatureEditor({ features, onChange }: {
+// ─── Master Features Modal ─────────────────────────────────────────────────────
+function MasterFeaturesModal({ onClose }: { onClose: () => void }) {
+  const [features, setFeatures] = useState<MasterFeature[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [editingFeature, setEditingFeature] = useState<MasterFeature | null>(null);
+  const [form, setForm] = useState({ name: '', description: '' });
+  const [saving, setSaving] = useState(false);
+
+  const load = async () => {
+    try { setFeatures(await apiFetch('/api/member-plans/features')); }
+    catch { toast.error('Failed to load features'); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { load(); }, []);
+
+  const openAdd = () => { setForm({ name: '', description: '' }); setEditingFeature(null); setShowForm(true); };
+  const openEdit = (f: MasterFeature) => { setForm({ name: f.name, description: f.description ?? '' }); setEditingFeature(f); setShowForm(true); };
+  const closeForm = () => { setShowForm(false); setEditingFeature(null); };
+
+  const handleSave = async () => {
+    if (!form.name.trim()) { toast.error('Feature name is required'); return; }
+    setSaving(true);
+    try {
+      if (editingFeature) {
+        await apiFetch(`/api/member-plans/features/${editingFeature.id}`, { method: 'PATCH', body: JSON.stringify(form) });
+        toast.success('Feature updated');
+      } else {
+        await apiFetch('/api/member-plans/features', { method: 'POST', body: JSON.stringify(form) });
+        toast.success('Feature added');
+      }
+      closeForm(); load();
+    } catch (e: any) {
+      toast.error(e.message?.includes('already exists') ? 'Feature name already exists' : 'Failed to save feature');
+    } finally { setSaving(false); }
+  };
+
+  const handleToggle = async (f: MasterFeature) => {
+    try {
+      await apiFetch(`/api/member-plans/features/${f.id}`, { method: 'PATCH', body: JSON.stringify({ isActive: !f.isActive }) });
+      load();
+    } catch { toast.error('Failed to update'); }
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!confirm('Delete this feature?')) return;
+    try { await apiFetch(`/api/member-plans/features/${id}`, { method: 'DELETE' }); toast.success('Feature deleted'); load(); }
+    catch { toast.error('Failed to delete'); }
+  };
+
+  return (
+    <>
+      {/* Main list modal */}
+      <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+        <div className="bg-[#1a1a2e] border border-gray-700 rounded-xl w-full max-w-3xl max-h-[85vh] flex flex-col">
+          {/* Header */}
+          <div className="flex items-center justify-between px-6 py-4 border-b border-gray-700/60">
+            <div className="flex items-center gap-2.5">
+              <ListChecks className="w-5 h-5 text-[#ff2d78]" />
+              <h3 className="text-white font-semibold text-lg">Master Feature List</h3>
+            </div>
+            <div className="flex items-center gap-3">
+              <button onClick={openAdd}
+                className="flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700/50 text-sm font-medium transition-colors">
+                <Plus className="w-4 h-4" /> Add Feature
+              </button>
+              <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-white transition-colors rounded-lg hover:bg-gray-700/50">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Feature list */}
+          <div className="flex-1 overflow-y-auto p-6">
+            {loading ? (
+              <div className="text-center text-gray-400 text-sm py-12">Loading…</div>
+            ) : features.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-16 text-center">
+                <ListChecks className="w-12 h-12 text-gray-700 mb-3" />
+                <p className="text-gray-400 text-sm font-medium">No features yet</p>
+                <p className="text-gray-600 text-xs mt-1">Click <span className="text-[#ff2d78]">+ Add Feature</span> to create one</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {features.map(f => (
+                  <div key={f.id} className="bg-[#0d0d1a] border border-gray-700/60 rounded-xl p-4 flex items-start gap-3 group">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className={`shrink-0 px-2 py-0.5 rounded-full text-xs font-medium ${f.isActive ? 'bg-[#ff2d78]/20 text-[#ff2d78]' : 'bg-gray-700 text-gray-400'}`}>
+                          {f.isActive ? 'Active' : 'Inactive'}
+                        </span>
+                      </div>
+                      <p className="text-gray-100 text-sm font-medium break-words">{f.name}</p>
+                      {f.description && <p className="text-gray-500 text-xs mt-0.5 break-words">{f.description}</p>}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0 pt-0.5">
+                      <Toggle checked={f.isActive} onChange={() => handleToggle(f)} />
+                      <button onClick={() => openEdit(f)} className="p-1 text-gray-500 hover:text-[#ff2d78] transition-colors rounded"><Pencil className="w-4 h-4" /></button>
+                      <button onClick={() => handleDelete(f.id)} className="p-1 text-gray-500 hover:text-red-400 transition-colors rounded"><Trash2 className="w-4 h-4" /></button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Add / Edit feature modal (layered on top) */}
+      {showForm && (
+        <div className="fixed inset-0 bg-black/60 z-60 flex items-center justify-center p-4">
+          <div className="bg-[#1a1a2e] border border-gray-700 rounded-xl w-full max-w-md shadow-2xl">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-gray-700/60">
+              <div>
+                <h4 className="text-white font-semibold text-lg">{editingFeature ? 'Edit Feature' : 'Add Master Feature'}</h4>
+                <p className="text-gray-400 text-sm mt-0.5">Add a reusable feature for subscription plans</p>
+              </div>
+              <button onClick={closeForm} className="p-1.5 text-gray-400 hover:text-white transition-colors rounded-lg hover:bg-gray-700/50">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <div>
+                <label className="text-sm text-gray-300 font-medium mb-1.5 block">Feature Name</label>
+                <input
+                  value={form.name}
+                  onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+                  onKeyDown={e => e.key === 'Enter' && handleSave()}
+                  placeholder="e.g., SMS, Devices, Users"
+                  autoFocus
+                  className="w-full bg-[#0d0d1a] border border-gray-600 rounded-xl px-4 py-3 text-sm text-gray-200 placeholder-gray-500 focus:outline-none focus:border-[#ff2d78] transition-colors"
+                />
+              </div>
+              <div>
+                <label className="text-sm text-gray-300 font-medium mb-1.5 block">Description <span className="text-gray-500 font-normal">(optional)</span></label>
+                <input
+                  value={form.description}
+                  onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
+                  onKeyDown={e => e.key === 'Enter' && handleSave()}
+                  placeholder="Brief description"
+                  className="w-full bg-[#0d0d1a] border border-gray-600 rounded-xl px-4 py-3 text-sm text-gray-200 placeholder-gray-500 focus:outline-none focus:border-[#ff2d78] transition-colors"
+                />
+              </div>
+            </div>
+            <div className="flex gap-3 px-6 pb-6">
+              <button onClick={closeForm}
+                className="flex-1 h-10 rounded-xl border border-gray-600 text-gray-300 hover:bg-gray-700/50 text-sm font-medium transition-colors">
+                Cancel
+              </button>
+              <button onClick={handleSave} disabled={saving}
+                className="flex-1 h-10 rounded-xl bg-[#ff2d78] hover:bg-[#e0266a] text-white text-sm font-medium transition-colors disabled:opacity-60">
+                {saving ? 'Saving…' : editingFeature ? 'Save Changes' : 'Add Feature'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+// ─── Feature Editor (multi-select from master list) ───────────────────────────
+function FeatureEditor({ features, masterFeatures, onChange }: {
   features: PlanFeature[];
+  masterFeatures: MasterFeature[];
   onChange: (f: PlanFeature[]) => void;
 }) {
-  const add = () => onChange([...features, { label: '', included: true }]);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const dropRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => { if (dropRef.current && !dropRef.current.contains(e.target as Node)) setDropdownOpen(false); };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
+  const addFeature = (master: MasterFeature) => {
+    if (features.find(f => f.featureId === master.id)) return;
+    onChange([...features, { featureId: master.id, label: master.name, value: '', included: true }]);
+    setDropdownOpen(false);
+  };
+
   const update = (i: number, patch: Partial<PlanFeature>) =>
     onChange(features.map((f, idx) => idx === i ? { ...f, ...patch } : f));
+
   const remove = (i: number) => onChange(features.filter((_, idx) => idx !== i));
+
+  const available = masterFeatures.filter(m => m.isActive && !features.find(f => f.featureId === m.id));
+
   return (
     <div>
       <div className="flex items-center justify-between mb-2">
         <label className="text-sm text-gray-300 font-medium">Features</label>
-        <button type="button" onClick={add}
-          className="flex items-center gap-1 text-xs text-[#ff2d78] hover:text-[#ff5c96] transition-colors">
-          <Plus className="w-3 h-3" /> Add Feature
-        </button>
+        {/* Dropdown trigger */}
+        <div ref={dropRef} className="relative">
+          <button type="button" onClick={() => setDropdownOpen(o => !o)}
+            className="flex items-center gap-1 text-xs bg-[#0d0d1a] border border-gray-600 hover:border-[#ff2d78] text-gray-300 px-2.5 py-1.5 rounded-lg transition-colors">
+            <Plus className="w-3 h-3" /> Add feature…
+            <ChevronDown className="w-3 h-3 ml-0.5" />
+          </button>
+          {dropdownOpen && (
+            <div className="absolute right-0 top-8 z-50 bg-[#1a1a2e] border border-gray-700 rounded-lg shadow-xl w-52 py-1 max-h-48 overflow-y-auto">
+              {available.length === 0
+                ? <p className="text-xs text-gray-500 px-3 py-2">All features added</p>
+                : available.map(m => (
+                    <button key={m.id} type="button" onClick={() => addFeature(m)}
+                      className="flex items-center gap-2 w-full px-3 py-2 text-sm text-gray-200 hover:bg-gray-700/50 transition-colors text-left">
+                      <Plus className="w-3.5 h-3.5 text-[#ff2d78]" />{m.name}
+                    </button>
+                  ))}
+            </div>
+          )}
+        </div>
       </div>
-      <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+      <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
         {features.map((f, i) => (
-          <div key={i} className="flex items-center gap-2">
-            <input value={f.label} onChange={e => update(i, { label: e.target.value })}
-              placeholder="Feature name"
-              className="flex-1 bg-[#0d0d1a] border border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-200 placeholder-gray-500 focus:outline-none focus:border-[#ff2d78]" />
+          <div key={f.featureId} className="flex items-center gap-2 bg-[#0d0d1a] border border-gray-700/60 rounded-lg px-3 py-2">
+            <span className="flex-1 text-sm text-gray-200 truncate">{f.label}</span>
+            <input value={f.value ?? ''} onChange={e => update(i, { value: e.target.value })}
+              placeholder="Value (e.g., 500)"
+              className="w-28 bg-transparent border border-gray-600 rounded px-2 py-1 text-xs text-gray-300 placeholder-gray-500 focus:outline-none focus:border-[#ff2d78]" />
+            <span className="text-xs text-gray-400 shrink-0">Included</span>
             <Toggle checked={f.included} onChange={() => update(i, { included: !f.included })} />
-            <button type="button" onClick={() => remove(i)} className="text-gray-500 hover:text-red-400 transition-colors">
+            <button type="button" onClick={() => remove(i)} className="text-gray-500 hover:text-red-400 transition-colors shrink-0">
               <X className="w-4 h-4" />
             </button>
           </div>
         ))}
-        {features.length === 0 && <p className="text-xs text-gray-500 text-center py-2">No features yet — click Add Feature</p>}
+        {features.length === 0 && <p className="text-xs text-gray-500 text-center py-3">No features added — use dropdown above</p>}
       </div>
     </div>
   );
@@ -145,10 +333,8 @@ function FeatureEditor({ features, onChange }: {
 
 // ─── Plan Card ────────────────────────────────────────────────────────────────
 function PlanCard({ plan, onToggle, onEdit, onDelete }: {
-  plan: Plan;
-  onToggle: (id: string) => void;
-  onEdit: (plan: Plan) => void;
-  onDelete: (id: string) => void;
+  plan: Plan; onToggle: (id: string) => void;
+  onEdit: (plan: Plan) => void; onDelete: (id: string) => void;
 }) {
   return (
     <div className={`relative bg-[#1a1a2e] border rounded-xl p-6 flex flex-col gap-4 ${plan.isPopular ? 'border-[#ff2d78]' : 'border-gray-700/50'}`}>
@@ -184,10 +370,9 @@ function PlanCard({ plan, onToggle, onEdit, onDelete }: {
         <ul className="space-y-2">
           {plan.features.map((f, i) => (
             <li key={i} className="flex items-center gap-2 text-sm">
-              {f.included
-                ? <Check className="w-4 h-4 text-[#ff2d78] shrink-0" />
-                : <X className="w-4 h-4 text-gray-500 shrink-0" />}
+              {f.included ? <Check className="w-4 h-4 text-[#ff2d78] shrink-0" /> : <X className="w-4 h-4 text-gray-500 shrink-0" />}
               <span className={f.included ? 'text-gray-200' : 'text-gray-500'}>{f.label}</span>
+              {f.value && <span className="ml-auto text-xs text-gray-400 shrink-0">{f.value}</span>}
             </li>
           ))}
         </ul>
@@ -196,11 +381,11 @@ function PlanCard({ plan, onToggle, onEdit, onDelete }: {
   );
 }
 
-// ─── Plan Form Modal (Add / Edit) ─────────────────────────────────────────────
+// ─── Plan Form Modal ──────────────────────────────────────────────────────────
 const EMPTY_PLAN = { name: '', description: '', price: 0, billingInterval: 'monthly', isPopular: false, features: [] as PlanFeature[] };
 
-function PlanModal({ plan, onClose, onSave }: {
-  plan?: Plan;
+function PlanModal({ plan, masterFeatures, onClose, onSave }: {
+  plan?: Plan; masterFeatures: MasterFeature[];
   onClose: () => void;
   onSave: (data: typeof EMPTY_PLAN) => Promise<void>;
 }) {
@@ -208,9 +393,8 @@ function PlanModal({ plan, onClose, onSave }: {
     name: plan.name, description: plan.description ?? '',
     price: plan.price, billingInterval: plan.billingInterval,
     isPopular: plan.isPopular, features: plan.features,
-  } : { ...EMPTY_PLAN, features: [] });
+  } : { ...EMPTY_PLAN, features: [] as PlanFeature[] });
   const [saving, setSaving] = useState(false);
-
   const set = (k: string, v: unknown) => setForm(f => ({ ...f, [k]: v }));
 
   const handleSave = async () => {
@@ -229,14 +413,11 @@ function PlanModal({ plan, onClose, onSave }: {
           <button onClick={onClose} className="text-gray-400 hover:text-white transition-colors"><X className="w-5 h-5" /></button>
         </div>
         <p className="text-gray-400 text-sm mb-5">Add a new plan that shelters can subscribe to</p>
-
         <div className="space-y-4">
-          {/* Name + Price */}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-sm text-gray-300 font-medium mb-1 block">Plan Name</label>
-              <input value={form.name} onChange={e => set('name', e.target.value)}
-                placeholder="e.g., Professional"
+              <input value={form.name} onChange={e => set('name', e.target.value)} placeholder="e.g., Professional"
                 className="w-full bg-[#0d0d1a] border border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-200 placeholder-gray-500 focus:outline-none focus:border-[#ff2d78]" />
             </div>
             <div>
@@ -245,8 +426,6 @@ function PlanModal({ plan, onClose, onSave }: {
                 className="w-full bg-[#0d0d1a] border border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-200 focus:outline-none focus:border-[#ff2d78]" />
             </div>
           </div>
-
-          {/* Billing Interval */}
           <div>
             <label className="text-sm text-gray-300 font-medium mb-1 block">Billing Interval</label>
             <div className="relative">
@@ -257,31 +436,20 @@ function PlanModal({ plan, onClose, onSave }: {
               <ChevronDown className="w-4 h-4 text-gray-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
           </div>
-
-          {/* Description */}
           <div>
             <label className="text-sm text-gray-300 font-medium mb-1 block">Description</label>
             <textarea value={form.description} onChange={e => set('description', e.target.value)}
-              placeholder="Brief description of this plan..."
-              rows={3}
+              placeholder="Brief description of this plan…" rows={2}
               className="w-full bg-[#0d0d1a] border border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-200 placeholder-gray-500 focus:outline-none focus:border-[#ff2d78] resize-none" />
           </div>
-
-          {/* Mark as Popular */}
           <div className="flex items-center justify-between">
             <label className="text-sm text-gray-300 font-medium">Mark as Popular</label>
             <Toggle checked={form.isPopular} onChange={() => set('isPopular', !form.isPopular)} />
           </div>
-
-          {/* Features */}
-          <FeatureEditor features={form.features} onChange={f => set('features', f)} />
+          <FeatureEditor features={form.features} masterFeatures={masterFeatures} onChange={f => set('features', f)} />
         </div>
-
         <div className="flex gap-3 mt-6">
-          <button onClick={onClose}
-            className="flex-1 h-10 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 text-sm font-medium transition-colors">
-            Cancel
-          </button>
+          <button onClick={onClose} className="flex-1 h-10 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 text-sm font-medium transition-colors">Cancel</button>
           <button onClick={handleSave} disabled={saving}
             className="flex-1 h-10 rounded-lg bg-[#ff2d78] hover:bg-[#e0266a] text-white text-sm font-medium transition-colors disabled:opacity-60">
             {saving ? 'Saving…' : plan ? 'Save Changes' : 'Create Plan'}
@@ -294,8 +462,7 @@ function PlanModal({ plan, onClose, onSave }: {
 
 // ─── Subscribe Shelter Modal ──────────────────────────────────────────────────
 function SubscribeModal({ plans, onClose, onSave }: {
-  plans: Plan[];
-  onClose: () => void;
+  plans: Plan[]; onClose: () => void;
   onSave: (data: { shelterId: string; shelterName: string; planId: string }) => Promise<void>;
 }) {
   const [shelters, setShelters] = useState<Shelter[]>([]);
@@ -327,9 +494,7 @@ function SubscribeModal({ plans, onClose, onSave }: {
           <button onClick={onClose} className="text-gray-400 hover:text-white transition-colors"><X className="w-5 h-5" /></button>
         </div>
         <p className="text-gray-400 text-sm mb-5">Select a shelter and plan to create a new subscription</p>
-
         <div className="space-y-4">
-          {/* Shelter */}
           <div>
             <label className="text-sm text-gray-300 font-medium mb-1 block">Shelter</label>
             <div className="relative">
@@ -341,8 +506,6 @@ function SubscribeModal({ plans, onClose, onSave }: {
               <ChevronDown className="w-4 h-4 text-gray-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
           </div>
-
-          {/* Plan */}
           <div>
             <label className="text-sm text-gray-300 font-medium mb-1 block">Subscription Plan</label>
             <div className="relative">
@@ -355,12 +518,8 @@ function SubscribeModal({ plans, onClose, onSave }: {
             </div>
           </div>
         </div>
-
         <div className="flex gap-3 mt-6">
-          <button onClick={onClose}
-            className="flex-1 h-10 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 text-sm font-medium transition-colors">
-            Cancel
-          </button>
+          <button onClick={onClose} className="flex-1 h-10 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 text-sm font-medium transition-colors">Cancel</button>
           <button onClick={handleSave} disabled={saving}
             className="flex-1 h-10 rounded-lg bg-[#ff2d78] hover:bg-[#e0266a] text-white text-sm font-medium transition-colors disabled:opacity-60">
             {saving ? 'Saving…' : 'Create Subscription'}
@@ -375,43 +534,43 @@ function SubscribeModal({ plans, onClose, onSave }: {
 export default function MemberPlansPage() {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [subs, setSubs] = useState<Subscription[]>([]);
+  const [masterFeatures, setMasterFeatures] = useState<MasterFeature[]>([]);
   const [stats, setStats] = useState({ totalMRR: 0, totalSubscribers: 0, activePlans: 0, avgRevPerUser: 0 });
   const [loading, setLoading] = useState(true);
 
-  // modal state
   const [showAddPlan, setShowAddPlan] = useState(false);
   const [editingPlan, setEditingPlan] = useState<Plan | null>(null);
   const [showSubscribe, setShowSubscribe] = useState(false);
+  const [showMasterFeatures, setShowMasterFeatures] = useState(false);
 
-  // table filters
   const [search, setSearch] = useState('');
   const [planFilter, setPlanFilter] = useState('all');
   const [pageSize, setPageSize] = useState(10);
 
   const loadAll = async () => {
     try {
-      const [p, s, st] = await Promise.all([
+      const [p, s, st, mf] = await Promise.all([
         apiFetch('/api/member-plans/plans'),
         apiFetch('/api/member-plans/subscriptions'),
         apiFetch('/api/member-plans/stats'),
+        apiFetch('/api/member-plans/features'),
       ]);
       setPlans(Array.isArray(p) ? p : []);
       setSubs(Array.isArray(s) ? s : []);
       setStats(st);
+      setMasterFeatures(Array.isArray(mf) ? mf : []);
     } catch { toast.error('Failed to load member plans'); }
     finally { setLoading(false); }
   };
 
   useEffect(() => { loadAll(); }, []);
 
-  // ── Plan actions ────────────────────────────────────────────────────────────
   const handleToggle = async (id: string) => {
     const plan = plans.find(p => p.id === id);
     if (!plan) return;
     try {
       await apiFetch(`/api/member-plans/plans/${id}`, { method: 'PATCH', body: JSON.stringify({ isActive: !plan.isActive }) });
-      toast.success('Plan updated');
-      loadAll();
+      toast.success('Plan updated'); loadAll();
     } catch { toast.error('Failed to update plan'); }
   };
 
@@ -437,7 +596,6 @@ export default function MemberPlansPage() {
     catch { toast.error('Failed to create subscription'); throw new Error(); }
   };
 
-  // ── Filtered subscribers ────────────────────────────────────────────────────
   const filtered = subs.filter(s => {
     const matchSearch = (s.shelterName ?? '').toLowerCase().includes(search.toLowerCase());
     const matchPlan = planFilter === 'all' || s.planId === planFilter;
@@ -467,6 +625,10 @@ export default function MemberPlansPage() {
           <p className="text-gray-400 text-sm mt-0.5">Manage subscription plans and billing</p>
         </div>
         <div className="flex items-center gap-3">
+          <button onClick={() => setShowMasterFeatures(true)}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700/50 text-sm font-medium transition-colors">
+            <ListChecks className="w-4 h-4" /> Plan Features
+          </button>
           <button onClick={() => setShowSubscribe(true)}
             className="flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700/50 text-sm font-medium transition-colors">
             <Building2 className="w-4 h-4" /> Subscribe Shelter
@@ -492,7 +654,7 @@ export default function MemberPlansPage() {
         ))}
       </div>
 
-      {/* Subscription Plans Grid */}
+      {/* Plans grid */}
       <div className="mb-8">
         <h2 className="text-lg font-semibold text-white mb-4">Subscription Plans</h2>
         {plans.length === 0 ? (
@@ -504,16 +666,13 @@ export default function MemberPlansPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
             {plans.map(plan => (
               <PlanCard key={plan.id} plan={plan}
-                onToggle={handleToggle}
-                onEdit={p => setEditingPlan(p)}
-                onDelete={handleDeletePlan}
-              />
+                onToggle={handleToggle} onEdit={p => setEditingPlan(p)} onDelete={handleDeletePlan} />
             ))}
           </div>
         )}
       </div>
 
-      {/* Recent Subscribers Table */}
+      {/* Subscribers table */}
       <div className="bg-[#1a1a2e] border border-gray-700/50 rounded-xl p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
           <div>
@@ -536,26 +695,18 @@ export default function MemberPlansPage() {
             </div>
           </div>
         </div>
-
-        {/* Table */}
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr>
                 {['Organization', 'Plan', 'Status', 'Start Date', 'End Date', 'Amount'].map(h => (
-                  <th key={h} className="text-left text-xs font-semibold text-white bg-[#ff2d78]/80 px-4 py-3 first:rounded-l-lg last:rounded-r-lg">
-                    {h}
-                  </th>
+                  <th key={h} className="text-left text-xs font-semibold text-white bg-[#ff2d78]/80 px-4 py-3 first:rounded-l-lg last:rounded-r-lg">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {paginated.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-gray-500 text-sm">
-                    No subscriptions found.
-                  </td>
-                </tr>
+                <tr><td colSpan={6} className="px-4 py-10 text-center text-gray-500 text-sm">No subscriptions found.</td></tr>
               ) : paginated.map(s => (
                 <tr key={s.id} className="border-b border-gray-700/30 hover:bg-gray-700/10 transition-colors">
                   <td className="px-4 py-3">
@@ -568,17 +719,11 @@ export default function MemberPlansPage() {
                   </td>
                   <td className="px-4 py-3 text-gray-300 font-medium">{s.plan?.name ?? '—'}</td>
                   <td className="px-4 py-3"><StatusBadge status={s.status} /></td>
+                  <td className="px-4 py-3"><span className="flex items-center gap-1 text-gray-400"><Calendar className="w-4 h-4" />{s.startDate ?? '—'}</span></td>
                   <td className="px-4 py-3">
-                    <span className="flex items-center gap-1 text-gray-400">
-                      <Calendar className="w-4 h-4" />{s.startDate ?? '—'}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    {s.endDate ? (
-                      <span className="flex items-center gap-1 text-gray-400"><Clock className="w-4 h-4" />{s.endDate}</span>
-                    ) : (
-                      <span className="text-gray-500 text-xs">No expiry</span>
-                    )}
+                    {s.endDate
+                      ? <span className="flex items-center gap-1 text-gray-400"><Clock className="w-4 h-4" />{s.endDate}</span>
+                      : <span className="text-gray-500 text-xs">No expiry</span>}
                   </td>
                   <td className="px-4 py-3 text-gray-200 font-medium">
                     ${Number(s.plan?.price ?? 0).toFixed(0)}/{INTERVAL_LABELS[s.plan?.billingInterval]?.split(' ')[0]?.toLowerCase() ?? 'mo'}
@@ -588,8 +733,6 @@ export default function MemberPlansPage() {
             </tbody>
           </table>
         </div>
-
-        {/* Pagination */}
         <div className="flex items-center justify-between mt-4 pt-4 border-t border-gray-700/30">
           <p className="text-gray-400 text-sm">Showing {paginated.length} of {filtered.length}</p>
           <div className="flex items-center gap-2">
@@ -603,15 +746,10 @@ export default function MemberPlansPage() {
       </div>
 
       {/* Modals */}
-      {showAddPlan && (
-        <PlanModal onClose={() => setShowAddPlan(false)} onSave={handleCreatePlan} />
-      )}
-      {editingPlan && (
-        <PlanModal plan={editingPlan} onClose={() => setEditingPlan(null)} onSave={handleEditPlan} />
-      )}
-      {showSubscribe && (
-        <SubscribeModal plans={plans} onClose={() => setShowSubscribe(false)} onSave={handleSubscribe} />
-      )}
+      {showMasterFeatures && <MasterFeaturesModal onClose={() => { setShowMasterFeatures(false); loadAll(); }} />}
+      {showAddPlan && <PlanModal masterFeatures={masterFeatures} onClose={() => setShowAddPlan(false)} onSave={handleCreatePlan} />}
+      {editingPlan && <PlanModal plan={editingPlan} masterFeatures={masterFeatures} onClose={() => setEditingPlan(null)} onSave={handleEditPlan} />}
+      {showSubscribe && <SubscribeModal plans={plans} onClose={() => setShowSubscribe(false)} onSave={handleSubscribe} />}
     </div>
   );
 }

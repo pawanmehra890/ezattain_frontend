@@ -66,7 +66,7 @@ export default function ImageCropper({
       setCanvasW(dW);
       setCanvasH(dH);
       // Initial crop: centred square fitting both dimensions
-      const side = Math.min(dW, dH) * 0.8;
+      const side = Math.min(dW, dH) * 0.95;
       const sideH = aspectRatio === 1 ? side : side / aspectRatio;
       const sideW = aspectRatio === 1 ? side : side;
       setCrop({ x: (dW - sideW) / 2, y: (dH - sideH) / 2, w: sideW, h: sideH });

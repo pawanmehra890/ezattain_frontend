@@ -47,6 +47,7 @@ export const routes = {
 // Navigation menu structure
 export interface NavItem {
     label: string;
+    labelByRole?: Record<string, string>; // Role-specific label overrides
     path: string;
     icon: string;
     children?: NavItem[];
@@ -87,7 +88,6 @@ const PERMISSION_KEY_TO_NAV_LABELS: Record<string, string[]> = {
     devices:                 ['Devices'],
     announcements:           ['Announcements', 'Announcement Report'],
     departments:             ['Departments'],
-    logos:                   ['Logos'],
     roles_permissions:       ['Roles & Permissions'],
 };
 
@@ -198,6 +198,7 @@ export const navigationItems: NavItem[] = [
     },
     {
         label: 'Employees',
+        labelByRole: { admin: 'Facility Employees' },
         path: routes.employees,
         icon: 'users',
         roles: ['admin', 'shelter', 'team_member'],
@@ -425,12 +426,6 @@ export const navigationItems: NavItem[] = [
                 path: routes.departments,
                 icon: 'building',
                 roles: ['admin', 'shelter', 'team_member'],
-            },
-            {
-                label: 'Logos',
-                path: routes.logos,
-                icon: 'image',
-                roles: ['admin', 'team_member'],
             },
         ],
     },

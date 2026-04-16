@@ -44,6 +44,12 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
   const getUserInitials = () => {
     if (!user) return 'U';
     if (user.initials) return user.initials;
+    // Prefer firstName + lastName
+    if (user.firstName || user.lastName) {
+      const f = user.firstName?.[0]?.toUpperCase() || '';
+      const l = user.lastName?.[0]?.toUpperCase() || '';
+      return (f + l) || f || l || 'U';
+    }
     if (user.name) {
       const parts = user.name.split(' ');
       if (parts.length >= 2) {
@@ -65,7 +71,7 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
     }
     const roleMap: Record<string, string> = {
       admin: 'Super Admin',
-      shelter: 'Ezattain Admin',
+      shelter: 'Facility Admin',
       staff: 'Staff Member',
       employee: 'Employee',
     };

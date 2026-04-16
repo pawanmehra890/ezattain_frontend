@@ -78,14 +78,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                             });
                         }
 
-                        // If shelter user is missing dhsid (stale session), backfill from /shelters/me
-                        if (parsedUser.role === 'shelter' && !parsedUser.dhsid) {
+                        // If shelter user is missing dhsid / firstName / lastName, backfill from /shelters/me
+                        if (parsedUser.role === 'shelter' && (!parsedUser.dhsid || !parsedUser.firstName)) {
                             getShelterProfile().then((profile) => {
-                                if (profile?.dhsid) {
-                                    const updated = { ...parsedUser, dhsid: profile.dhsid };
-                                    setUser(updated);
-                                    localStorage.setItem('user', JSON.stringify(updated));
-                                }
+                                const f = profile.firstName?.[0]?.toUpperCase() || '';
+                                const l = profile.lastName?.[0]?.toUpperCase() || '';
+                                const initials = (f + l) || parsedUser.initials;
+                                const updated = {
+                                    ...parsedUser,
+                                    ...(profile.dhsid && { dhsid: profile.dhsid }),
+                                    ...(profile.firstName && { firstName: profile.firstName }),
+                                    ...(profile.lastName && { lastName: profile.lastName }),
+                                    initials,
+                                };
+                                setUser(updated);
+                                localStorage.setItem('user', JSON.stringify(updated));
                             }).catch(() => { /* non-critical — silently ignore */ });
                         }
                     } catch (parseError) {
@@ -199,6 +206,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                                 console.error('Failed to fetch shelter logo:', error);
                             });
                         }
+
+                        // Fetch firstName/lastName to build proper initials
+                        getShelterProfile().then((profile) => {
+                            const f = profile.firstName?.[0]?.toUpperCase() || '';
+                            const l = profile.lastName?.[0]?.toUpperCase() || '';
+                            const initials = (f + l) || userData.initials;
+                            const updated = {
+                                ...userData,
+                                ...(profile.firstName && { firstName: profile.firstName }),
+                                ...(profile.lastName && { lastName: profile.lastName }),
+                                initials,
+                            };
+                            setUser(updated);
+                            localStorage.setItem('user', JSON.stringify(updated));
+                        }).catch(() => { /* non-critical */ });
                     } else if (apiUser.role === 'staff' || apiUser.role === 'employee') {
                         // Store employee profile picture from login response
                         if ((apiUser as any).profilePicture) {
@@ -298,6 +320,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                             }
                         }).catch((err) => console.error('Failed to fetch shelter logo:', err));
                     }
+
+                    // Fetch firstName/lastName to build proper initials
+                    getShelterProfile().then((profile) => {
+                        const f = profile.firstName?.[0]?.toUpperCase() || '';
+                        const l = profile.lastName?.[0]?.toUpperCase() || '';
+                        const initials = (f + l) || userData.initials;
+                        const updated = {
+                            ...userData,
+                            ...(profile.firstName && { firstName: profile.firstName }),
+                            ...(profile.lastName && { lastName: profile.lastName }),
+                            initials,
+                        };
+                        setUser(updated);
+                        localStorage.setItem('user', JSON.stringify(updated));
+                    }).catch(() => { /* non-critical */ });
                 } else if (apiUser.role === 'staff' || apiUser.role === 'employee') {
                     if ((apiUser as any).profilePicture) {
                         const picture = (apiUser as any).profilePicture;
@@ -367,6 +404,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                         ? apiUser.profileLogo : `data:image/png;base64,${apiUser.profileLogo}`;
                     localStorage.setItem('shelter_profile_logo', logoData);
                 }
+
+                // Fetch firstName/lastName to build proper initials
+                getShelterProfile().then((profile) => {
+                    const f = profile.firstName?.[0]?.toUpperCase() || '';
+                    const l = profile.lastName?.[0]?.toUpperCase() || '';
+                    const initials = (f + l) || userData.initials;
+                    const updated = {
+                        ...userData,
+                        ...(profile.firstName && { firstName: profile.firstName }),
+                        ...(profile.lastName && { lastName: profile.lastName }),
+                        initials,
+                    };
+                    setUser(updated);
+                    localStorage.setItem('user', JSON.stringify(updated));
+                }).catch(() => { /* non-critical */ });
             } else if (apiUser.role === 'staff' || apiUser.role === 'employee') {
                 if (apiUser.profilePicture) {
                     const picData = typeof apiUser.profilePicture === 'string' && apiUser.profilePicture.startsWith('data:')

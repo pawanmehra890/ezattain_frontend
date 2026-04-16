@@ -32,6 +32,8 @@ export interface AuthUser {
   role: string;
   name: string;
   initials: string;
+  firstName?: string;
+  lastName?: string;
   shelterCode?: string;
   shelterId?: string;
   shelterName?: string;

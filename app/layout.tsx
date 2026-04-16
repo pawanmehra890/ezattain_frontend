@@ -20,6 +20,9 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Ezattain - Management System",
   description: "Ezattain management system for admin operations",
+  icons: {
+    icon: '/favicon.ico',
+  },
 };
 
 export default function RootLayout({

@@ -167,9 +167,10 @@ interface NavItemProps {
     pathname: string;
     isOpen: boolean;
     onToggle: () => void;
+    resolvedLabel: string;
 }
 
-function NavItemComponent({ item, pathname, isOpen, onToggle }: NavItemProps) {
+function NavItemComponent({ item, pathname, isOpen, onToggle, resolvedLabel }: NavItemProps) {
 
     const hasChildren = item.children && item.children.length > 0;
 
@@ -198,7 +199,7 @@ function NavItemComponent({ item, pathname, isOpen, onToggle }: NavItemProps) {
                 >
                     <div className="flex items-center gap-3">
                         <Icon name={item.icon} />
-                        <span>{item.label}</span>
+                        <span>{resolvedLabel}</span>
                     </div>
                     <Icon name="chevron" className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                 </button>
@@ -235,7 +236,7 @@ function NavItemComponent({ item, pathname, isOpen, onToggle }: NavItemProps) {
                 }`}
         >
             <Icon name={item.icon} />
-            <span>{item.label}</span>
+            <span>{resolvedLabel}</span>
         </Link>
     );
 }
@@ -268,7 +269,7 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
         }
         const roleMap: Record<string, string> = {
             admin: 'Super Admin',
-            shelter: 'Ezattain Admin',
+            shelter: 'Facility Admin',
             staff: 'Staff Member',
             employee: 'Employee',
         };
@@ -323,6 +324,7 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
                             pathname={pathname}
                             isOpen={expandedItems[item.label] || false}
                             onToggle={() => toggleItem(item.label)}
+                            resolvedLabel={(user?.role && item.labelByRole?.[user.role]) || item.label}
                         />
                     ))}
                 </nav>
