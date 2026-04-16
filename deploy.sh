@@ -7,13 +7,16 @@ APP_NAME="shelterly-fe"
 echo "=== [FE] Deploying ==="
 cd $FE_DIR
 
+echo "--- Pulling latest code ---"
+git pull
+
 echo "--- Installing dependencies ---"
 npm ci
 
 echo "--- Clearing Next.js cache ---"
 rm -rf .next
 
-echo "--- Building (ensure NEXT_PUBLIC_API_BASE_URL is set in .env.production) ---"
+echo "--- Building ---"
 npm run build
 
 echo "--- Reloading PM2 (zero downtime) ---"
