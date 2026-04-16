@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-FE_DIR="/www/wwwroot/ezattain.com/ezattain_frontend"   # adjust to your server path
+FE_DIR="/www/wwwroot/ezattain.com/ezattain_frontend"
 APP_NAME="shelterly-fe"
 
 echo "=== [FE] Deploying ==="
