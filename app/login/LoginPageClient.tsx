@@ -139,8 +139,14 @@ export default function LoginPage() {
                             </>
                         ) : (
                             <>
-                                <h1 className="text-2xl font-bold bg-linear-to-r from-primary to-chart-4 bg-clip-text text-transparent">Sign In</h1>
-                                <p className="text-muted-foreground mt-1 text-sm">Enter your credentials to manage your facility.</p>
+                                <div className="flex items-center justify-center gap-2 mb-2">
+                                    <svg className="h-4 w-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                                    </svg>
+                                    <span className="text-xs font-semibold tracking-widest uppercase text-primary">Company Portal</span>
+                                </div>
+                                <h1 className="text-2xl font-bold bg-linear-to-r from-primary to-chart-4 bg-clip-text text-transparent">Company Login</h1>
+                                <p className="text-muted-foreground mt-1 text-sm">Sign in to manage your organization</p>
                             </>
                         )}
                     </div>
@@ -230,8 +236,9 @@ export default function LoginPage() {
                                 >
                                     {loading ? 'Checking...' : 'Sign In'}
                                 </button>
-                                <div className="mt-6 text-center text-sm text-muted-foreground">
-                                    <p>Need help? Contact your administrator</p>
+                                <div className="mt-6 text-center text-sm text-muted-foreground space-y-2">
+                                    <p>Don&apos;t have an account? <Link href="/signup" className="text-primary hover:underline font-medium">Sign up</Link></p>
+                                    <p>Admin? <Link href={routes.adminLogin} className="text-primary hover:underline font-medium">Login as Admin</Link></p>
                                 </div>
                             </form>
                         )}

@@ -2,6 +2,7 @@
 export const routes = {
     // Public routes
     login: '/login',
+    adminLogin: '/login/admin',
     forgotPassword: '/forgot-password',
     home: '/',
 
