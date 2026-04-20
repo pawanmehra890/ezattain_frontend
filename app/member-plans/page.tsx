@@ -391,7 +391,7 @@ function PlanModal({ plan, masterFeatures, onClose, onSave }: {
 }) {
   const [form, setForm] = useState(plan ? {
     name: plan.name, description: plan.description ?? '',
-    price: plan.price, billingInterval: plan.billingInterval,
+    price: Number(plan.price) || 0, billingInterval: plan.billingInterval,
     isPopular: plan.isPopular, features: plan.features,
   } : { ...EMPTY_PLAN, features: [] as PlanFeature[] });
   const [saving, setSaving] = useState(false);
@@ -400,7 +400,11 @@ function PlanModal({ plan, masterFeatures, onClose, onSave }: {
   const handleSave = async () => {
     if (!form.name.trim()) { toast.error('Plan name is required'); return; }
     setSaving(true);
-    try { await onSave(form); onClose(); }
+    try {
+      // Always coerce price to number before sending — backend @IsNumber() rejects strings
+      await onSave({ ...form, price: Number(form.price) || 0 });
+      onClose();
+    }
     catch { /* toast shown by caller */ }
     finally { setSaving(false); }
   };
@@ -422,7 +426,9 @@ function PlanModal({ plan, masterFeatures, onClose, onSave }: {
             </div>
             <div>
               <label className="text-sm text-gray-300 font-medium mb-1 block">Price ($)</label>
-              <input type="number" value={form.price} onChange={e => set('price', parseFloat(e.target.value) || 0)}
+              <input type="number" min="0" step="0.01" value={form.price}
+                onChange={e => set('price', parseFloat(e.target.value) || 0)}
+                onBlur={e => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) set('price', 0); }}
                 className="w-full bg-[#0d0d1a] border border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-200 focus:outline-none focus:border-[#ff2d78]" />
             </div>
           </div>
@@ -575,14 +581,30 @@ export default function MemberPlansPage() {
   };
 
   const handleCreatePlan = async (data: typeof EMPTY_PLAN) => {
-    try { await apiFetch('/api/member-plans/plans', { method: 'POST', body: JSON.stringify(data) }); toast.success('Plan created'); loadAll(); }
-    catch { toast.error('Failed to create plan'); throw new Error(); }
+    try {
+      await apiFetch('/api/member-plans/plans', { method: 'POST', body: JSON.stringify(data) });
+      toast.success('Plan created');
+      loadAll();
+    } catch (e: any) {
+      let msg = 'Failed to create plan';
+      try { const parsed = JSON.parse(e.message); msg = parsed.message || msg; } catch {}
+      toast.error(msg);
+      throw new Error(msg);
+    }
   };
 
   const handleEditPlan = async (data: typeof EMPTY_PLAN) => {
     if (!editingPlan) return;
-    try { await apiFetch(`/api/member-plans/plans/${editingPlan.id}`, { method: 'PATCH', body: JSON.stringify(data) }); toast.success('Plan updated'); loadAll(); }
-    catch { toast.error('Failed to update plan'); throw new Error(); }
+    try {
+      await apiFetch(`/api/member-plans/plans/${editingPlan.id}`, { method: 'PATCH', body: JSON.stringify(data) });
+      toast.success('Plan updated');
+      loadAll();
+    } catch (e: any) {
+      let msg = 'Failed to update plan';
+      try { const parsed = JSON.parse(e.message); msg = parsed.message || msg; } catch {}
+      toast.error(msg);
+      throw new Error(msg);
+    }
   };
 
   const handleDeletePlan = async (id: string) => {
