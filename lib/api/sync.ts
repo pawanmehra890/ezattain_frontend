@@ -18,23 +18,23 @@ export interface SyncResult {
 }
 
 const SYNC_ENDPOINTS: Record<SyncModule, string> = {
-  attendance: '/attendance/sync-now',
-  departments: '/departments/sync',
-  users: '/users/sync',
-  'day-reports': '/day-reports/sync',
-  'month-reports': '/month-reports/sync',
-  'leave-records': '/leave-records/sync',
+  attendance:     '/attendance/sync-now',
+  departments:    '/departments/sync-now',
+  users:          '/users/sync-now',
+  'day-reports':  '/day-reports/sync-now',
+  'month-reports':'/month-reports/sync-now',
+  'leave-records':'/leave-records/sync-now',
 };
 
 export async function triggerSync(module: SyncModule): Promise<SyncResult> {
   const startedAt = new Date().toISOString();
   try {
-    const res = await axiosInstance.post(SYNC_ENDPOINTS[module]);
+    await axiosInstance.post(SYNC_ENDPOINTS[module]);
+    // Backend responds 202 immediately — sync runs in background
     return {
       module,
       status: 'success',
-      message: res.data?.message || 'Sync completed successfully',
-      synced: res.data?.synced ?? res.data?.totalSynced ?? undefined,
+      message: 'Sync started in background',
       startedAt,
       finishedAt: new Date().toISOString(),
     };
