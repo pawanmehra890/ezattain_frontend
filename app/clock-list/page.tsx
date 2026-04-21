@@ -193,7 +193,7 @@ export default function ClockListPage() {
                     response.data.bedrooms.forEach((bedroom) => {
                         if (bedroom.roomNumber && !roomMap.has(bedroom.roomNumber)) {
                             roomMap.set(bedroom.roomNumber, {
-                                _id: bedroom.roomId,
+                                id: bedroom.roomId,
                                 roomNumber: bedroom.roomNumber,
                                 floor: bedroom.floor,
                                 beds: [],
@@ -528,7 +528,7 @@ export default function ClockListPage() {
                 response.data.bedrooms.forEach((bedroom) => {
                     if (bedroom.roomNumber && !roomMap.has(bedroom.roomNumber)) {
                         roomMap.set(bedroom.roomNumber, {
-                            _id: bedroom.roomId,
+                            id: bedroom.roomId,
                             roomNumber: bedroom.roomNumber,
                             floor: bedroom.floor,
                             beds: [],
@@ -1477,7 +1477,7 @@ export default function ClockListPage() {
                                             )
                                             .map((room) => (
                                                 <div
-                                                    key={room._id}
+                                                    key={room.id}
                                                     onClick={() => {
                                                         setSelectedPunchRoom(room.roomNumber);
                                                         setPunchRoomSearch('');

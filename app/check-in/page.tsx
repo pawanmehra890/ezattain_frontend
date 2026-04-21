@@ -328,7 +328,7 @@ export default function CheckInPage() {
                       )
                       .map((room) => (
                         <div
-                          key={room._id}
+                          key={room.id}
                           onClick={() => {
                             setSelectedRoom(room.roomNumber);
                             setRoomSearch('');

@@ -973,13 +973,13 @@ export default function WorkOrdersPage() {
                         Work Order History
                     </button>
                     {permissions.canAddWorkOrder && (
-                            <button
-                                onClick={() => setIsCreateModalOpen(true)}
-                                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md transition-colors cursor-pointer"
-                            >
-                                New Work Order
-                            </button>
-                        )}
+                        <button
+                            onClick={() => setIsCreateModalOpen(true)}
+                            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md transition-colors cursor-pointer"
+                        >
+                            New Work Order
+                        </button>
+                    )}
                 </div>
             </div>
 
@@ -1151,186 +1151,186 @@ export default function WorkOrdersPage() {
                         </div>
                     ) : (
                         <>
-                        <table className="w-full min-w-full">
-                            <thead className="bg-gray-50 dark:bg-gray-900">
-                                <tr>
-                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                                        S. No
-                                    </th>
-                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                                        Work Order ID
-                                    </th>
-                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                                        Work  Order    Title
-                                    </th>
-
-                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                                        Location
-                                    </th>
-                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                                        Priority
-                                    </th>
-                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                                        Status
-                                    </th>
-                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                                        Request Date
-                                    </th>
-                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                                        Requested By
-                                    </th>
-                                    {isAdmin && (
-                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                                            Facility
-                                        </th>
-                                    )}
-                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                                        Actions
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                                {filteredWorkOrders.length === 0 ? (
+                            <table className="w-full min-w-full">
+                                <thead className="bg-gray-50 dark:bg-gray-900">
                                     <tr>
-                                        <td
-                                            colSpan={isAdmin ? 10 : 9}
-                                            className="px-6 py-8 text-center text-gray-500 dark:text-gray-400"
-                                        >
-                                            No work orders found
-                                        </td>
+                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
+                                            S. No
+                                        </th>
+                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
+                                            Work Order ID
+                                        </th>
+                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
+                                            Work  Order    Title
+                                        </th>
+
+                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
+                                            Location
+                                        </th>
+                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
+                                            Priority
+                                        </th>
+                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
+                                            Status
+                                        </th>
+                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
+                                            Request Date
+                                        </th>
+                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
+                                            Requested By
+                                        </th>
+                                        {isAdmin && (
+                                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
+                                                Facility
+                                            </th>
+                                        )}
+                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
+                                            Actions
+                                        </th>
                                     </tr>
-                                ) : (
-                                    sortWorkOrders(filteredWorkOrders, sortOrder).map((order, index) => (
-                                        <tr key={order._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
-                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                {(currentPage - 1) * limit + index + 1}
-                                            </td>
-                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400 font-mono">
-                                                {order.workOrderNumber || order._id}
-                                            </td>
-                                            <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
-                                                {order.title}
-                                            </td>
-                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                {order.roomNo && `Room ${order.roomNo}`}
-                                                {order.bedNo && `, Bed ${order.bedNo}`}
-                                                {!order.floor && !order.roomNo && !order.bedNo && '-'}
-                                            </td>
-                                            <td className="px-4 py-3 whitespace-nowrap">
-                                                <span
-                                                    className={`px-2 py-1 text-xs font-semibold rounded-full ${getPriorityColor(order.priorityLevel)}`}
-                                                >
-                                                    {order.priorityLevel.toUpperCase()}
-                                                </span>
-                                            </td>
-                                            <td className="px-4 py-3 whitespace-nowrap">
-                                                <span
-                                                    className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(order.status)}`}
-                                                >
-                                                    {order.status?.toUpperCase().replace('_', ' ') || 'PENDING'}
-                                                </span>
-                                            </td>
-                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                {formatRequestDate(order.requestDate)}
-                                            </td>
-                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                {getRequesterDisplay(order)}
-                                            </td>
-                                            {isAdmin && (
-                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                    {getShelterName(order)}
-                                                </td>
-                                            )}
-                                            <td className="px-4 py-3 whitespace-nowrap text-sm">
-                                                <div className="flex items-center gap-2">
-                                                    <button
-                                                        onClick={() => openHistoryPage(order)}
-                                                        className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-md transition-colors cursor-pointer"
-                                                        title="View history"
-                                                    >
-                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path
-                                                                strokeLinecap="round"
-                                                                strokeLinejoin="round"
-                                                                strokeWidth={2}
-                                                                d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                                                            />
-                                                            <path
-                                                                strokeLinecap="round"
-                                                                strokeLinejoin="round"
-                                                                strokeWidth={2}
-                                                                d="M2.458 12C3.732 7.943 7.523 5 12 5c4.477 0 8.268 2.943 9.542 7-1.274 4.057-5.065 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
-                                                            />
-                                                        </svg>
-                                                    </button>
-                                                    {permissions.canEditWorkOrder && (
-                                                    <button
-                                                        onClick={() => openFullEditModal(order)}
-                                                        className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-purple-600 dark:text-purple-400 hover:text-purple-800 dark:hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-900/20 rounded-md transition-colors cursor-pointer"
-                                                        title="Edit work order"
-                                                    >
-                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                                        </svg>
-                                                    </button>
-                                                    )}
-                                                    {permissions.canEditWorkOrder && (
-                                                    <button
-                                                        onClick={() => openEditModal(order)}
-                                                        className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-md transition-colors cursor-pointer"
-                                                        title="Change status"
-                                                    >
-                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-                                                        </svg>
-                                                    </button>
-                                                    )}
-                                                    <button
-                                                        onClick={() => openEmailModal(order)}
-                                                        className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-green-600 dark:text-green-400 hover:text-green-800 dark:hover:text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20 rounded-md transition-colors cursor-pointer"
-                                                        title="Send email"
-                                                    >
-                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path
-                                                                strokeLinecap="round"
-                                                                strokeLinejoin="round"
-                                                                strokeWidth={2}
-                                                                d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
-                                                            />
-                                                        </svg>
-                                                    </button>
-                                                    {permissions.canDeleteWorkOrder && (
-                                                    <button
-                                                        onClick={() => openDeleteModal(order)}
-                                                        className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors cursor-pointer"
-                                                        title="Delete work order"
-                                                    >
-                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path
-                                                                strokeLinecap="round"
-                                                                strokeLinejoin="round"
-                                                                strokeWidth={2}
-                                                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                                                            />
-                                                        </svg>
-                                                    </button>
-                                                    )}
-                                                </div>
+                                </thead>
+                                <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                                    {filteredWorkOrders.length === 0 ? (
+                                        <tr>
+                                            <td
+                                                colSpan={isAdmin ? 10 : 9}
+                                                className="px-6 py-8 text-center text-gray-500 dark:text-gray-400"
+                                            >
+                                                No work orders found
                                             </td>
                                         </tr>
-                                    ))
-                                )}
-                            </tbody>
-                        </table>
+                                    ) : (
+                                        sortWorkOrders(filteredWorkOrders, sortOrder).map((order, index) => (
+                                            <tr key={order._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                    {(currentPage - 1) * limit + index + 1}
+                                                </td>
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400 font-mono">
+                                                    {order.workOrderNumber || order._id}
+                                                </td>
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                                                    {order.title}
+                                                </td>
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                    {order.roomNo && `Room ${order.roomNo}`}
+                                                    {order.bedNo && `, Bed ${order.bedNo}`}
+                                                    {!order.floor && !order.roomNo && !order.bedNo && '-'}
+                                                </td>
+                                                <td className="px-4 py-3 whitespace-nowrap">
+                                                    <span
+                                                        className={`px-2 py-1 text-xs font-semibold rounded-full ${getPriorityColor(order.priorityLevel)}`}
+                                                    >
+                                                        {order.priorityLevel.toUpperCase()}
+                                                    </span>
+                                                </td>
+                                                <td className="px-4 py-3 whitespace-nowrap">
+                                                    <span
+                                                        className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(order.status)}`}
+                                                    >
+                                                        {order.status?.toUpperCase().replace('_', ' ') || 'PENDING'}
+                                                    </span>
+                                                </td>
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                    {formatRequestDate(order.requestDate)}
+                                                </td>
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                    {getRequesterDisplay(order)}
+                                                </td>
+                                                {isAdmin && (
+                                                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                        {getShelterName(order)}
+                                                    </td>
+                                                )}
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm">
+                                                    <div className="flex items-center gap-2">
+                                                        <button
+                                                            onClick={() => openHistoryPage(order)}
+                                                            className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-md transition-colors cursor-pointer"
+                                                            title="View history"
+                                                        >
+                                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path
+                                                                    strokeLinecap="round"
+                                                                    strokeLinejoin="round"
+                                                                    strokeWidth={2}
+                                                                    d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+                                                                />
+                                                                <path
+                                                                    strokeLinecap="round"
+                                                                    strokeLinejoin="round"
+                                                                    strokeWidth={2}
+                                                                    d="M2.458 12C3.732 7.943 7.523 5 12 5c4.477 0 8.268 2.943 9.542 7-1.274 4.057-5.065 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
+                                                                />
+                                                            </svg>
+                                                        </button>
+                                                        {permissions.canEditWorkOrder && (
+                                                            <button
+                                                                onClick={() => openFullEditModal(order)}
+                                                                className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-purple-600 dark:text-purple-400 hover:text-purple-800 dark:hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-900/20 rounded-md transition-colors cursor-pointer"
+                                                                title="Edit work order"
+                                                            >
+                                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                                                </svg>
+                                                            </button>
+                                                        )}
+                                                        {permissions.canEditWorkOrder && (
+                                                            <button
+                                                                onClick={() => openEditModal(order)}
+                                                                className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-md transition-colors cursor-pointer"
+                                                                title="Change status"
+                                                            >
+                                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                                                                </svg>
+                                                            </button>
+                                                        )}
+                                                        <button
+                                                            onClick={() => openEmailModal(order)}
+                                                            className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-green-600 dark:text-green-400 hover:text-green-800 dark:hover:text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20 rounded-md transition-colors cursor-pointer"
+                                                            title="Send email"
+                                                        >
+                                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path
+                                                                    strokeLinecap="round"
+                                                                    strokeLinejoin="round"
+                                                                    strokeWidth={2}
+                                                                    d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
+                                                                />
+                                                            </svg>
+                                                        </button>
+                                                        {permissions.canDeleteWorkOrder && (
+                                                            <button
+                                                                onClick={() => openDeleteModal(order)}
+                                                                className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors cursor-pointer"
+                                                                title="Delete work order"
+                                                            >
+                                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                    <path
+                                                                        strokeLinecap="round"
+                                                                        strokeLinejoin="round"
+                                                                        strokeWidth={2}
+                                                                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                                                                    />
+                                                                </svg>
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))
+                                    )}
+                                </tbody>
+                            </table>
 
-                    {totalCount > 0 && (
-                        <Pagination
-                            currentPage={currentPage}
-                            total={totalCount}
-                            pageSize={limit}
-                            onPageChange={setCurrentPage}
-                        />
-                    )}
+                            {totalCount > 0 && (
+                                <Pagination
+                                    currentPage={currentPage}
+                                    total={totalCount}
+                                    pageSize={limit}
+                                    onPageChange={setCurrentPage}
+                                />
+                            )}
                         </>
                     )}
                 </div>
@@ -1391,7 +1391,7 @@ export default function WorkOrdersPage() {
                             >
                                 <option value="">Select Room</option>
                                 {rooms.map((room) => (
-                                    <option key={room._id || room.roomNumber} value={room.roomNumber}>
+                                    <option key={room.id || room.roomNumber} value={room.roomNumber}>
                                         {room.roomNumber}
                                     </option>
                                 ))}
@@ -1623,7 +1623,7 @@ export default function WorkOrdersPage() {
                             >
                                 <option value="">Select Room</option>
                                 {rooms.map((room) => (
-                                    <option key={room._id} value={room.roomNumber}>
+                                    <option key={room.id} value={room.roomNumber}>
                                         Room {room.roomNumber}
                                     </option>
                                 ))}
