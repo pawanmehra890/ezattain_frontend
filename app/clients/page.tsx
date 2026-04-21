@@ -1422,14 +1422,14 @@ export default function ClientsPage() {
                             </button>
                           )}
                           {permissions.canDeleteClient && (
-                              <button
-                                onClick={() => handleDeleteClick(client)}
-                                disabled={!client.enrollId}
-                                className="inline-flex items-center gap-1  py-1.5 text-sm font-medium text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                title={client.enrollId ? 'Delete client' : 'Cannot delete: No Enroll ID'}
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
+                            <button
+                              onClick={() => handleDeleteClick(client)}
+                              disabled={!client.enrollId}
+                              className="inline-flex items-center gap-1  py-1.5 text-sm font-medium text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                              title={client.enrollId ? 'Delete client' : 'Cannot delete: No Enroll ID'}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           )}
                         </div>
                       </td>
@@ -1530,185 +1530,156 @@ export default function ClientsPage() {
         </div>
       </Modal>
 
-      {/* Add/Edit Modal */}
+      {/* Add/Edit Client Modal */}
       <Modal
         isOpen={isModalOpen}
         onClose={handleCloseModal}
         title={editingClient ? 'Edit Client' : 'Add New Client'}
-        description="Enter the client's information below"
+        description={editingClient ? 'Update the client information below' : 'Fill in the details to register a new client'}
+        maxWidth="xl"
+        accent="blue"
+        footer={
+          <div className="flex justify-end gap-3">
+            <button
+              type="button"
+              form="client-form"
+              onClick={handleCloseModal}
+              disabled={isSubmitting}
+              className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="client-form"
+              disabled={isSubmitting}
+              className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+            >
+              {isSubmitting && (
+                <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                </svg>
+              )}
+              {isSubmitting
+                ? (editingClient ? 'Updating…' : 'Creating…')
+                : (editingClient ? 'Update Client' : 'Add Client')}
+            </button>
+          </div>
+        }
       >
-        <form onSubmit={handleSubmit} className="space-y-4 max-h-[80vh] overflow-y-auto pr-2">
-          {/* Required Fields */}
-          <div className="grid grid-cols-2 gap-4">
+        <form id="client-form" onSubmit={handleSubmit}>
+
+          {/* ── Section: Identity ── */}
+          <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Identity</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 mb-5">
+            {/* Enroll ID */}
             {(user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode && !editingClient ? (
-              // Split Enroll ID for shelter/staff users (shelter code + manual 3 digits)
-              <div className="w-full">
+              <div className="sm:col-span-2">
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                   Enroll ID <span className="text-red-500">*</span>
                 </label>
-                <div className="flex items-center gap-2 w-full">
-                  {/* Shelter Code (disabled, 3 digits) */}
+                <div className="flex items-center gap-2">
                   <input
                     type="text"
                     value={(user?.shelterCode || '').padStart(3, '0')}
-                    disabled
-                    readOnly
-                    maxLength={3}
-                    className="w-[50px] shrink-0 px-1 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed text-center font-mono text-sm"
+                    disabled readOnly maxLength={3}
+                    className="w-16 px-2 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 cursor-not-allowed text-center font-mono text-sm"
                   />
+                  <span className="text-gray-400 font-mono">—</span>
                   <input
-                    type="text"
-                    required
+                    type="text" required
                     value={formData.enrollIdManual}
                     onChange={(e) => {
-                      // Only allow numbers, max 3 digits
                       const value = e.target.value.replace(/\D/g, '').slice(0, 3);
                       const shelterCode = (user?.shelterCode || '').padStart(3, '0');
                       const combinedEnrollId = value.length === 3 ? shelterCode + value : '';
                       setEnrollIdStatus(null);
-                      setFormData({
-                        ...formData,
-                        enrollIdManual: value,
-                        enrollId: combinedEnrollId,
-                        staffNumber: editingClient ? formData.staffNumber : (combinedEnrollId || formData.staffNumber) // Auto-fill Client Number with Enroll ID only when adding
-                      });
+                      setFormData({ ...formData, enrollIdManual: value, enrollId: combinedEnrollId, staffNumber: editingClient ? formData.staffNumber : (combinedEnrollId || formData.staffNumber) });
                     }}
                     onBlur={() => {
                       const shelterCode = (user?.shelterCode || '').padStart(3, '0');
                       const combined = formData.enrollIdManual.length === 3 ? shelterCode + formData.enrollIdManual : '';
                       if (combined) handleEnrollIdBlur(combined);
                     }}
-                    placeholder="123"
-                    maxLength={3}
-                    className="w-1/2 shrink-0  py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-center font-mono text-sm"
+                    placeholder="123" maxLength={3}
+                    className="w-24 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-center font-mono text-sm transition"
                   />
-                  {/* Enroll ID status icon */}
-                  {enrollIdStatus === 'checking' && (
-                    <Loader2 className="animate-spin h-5 w-5 text-blue-500 shrink-0" />
-                  )}
-                  {enrollIdStatus === 'available' && (
-                    <span title="Enroll ID is available"><Check className="h-5 w-5 text-green-500 shrink-0" /></span>
-                  )}
-                  {enrollIdStatus === 'taken' && (
-                    <span title="Enroll ID already exists"><X className="h-5 w-5 text-red-500 shrink-0" /></span>
-                  )}
+                  {enrollIdStatus === 'checking' && <Loader2 className="animate-spin h-4 w-4 text-blue-500" />}
+                  {enrollIdStatus === 'available' && <Check className="h-4 w-4 text-green-500" />}
+                  {enrollIdStatus === 'taken' && <X className="h-4 w-4 text-red-500" />}
                 </div>
-                {enrollIdStatus === 'taken' && (
-                  <p className="mt-1 text-xs text-red-500">This Enroll ID is already registered.</p>
-                )}
-                {enrollIdStatus === 'available' && (
-                  <p className="mt-1 text-xs text-green-600">Enroll ID is available.</p>
-                )}
-                {enrollIdStatus === null || enrollIdStatus === 'checking' ? (
-                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Enter 3 digits (minimum required)</p>
-                ) : null}
+                {enrollIdStatus === 'taken' && <p className="mt-1 text-xs text-red-500">This Enroll ID is already registered.</p>}
+                {enrollIdStatus === 'available' && <p className="mt-1 text-xs text-green-600">Enroll ID is available.</p>}
+                {(!enrollIdStatus || enrollIdStatus === 'checking') && <p className="mt-1 text-xs text-gray-400">Shelter code + 3 digits</p>}
               </div>
             ) : (
-              // Regular Enroll ID for admin or when editing
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                   Enroll ID <span className="text-red-500">*</span>
                 </label>
-                <div className="relative flex items-center">
-                  <input
-                    type="number"
-                    required
-                    value={formData.enrollId}
-                    onChange={(e) => {
-                      const enrollIdValue = e.target.value;
-                      setEnrollIdStatus(null);
-                      setFormData({
-                        ...formData,
-                        enrollId: enrollIdValue,
-                        staffNumber: editingClient ? formData.staffNumber : enrollIdValue // Auto-fill Client Number with Enroll ID only when adding
-                      });
-                    }}
-                    onBlur={() => {
-                      if (!editingClient && formData.enrollId) handleEnrollIdBlur(formData.enrollId);
-                    }}
-                    disabled={!!editingClient}
-                    readOnly={!!editingClient}
-                    placeholder="Client registration number"
-                    className={`w-full px-3 py-2 pr-9 border border-gray-300 dark:border-gray-600 rounded-md ${editingClient
-                      ? 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed'
-                      : 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white'
-                      } focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none`}
-                  />
-                  {/* Status icon positioned inside the input on the right */}
-                  {/* <span className="absolute right-2 flex items-center pointer-events-none">
-                    {enrollIdStatus === 'checking' && (
-                      <svg className="animate-spin h-4 w-4 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                      </svg>
-                    )}
-                    {enrollIdStatus === 'available' && (
-                      <svg className="h-4 w-4 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" title="Enroll ID is available">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
-                      </svg>
-                    )}
-                    {enrollIdStatus === 'taken' && (
-                      <svg className="h-4 w-4 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" title="Enroll ID already exists">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                    )}
-                  </span> */}
-                </div>
-                {/* {enrollIdStatus === 'taken' && (
-                  <p className="mt-1 text-xs text-red-500">This Enroll ID is already registered.</p>
-                )}
-                {enrollIdStatus === 'available' && (
-                  <p className="mt-1 text-xs text-green-600">Enroll ID is available.</p>
-                )} */}
-                {editingClient && (
-                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    Enroll ID cannot be changed
-                  </p>
-                )}
+                <input
+                  type="number" required
+                  value={formData.enrollId}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setEnrollIdStatus(null);
+                    setFormData({ ...formData, enrollId: v, staffNumber: editingClient ? formData.staffNumber : v });
+                  }}
+                  onBlur={() => { if (!editingClient && formData.enrollId) handleEnrollIdBlur(formData.enrollId); }}
+                  disabled={!!editingClient} readOnly={!!editingClient}
+                  placeholder="Client registration number"
+                  className={`w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg ${editingClient ? 'bg-gray-100 dark:bg-gray-700 text-gray-500 cursor-not-allowed' : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white'} focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition`}
+                />
+                {editingClient && <p className="mt-1 text-xs text-gray-400">Enroll ID cannot be changed</p>}
               </div>
             )}
 
+            {/* Client Number */}
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Client Number <span className="text-red-500">*</span>
               </label>
               <input
-                type="text"
-                required
+                type="text" required
                 value={formData.staffNumber}
                 onChange={(e) => setFormData({ ...formData, staffNumber: e.target.value })}
                 placeholder="Client ID"
-                disabled={!!formData.enrollId}
-                readOnly={!!formData.enrollId}
-                className={`w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md ${formData.enrollId
-                  ? 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed'
-                  : 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white'
-                  } focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none`}
+                disabled={!!formData.enrollId} readOnly={!!formData.enrollId}
+                className={`w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg ${formData.enrollId ? 'bg-gray-100 dark:bg-gray-700 text-gray-500 cursor-not-allowed' : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white'} focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition`}
               />
-              {formData.enrollId && (
-                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                  Client Number is automatically set from Enroll ID
-                </p>
-              )}
+              {formData.enrollId && <p className="mt-1 text-xs text-gray-400">Auto-filled from Enroll ID</p>}
+            </div>
+
+            {/* CARES ID */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                CARES ID <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={formData.caresId}
+                minLength={7} maxLength={7}
+                onChange={(e) => setFormData({ ...formData, caresId: e.target.value.replace(/\D/g, '').slice(0, 7) })}
+                placeholder="7-digit CARES ID"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+              />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          {/* ── Section: Personal Info ── */}
+          <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Personal Info</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 mb-5">
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 First Name <span className="text-red-500">*</span>
               </label>
               <input
-                type="text"
-                required
+                type="text" required
                 value={formData.firstName}
-                onChange={(e) => {
-                  const firstName = filterNumbersFromName(e.target.value);
-                  const fullName = `${firstName} ${formData.lastName}`.trim();
-                  setFormData({ ...formData, firstName, name: fullName });
-                }}
-                placeholder="First name"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                onChange={(e) => { const v = filterNumbersFromName(e.target.value); setFormData({ ...formData, firstName: v, name: `${v} ${formData.lastName}`.trim() }); }}
+                placeholder="e.g., John"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
               />
             </div>
             <div>
@@ -1716,184 +1687,108 @@ export default function ClientsPage() {
                 Last Name <span className="text-red-500">*</span>
               </label>
               <input
-                type="text"
-                required
+                type="text" required
                 value={formData.lastName}
-                onChange={(e) => {
-                  const lastName = filterNumbersFromName(e.target.value);
-                  const fullName = `${formData.firstName} ${lastName}`.trim();
-                  setFormData({ ...formData, lastName, name: fullName });
-                }}
-                placeholder="Last name"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                onChange={(e) => { const v = filterNumbersFromName(e.target.value); setFormData({ ...formData, lastName: v, name: `${formData.firstName} ${v}`.trim() }); }}
+                placeholder="e.g., Doe"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
               />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Gender <span className="text-red-500">*</span>
+              </label>
+              <select
+                required value={formData.sex}
+                onChange={(e) => setFormData({ ...formData, sex: e.target.value as '' | '0' | '1' })}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+              >
+                <option value="">Select gender</option>
+                <option value="0">Male</option>
+                <option value="1">Female</option>
+              </select>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          {/* ── Section: Contact ── */}
+          <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Contact</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 mb-5">
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Email <span className="text-red-500">*</span>
               </label>
               <input
-                type="email"
-                required
+                type="email" required
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                 placeholder="client@example.com"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
               />
             </div>
-
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Phone <span className="text-red-500">*</span>
               </label>
               <input
-                type="text"
-                required
+                type="text" required
                 value={formData.phone}
-                onChange={(e) => {
-                  const formatted = formatPhoneNumber(e.target.value);
-                  setFormData({ ...formData, phone: formatted });
-                }}
-                placeholder="XXX-XXX-XXXX"
-                maxLength={12}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                onChange={(e) => setFormData({ ...formData, phone: formatPhoneNumber(e.target.value) })}
+                placeholder="XXX-XXX-XXXX" maxLength={12}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
               />
             </div>
           </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              CARES ID *
-            </label>
-            <input
-              type="text"
-              value={formData.caresId}
-              minLength={7}
-              maxLength={7}
-              onChange={(e) => {
-                // Only allow numbers and limit to 6 digits
-                const value = e.target.value.replace(/\D/g, '').slice(0, 7);
-                setFormData({ ...formData, caresId: value });
-              }}
-              placeholder="Enter CARES ID"
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-            />
-          </div>
 
-          {/* Department - dynamic dropdown (same behavior as Employees) */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Department <span className="text-red-500">*</span>
-            </label>
-            <select
-              required
-              value={formData.departmentId}
-              onChange={(e) =>
-                setFormData({
-                  ...formData,
-                  departmentId: e.target.value,
-                })
-              }
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-            >
-              <option value="">Select department</option>
-              {departments.map((dept) => (
-                <option key={dept.id} value={dept.id}>
-                  {dept.name} ({dept.id})
-                </option>
-              ))}
-            </select>
-            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              Choose the department for this client. This will be sent as Department ID in the request.
-            </p>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Gender <span className="text-red-500">*</span>
-            </label>
-            <select
-              required
-              value={formData.sex}
-              onChange={(e) => setFormData({ ...formData, sex: e.target.value as '' | '0' | '1' })}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-            >
-              <option value="">Select gender</option>
-              <option value="0">Male</option>
-              <option value="1">Female</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Punch Password <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              value={formData.punchPwd}
-              minLength={4}
-              onChange={(e) => {
-                // Only allow numbers and limit to 6 digits
-                const value = e.target.value.replace(/\D/g, '').slice(0, 6);
-                setFormData({ ...formData, punchPwd: value });
-              }}
-              placeholder="Card-punch password (4-6 digits, numbers only)"
-              maxLength={6}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-            />
-            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              Must be 4-6 digits, numbers only
-            </p>
-          </div>
-
-          {user?.role === 'admin' && (
+          {/* ── Section: Facility Settings ── */}
+          <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Facility Settings</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 mb-5">
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Facility
+                Department <span className="text-red-500">*</span>
               </label>
               <select
-                value={formData.shelterId}
-                onChange={(e) => setFormData({ ...formData, shelterId: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                required value={formData.departmentId}
+                onChange={(e) => setFormData({ ...formData, departmentId: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
               >
-
-                <option value="">Select Facility</option>
-                {shelters.map((shelter) => (
-                  <option key={shelter._id} value={shelter._id}>
-                    {shelter.name}
-                  </option>
+                <option value="">Select department</option>
+                {departments.map((dept) => (
+                  <option key={dept.id} value={dept.id}>{dept.name}</option>
                 ))}
               </select>
             </div>
-          )}
-
-          <div className="flex justify-end gap-3 pt-4">
-            <button
-              type="button"
-              onClick={handleCloseModal}
-              disabled={isSubmitting}
-              className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isSubmitting ? (
-                <span className="flex items-center gap-2">
-                  <Loader2 className="animate-spin h-4 w-4 text-white" />
-                  {editingClient ? 'Updating...' : 'Creating...'}
-                </span>
-              ) : (
-                editingClient ? 'Update Client' : 'Add Client'
-              )}
-            </button>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Punch Password <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text" required
+                value={formData.punchPwd} minLength={4} maxLength={6}
+                onChange={(e) => setFormData({ ...formData, punchPwd: e.target.value.replace(/\D/g, '').slice(0, 6) })}
+                placeholder="4–6 digits"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+              />
+              <p className="mt-1 text-xs text-gray-400">Numbers only, 4–6 digits</p>
+            </div>
+            {user?.role === 'admin' && (
+              <div className="sm:col-span-2">
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  Facility
+                </label>
+                <select
+                  value={formData.shelterId}
+                  onChange={(e) => setFormData({ ...formData, shelterId: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                >
+                  <option value="">Select Facility</option>
+                  {shelters.map((shelter) => (
+                    <option key={shelter._id} value={shelter._id}>{shelter.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
+
         </form>
       </Modal>
 
