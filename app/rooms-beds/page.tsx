@@ -362,7 +362,7 @@ export default function RoomsBedsPage() {
   const handleBedStatusSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!selectedRoom || !selectedRoom._id) {
+    if (!selectedRoom || !selectedRoom.id) {
       toast.error('Invalid room selected');
       return;
     }
@@ -374,7 +374,7 @@ export default function RoomsBedsPage() {
 
     setIsUpdatingBedStatus(true);
     try {
-      const response = await updateBedStatus(selectedRoom._id, {
+      const response = await updateBedStatus(selectedRoom.id, {
         bedNumber: bedStatusData.bedNumber.trim(),
         status: bedStatusData.status,
       });
@@ -400,14 +400,14 @@ export default function RoomsBedsPage() {
   };
 
   const handleDeleteRoomConfirm = async () => {
-    if (!roomToDelete || !roomToDelete._id) {
+    if (!roomToDelete || !roomToDelete.id) {
       toast.error('Invalid room selected', { duration: 3000 });
       return;
     }
 
     setIsDeletingRoom(true);
     try {
-      const response = await deleteRoom(roomToDelete._id);
+      const response = await deleteRoom(roomToDelete.id);
       if (response.error) {
         toast.error(response.error, { duration: 4000 });
       } else {
@@ -430,14 +430,14 @@ export default function RoomsBedsPage() {
   };
 
   const handleDeleteBedConfirm = async () => {
-    if (!bedToDelete || !bedToDelete.room._id || !bedToDelete.bed.bedNumber) {
+    if (!bedToDelete || !bedToDelete.room.id || !bedToDelete.bed.bedNumber) {
       toast.error('Invalid bed selected');
       return;
     }
 
     setIsDeletingBed(true);
     try {
-      const response = await deleteBed(bedToDelete.room._id, bedToDelete.bed.bedNumber);
+      const response = await deleteBed(bedToDelete.room.id, bedToDelete.bed.bedNumber);
       if (response.error) {
         toast.error(response.error, { duration: 4000 });
       } else {
@@ -483,8 +483,7 @@ export default function RoomsBedsPage() {
 
   const handleAssignBed = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (!bedToAssign || !bedToAssign.room._id || !bedToAssign.bed.bedNumber) {
+    if (!bedToAssign || !bedToAssign.room.id || !bedToAssign.bed.bedNumber) {
       toast.error('Invalid bed selected');
       return;
     }
@@ -527,7 +526,7 @@ export default function RoomsBedsPage() {
 
     setIsAssigning(true);
     try {
-      const response = await assignBed(bedToAssign.room._id, bedToAssign.bed.bedNumber, {
+      const response = await assignBed(bedToAssign.room.id, bedToAssign.bed.bedNumber, {
         enrollId: enrollId,
         clientName: clientName || undefined,
       });
@@ -558,14 +557,14 @@ export default function RoomsBedsPage() {
 
   // Handle unassign bed confirm
   const handleUnassignBedConfirm = async () => {
-    if (!bedToUnassign || !bedToUnassign.room._id || !bedToUnassign.bed.bedNumber) {
+    if (!bedToUnassign || !bedToUnassign.room.id || !bedToUnassign.bed.bedNumber) {
       toast.error('Invalid bed selected');
       return;
     }
 
     setIsUnassigning(true);
     try {
-      const response = await unassignBed(bedToUnassign.room._id, bedToUnassign.bed.bedNumber);
+      const response = await unassignBed(bedToUnassign.room.id, bedToUnassign.bed.bedNumber);
 
       if (response.error) {
         toast.error(response.error);
@@ -1168,134 +1167,134 @@ export default function RoomsBedsPage() {
                     {sortBeds(allBedRows, sortOrder)
                       .slice((currentPage - 1) * pageSize, currentPage * pageSize)
                       .map((item, index) => {
-                      const serialNo = (currentPage - 1) * pageSize + index + 1;
-                      const { room, bed } = item;
-                      // Status logic: Occupied if assigned, otherwise use status from API (vacant or out of order)
-                      const bedStatus = bed.status === 'occupied'
-                        ? 'Occupied'
-                        : bed.status === 'vacant'
-                          ? 'Vacant'
-                          : 'Out of Order';
-                      const roomStatus = room.beds.filter((b) => b.isActive).length > 0 ? 'Active' : 'Inactive';
-                      // Show assignedClientName if available, otherwise fallback to assignedUser.name, or show "-"
-                      const assignedClient = bed.assignedClientName || bed.assignedUser?.name || '-';
-                      // Get shelter name
-                      const shelterName = room.shelter?.name || (room.shelterId && shelters.find(s => s._id === room.shelterId)?.name) || '-';
-                      console.log("Bed", bed)
-                      return (
-                        <tr key={`${room._id}-${bed.bedNumber}-${serialNo}`} className="hover:bg-gray-50 dark:hover:bg-gray-700">
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                            {serialNo}
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                            {room.roomNumber}
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                            {bed.bedNumber}
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                            {assignedClient}
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                            {room.floor}
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap">
-                            <span
-                              className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${bed.status === 'occupied'
-                                ? 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
-                                : bed.status === 'vacant'
-                                  ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                                  : 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200'
-                                }`}
-                            >
-                              {bedStatus}
-                            </span>
-                          </td>
-                          {user?.role === 'admin' && (
+                        const serialNo = (currentPage - 1) * pageSize + index + 1;
+                        const { room, bed } = item;
+                        // Status logic: Occupied if assigned, otherwise use status from API (vacant or out of order)
+                        const bedStatus = bed.status === 'occupied'
+                          ? 'Occupied'
+                          : bed.status === 'vacant'
+                            ? 'Vacant'
+                            : 'Out of Order';
+                        const roomStatus = room.beds.filter((b) => b.isActive).length > 0 ? 'Active' : 'Inactive';
+                        // Show assignedClientName if available, otherwise fallback to assignedUser.name, or show "-"
+                        const assignedClient = bed.assignedClientName || bed.assignedUser?.name || '-';
+                        // Get shelter name
+                        const shelterName = room.shelter?.name || (room.shelterId && shelters.find(s => s._id === room.shelterId)?.name) || '-';
+                        console.log("Bed", bed)
+                        return (
+                          <tr key={`${room.id}-${bed.bedNumber}-${serialNo}`} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                             <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                              {shelterName}
+                              {serialNo}
                             </td>
-                          )}
-                          {user?.role !== 'admin' && (
-                            <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
-                              {permissions.canManageRooms && (
-                                <div className="flex items-center gap-2">
-                                  {bed.assignedUserId || bed.status === 'occupied' ? (
+                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                              {room.roomNumber}
+                            </td>
+                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                              {bed.bedNumber}
+                            </td>
+                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                              {assignedClient}
+                            </td>
+                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                              {room.floor}
+                            </td>
+                            <td className="px-4 py-3 whitespace-nowrap">
+                              <span
+                                className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${bed.status === 'occupied'
+                                  ? 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                                  : bed.status === 'vacant'
+                                    ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
+                                    : 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200'
+                                  }`}
+                              >
+                                {bedStatus}
+                              </span>
+                            </td>
+                            {user?.role === 'admin' && (
+                              <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                                {shelterName}
+                              </td>
+                            )}
+                            {user?.role !== 'admin' && (
+                              <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
+                                {permissions.canManageRooms && (
+                                  <div className="flex items-center gap-2">
+                                    {bed.assignedUserId || bed.status === 'occupied' ? (
 
+                                      <button
+                                        onClick={() => handleUnassignBedClick(room, bed)}
+                                        className="text-orange-600 dark:text-orange-400 hover:text-orange-800 dark:hover:text-orange-600"
+                                        title="Unassign Bed"
+                                      >
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                          <path
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            strokeWidth={2}
+                                            d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"
+                                          />
+                                          <path
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            strokeWidth={2}
+                                            d="M6 6l12 12M6 18L18 6"
+                                          />
+                                        </svg>
+                                      </button>
+                                    ) : (
+                                      <button
+                                        onClick={() => handleOpenAssignModal(room, bed)}
+                                        className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600"
+                                        title="Assign Bed to Client"
+                                      >
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                          <path
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            strokeWidth={2}
+                                            d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"
+                                          />
+                                        </svg>
+                                      </button>
+                                    )}
                                     <button
-                                      onClick={() => handleUnassignBedClick(room, bed)}
-                                      className="text-orange-600 dark:text-orange-400 hover:text-orange-800 dark:hover:text-orange-600"
-                                      title="Unassign Bed"
+                                      onClick={() => handleOpenBedStatusModal(room, bed)}
+                                      className="text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
+                                      title="Bed Settings"
                                     >
                                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path
                                           strokeLinecap="round"
                                           strokeLinejoin="round"
                                           strokeWidth={2}
-                                          d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"
+                                          d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
                                         />
-                                        <path
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                          strokeWidth={2}
-                                          d="M6 6l12 12M6 18L18 6"
-                                        />
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                                       </svg>
                                     </button>
-                                  ) : (
-                                    <button
-                                      onClick={() => handleOpenAssignModal(room, bed)}
-                                      className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600"
-                                      title="Assign Bed to Client"
-                                    >
-                                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                          strokeWidth={2}
-                                          d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"
-                                        />
-                                      </svg>
-                                    </button>
-                                  )}
-                                  <button
-                                    onClick={() => handleOpenBedStatusModal(room, bed)}
-                                    className="text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
-                                    title="Bed Settings"
-                                  >
-                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                      <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth={2}
-                                        d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
-                                      />
-                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                    </svg>
-                                  </button>
-                                  {permissions.canDeleteRoom && (
-                                    <button
-                                      onClick={() => handleDeleteBedClick(room, bed)}
-                                      className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600"
-                                      title="Delete Bed"
-                                    >
-                                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                          strokeWidth={2}
-                                          d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                                        />
-                                      </svg>
-                                    </button>
-                                  )}
-                                </div>
-                              )}
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    })}
+                                    {permissions.canDeleteRoom && (
+                                      <button
+                                        onClick={() => handleDeleteBedClick(room, bed)}
+                                        className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600"
+                                        title="Delete Bed"
+                                      >
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                          <path
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            strokeWidth={2}
+                                            d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                                          />
+                                        </svg>
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
                   </tbody>
                 </table>
               </div>

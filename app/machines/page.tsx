@@ -926,208 +926,165 @@ export default function MachinesPage() {
                 onClose={handleCloseModal}
                 title="Add New Device"
                 description="Enter the device information below (Maximum 50 devices)"
-            >
-                {error && (
-                    <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md">
-                        <p className="text-sm text-red-800 dark:text-red-200">{error}</p>
-                    </div>
-                )}
-
-                <form onSubmit={handleSubmit} className="space-y-4 max-h-[80vh] overflow-y-auto pr-2">
-                    {/* Required Fields */}
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Serial Number <span className="text-red-500">*</span>
-                        </label>
-                        <input
-                            type="text"
-                            required
-                            value={formData.series}
-                            onChange={(e) => setFormData({ ...formData, series: e.target.value })}
-                            placeholder="Device serial number"
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                    </div>
-
-                    <div className='hidden'>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Device Type <span className="text-red-500">*</span>
-                        </label>
-                        <input
-                            type="number"
-                            required
-                            value={formData.type}
-                            onChange={(e) => setFormData({ ...formData, type: parseInt(e.target.value) as AddDeviceRequest['type'] })}
-                            placeholder="Type as int (e.g., 9, 8)"
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Device Name <span className="text-red-500">*</span>
-                        </label>
-                        <input
-                            type="text"
-                            required
-                            value={formData.name}
-                            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                            placeholder="Device name"
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                    </div>
-
-                    {/* Departments - multi-select checkboxes using synced department list */}
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Departments <span className="text-red-500">*</span>
-                        </label>
-                        <div className="mt-1 grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-md p-2 bg-white dark:bg-gray-800">
-                            {departments.length === 0 ? (
-                                <p className="text-xs text-gray-500 dark:text-gray-400 px-1 py-1">
-                                    No departments found. Please sync departments and try again.
-                                </p>
-                            ) : (
-                                departments.map((dept) => {
-                                    const checked = formData.departmentIds.includes(dept.id);
-                                    return (
-                                        <label
-                                            key={dept.id}
-                                            className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"
-                                        >
-                                            <input
-                                                type="checkbox"
-                                                className="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-                                                checked={checked}
-                                                onChange={(e) => {
-                                                    if (e.target.checked) {
-                                                        setFormData({
-                                                            ...formData,
-                                                            departmentIds: [...formData.departmentIds, dept.id],
-                                                        });
-                                                    } else {
-                                                        setFormData({
-                                                            ...formData,
-                                                            departmentIds: formData.departmentIds.filter(
-                                                                (id) => id !== dept.id
-                                                            ),
-                                                        });
-                                                    }
-                                                }}
-                                            />
-                                            <span>
-                                                {dept.name} <span className="text-xs text-gray-400">({dept.id})</span>
-                                            </span>
-                                        </label>
-                                    );
-                                })
-                            )}
-                        </div>
-                        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                            Select one or more departments. All selected department IDs will be sent in the request as an array.
-                        </p>
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Model Name <span className="text-red-500">*</span>
-                        </label>
-                        <input
-                            type="text"
-                            required
-                            value={formData.modelname || ''}
-                            onChange={(e) => setFormData({ ...formData, modelname: e.target.value })}
-                            placeholder="e.g., EZ08T"
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Location *
-                        </label>
-                        <input
-                            type="text"
-                            value={formData.location || ''}
-                            onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                            placeholder="e.g., Lobby - Front Desk"
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Device Type *
-                        </label>
-                        <select
-                            value={formData.machineType || ''}
-                            onChange={(e) => setFormData({ ...formData, machineType: e.target.value })}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        >
-                            <option value="">Select Device Type</option>
-                            <option value="arrival">Arrival</option>
-                            <option value="departure">Departure</option>
-                        </select>
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Category *
-                        </label>
-                        <select
-                            value={formData.machineFor || ''}
-                            onChange={(e) => setFormData({ ...formData, machineFor: e.target.value })}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        >
-                            <option value="">Select Category</option>
-                            <option value="meals">Meals</option>
-                            <option value="attendance">Attendance</option>
-                        </select>
-                    </div>
-
-                    <div className="flex justify-end gap-3 pt-4">
+                maxWidth="xl"
+                accent="blue"
+                footer={
+                    <div className="flex justify-end gap-3">
                         <button
                             type="button"
+                            form="add-device-form"
                             onClick={handleCloseModal}
                             disabled={isSubmitting}
-                            className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50"
+                            className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
                         >
                             Cancel
                         </button>
                         <button
                             type="submit"
+                            form="add-device-form"
                             disabled={isSubmitting}
-                            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
                         >
-                            {isSubmitting ? (
-                                <span className="flex items-center gap-2">
-                                    <svg
-                                        className="animate-spin h-4 w-4 text-white"
-                                        xmlns="http://www.w3.org/2000/svg"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                    >
-                                        <circle
-                                            className="opacity-25"
-                                            cx="12"
-                                            cy="12"
-                                            r="10"
-                                            stroke="currentColor"
-                                            strokeWidth="4"
-                                        ></circle>
-                                        <path
-                                            className="opacity-75"
-                                            fill="currentColor"
-                                            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                                        ></path>
-                                    </svg>
-                                    Adding...
-                                </span>
-                            ) : (
-                                'Add Device'
+                            {isSubmitting && (
+                                <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                                </svg>
                             )}
+                            {isSubmitting ? 'Adding…' : 'Add Device'}
                         </button>
                     </div>
+                }
+            >
+                {error && (
+                    <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
+                        <p className="text-sm text-red-800 dark:text-red-200">{error}</p>
+                    </div>
+                )}
+
+                <form id="add-device-form" onSubmit={handleSubmit}>
+
+                    {/* ── Section: Device Identity ── */}
+                    <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Device Identity</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 mb-5">
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Serial Number <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text" required
+                                value={formData.series}
+                                onChange={(e) => setFormData({ ...formData, series: e.target.value })}
+                                placeholder="Device serial number"
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Device Name <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text" required
+                                value={formData.name}
+                                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                                placeholder="Device name"
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Model Name <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text" required
+                                value={formData.modelname || ''}
+                                onChange={(e) => setFormData({ ...formData, modelname: e.target.value })}
+                                placeholder="e.g., EZ08T"
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Location <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text" required
+                                value={formData.location || ''}
+                                onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+                                placeholder="e.g., Lobby – Front Desk"
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            />
+                        </div>
+                    </div>
+
+                    {/* ── Section: Configuration ── */}
+                    <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Configuration</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 mb-5">
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Device Type <span className="text-red-500">*</span>
+                            </label>
+                            <select
+                                value={formData.machineType || ''}
+                                onChange={(e) => setFormData({ ...formData, machineType: e.target.value })}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            >
+                                <option value="">Select Device Type</option>
+                                <option value="arrival">Arrival</option>
+                                <option value="departure">Departure</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Category <span className="text-red-500">*</span>
+                            </label>
+                            <select
+                                value={formData.machineFor || ''}
+                                onChange={(e) => setFormData({ ...formData, machineFor: e.target.value })}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            >
+                                <option value="">Select Category</option>
+                                <option value="meals">Meals</option>
+                                <option value="attendance">Attendance</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    {/* ── Section: Departments ── */}
+                    <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Departments <span className="text-red-500">*</span></p>
+                    <div className="mb-5">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-lg p-3 bg-gray-50 dark:bg-gray-800/50">
+                            {departments.length === 0 ? (
+                                <p className="text-xs text-gray-500 dark:text-gray-400 px-1 py-1 col-span-2">
+                                    No departments found. Please sync departments first.
+                                </p>
+                            ) : (
+                                departments.map((dept) => {
+                                    const checked = formData.departmentIds.includes(dept.id);
+                                    return (
+                                        <label key={dept.id} className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
+                                            <input
+                                                type="checkbox"
+                                                className="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                                                checked={checked}
+                                                onChange={(e) => {
+                                                    setFormData({
+                                                        ...formData,
+                                                        departmentIds: e.target.checked
+                                                            ? [...formData.departmentIds, dept.id]
+                                                            : formData.departmentIds.filter((id) => id !== dept.id),
+                                                    });
+                                                }}
+                                            />
+                                            <span>{dept.name} <span className="text-xs text-gray-400">({dept.id})</span></span>
+                                        </label>
+                                    );
+                                })
+                            )}
+                        </div>
+                        <p className="mt-1 text-xs text-gray-400">Select one or more departments to assign to this device.</p>
+                    </div>
+
                 </form>
             </Modal>
 

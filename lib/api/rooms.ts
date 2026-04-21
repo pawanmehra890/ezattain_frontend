@@ -106,7 +106,7 @@ export interface RoomsWithAssignmentsResponse {
 }
 
 export interface Room {
-  _id?: string;
+  id?: string;
   roomNumber: string;
   floor: number;
   beds: Bed[];

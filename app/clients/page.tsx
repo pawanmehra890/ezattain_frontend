@@ -854,6 +854,7 @@ export default function ClientsPage() {
       const enrollId = typeof clientToDelete.enrollId === 'string'
         ? parseInt(clientToDelete.enrollId)
         : clientToDelete.enrollId;
+      console.log("enrollId", enrollId);
 
       if (isNaN(enrollId)) {
         throw new Error('Invalid Enroll ID');
