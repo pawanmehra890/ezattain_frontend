@@ -16,7 +16,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import Pagination from '@/components/Pagination';
-import { Pencil, Lock, KeyRound, Upload } from 'lucide-react';
+import { Pencil, Lock, KeyRound, Upload, RefreshCw } from 'lucide-react';
+import { triggerSync } from '@/lib/api/sync';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import moment from 'moment';
@@ -35,6 +36,7 @@ export default function SheltersPage() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isUpdatingCredentials, setIsUpdatingCredentials] = useState(false);
     const [isUpdatingToken, setIsUpdatingToken] = useState(false);
+    const [syncingDeptForShelter, setSyncingDeptForShelter] = useState<string | null>(null);
     const [formData, setFormData] = useState<CreateShelterRequest>({
         name: '',
         code: '',
@@ -803,6 +805,24 @@ export default function SheltersPage() {
         }
     };
 
+    const handleSyncDepartments = async (shelter: Shelter) => {
+        if (syncingDeptForShelter) return;
+        setSyncingDeptForShelter(shelter._id);
+        toast.loading(`Syncing departments for ${shelter.name}…`, { id: `dept-sync-${shelter._id}` });
+        try {
+            const result = await triggerSync('departments');
+            if (result.status === 'success') {
+                toast.success(`Departments sync started for ${shelter.name}`, { id: `dept-sync-${shelter._id}` });
+            } else {
+                toast.error(result.message || 'Sync failed', { id: `dept-sync-${shelter._id}` });
+            }
+        } catch {
+            toast.error('Failed to trigger sync', { id: `dept-sync-${shelter._id}` });
+        } finally {
+            setSyncingDeptForShelter(null);
+        }
+    };
+
     return (
         <div>
             <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -1064,6 +1084,14 @@ export default function SheltersPage() {
                                                     title="Upload Rooms & Beds Excel"
                                                 >
                                                     <Upload className="w-5 h-5" />
+                                                </button>
+                                                <button
+                                                    onClick={() => handleSyncDepartments(shelter)}
+                                                    disabled={!!syncingDeptForShelter}
+                                                    className="inline-flex items-center justify-center w-5 h-5 text-orange-600 dark:text-orange-400 hover:text-orange-800 dark:hover:text-orange-600 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                                    title="Sync Departments from Yunatt"
+                                                >
+                                                    <RefreshCw className={`w-5 h-5 ${syncingDeptForShelter === shelter._id ? 'animate-spin' : ''}`} />
                                                 </button>
                                             </div>
                                         </td>
