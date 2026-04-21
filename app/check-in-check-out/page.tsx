@@ -171,7 +171,7 @@ export default function CheckInCheckOutPage() {
       try {
         // Generate attendance time in ISO 8601 format
         const attendanceTime = new Date().toISOString();
-        
+
         const response = await checkIn({
           roomNumber: selectedRoom,
           bedNumber: selectedBed,
@@ -216,7 +216,7 @@ export default function CheckInCheckOutPage() {
       try {
         // Generate attendance time in ISO 8601 format
         const attendanceTime = new Date().toISOString();
-        
+
         const response = await checkOut({
           roomNumber: selectedRoom,
           bedNumber: selectedBed,
@@ -301,7 +301,7 @@ export default function CheckInCheckOutPage() {
             >
               <option value="">Select a room</option>
               {rooms.map((room) => (
-                <option key={room._id} value={room.roomNumber}>
+                <option key={room.id} value={room.roomNumber}>
                   Room {room.roomNumber} (Floor {room.floor})
                 </option>
               ))}
