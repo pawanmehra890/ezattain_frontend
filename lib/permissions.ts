@@ -234,7 +234,7 @@ export function getPermissions(user: AuthUser | null): Permissions {
 
     // Departments
     canViewDepartments:          role === 'admin' || role === 'shelter' || role === 'staff',
-    canManageDepartments:        role === 'admin',
+    canManageDepartments:        role === 'admin' || role === 'shelter',
     canAddDepartment:            role === 'admin',
     canEditDepartment:           role === 'admin',
     canDeleteDepartment:         role === 'admin',

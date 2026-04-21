@@ -80,12 +80,13 @@ export default function DepartmentsPage() {
                 toast.error(response.error);
                 setError(response.error);
             } else {
-                // Refresh departments after successful sync
-                await fetchDepartments();
-                toast.success('Departments synced successfully!');
+                // Sync runs in background (fire-and-forget 202) — notify user and refresh after a delay
+                toast.success('Departments sync started! List will refresh shortly.');
+                setTimeout(() => fetchDepartments(), 5000);
             }
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Failed to sync departments');
+            toast.error('Failed to trigger sync');
         } finally {
             setIsSyncing(false);
         }
