@@ -783,11 +783,17 @@ export async function syncUsers(): Promise<ApiResponse<{ success: boolean; messa
 export async function getClientByEnrollId(enrollId: string | number): Promise<ApiResponse<ExtendedClient>> {
     try {
         const response = await axiosInstance.get(`/users/enroll/${enrollId}`);
-        if (response.data?.statusCode === 200 && response.data?.data) {
-            return { data: response.data.data };
-        }
-        if (response.data && !response.data.statusCode) {
-            return { data: response.data };
+        // Backend returns { statusCode: 200, data: [...] } when found, { statusCode: 404, data: [] } when not found
+        if (response.data?.statusCode === 200) {
+            const data = response.data?.data;
+            // data is an array — only treat as found if it has at least one entry
+            if (Array.isArray(data) && data.length > 0) {
+                return { data: data[0] };
+            }
+            // Non-array truthy data shape (plain object)
+            if (data && !Array.isArray(data)) {
+                return { data };
+            }
         }
         return { error: response.data?.message || 'User not found' };
     } catch (error) {

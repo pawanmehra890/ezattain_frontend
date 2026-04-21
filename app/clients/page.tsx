@@ -652,7 +652,8 @@ export default function ClientsPage() {
     setEnrollIdStatus('checking');
     try {
       const res = await getClientByEnrollId(enrollId);
-      if (res.data) {
+      // res.data is a single ExtendedClient object if found; res.error if not found
+      if (res.data && typeof res.data === 'object' && !Array.isArray(res.data)) {
         // Found an existing user with this enroll ID
         setEnrollIdStatus('taken');
       } else {

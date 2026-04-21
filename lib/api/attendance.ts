@@ -347,21 +347,39 @@ export async function getAttendanceRecords(
 
         // Call API endpoint /api/attendance
         const response = await axiosInstance.get<{
-            message: string;
-            data: {
+            message?: string;
+            data?: {
                 total: number;
                 rows: any[];
             };
+            // Backend may also return flat { total, rows } without a data wrapper
+            total?: number;
+            rows?: any[];
         }>(`${API_CONFIG.ENDPOINTS.ATTENDANCE.BASE}?${queryString}`);
 
-        if (response.data.message !== 'Success' || !response.data.data) {
+        // Normalise both response shapes:
+        //   Shape A (wrapped):   { message: 'Success', data: { total, rows } }
+        //   Shape B (flat):      { total, rows, timezone }
+        const responseData = response.data;
+        let total: number;
+        let rawRows: any[];
+
+        if (responseData.data && Array.isArray(responseData.data.rows)) {
+            // Shape A
+            total = responseData.data.total ?? 0;
+            rawRows = responseData.data.rows;
+        } else if (Array.isArray((responseData as any).rows)) {
+            // Shape B
+            total = (responseData as any).total ?? 0;
+            rawRows = (responseData as any).rows;
+        } else {
             return {
-                error: response.data.message || 'Failed to fetch attendance records',
+                error: responseData.message || 'Failed to fetch attendance records',
             };
         }
 
         // Map API response to AttendanceRecord format
-        const records: AttendanceRecord[] = response.data.data.rows.map((row: any) => ({
+        const records: AttendanceRecord[] = rawRows.map((row: any) => ({
             id: row.id || 0,
             staffId: row.staffId || 0,
             staffNumber: row.staffNumber || '',
@@ -403,7 +421,7 @@ export async function getAttendanceRecords(
                 errCode: 0,
                 msg: '',
                 data: {
-                    total: response.data.data.total,
+                    total: total,
                     rows: records,
                 },
             },
