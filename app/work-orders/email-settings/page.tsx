@@ -398,6 +398,7 @@ export default function WorkOrderEmailSettingsPage() {
             <Modal
                 isOpen={isCreateModalOpen || isEditModalOpen}
                 onClose={selectedEmail ? handleCloseEditModal : handleCloseCreateModal}
+                accent="blue"
                 title={selectedEmail ? 'Edit Email' : 'Add Email'}
                 description={selectedEmail ? 'Update the email information below' : 'Enter the email information below'}
             >

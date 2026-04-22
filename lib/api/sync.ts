@@ -29,12 +29,11 @@ const SYNC_ENDPOINTS: Record<SyncModule, string> = {
 export async function triggerSync(module: SyncModule): Promise<SyncResult> {
   const startedAt = new Date().toISOString();
   try {
-    await axiosInstance.post(SYNC_ENDPOINTS[module]);
-    // Backend responds 202 immediately — sync runs in background
+    const res = await axiosInstance.post(SYNC_ENDPOINTS[module]);
     return {
       module,
       status: 'success',
-      message: 'Sync started in background',
+      message: res?.data?.data?.message || res?.data?.message || 'Sync completed',
       startedAt,
       finishedAt: new Date().toISOString(),
     };

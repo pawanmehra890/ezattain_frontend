@@ -427,7 +427,7 @@ export default function WorkOrdersPage() {
 
         setIsSubmitting(true);
         try {
-            const response = await updateWorkOrder(selectedWorkOrder._id, payload);
+            const response = await updateWorkOrder(selectedWorkOrder.id || selectedWorkOrder._id, payload);
             if (response.error) {
                 toast.error(response.error);
                 return;
@@ -436,7 +436,7 @@ export default function WorkOrdersPage() {
             // Create history entry for status change (best-effort, don't block UI)
             try {
                 await createWorkOrderHistory({
-                    workOrderId: selectedWorkOrder._id,
+                    workOrderId: selectedWorkOrder.id || selectedWorkOrder._id,
                     fromStatus: previousStatus,
                     toStatus: editFormData.status || previousStatus,
                 });
@@ -478,7 +478,7 @@ export default function WorkOrdersPage() {
 
         setIsSubmitting(true);
         try {
-            const response = await updateWorkOrder(selectedWorkOrder._id, payload);
+            const response = await updateWorkOrder(selectedWorkOrder.id || selectedWorkOrder._id, payload);
             if (response.error) {
                 toast.error(response.error);
                 return;
@@ -488,7 +488,7 @@ export default function WorkOrdersPage() {
             if (previousStatus !== fullEditFormData.status) {
                 try {
                     await createWorkOrderHistory({
-                        workOrderId: selectedWorkOrder._id,
+                        workOrderId: selectedWorkOrder.id || selectedWorkOrder._id,
                         fromStatus: previousStatus,
                         toStatus: fullEditFormData.status || previousStatus,
                     });
@@ -517,7 +517,7 @@ export default function WorkOrdersPage() {
 
         setIsDeleting(true);
         try {
-            const response = await deleteWorkOrder(selectedWorkOrder._id);
+            const response = await deleteWorkOrder(selectedWorkOrder.id || selectedWorkOrder._id);
             if (response.error) {
                 toast.error(response.error);
                 return;
@@ -607,7 +607,7 @@ export default function WorkOrdersPage() {
     };
 
     const openHistoryPage = (workOrder: WorkOrder) => {
-        router.push(`/work-orders/history/${workOrder._id}`);
+        router.push(`/work-orders/history/${workOrder.id || workOrder._id}`);
     };
 
     const openEmailModal = async (workOrder: WorkOrder) => {
@@ -640,7 +640,7 @@ export default function WorkOrdersPage() {
 
             // Single API call with emails array
             const result = await sendWorkOrderEmail({
-                workOrderId: selectedWorkOrder._id,
+                workOrderId: selectedWorkOrder.id || selectedWorkOrder._id,
                 emails: emailsToSend,
             });
 
@@ -762,9 +762,11 @@ export default function WorkOrdersPage() {
             let employeeShelterLogo: string | null = null;
             let employeeOrganisationLogo: string | null = null;
             let employeeOrganisationName: string | null = null;
+            console.log("user", user)
             if (user?.role === 'employee' || user?.role === 'staff') {
                 try {
                     const employeeProfileResponse = await getMe();
+                    console.log("employeeProfileResponse", employeeProfileResponse)
                     if (employeeProfileResponse.data?.shelterId && typeof employeeProfileResponse.data.shelterId === 'object') {
                         const shelterId = employeeProfileResponse.data.shelterId as any;
                         employeeShelterLogo = shelterId.logo || null;
@@ -797,6 +799,7 @@ export default function WorkOrdersPage() {
             let shelterUserLogo: string | null = null;
             let shelterUserDetails: Shelter | null = null;
             let shelterOrganisationName: string | null = null;
+            let shelterOrganisationLogo: string | null = null;
             if (user?.role === 'shelter' && user?.shelterId) {
                 try {
                     const shelterRes = await getCurrentShelter();
@@ -805,10 +808,13 @@ export default function WorkOrdersPage() {
                         shelterUserLogo = shelterRes.data.logo || null;
                         shelterOrganisationName = (shelterRes.data as any).organisationId?.name || null;
                     }
-                    if (!shelterUserLogo && user.shelterId) {
-                        const { getShelterLogo } = await import('@/lib/api/logos');
-                        const logoRes = await getShelterLogo(user.shelterId);
-                        if (logoRes.data) shelterUserLogo = logoRes.data.logo || logoRes.data.file || null;
+                    // Always call getShelterLogo — it returns both shelter logo AND organisation logo
+                    const { getShelterLogo } = await import('@/lib/api/logos');
+                    const logoRes = await getShelterLogo(user.shelterId);
+                    if (logoRes.data) {
+                        shelterUserLogo = shelterUserLogo || logoRes.data.logo || logoRes.data.file || null;
+                        shelterOrganisationLogo = (logoRes.data as any).organisationLogo || null;
+                        shelterOrganisationName = shelterOrganisationName || (logoRes.data as any).organisationName || null;
                     }
                 } catch (error) {
                     console.error('Failed to fetch shelter logo for PDF:', error);
@@ -821,11 +827,13 @@ export default function WorkOrdersPage() {
                 reportTitle: 'Work Orders Report',
                 pageWidth,
                 pageHeight,
-                headerY: 15,
+                headerY: 20,
                 hideAdminLogo: true,
                 useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
-                customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null,
-                customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || null,
+                // For shelter users: prefer org logo on left, shelter logo on right.
+                // Fall back to shelterUserLogo on both sides if org logo is absent.
+                customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterOrganisationLogo || shelterUserLogo || null,
+                customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || shelterOrganisationLogo || null,
                 customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
                 selectedShelterId: selectedShelterId || undefined,
                 customShelter: selectedShelterDetails || shelterUserDetails || undefined,
@@ -1340,6 +1348,7 @@ export default function WorkOrdersPage() {
             <Modal
                 isOpen={isCreateModalOpen}
                 onClose={() => {
+                accent="blue"
                     setIsCreateModalOpen(false);
                     resetCreateForm();
                 }}
@@ -1496,6 +1505,7 @@ export default function WorkOrdersPage() {
             <Modal
                 isOpen={isEditModalOpen}
                 onClose={() => {
+                accent="blue"
                     setIsEditModalOpen(false);
                     setSelectedWorkOrder(null);
                 }}
@@ -1563,6 +1573,7 @@ export default function WorkOrdersPage() {
             <Modal
                 isOpen={isFullEditModalOpen}
                 onClose={() => {
+                accent="blue"
                     setIsFullEditModalOpen(false);
                     setSelectedWorkOrder(null);
                     setFirstName('');
@@ -1763,6 +1774,7 @@ export default function WorkOrdersPage() {
             <Modal
                 isOpen={isEmailModalOpen}
                 onClose={() => {
+                accent="blue"
                     setIsEmailModalOpen(false);
                     setEmailAddress('');
                     setSelectedWorkOrder(null);

@@ -433,7 +433,7 @@ export const navigationItems: NavItem[] = [
                 label: 'Sync',
                 path: routes.sync,
                 icon: 'refresh-cw',
-                roles: ['admin'],
+                roles: ['admin', 'shelter'],
             },
         ],
     },

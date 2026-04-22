@@ -438,10 +438,17 @@ export default function AnnouncementsPage() {
             shelterUserLogo = shelterRes.data.logo || null;
             shelterOrganisationName = (shelterRes.data as any).organisationId?.name || null;
           }
-          if (!shelterUserLogo && user.shelterId) {
+          // Always call getShelterLogo — returns shelter logo AND organisation logo
+          if (user.shelterId) {
             const { getShelterLogo } = await import('@/lib/api/logos');
             const logoRes = await getShelterLogo(user.shelterId);
-            if (logoRes.data) shelterUserLogo = logoRes.data.logo || logoRes.data.file || null;
+            if (logoRes.data) {
+              shelterUserLogo = shelterUserLogo || logoRes.data.logo || logoRes.data.file || null;
+              shelterOrganisationName = shelterOrganisationName || (logoRes.data as any).organisationName || null;
+              if (!adminOrganisationLogo && !employeeOrganisationLogo) {
+                adminOrganisationLogo = (logoRes.data as any).organisationLogo || null;
+              }
+            }
           }
         } catch (error) {
           console.error('Failed to fetch shelter logo for PDF:', error);
@@ -454,11 +461,11 @@ export default function AnnouncementsPage() {
         reportTitle: 'Announcements Report',
         pageWidth,
         pageHeight,
-        headerY: 15,
+        headerY: 20,
         hideAdminLogo: true,
         useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
-        customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null,
-        customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || null,
+        customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,
+        customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || adminOrganisationLogo || null,
         customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
         selectedShelterId: selectedShelterId || undefined,
         customShelter: selectedShelterDetails || shelterUserDetails || undefined,

@@ -324,6 +324,7 @@ export default function WorkOrderCategoriesPage() {
             <Modal
                 isOpen={isCreateModalOpen || isEditModalOpen}
                 onClose={selectedCategory ? handleCloseEditModal : handleCloseCreateModal}
+                accent="blue"
                 title={selectedCategory ? 'Edit Category' : 'Add Category'}
                 description={selectedCategory ? 'Update the category information below' : 'Enter the category information below'}
             >

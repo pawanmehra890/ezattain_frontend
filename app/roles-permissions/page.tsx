@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
+import Modal from '@/components/Modal';
 import {
   getRoles,
   createRole,
@@ -168,49 +169,52 @@ function RoleModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-card border border-border rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
-          <h2 className="text-lg font-semibold text-foreground">
-            {mode === 'create' ? 'Create New Role' : 'Edit Role'}
-          </h2>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-muted transition-colors text-muted-foreground">
-            <XIcon />
+    <Modal
+      isOpen={true}
+      onClose={onClose}
+      title={mode === 'create' ? 'Create New Role' : 'Edit Role'}
+      description={mode === 'create' ? 'Define a role name and set granular permissions' : 'Update the role name and permissions'}
+      maxWidth="2xl"
+      accent="blue"
+      footer={
+        <div className="flex justify-end gap-3">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+          >
+            Cancel
           </button>
-        </div>
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-1.5">
-              Role Name <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g., Shelter Manager"
-              className="w-full px-3 py-2.5 border border-border rounded-lg bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 placeholder:text-muted-foreground"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-2">Permissions</label>
-            <PermissionTable permissions={permissions} onChange={handlePermChange} />
-          </div>
-        </div>
-        <div className="flex gap-3 px-6 py-4 border-t border-border shrink-0">
           <button
             onClick={handleSubmit}
             disabled={submitting}
-            className="flex-1 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90 disabled:opacity-60 transition-colors"
+            className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
           >
-            {submitting ? (mode === 'create' ? 'Creating...' : 'Saving...') : (mode === 'create' ? 'Create Role' : 'Save Changes')}
-          </button>
-          <button onClick={onClose} className="px-5 py-2.5 border border-border rounded-lg text-sm text-foreground hover:bg-muted transition-colors">
-            Cancel
+            {submitting
+              ? (mode === 'create' ? 'Creating…' : 'Saving…')
+              : (mode === 'create' ? 'Create Role' : 'Save Changes')}
           </button>
         </div>
+      }
+    >
+      <div className="space-y-5">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+            Role Name <span className="text-red-500">*</span>
+          </label>
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g., Shelter Manager"
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+          />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Permissions</label>
+          <PermissionTable permissions={permissions} onChange={handlePermChange} />
+        </div>
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -231,24 +235,35 @@ function DeleteModal({ role, onClose, onDeleted }: { role: Role; onClose: () => 
     }
   };
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-card border border-border rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-4">
-        <h2 className="text-lg font-semibold text-foreground">Delete Role</h2>
-        <p className="text-sm text-muted-foreground">
-          Are you sure you want to delete <span className="font-semibold text-foreground">&ldquo;{role.name}&rdquo;</span>? This action cannot be undone.
-        </p>
-        <div className="flex gap-3 pt-2">
-          <button onClick={handleDelete} disabled={submitting}
-            className="flex-1 py-2.5 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-700 disabled:opacity-60 transition-colors">
-            {submitting ? 'Deleting...' : 'Delete Role'}
-          </button>
-          <button onClick={onClose} className="px-5 py-2.5 border border-border rounded-lg text-sm text-foreground hover:bg-muted transition-colors">
+    <Modal
+      isOpen={true}
+      onClose={onClose}
+      title="Delete Role"
+      description={`Are you sure you want to delete "${role.name}"? This action cannot be undone.`}
+      maxWidth="sm"
+      accent="blue"
+      footer={
+        <div className="flex justify-end gap-3">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+          >
             Cancel
           </button>
+          <button
+            onClick={handleDelete}
+            disabled={submitting}
+            className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+          >
+            {submitting ? 'Deleting…' : 'Delete Role'}
+          </button>
         </div>
-      </div>
-    </div>
+      }
+    >
+      <p className="text-sm text-gray-600 dark:text-gray-400">
+        All permissions associated with <span className="font-semibold text-gray-900 dark:text-white">&ldquo;{role.name}&rdquo;</span> will be permanently removed.
+      </p>
+    </Modal>
   );
 }
 

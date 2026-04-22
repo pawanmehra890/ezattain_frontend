@@ -625,10 +625,16 @@ export default function EmployeesPage() {
             shelterUserLogo = (shelterResponse.data as any).logo || null;
             shelterOrganisationName = (shelterResponse.data as any).organisationId?.name || null;
           }
-          if (!shelterUserLogo) {
-            const { getShelterLogo } = await import('@/lib/api/logos');
-            const logoRes = await getShelterLogo(user.shelterId);
-            if (logoRes.data) shelterUserLogo = logoRes.data.logo || logoRes.data.file || null;
+          // Always call getShelterLogo — returns both shelter logo AND organisation logo
+          const { getShelterLogo } = await import('@/lib/api/logos');
+          const logoRes = await getShelterLogo(user.shelterId);
+          if (logoRes.data) {
+            shelterUserLogo = shelterUserLogo || logoRes.data.logo || logoRes.data.file || null;
+            shelterOrganisationName = shelterOrganisationName || (logoRes.data as any).organisationName || null;
+            // Capture org logo for left side
+            if (!(adminOrganisationLogo || employeeOrganisationLogo)) {
+              adminOrganisationLogo = (logoRes.data as any).organisationLogo || null;
+            }
           }
         } catch (error) {
           console.error('Failed to fetch shelter for PDF:', error);
@@ -660,11 +666,11 @@ export default function EmployeesPage() {
         reportTitle: 'Employees Report',
         pageWidth,
         pageHeight,
-        headerY: 15,
+        headerY: 20,
         hideAdminLogo: true,
         useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
-        customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null,
-        customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || null,
+        customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,
+        customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || adminOrganisationLogo || null,
         customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
         selectedShelterId: user?.role === 'admin' ? (selectedShelterId || undefined) : undefined,
         customShelter: customShelter || undefined,

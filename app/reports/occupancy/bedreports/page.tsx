@@ -120,7 +120,7 @@ const BedsReport = () => {
                 reportTitle: 'Complete Rooms & Beds Report',
                 pageWidth,
                 pageHeight,
-                headerY: 15,
+                headerY: 20,
                 selectedShelterId: selectedShelter !== 'all' ? selectedShelter : undefined,
             });
 

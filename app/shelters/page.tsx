@@ -522,7 +522,7 @@ export default function SheltersPage() {
             const generatedByName = user?.name || 'Admin';
 
             // Header section with logo
-            const headerY = 15;
+            const headerY = 20;
             const leftLogoX = 20;
             const logoSize = 16;
 
@@ -954,6 +954,7 @@ export default function SheltersPage() {
             <Modal
                 isOpen={isModalOpen}
                 onClose={handleCloseModal}
+                accent="blue"
                 title={editingShelterId ? 'Update Shelter' : 'Add New Shelter'}
                 description={editingShelterId ? 'Update the shelter information below' : 'Enter the shelter information below'}
             >
@@ -1198,6 +1199,7 @@ export default function SheltersPage() {
             <Modal
                 isOpen={isCredentialsModalOpen}
                 onClose={handleCloseCredentialsModal}
+                accent="blue"
                 title={selectedShelter ? `Manage Credentials - ${selectedShelter.name}` : 'Manage Credentials'}
                 description="Update email and password for this shelter"
             >
@@ -1289,6 +1291,7 @@ export default function SheltersPage() {
             <Modal
                 isOpen={isTokenModalOpen}
                 onClose={handleCloseTokenModal}
+                accent="blue"
                 title={selectedShelter ? `Manage Token & Customer ID - ${selectedShelter.name}` : 'Manage Token & Customer ID'}
                 description="Update token and customer ID for this shelter"
             >
@@ -1345,6 +1348,7 @@ export default function SheltersPage() {
             <Modal
                 isOpen={isPermissionsModalOpen}
                 onClose={handleClosePermissionsModal}
+                accent="blue"
                 title={
                     permissionsShelter
                         ? `Manage Permissions - ${permissionsShelter.name}`
@@ -1403,6 +1407,7 @@ export default function SheltersPage() {
             <Modal
                 isOpen={isUploadModalOpen}
                 onClose={handleCloseUploadModal}
+                accent="blue"
                 title={uploadShelter ? `Upload Rooms & Beds - ${uploadShelter.name}` : 'Upload Rooms & Beds'}
                 description="Upload an Excel file to import rooms and beds in bulk for this shelter"
             >

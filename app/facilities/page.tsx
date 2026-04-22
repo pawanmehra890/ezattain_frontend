@@ -614,7 +614,7 @@ export default function SheltersPage() {
             const generatedByName = user?.name || 'Admin';
 
             // Header section with logo
-            const headerY = 15;
+            const headerY = 20;
             const leftLogoX = 10;
             const maxLogoHeight = 30; // max height in mm, preserve aspect ratio
 

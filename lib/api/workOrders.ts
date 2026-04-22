@@ -4,7 +4,8 @@ import type { AxiosError } from 'axios';
 import { extractApiErrorMessage } from './errorHandler';
 
 export interface WorkOrder {
-  _id: string;
+  id: string;   // UUID from backend (primary)
+  _id: string;  // alias — populated from id during mapping
   workOrderNumber?: string;
   email: string;
   requesterName?: string;
@@ -134,6 +135,9 @@ export async function getWorkOrders(params?: GetWorkOrdersParams): Promise<ApiRe
     const response = await axiosInstance.get<WorkOrdersApiResponse>(url);
 
     if (response.data.statusCode === 200 && response.data.data) {
+      // Helper: ensure _id is always set from id
+      const normalizeWorkOrder = (wo: any): WorkOrder => ({ ...wo, _id: wo._id || wo.id, id: wo.id || wo._id });
+
       // If data is an array, wrap it in WorkOrdersResponse format
       if (Array.isArray(response.data.data)) {
         return {
@@ -141,11 +145,19 @@ export async function getWorkOrders(params?: GetWorkOrdersParams): Promise<ApiRe
             total: response.data.data.length,
             page: params?.page || 1,
             limit: params?.limit || 10,
-            data: response.data.data,
+            data: response.data.data.map(normalizeWorkOrder),
           },
         };
       }
       // If it's already in WorkOrdersResponse format
+      if (response.data.data && Array.isArray((response.data.data as WorkOrdersResponse).data)) {
+        return {
+          data: {
+            ...(response.data.data as WorkOrdersResponse),
+            data: (response.data.data as WorkOrdersResponse).data.map(normalizeWorkOrder),
+          },
+        };
+      }
       return { data: response.data.data as WorkOrdersResponse };
     }
 
@@ -166,7 +178,8 @@ export async function getWorkOrderById(id: string): Promise<ApiResponse<WorkOrde
     );
 
     if (response.data.statusCode === 200 && response.data.data) {
-      return { data: response.data.data as WorkOrder };
+      const wo = response.data.data as any;
+      return { data: { ...wo, _id: wo._id || wo.id, id: wo.id || wo._id } as WorkOrder };
     }
 
     return {

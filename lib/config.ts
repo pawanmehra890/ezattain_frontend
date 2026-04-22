@@ -96,6 +96,7 @@ export const API_CONFIG = {
       ADMIN: '/logo/admin',
       SHELTER: (shelterId?: string) => shelterId ? `/logo/shelter/${shelterId}` : '/logo/shelter',
       ALL: '/logo/all',
+      PROXY: '/logo/proxy',
     },
     WORK_ORDERS: {
       BASE: '/work-orders',

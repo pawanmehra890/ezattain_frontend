@@ -420,6 +420,7 @@ export default function OrganisationsPage() {
       <Modal
         isOpen={isOrganisationModalOpen}
         onClose={() => { setIsOrganisationModalOpen(false); setEditingOrganisation(null); setNewOrganisation({ name: '', country: '', state: '', logo: '' }); }}
+        accent="blue"
         title={editingOrganisation ? 'Update Organisation' : 'Create Organisation'}
         maxWidth="md"
       >

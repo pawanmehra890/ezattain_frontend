@@ -3,6 +3,8 @@ import { getAdminLogo, getShelterLogo } from '@/lib/api/logos';
 import { getCurrentShelter, getShelterById } from '@/lib/api/shelters';
 import { formatPhoneNumber } from './phone';
 import moment from 'moment';
+import axiosInstance from '@/lib/api/interceptor';
+import { API_CONFIG } from '@/lib/config';
 
 export interface PDFHeaderOptions {
   doc: jsPDF;
@@ -29,29 +31,84 @@ export interface PDFHeaderResult {
 }
 
 /**
- * Helper function to convert image URL to base64
+ * Helper function to convert image URL to base64.
+ *
+ * Strategy (in order):
+ *  1. Backend proxy (/logo/proxy?url=...) — server fetches S3/CloudFront URL with
+ *     full AWS credentials, zero CORS issues, most reliable.
+ *  2. Canvas + Image with crossOrigin=anonymous — works when S3 bucket has CORS headers.
+ *  3. Blob fetch — fallback for same-origin or permissive CORS URLs.
  */
 const convertImageUrlToBase64 = async (imageUrl: string): Promise<string | null> => {
   if (!imageUrl) return null;
-  // If already base64, return as is (handle data: prefix or raw base64)
-  if (imageUrl.startsWith('data:') || imageUrl.startsWith('/9j/') || imageUrl.startsWith('iVBORw0KG')) {
+
+  // Already base64 — return as-is
+  if (
+    imageUrl.startsWith('data:') ||
+    imageUrl.startsWith('/9j/') ||
+    imageUrl.startsWith('iVBORw0KG')
+  ) {
     return imageUrl;
   }
 
+  // Strategy 1: Backend proxy — handles S3, CloudFront AND local /uploads/ paths
+  // This is the ONLY reliable strategy for CORS-restricted URLs and local server files
+  try {
+    const proxyUrl = `${API_CONFIG.ENDPOINTS.LOGOS.PROXY}?url=${encodeURIComponent(imageUrl)}`;
+    const res = await axiosInstance.get<{ statusCode?: number; data?: { base64: string; mimeType: string }; base64?: string; mimeType?: string }>(proxyUrl);
+    // Handle both raw response and TransformInterceptor-wrapped response: { statusCode, message, data: { base64, mimeType } }
+    const payload = res.data?.data ?? res.data;
+    if (payload?.base64) {
+      return payload.base64;
+    }
+  } catch (err: any) {
+    console.warn('[pdfHelpers] Proxy failed for', imageUrl, err?.message);
+  }
+
+  // For local paths — no point trying canvas/fetch against localhost:3000
+  if (imageUrl.startsWith('/uploads/') || imageUrl.startsWith('uploads/')) {
+    console.error('[pdfHelpers] Local upload path could not be fetched via proxy:', imageUrl);
+    return null;
+  }
+
+  // Strategy 2: Canvas (requires CORS headers on remote resource)
+  try {
+    const base64 = await new Promise<string | null>((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = img.naturalWidth;
+          canvas.height = img.naturalHeight;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) { resolve(null); return; }
+          ctx.drawImage(img, 0, 0);
+          resolve(canvas.toDataURL('image/png'));
+        } catch {
+          resolve(null);
+        }
+      };
+      img.onerror = () => resolve(null);
+      img.src = imageUrl;
+    });
+    if (base64) return base64;
+  } catch {
+    // fall through
+  }
+
+  // Strategy 3: Blob fetch (same-origin / permissive CORS only)
   try {
     const response = await fetch(imageUrl);
     const blob = await response.blob();
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64String = reader.result as string;
-        resolve(base64String);
-      };
+      reader.onloadend = () => resolve(reader.result as string);
       reader.onerror = reject;
       reader.readAsDataURL(blob);
     });
   } catch (error) {
-    console.error('Failed to convert image URL to base64:', error);
+    console.error('Failed to convert image URL to base64 (all strategies failed):', error);
     return null;
   }
 };
@@ -171,7 +228,7 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
   // 3. RENDER LOGOS
   const leftLogoX = 10;
   const rightLogoX = pageWidth - 10;
-  const maxLogoHeight = 12; // max height in mm, preserve aspect ratio
+  const maxLogoHeight = 22; // max height in mm, preserve aspect ratio
   let yPos = headerY;
 
   // Helper to get image natural dimensions and compute scaled size
@@ -189,16 +246,28 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
     });
   };
 
+  // Helper: normalise base64 to a proper data URI and detect jsPDF format string
+  const normaliseBase64 = (raw: string): { dataUri: string; format: string } => {
+    if (raw.startsWith('data:image')) {
+      const mime = raw.match(/^data:(image\/[^;]+);/)?.[1] || 'image/png';
+      const fmt = mime.includes('jpeg') || mime.includes('jpg') ? 'JPEG'
+        : mime.includes('webp') ? 'WEBP'
+        : mime.includes('gif') ? 'GIF'
+        : 'PNG';
+      return { dataUri: raw, format: fmt };
+    }
+    // Raw base64 without data URI prefix — detect by magic bytes
+    const fmt = raw.startsWith('/9j/') ? 'JPEG' : 'PNG';
+    const mime = fmt === 'JPEG' ? 'image/jpeg' : 'image/png';
+    return { dataUri: `data:${mime};base64,${raw}`, format: fmt };
+  };
+
   // Render LEFT Logo and organisation name
   if (leftSideLogoBase64) {
     try {
-      const cleanBase64 = leftSideLogoBase64.startsWith('data:image')
-        ? leftSideLogoBase64
-        : (leftSideLogoBase64.startsWith('/9j/') || leftSideLogoBase64.startsWith('iVBORw0KG')
-          ? `data:image/png;base64,${leftSideLogoBase64}`
-          : leftSideLogoBase64);
-      const { w, h } = await getScaledLogoDimensions(cleanBase64);
-      doc.addImage(cleanBase64, 'PNG', leftLogoX, yPos - h / 2, w, h);
+      const { dataUri, format } = normaliseBase64(leftSideLogoBase64);
+      const { w, h } = await getScaledLogoDimensions(dataUri);
+      doc.addImage(dataUri, format, leftLogoX, yPos - h / 2, w, h);
     } catch (error) {
       console.error('Failed to add left logo to PDF:', error);
       doc.setDrawColor(200, 200, 200);
@@ -231,13 +300,9 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
   // Render RIGHT Logo
   if (shelterLogoBase64) {
     try {
-      const cleanBase64 = shelterLogoBase64.startsWith('data:image')
-        ? shelterLogoBase64
-        : (shelterLogoBase64.startsWith('/9j/') || shelterLogoBase64.startsWith('iVBORw0KG')
-          ? `data:image/png;base64,${shelterLogoBase64}`
-          : shelterLogoBase64);
-      const { w, h } = await getScaledLogoDimensions(cleanBase64);
-      doc.addImage(cleanBase64, 'PNG', rightLogoX - w, yPos - h / 2, w, h);
+      const { dataUri, format } = normaliseBase64(shelterLogoBase64);
+      const { w, h } = await getScaledLogoDimensions(dataUri);
+      doc.addImage(dataUri, format, rightLogoX - w, yPos - h / 2, w, h);
     } catch (error) {
       console.error('Failed to add right logo to PDF:', error);
       doc.setDrawColor(200, 200, 200);

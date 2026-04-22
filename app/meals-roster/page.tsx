@@ -3,6 +3,7 @@
 import { filterNumbersFromName } from '@/lib/utils/nameValidation';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
+import Modal from '@/components/Modal';
 
 import { useState, useMemo } from 'react';
 
@@ -475,135 +476,96 @@ export default function MealsRosterPage() {
             </div>
 
             {/* Add Meal Entry Modal */}
-            {isModalOpen && (
-                <div className="fixed inset-0 z-[100] overflow-y-auto">
-                    <div className="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
-                        <div
-                            className="fixed inset-0 transition-opacity bg-gray-500 bg-opacity-75"
+            <Modal
+                isOpen={isModalOpen}
+                onClose={handleCloseModal}
+                title="Add Meal Entry"
+                description="Add a new meal entry for a client"
+                maxWidth="md"
+                accent="blue"
+                footer={
+                    <div className="flex justify-end gap-3">
+                        <button
+                            type="button"
                             onClick={handleCloseModal}
-                        ></div>
+                            className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            form="meal-entry-form"
+                            className="px-5 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors shadow-sm"
+                        >
+                            Add Entry
+                        </button>
+                    </div>
+                }
+            >
+                <form id="meal-entry-form" onSubmit={handleSubmit} className="space-y-4">
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Client Name <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                            type="text"
+                            required
+                            value={formData.clientName}
+                            onChange={(e) => {
+                                const name = filterNumbersFromName(e.target.value);
+                                setFormData({ ...formData, clientName: name });
+                                const client = mockClients.find(
+                                    (c) => `${c.firstName} ${c.lastName}` === name
+                                );
+                                if (client) {
+                                    setFormData({ ...formData, clientName: name, clientId: client.id, bedNumber: client.bedNumber });
+                                }
+                            }}
+                            placeholder="John Doe"
+                            list="clients-list"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                        />
+                        <datalist id="clients-list">
+                            {mockClients.map((client) => (
+                                <option key={client.id} value={`${client.firstName} ${client.lastName}`} />
+                            ))}
+                        </datalist>
+                    </div>
 
-                        <div className="relative inline-block align-bottom bg-white dark:bg-gray-800 rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full z-[101]">
-                            <div className="bg-white dark:bg-gray-800 px-6 pt-6 pb-4">
-                                <div className="mb-4">
-                                    <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-1">Add Meal Entry</h3>
-                                    <p className="text-sm text-gray-600 dark:text-gray-400">Add a new meal entry for a client.</p>
-                                </div>
-                                <button
-                                    onClick={handleCloseModal}
-                                    className="absolute top-4 right-4 text-gray-400 hover:text-gray-500 dark:hover:text-gray-300"
-                                >
-                                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                                    </svg>
-                                </button>
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Bed Number <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                            type="text"
+                            required
+                            value={formData.bedNumber}
+                            onChange={(e) => setFormData({ ...formData, bedNumber: e.target.value })}
+                            placeholder="e.g., 101-A"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                        />
+                    </div>
 
-                                <form onSubmit={handleSubmit} className="space-y-4 mt-6">
-                                    <div>
-                                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                                            Client Name
-                                        </label>
-                                        <input
-                                            type="text"
-                                            required
-                                            value={formData.clientName}
-                                            onChange={(e) => {
-                                                const name = filterNumbersFromName(e.target.value);
-                                                setFormData({ ...formData, clientName: name });
-                                                // Auto-fill bed number if client is found
-                                                const client = mockClients.find(
-                                                    (c) => `${c.firstName} ${c.lastName}` === name
-                                                );
-                                                if (client) {
-                                                    setFormData({
-                                                        ...formData,
-                                                        clientName: name,
-                                                        clientId: client.id,
-                                                        bedNumber: client.bedNumber,
-                                                    });
-                                                }
-                                            }}
-                                            placeholder="John Doe"
-                                            list="clients-list"
-                                            className="w-full px-4 py-2 border-2 border-blue-500 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                                        />
-                                        <datalist id="clients-list">
-                                            {mockClients.map((client) => (
-                                                <option key={client.id} value={`${client.firstName} ${client.lastName}`} />
-                                            ))}
-                                        </datalist>
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                                            Bed Number
-                                        </label>
-                                        <input
-                                            type="text"
-                                            required
-                                            value={formData.bedNumber}
-                                            onChange={(e) => setFormData({ ...formData, bedNumber: e.target.value })}
-                                            placeholder="e.g., 101-A"
-                                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
-                                            Meals
-                                        </label>
-                                        <div className="space-y-2">
-                                            <label className="flex items-center gap-3">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={formData.breakfast}
-                                                    onChange={(e) => setFormData({ ...formData, breakfast: e.target.checked })}
-                                                    className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-                                                />
-                                                <span className="text-sm text-gray-700 dark:text-gray-300">Breakfast</span>
-                                            </label>
-                                            <label className="flex items-center gap-3">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={formData.lunch}
-                                                    onChange={(e) => setFormData({ ...formData, lunch: e.target.checked })}
-                                                    className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-                                                />
-                                                <span className="text-sm text-gray-700 dark:text-gray-300">Lunch</span>
-                                            </label>
-                                            <label className="flex items-center gap-3">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={formData.dinner}
-                                                    onChange={(e) => setFormData({ ...formData, dinner: e.target.checked })}
-                                                    className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-                                                />
-                                                <span className="text-sm text-gray-700 dark:text-gray-300">Dinner</span>
-                                            </label>
-                                        </div>
-                                    </div>
-
-                                    <div className="flex justify-end gap-3 pt-4">
-                                        <button
-                                            type="button"
-                                            onClick={handleCloseModal}
-                                            className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors font-medium"
-                                        >
-                                            Cancel
-                                        </button>
-                                        <button
-                                            type="submit"
-                                            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
-                                        >
-                                            Add Entry
-                                        </button>
-                                    </div>
-                                </form>
-                            </div>
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            Meals
+                        </label>
+                        <div className="space-y-2">
+                            {(['breakfast', 'lunch', 'dinner'] as const).map((meal) => (
+                                <label key={meal} className="flex items-center gap-3">
+                                    <input
+                                        type="checkbox"
+                                        checked={formData[meal]}
+                                        onChange={(e) => setFormData({ ...formData, [meal]: e.target.checked })}
+                                        className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                                    />
+                                    <span className="text-sm text-gray-700 dark:text-gray-300 capitalize">{meal}</span>
+                                </label>
+                            ))}
                         </div>
                     </div>
-                </div>
-            )}
+                </form>
+            </Modal>
         </div>
     );
 }

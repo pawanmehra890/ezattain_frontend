@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
+import Modal from '@/components/Modal';
 import {
   TrendingUp, Users, CreditCard, Crown, Building2,
   Plus, Search, Filter, MoreVertical, Check, X,
@@ -149,111 +150,112 @@ function MasterFeaturesModal({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      {/* Main list modal */}
-      <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-        <div className="bg-[#1a1a2e] border border-gray-700 rounded-xl w-full max-w-3xl max-h-[85vh] flex flex-col">
-          {/* Header */}
-          <div className="flex items-center justify-between px-6 py-4 border-b border-gray-700/60">
-            <div className="flex items-center gap-2.5">
-              <ListChecks className="w-5 h-5 text-[#ff2d78]" />
-              <h3 className="text-white font-semibold text-lg">Master Feature List</h3>
-            </div>
-            <div className="flex items-center gap-3">
-              <button onClick={openAdd}
-                className="flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700/50 text-sm font-medium transition-colors">
-                <Plus className="w-4 h-4" /> Add Feature
-              </button>
-              <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-white transition-colors rounded-lg hover:bg-gray-700/50">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      <Modal
+        isOpen={true}
+        onClose={onClose}
+        title="Master Feature List"
+        description="Manage reusable features for subscription plans"
+        maxWidth="2xl"
+        accent="blue"
+        footer={
+          <div className="flex justify-between items-center">
+            <button
+              onClick={openAdd}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+            >
+              <Plus className="w-4 h-4" /> Add Feature
+            </button>
+            <button
+              onClick={onClose}
+              className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+            >
+              Close
+            </button>
           </div>
-
-          {/* Feature list */}
-          <div className="flex-1 overflow-y-auto p-6">
-            {loading ? (
-              <div className="text-center text-gray-400 text-sm py-12">Loading…</div>
-            ) : features.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-16 text-center">
-                <ListChecks className="w-12 h-12 text-gray-700 mb-3" />
-                <p className="text-gray-400 text-sm font-medium">No features yet</p>
-                <p className="text-gray-600 text-xs mt-1">Click <span className="text-[#ff2d78]">+ Add Feature</span> to create one</p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {features.map(f => (
-                  <div key={f.id} className="bg-[#0d0d1a] border border-gray-700/60 rounded-xl p-4 flex items-start gap-3 group">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className={`shrink-0 px-2 py-0.5 rounded-full text-xs font-medium ${f.isActive ? 'bg-[#ff2d78]/20 text-[#ff2d78]' : 'bg-gray-700 text-gray-400'}`}>
-                          {f.isActive ? 'Active' : 'Inactive'}
-                        </span>
-                      </div>
-                      <p className="text-gray-100 text-sm font-medium break-words">{f.name}</p>
-                      {f.description && <p className="text-gray-500 text-xs mt-0.5 break-words">{f.description}</p>}
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0 pt-0.5">
-                      <Toggle checked={f.isActive} onChange={() => handleToggle(f)} />
-                      <button onClick={() => openEdit(f)} className="p-1 text-gray-500 hover:text-[#ff2d78] transition-colors rounded"><Pencil className="w-4 h-4" /></button>
-                      <button onClick={() => handleDelete(f.id)} className="p-1 text-gray-500 hover:text-red-400 transition-colors rounded"><Trash2 className="w-4 h-4" /></button>
-                    </div>
+        }
+      >
+        {loading ? (
+          <div className="text-center text-gray-400 text-sm py-12">Loading…</div>
+        ) : features.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <ListChecks className="w-12 h-12 text-gray-400 dark:text-gray-600 mb-3" />
+            <p className="text-gray-500 dark:text-gray-400 text-sm font-medium">No features yet</p>
+            <p className="text-gray-400 dark:text-gray-500 text-xs mt-1">Click <span className="text-blue-500">+ Add Feature</span> to create one</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {features.map(f => (
+              <div key={f.id} className="bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-4 flex items-start gap-3">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className={`shrink-0 px-2 py-0.5 rounded-full text-xs font-medium ${f.isActive ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300' : 'bg-gray-200 text-gray-500 dark:bg-gray-700 dark:text-gray-400'}`}>
+                      {f.isActive ? 'Active' : 'Inactive'}
+                    </span>
                   </div>
-                ))}
+                  <p className="text-gray-900 dark:text-gray-100 text-sm font-medium break-words">{f.name}</p>
+                  {f.description && <p className="text-gray-500 text-xs mt-0.5 break-words">{f.description}</p>}
+                </div>
+                <div className="flex items-center gap-2 shrink-0 pt-0.5">
+                  <Toggle checked={f.isActive} onChange={() => handleToggle(f)} />
+                  <button onClick={() => openEdit(f)} className="p-1 text-gray-400 hover:text-blue-600 transition-colors rounded"><Pencil className="w-4 h-4" /></button>
+                  <button onClick={() => handleDelete(f.id)} className="p-1 text-gray-400 hover:text-red-500 transition-colors rounded"><Trash2 className="w-4 h-4" /></button>
+                </div>
               </div>
-            )}
+            ))}
           </div>
-        </div>
-      </div>
+        )}
+      </Modal>
 
-      {/* Add / Edit feature modal (layered on top) */}
-      {showForm && (
-        <div className="fixed inset-0 bg-black/60 z-60 flex items-center justify-center p-4">
-          <div className="bg-[#1a1a2e] border border-gray-700 rounded-xl w-full max-w-md shadow-2xl">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-gray-700/60">
-              <div>
-                <h4 className="text-white font-semibold text-lg">{editingFeature ? 'Edit Feature' : 'Add Master Feature'}</h4>
-                <p className="text-gray-400 text-sm mt-0.5">Add a reusable feature for subscription plans</p>
-              </div>
-              <button onClick={closeForm} className="p-1.5 text-gray-400 hover:text-white transition-colors rounded-lg hover:bg-gray-700/50">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-6 space-y-4">
-              <div>
-                <label className="text-sm text-gray-300 font-medium mb-1.5 block">Feature Name</label>
-                <input
-                  value={form.name}
-                  onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-                  onKeyDown={e => e.key === 'Enter' && handleSave()}
-                  placeholder="e.g., SMS, Devices, Users"
-                  autoFocus
-                  className="w-full bg-[#0d0d1a] border border-gray-600 rounded-xl px-4 py-3 text-sm text-gray-200 placeholder-gray-500 focus:outline-none focus:border-[#ff2d78] transition-colors"
-                />
-              </div>
-              <div>
-                <label className="text-sm text-gray-300 font-medium mb-1.5 block">Description <span className="text-gray-500 font-normal">(optional)</span></label>
-                <input
-                  value={form.description}
-                  onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
-                  onKeyDown={e => e.key === 'Enter' && handleSave()}
-                  placeholder="Brief description"
-                  className="w-full bg-[#0d0d1a] border border-gray-600 rounded-xl px-4 py-3 text-sm text-gray-200 placeholder-gray-500 focus:outline-none focus:border-[#ff2d78] transition-colors"
-                />
-              </div>
-            </div>
-            <div className="flex gap-3 px-6 pb-6">
-              <button onClick={closeForm}
-                className="flex-1 h-10 rounded-xl border border-gray-600 text-gray-300 hover:bg-gray-700/50 text-sm font-medium transition-colors">
-                Cancel
-              </button>
-              <button onClick={handleSave} disabled={saving}
-                className="flex-1 h-10 rounded-xl bg-[#ff2d78] hover:bg-[#e0266a] text-white text-sm font-medium transition-colors disabled:opacity-60">
-                {saving ? 'Saving…' : editingFeature ? 'Save Changes' : 'Add Feature'}
-              </button>
-            </div>
+      {/* Add / Edit feature modal */}
+      <Modal
+        isOpen={showForm}
+        onClose={closeForm}
+        title={editingFeature ? 'Edit Feature' : 'Add Master Feature'}
+        description="Add a reusable feature for subscription plans"
+        maxWidth="md"
+        accent="blue"
+        footer={
+          <div className="flex justify-end gap-3">
+            <button
+              onClick={closeForm}
+              className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleSave}
+              disabled={saving}
+              className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+            >
+              {saving ? 'Saving…' : editingFeature ? 'Save Changes' : 'Add Feature'}
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Feature Name <span className="text-red-500">*</span></label>
+            <input
+              value={form.name}
+              onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+              onKeyDown={e => e.key === 'Enter' && handleSave()}
+              placeholder="e.g., SMS, Devices, Users"
+              autoFocus
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Description <span className="text-gray-400 font-normal">(optional)</span></label>
+            <input
+              value={form.description}
+              onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
+              onKeyDown={e => e.key === 'Enter' && handleSave()}
+              placeholder="Brief description"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+            />
           </div>
         </div>
-      )}
+      </Modal>
     </>
   );
 }
@@ -410,59 +412,66 @@ function PlanModal({ plan, masterFeatures, onClose, onSave }: {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-      <div className="bg-[#1a1a2e] border border-gray-700 rounded-xl p-6 w-full max-w-md max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between mb-1">
-          <h3 className="text-white font-semibold text-lg">{plan ? 'Edit Plan' : 'Create New Subscription Plan'}</h3>
-          <button onClick={onClose} className="text-gray-400 hover:text-white transition-colors"><X className="w-5 h-5" /></button>
-        </div>
-        <p className="text-gray-400 text-sm mb-5">Add a new plan that shelters can subscribe to</p>
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-sm text-gray-300 font-medium mb-1 block">Plan Name</label>
-              <input value={form.name} onChange={e => set('name', e.target.value)} placeholder="e.g., Professional"
-                className="w-full bg-[#0d0d1a] border border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-200 placeholder-gray-500 focus:outline-none focus:border-[#ff2d78]" />
-            </div>
-            <div>
-              <label className="text-sm text-gray-300 font-medium mb-1 block">Price ($)</label>
-              <input type="number" min="0" step="0.01" value={form.price}
-                onChange={e => set('price', parseFloat(e.target.value) || 0)}
-                onBlur={e => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) set('price', 0); }}
-                className="w-full bg-[#0d0d1a] border border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-200 focus:outline-none focus:border-[#ff2d78]" />
-            </div>
-          </div>
-          <div>
-            <label className="text-sm text-gray-300 font-medium mb-1 block">Billing Interval</label>
-            <div className="relative">
-              <select value={form.billingInterval} onChange={e => set('billingInterval', e.target.value)}
-                className="w-full appearance-none bg-[#0d0d1a] border border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-200 focus:outline-none focus:border-[#ff2d78] pr-8">
-                {INTERVALS.map(i => <option key={i} value={i}>{INTERVAL_LABELS[i]}</option>)}
-              </select>
-              <ChevronDown className="w-4 h-4 text-gray-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-          </div>
-          <div>
-            <label className="text-sm text-gray-300 font-medium mb-1 block">Description</label>
-            <textarea value={form.description} onChange={e => set('description', e.target.value)}
-              placeholder="Brief description of this plan…" rows={2}
-              className="w-full bg-[#0d0d1a] border border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-200 placeholder-gray-500 focus:outline-none focus:border-[#ff2d78] resize-none" />
-          </div>
-          <div className="flex items-center justify-between">
-            <label className="text-sm text-gray-300 font-medium">Mark as Popular</label>
-            <Toggle checked={form.isPopular} onChange={() => set('isPopular', !form.isPopular)} />
-          </div>
-          <FeatureEditor features={form.features} masterFeatures={masterFeatures} onChange={f => set('features', f)} />
-        </div>
-        <div className="flex gap-3 mt-6">
-          <button onClick={onClose} className="flex-1 h-10 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 text-sm font-medium transition-colors">Cancel</button>
-          <button onClick={handleSave} disabled={saving}
-            className="flex-1 h-10 rounded-lg bg-[#ff2d78] hover:bg-[#e0266a] text-white text-sm font-medium transition-colors disabled:opacity-60">
+    <Modal
+      isOpen={true}
+      onClose={onClose}
+      title={plan ? 'Edit Plan' : 'Create New Subscription Plan'}
+      description={plan ? 'Update the subscription plan details' : 'Add a new plan that shelters can subscribe to'}
+      maxWidth="md"
+      accent="blue"
+      footer={
+        <div className="flex justify-end gap-3">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleSave}
+            disabled={saving}
+            className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+          >
             {saving ? 'Saving…' : plan ? 'Save Changes' : 'Create Plan'}
           </button>
         </div>
+      }
+    >
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Plan Name <span className="text-red-500">*</span></label>
+            <input value={form.name} onChange={e => set('name', e.target.value)} placeholder="e.g., Professional"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Price ($) <span className="text-red-500">*</span></label>
+            <input type="number" min="0" step="0.01" value={form.price}
+              onChange={e => set('price', parseFloat(e.target.value) || 0)}
+              onBlur={e => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) set('price', 0); }}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition" />
+          </div>
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Billing Interval</label>
+          <select value={form.billingInterval} onChange={e => set('billingInterval', e.target.value)}
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition">
+            {INTERVALS.map(i => <option key={i} value={i}>{INTERVAL_LABELS[i]}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Description</label>
+          <textarea value={form.description} onChange={e => set('description', e.target.value)}
+            placeholder="Brief description of this plan…" rows={2}
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition resize-none" />
+        </div>
+        <div className="flex items-center justify-between">
+          <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Mark as Popular</label>
+          <Toggle checked={form.isPopular} onChange={() => set('isPopular', !form.isPopular)} />
+        </div>
+        <FeatureEditor features={form.features} masterFeatures={masterFeatures} onChange={f => set('features', f)} />
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -493,46 +502,50 @@ function SubscribeModal({ plans, onClose, onSave }: {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-      <div className="bg-[#1a1a2e] border border-gray-700 rounded-xl p-6 w-full max-w-md">
-        <div className="flex items-center justify-between mb-1">
-          <h3 className="text-white font-semibold text-lg">Subscribe Shelter to Plan</h3>
-          <button onClick={onClose} className="text-gray-400 hover:text-white transition-colors"><X className="w-5 h-5" /></button>
-        </div>
-        <p className="text-gray-400 text-sm mb-5">Select a shelter and plan to create a new subscription</p>
-        <div className="space-y-4">
-          <div>
-            <label className="text-sm text-gray-300 font-medium mb-1 block">Shelter</label>
-            <div className="relative">
-              <select value={shelterId} onChange={e => setShelterId(e.target.value)}
-                className={`w-full appearance-none bg-[#0d0d1a] border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#ff2d78] pr-8 ${shelterId ? 'text-gray-200 border-gray-600' : 'text-gray-500 border-[#ff2d78]'}`}>
-                <option value="">Select a shelter</option>
-                {shelters.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
-              <ChevronDown className="w-4 h-4 text-gray-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-          </div>
-          <div>
-            <label className="text-sm text-gray-300 font-medium mb-1 block">Subscription Plan</label>
-            <div className="relative">
-              <select value={planId} onChange={e => setPlanId(e.target.value)}
-                className="w-full appearance-none bg-[#0d0d1a] border border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-200 focus:outline-none focus:border-[#ff2d78] pr-8">
-                <option value="">Select a plan</option>
-                {plans.map(p => <option key={p.id} value={p.id}>{p.name} — ${Number(p.price).toFixed(0)}/{INTERVAL_LABELS[p.billingInterval]?.split(' ')[0]?.toLowerCase() ?? 'mo'}</option>)}
-              </select>
-              <ChevronDown className="w-4 h-4 text-gray-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-          </div>
-        </div>
-        <div className="flex gap-3 mt-6">
-          <button onClick={onClose} className="flex-1 h-10 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 text-sm font-medium transition-colors">Cancel</button>
-          <button onClick={handleSave} disabled={saving}
-            className="flex-1 h-10 rounded-lg bg-[#ff2d78] hover:bg-[#e0266a] text-white text-sm font-medium transition-colors disabled:opacity-60">
+    <Modal
+      isOpen={true}
+      onClose={onClose}
+      title="Subscribe Shelter to Plan"
+      description="Select a shelter and plan to create a new subscription"
+      maxWidth="md"
+      accent="blue"
+      footer={
+        <div className="flex justify-end gap-3">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleSave}
+            disabled={saving}
+            className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+          >
             {saving ? 'Saving…' : 'Create Subscription'}
           </button>
         </div>
+      }
+    >
+      <div className="space-y-4">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Shelter <span className="text-red-500">*</span></label>
+          <select value={shelterId} onChange={e => setShelterId(e.target.value)}
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition">
+            <option value="">Select a shelter</option>
+            {shelters.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Subscription Plan <span className="text-red-500">*</span></label>
+          <select value={planId} onChange={e => setPlanId(e.target.value)}
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition">
+            <option value="">Select a plan</option>
+            {plans.map(p => <option key={p.id} value={p.id}>{p.name} — ${Number(p.price).toFixed(0)}/{INTERVAL_LABELS[p.billingInterval]?.split(' ')[0]?.toLowerCase() ?? 'mo'}</option>)}
+          </select>
+        </div>
       </div>
-    </div>
+    </Modal>
   );
 }
 

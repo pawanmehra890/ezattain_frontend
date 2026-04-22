@@ -769,10 +769,17 @@ export default function RoomsBedsPage() {
             shelterUserLogo = shelterRes.data.logo || null;
             shelterOrganisationName = (shelterRes.data as any).organisationId?.name || null;
           }
-          if (!shelterUserLogo && user.shelterId) {
+          // Always call getShelterLogo — returns shelter logo AND organisation logo
+          if (user.shelterId) {
             const { getShelterLogo } = await import('@/lib/api/logos');
             const logoRes = await getShelterLogo(user.shelterId);
-            if (logoRes.data) shelterUserLogo = logoRes.data.logo || logoRes.data.file || null;
+            if (logoRes.data) {
+              shelterUserLogo = shelterUserLogo || logoRes.data.logo || logoRes.data.file || null;
+              shelterOrganisationName = shelterOrganisationName || (logoRes.data as any).organisationName || null;
+              if (!adminOrganisationLogo && !employeeOrganisationLogo) {
+                adminOrganisationLogo = (logoRes.data as any).organisationLogo || null;
+              }
+            }
           }
         } catch (error) {
           console.error('Failed to fetch shelter logo for PDF:', error);
@@ -785,11 +792,11 @@ export default function RoomsBedsPage() {
         reportTitle: 'Rooms & Beds Report',
         pageWidth,
         pageHeight,
-        headerY: 15,
+        headerY: 20,
         hideAdminLogo: true,
         useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
-        customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null,
-        customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || null,
+        customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,
+        customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || adminOrganisationLogo || null,
         customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
         selectedShelterId: selectedShelterId || undefined,
         customShelter: selectedShelterDetails || shelterUserDetails || undefined,
@@ -1321,6 +1328,7 @@ export default function RoomsBedsPage() {
       <Modal
         isOpen={isModalOpen}
         onClose={handleCloseModal}
+        accent="blue"
         title="Add New Room"
         description="Enter room details and add beds"
         maxWidth="2xl"
@@ -1492,6 +1500,7 @@ export default function RoomsBedsPage() {
       <Modal
         isOpen={isBedStatusModalOpen}
         onClose={handleCloseBedStatusModal}
+        accent="blue"
         title="Update Bed Status"
         description={selectedRoom ? `Room ${selectedRoom.roomNumber}` : ''}
         maxWidth="md"
@@ -1577,6 +1586,7 @@ export default function RoomsBedsPage() {
       <Modal
         isOpen={isUploadModalOpen}
         onClose={() => {
+        accent="blue"
           setIsUploadModalOpen(false);
           setUploadError(null);
         }}
@@ -1748,6 +1758,7 @@ export default function RoomsBedsPage() {
       <Modal
         isOpen={isAssignModalOpen}
         onClose={handleCloseAssignModal}
+        accent="blue"
         title="Assign Bed to Client"
         description={bedToAssign ? `Room ${bedToAssign.room.roomNumber} - Bed ${bedToAssign.bed.bedNumber}` : ''}
         maxWidth="md"
