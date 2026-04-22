@@ -1347,8 +1347,8 @@ export default function WorkOrdersPage() {
             {/* Create Modal */}
             <Modal
                 isOpen={isCreateModalOpen}
-                onClose={() => {
                 accent="blue"
+                onClose={() => {
                     setIsCreateModalOpen(false);
                     resetCreateForm();
                 }}
@@ -1504,8 +1504,8 @@ export default function WorkOrdersPage() {
             {/* Edit Modal - Status & Completed Date only */}
             <Modal
                 isOpen={isEditModalOpen}
-                onClose={() => {
                 accent="blue"
+                onClose={() => {
                     setIsEditModalOpen(false);
                     setSelectedWorkOrder(null);
                 }}
@@ -1572,8 +1572,8 @@ export default function WorkOrdersPage() {
             {/* Full Edit Modal - All Fields */}
             <Modal
                 isOpen={isFullEditModalOpen}
-                onClose={() => {
                 accent="blue"
+                onClose={() => {
                     setIsFullEditModalOpen(false);
                     setSelectedWorkOrder(null);
                     setFirstName('');
@@ -1773,8 +1773,8 @@ export default function WorkOrdersPage() {
             {/* Send Email Modal */}
             <Modal
                 isOpen={isEmailModalOpen}
-                onClose={() => {
                 accent="blue"
+                onClose={() => {
                     setIsEmailModalOpen(false);
                     setEmailAddress('');
                     setSelectedWorkOrder(null);

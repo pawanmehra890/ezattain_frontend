@@ -1585,8 +1585,8 @@ export default function RoomsBedsPage() {
       {/* Upload Excel Modal */}
       <Modal
         isOpen={isUploadModalOpen}
-        onClose={() => {
         accent="blue"
+        onClose={() => {
           setIsUploadModalOpen(false);
           setUploadError(null);
         }}
