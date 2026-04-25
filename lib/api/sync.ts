@@ -18,18 +18,18 @@ export interface SyncResult {
 }
 
 const SYNC_ENDPOINTS: Record<SyncModule, string> = {
-  attendance:     '/attendance/sync-now',
-  departments:    '/departments/sync-now',
-  users:          '/users/sync-now',
-  'day-reports':  '/day-reports/sync-now',
-  'month-reports':'/month-reports/sync-now',
-  'leave-records':'/leave-records/sync-now',
+  attendance: '/attendance/sync-now',
+  departments: '/departments/sync-now',
+  users: '/users/sync-now',
+  'day-reports': '/day-reports/sync-now',
+  'month-reports': '/month-reports/sync-now',
+  'leave-records': '/leave-records/sync-now',
 };
 
-export async function triggerSync(module: SyncModule): Promise<SyncResult> {
+export async function triggerSync(module: SyncModule, formData?: any): Promise<SyncResult> {
   const startedAt = new Date().toISOString();
   try {
-    const res = await axiosInstance.post(SYNC_ENDPOINTS[module]);
+    const res = await axiosInstance.post(SYNC_ENDPOINTS[module], formData);
     return {
       module,
       status: 'success',

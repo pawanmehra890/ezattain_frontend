@@ -22,6 +22,7 @@ export const API_CONFIG = {
     DEVICES: {
       BASE: '/devices',
       ADD: '/devices/add',
+      CHECK: (series: string) => `/devices/check?series=${encodeURIComponent(series)}`,
       UPDATE: (series: string) => `/devices/update/${series}`,
       STATUS: (series: string) => `/devices/status?series=${series}`,
       DELETE: (series: string) => `/devices/${series}`,

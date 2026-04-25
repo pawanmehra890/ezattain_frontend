@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { addDevice, getDevices, getDeviceStatus, updateDevice, deleteDevice, requestDeviceDeletion, type AddDeviceRequest, type UpdateDeviceRequest, type Device, getDeviceTypeLabel } from '@/lib/api/machines';
 import ConfirmationModal from '@/components/ConfirmationModal';
@@ -41,6 +41,12 @@ export default function MachinesPage() {
     const [isUpdating, setIsUpdating] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [updateError, setUpdateError] = useState<string | null>(null);
+    const errorRef = useRef<HTMLDivElement>(null);
+
+    // Scroll error banner into view whenever it appears
+    useEffect(() => {
+        if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, [error]);
     const [selectedDevice, setSelectedDevice] = useState<Device | null>(null);
     const [departments, setDepartments] = useState<Array<{ id: number; name: string; parentId?: number | string }>>([]);
     const [shelters, setShelters] = useState<Array<{ _id: string; name: string; customerId?: number }>>([]);
@@ -278,14 +284,12 @@ export default function MachinesPage() {
         setIsSubmitting(true);
         setError(null);
 
-        // Validate required fields
         if (!formData.series || !formData.name || !formData.modelname) {
             setError('Please fill in all required fields: Series, Name, and Model Name');
             setIsSubmitting(false);
             return;
         }
 
-        // Ensure at least one department is selected
         if (!formData.departmentIds || formData.departmentIds.length === 0) {
             setError('Please select at least one department');
             setIsSubmitting(false);
@@ -295,13 +299,13 @@ export default function MachinesPage() {
         try {
             const response = await addDevice(formData);
             if (response.error) {
+                // Backend returns the correct message for all 4 conflict cases
                 toast.error(response.error);
                 setError(response.error);
                 setIsSubmitting(false);
                 return;
             }
 
-            // Success - show message, close modal and refresh
             toast.success('Device added successfully!');
             handleCloseModal();
             await fetchDevices();
@@ -963,13 +967,17 @@ export default function MachinesPage() {
                     </div>
                 }
             >
-                {error && (
-                    <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
-                        <p className="text-sm text-red-800 dark:text-red-200">{error}</p>
-                    </div>
-                )}
-
                 <form id="add-device-form" onSubmit={handleSubmit}>
+
+                    {/* Error banner — inside the form so it scrolls with content */}
+                    {error && (
+                        <div ref={errorRef} className="mb-4 p-3 flex items-start gap-2 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
+                            <svg className="w-4 h-4 text-red-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            <p className="text-sm text-red-800 dark:text-red-200">{error}</p>
+                        </div>
+                    )}
 
                     {/* ── Section: Device Identity ── */}
                     <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Device Identity</p>

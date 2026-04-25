@@ -36,6 +36,11 @@ export interface ApiSyncLog {
   statusCode?: number;
   recordsCount?: number;
   errorMessage?: string;
+  requestPayload?: Record<string, unknown>;
+  responseBody?: Record<string, unknown>;
+  userId?: string;
+  shelterName?: string | null;
+  userName?: string | null;
   metadata?: Record<string, unknown>;
   createdAt: string;
   updatedAt: string;

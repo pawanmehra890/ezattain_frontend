@@ -30,8 +30,7 @@ export default function AttendancePage() {
   const [pageSize, setPageSize] = useState(15);
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const isInitialMount = useRef(true);
-  const fetchTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const isAutoSyncingRef = useRef(false);
+  // fetchTimerRef and isAutoSyncingRef removed — auto-sync disabled
 
   // Helper function to convert MM-DD-YYYY to YYYY-MM-DD for API
   const convertDateForAPI = (dateStr: string): string => {
@@ -249,49 +248,14 @@ export default function AttendancePage() {
     fetchShelterDetails();
   }, [selectedShelterId, user?.role, shelters]);
 
-  // Auto-sync on mount/refresh
+  // Auto-sync on mount REMOVED — sync is manual only (via Sync button)
   useEffect(() => {
-    autoSyncAndScheduleFetch();
-    // Fetch immediately — for shelter/employee users, selectedShelterId is already
-    // seeded from localStorage so the initial fetch carries the correct shelterId.
-    // For admin, backend shows all shelters when shelterId is absent.
     fetchRecords();
     isInitialMount.current = false;
-
-    // Cleanup timer on unmount
-    return () => {
-      if (fetchTimerRef.current) {
-        clearTimeout(fetchTimerRef.current);
-        fetchTimerRef.current = null;
-      }
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Handle page visibility change (refresh detection)
-  useEffect(() => {
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible' && !isInitialMount.current) {
-        // Page became visible (user refreshed or switched back to tab)
-        autoSyncAndScheduleFetch();
-      }
-    };
-
-    const handleFocus = () => {
-      if (!isInitialMount.current) {
-        // Window regained focus (user refreshed or switched back)
-        autoSyncAndScheduleFetch();
-      }
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('focus', handleFocus);
-
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('focus', handleFocus);
-    };
-  }, []);
+  // Visibility/focus auto-sync REMOVED — tab switching no longer triggers sync
 
   // Fetch records when page, page size, or selected shelter changes (but not on initial mount)
   useEffect(() => {
@@ -444,101 +408,13 @@ export default function AttendancePage() {
     }
   };
 
-  /**
-   * Auto-sync and schedule fetch after 2 minutes
-   */
-  const autoSyncAndScheduleFetch = async () => {
-    // Clear any existing timer
-    if (fetchTimerRef.current) {
-      clearTimeout(fetchTimerRef.current);
-      fetchTimerRef.current = null;
-    }
-
-    // Don't sync if already syncing
-    if (isAutoSyncingRef.current) {
-      return;
-    }
-
-    isAutoSyncingRef.current = true;
-    setIsSyncing(true);
-    setError(null);
-
-    try {
-      // Step 1: Sync attendance from live server
-      console.log('[Attendance Page] Auto-syncing on refresh...');
-      const syncResponse = await syncAttendance();
-
-      if (syncResponse.error) {
-        // Check if it's a timeout or rate limiting error - don't show it
-        const isTimeoutError = syncResponse.error.toLowerCase().includes('timeout') ||
-          syncResponse.error.toLowerCase().includes('time out') ||
-          syncResponse.error.toLowerCase().includes('etimedout') ||
-          syncResponse.error.toLowerCase().includes('network error');
-
-        const isRateLimitError = syncResponse.error.toLowerCase().includes('rate limit') ||
-          syncResponse.error.toLowerCase().includes('rate limiting') ||
-          syncResponse.error.toLowerCase().includes('too many requests');
-
-        if (!isTimeoutError && !isRateLimitError) {
-          // Only show non-timeout and non-rate-limit errors
-          toast.error(syncResponse.error);
-          setError(syncResponse.error);
-        } else {
-          console.log('[Attendance Page] Error suppressed (timeout or rate limit)');
-        }
-        setIsSyncing(false);
-        isAutoSyncingRef.current = false;
-        return;
-      }
-
-      console.log('[Attendance Page] Sync successful, scheduling fetch in 2 minutes...');
-
-      // Step 2: Schedule fetch after 2 minutes (120000 ms)
-      fetchTimerRef.current = setTimeout(() => {
-        console.log('[Attendance Page] 2 minutes elapsed, fetching records...');
-        fetchRecords();
-        fetchTimerRef.current = null;
-      }, 2 * 60 * 1000); // 2 minutes
-
-    } catch (err: any) {
-      console.error('[Attendance Page] Sync error:', err);
-
-      // Check if it's a timeout or rate limiting error - don't show it
-      const errorMessage = err?.response?.data?.error || err?.response?.data?.message || err?.message || '';
-      const isTimeoutError = errorMessage.toLowerCase().includes('timeout') ||
-        errorMessage.toLowerCase().includes('time out') ||
-        err?.code === 'ETIMEDOUT' ||
-        err?.code === 'ECONNABORTED' ||
-        err?.response?.status === 408;
-
-      const isRateLimitError = errorMessage.toLowerCase().includes('rate limit') ||
-        errorMessage.toLowerCase().includes('rate limiting') ||
-        errorMessage.toLowerCase().includes('too many requests') ||
-        err?.response?.status === 429;
-
-      if (!isTimeoutError && !isRateLimitError) {
-        const errorMsg = errorMessage || 'Failed to sync attendance data';
-        toast.error(errorMsg);
-        setError(errorMsg);
-      } else {
-        console.log('[Attendance Page] Error suppressed (timeout or rate limit)');
-      }
-    } finally {
-      setIsSyncing(false);
-      isAutoSyncingRef.current = false;
-    }
-  };
+  // autoSyncAndScheduleFetch REMOVED — auto-sync on mount/focus/visibility is disabled.
+  // Sync is now manual only (user clicks the Sync button).
 
   /**
    * Manual sync and fetch records (for button click)
    */
   const syncAndFetchRecords = async () => {
-    // Clear any existing timer
-    if (fetchTimerRef.current) {
-      clearTimeout(fetchTimerRef.current);
-      fetchTimerRef.current = null;
-    }
-
     setIsSyncing(true);
     setError(null);
 
@@ -571,28 +447,8 @@ export default function AttendancePage() {
       toast.success('Attendance synced successfully!');
       console.log('[Attendance Page] Sync successful, fetching records...');
 
-      // Step 2: Schedule fetch after 2 minutes
-      fetchTimerRef.current = setTimeout(() => {
-        console.log('[Attendance Page] 2 minutes elapsed, fetching records...');
-        fetchRecords();
-        fetchTimerRef.current = null;
-      }, 2 * 60 * 1000); // 2 minutes
-
-      // Also fetch immediately for manual sync
-      if (filters.startdate && filters.enddate) {
-        const startDate = moment(filters.startdate, 'MM-DD-YYYY');
-        const endDate = moment(filters.enddate, 'MM-DD-YYYY');
-        if (startDate.isValid() && endDate.isValid() && endDate.isSameOrAfter(startDate)) {
-          await fetchRecords();
-        } else {
-          console.warn('[Attendance Page] Invalid date range, skipping fetch');
-          const errorMsg = 'Please set a valid date range (end date must be after start date)';
-          toast.error(errorMsg);
-          setError(errorMsg);
-        }
-      } else {
-        await fetchRecords();
-      }
+      // Fetch immediately after sync
+      await fetchRecords();
     } catch (err: any) {
       console.error('[Attendance Page] Sync error:', err);
 

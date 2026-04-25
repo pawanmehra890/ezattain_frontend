@@ -103,6 +103,29 @@ export interface ApiResponse<T> {
 }
 
 /**
+ * Check if a device exists in Yunatt and/or our DB before adding.
+ * Returns { inYunatt, inDb }.
+ */
+export async function checkDevice(series: string): Promise<ApiResponse<{ inYunatt: boolean; inDb: boolean }>> {
+    try {
+        const response = await axiosInstance.get<{ data: { inYunatt: boolean; inDb: boolean } }>(
+            getApiUrl(API_CONFIG.ENDPOINTS.DEVICES.CHECK(series))
+        );
+        const payload = (response.data as any)?.data ?? response.data;
+        return { data: { inYunatt: !!payload?.inYunatt, inDb: !!payload?.inDb } };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.error ||
+                axiosError.response?.data?.message ||
+                axiosError.message ||
+                'Failed to check device',
+        };
+    }
+}
+
+/**
  * Add device using local API
  */
 export async function addDevice(deviceData: AddDeviceRequest): Promise<ApiResponse<DeviceApiResponse>> {
