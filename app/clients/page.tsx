@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { SortableHeader, SortOrder } from '@/components/SortableHeader';
 import toast from 'react-hot-toast';
 import Link from 'next/link';
 import Modal from '@/components/Modal';
@@ -120,7 +121,6 @@ export default function ClientsPage() {
     totalPages: 1,
   });
   const [pageSize, setPageSize] = useState(15);
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [selectedShelterId, setSelectedShelterId] = useState<string>('');
   const [selectedShelterDetails, setSelectedShelterDetails] = useState<ShelterApi | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -201,16 +201,11 @@ export default function ClientsPage() {
     initializeData();
   }, []);
 
-  // Auto-search when searchQuery or shelter changes (with debounce effect)
+  // Auto-search removed — use Search button instead
   useEffect(() => {
-    const delay = searchQuery ? 500 : 0; // debounce only for search, immediate for shelter filter
-    const delayDebounceFn = setTimeout(() => {
-      setFilters(prev => ({ ...prev, pageNum: 1 }));
-      fetchClients({ page: 1 });
-    }, delay);
-
-    return () => clearTimeout(delayDebounceFn);
-  }, [searchQuery, selectedShelterId, pageSize]);
+    fetchClients({ page: 1 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedShelterId, pageSize]);  // Shelter/page changes still re-fetch; search via button
 
   const fetchDepartments = async (shelterId?: string) => {
     try {
@@ -258,7 +253,7 @@ export default function ClientsPage() {
     })();
   }, [selectedShelterId, user?.role]);
 
-  const fetchClients = async (overrides?: { shelterId?: string; search?: string; page?: number }) => {
+  const fetchClients = async (overrides?: { shelterId?: string; search?: string; page?: number; sortBy?: string; sortOrder?: string }) => {
     setIsLoading(true);
     setError(null);
     try {
@@ -267,11 +262,13 @@ export default function ClientsPage() {
       const effectivePage = overrides?.page ?? filters.pageNum ?? 1;
 
       // Build filter params with search
-      const filterParams: GetEmployeesParams & { shelterId?: string } = {
+      const filterParams: GetEmployeesParams & { shelterId?: string; sortBy?: string; sortOrder?: string } = {
         pageNum: effectivePage,
         limit: pageSize,
         ...(effectiveSearch && effectiveSearch.trim() !== '' && { search: effectiveSearch.trim() }),
         ...(effectiveShelterId && { shelterId: effectiveShelterId }),
+        sortBy: overrides?.sortBy ?? sortBy,
+        sortOrder: overrides?.sortOrder ?? sortOrder,
       };
 
       const response = await getAllClients(filterParams);
@@ -348,9 +345,18 @@ export default function ClientsPage() {
     return 'checked in';
   };
 
+  const [sortBy, setSortBy] = useState<string>('createdAt');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('DESC');
+
+  const handleSort = (field: string, order: SortOrder) => {
+    setSortBy(field);
+    setSortOrder(order);
+    fetchClients({ shelterId: selectedShelterId, search: searchQuery, sortBy: field, sortOrder: order });
+  };
+
   const handleSearch = () => {
     setFilters((prev) => ({ ...prev, pageNum: 1 }));
-    fetchClients({ shelterId: selectedShelterId, search: searchQuery });
+    fetchClients({ shelterId: selectedShelterId, search: searchQuery, sortBy, sortOrder });
   };
 
   const handleResetSearch = () => {
@@ -380,28 +386,8 @@ export default function ClientsPage() {
     }
   };
 
-  const filteredClients = clients
-    .sort((a, b) => {
-      const dir = sortOrder === 'asc' ? 1 : -1;
-      const roomA = a.bed?.roomNumber || '';
-      const roomB = b.bed?.roomNumber || '';
-      const bedA = a.bed?.bedNumber || a.bedNumber || '';
-      const bedB = b.bed?.bedNumber || b.bedNumber || '';
-      const hasRoomBedA = roomA && bedA;
-      const hasRoomBedB = roomB && bedB;
-      if (!hasRoomBedA && !hasRoomBedB) return 0;
-      if (!hasRoomBedA) return 1;
-      if (!hasRoomBedB) return -1;
-      const roomNumA = parseInt(roomA) || 0;
-      const roomNumB = parseInt(roomB) || 0;
-      if (roomNumA !== roomNumB) return dir * (roomNumA - roomNumB);
-      const bedNumA = parseInt(bedA.match(/\d+/)?.[0] || '0');
-      const bedNumB = parseInt(bedB.match(/\d+/)?.[0] || '0');
-      if (bedNumA !== bedNumB) return dir * (bedNumA - bedNumB);
-      const bedCharA = bedA.replace(/\d+/, '');
-      const bedCharB = bedB.replace(/\d+/, '');
-      return dir * bedCharA.localeCompare(bedCharB);
-    });
+  // Sorting is now server-side via sortBy/sortOrder params
+  const filteredClients = clients;
 
   const handleOpenModal = (client?: Client) => {
     if (!client && user?.role === 'shelter' && !shelterHasCredentials) {
@@ -1017,7 +1003,7 @@ export default function ClientsPage() {
         reportTitle: 'Clients Report',
         pageWidth,
         pageHeight,
-        headerY: 20,
+        headerY: 30,
         hideAdminLogo: true,
         useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
         customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,
@@ -1222,6 +1208,7 @@ export default function ClientsPage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
                 placeholder="Search by Client ID, Name, Mobile, Room Number, etc..."
                 className="w-full pl-10 pr-10 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
               />
@@ -1260,6 +1247,15 @@ export default function ClientsPage() {
 
           {/* Filter Actions */}
           <div className="flex gap-3 mt-4 items-center justify-end flex-wrap">
+            <button
+              onClick={handleSearch}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              Search
+            </button>
             <button
               onClick={() => { setSearchQuery(''); setSelectedShelterId(''); }}
               className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
@@ -1304,13 +1300,6 @@ export default function ClientsPage() {
                 <option value={250}>250</option>
               </select>
               <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">per page</span>
-              <button
-                onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
-                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer"
-                title={`Sort by room: ${sortOrder === 'asc' ? 'Room 1 first' : 'Room last first'}`}
-              >
-                {sortOrder === 'asc' ? '↑' : '↓'} Room {sortOrder === 'asc' ? '↑' : '↓'}
-              </button>
             </div>
           </div>
         </div>
@@ -1322,39 +1311,19 @@ export default function ClientsPage() {
             </div>
           ) : (
             <table className="w-full min-w-full">
-              <thead className="bg-gray-50 dark:bg-gray-900">
-                <tr>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                    S. No
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                    Room no.
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                    Bed no.
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                    Client Name
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                    Client ID
-                  </th>
-                  {user?.role === 'admin' && (
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                      Facility
-                    </th>
-                  )}
-                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                    Mobile Number
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                    Email
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
+          <thead className="bg-gray-50 dark:bg-gray-900">
+            <tr>
+              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S. No</th>
+              <SortableHeader label="Room No." field="enrollId" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Bed No.</th>
+              <SortableHeader label="Client Name" field="name" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+              <SortableHeader label="Client ID" field="staffNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
+              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Mobile Number</th>
+              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email</th>
+              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
+            </tr>
+          </thead>
               <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                 {filteredClients.length === 0 ? (
                   <tr>

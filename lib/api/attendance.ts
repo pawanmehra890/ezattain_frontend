@@ -33,6 +33,7 @@ export interface AttendanceRecord {
     assignedRoomNumber?: string; // Assigned room number
     assignedBedNumber?: string; // Assigned bed number
     entryType?: string; // e.g., "Manually Added"
+    isManual?: boolean; // true when source === 'manual'
     shelterName?: string; // Shelter name
     createdByName?: string; // Who created the record
     createdByType?: string; // "employee" | "shelter" | "admin"
@@ -71,6 +72,9 @@ export interface GetAttendanceRecordsParams {
     meals?: boolean; // Add 'meals' query parameter when true
     atten?: boolean; // Add 'atten' query parameter when true
     remark?: string; // Filter by remark (Breakfast, Lunch, Dinner)
+    event?: string;
+    sortBy?: string;
+    sortOrder?: 'ASC' | 'DESC';
 }
 
 export interface ApiResponse<T> {
@@ -344,6 +348,11 @@ export async function getAttendanceRecords(
         if (params.remark) {
             queryString += `&remark=${encodeURIComponent(params.remark)}`;
         }
+        if (params.event) {
+            queryString += `&event=${encodeURIComponent(params.event)}`;
+        }
+        if (params.sortBy) queryString += `&sortBy=${encodeURIComponent(params.sortBy)}`;
+        if (params.sortOrder) queryString += `&sortOrder=${encodeURIComponent(params.sortOrder)}`;
 
         // Call API endpoint /api/attendance
         const response = await axiosInstance.get<{
@@ -390,7 +399,7 @@ export async function getAttendanceRecords(
             arriveTime: row.arriveTime || '',
             arriveTimeStr: row.arriveTimeStr || '',
             series: row.series || '',
-            mode: row.mode || 0,
+            mode: row.mode ?? null,
             inout: (row.inout !== undefined ? row.inout : 0) as 0 | 1,
             event: row.event || 0,
             checkpointId: row.checkpointId || '',
@@ -409,6 +418,7 @@ export async function getAttendanceRecords(
             assignedRoomNumber: row.assignedRoomNumber || undefined,
             assignedBedNumber: row.assignedBedNumber || undefined,
             entryType: row.entryType || undefined,
+            isManual: row.isManual || false,
             createdByName: row.createdByName || undefined,
             createdByType: row.createdByType || undefined,
             shelterName: row.shelterName || row.shelter?.name || row.shelter || row.shelterId?.name || undefined,
@@ -609,7 +619,7 @@ export async function getManualAttendanceRecords(
                 arriveTime: row.arriveTime || '',
                 arriveTimeStr: row.arriveTimeStr || '',
                 series: row.series || '',
-                mode: row.mode || 0,
+                mode: row.mode ?? null,
                 inout: (row.inout !== undefined ? row.inout : 0) as 0 | 1,
                 event: row.event || 0,
                 checkpointId: row.checkpointId || '',
@@ -628,6 +638,7 @@ export async function getManualAttendanceRecords(
                 assignedRoomNumber: row.assignedRoomNumber || row.roomNumber || undefined,
                 assignedBedNumber: row.assignedBedNumber || row.bedNumber || undefined,
                 entryType: row.entryType || undefined,
+                isManual: row.isManual || false,
                 createdByName: row.createdByName || undefined,
                 createdByType: row.createdByType || undefined,
                 shelterName: row.shelterName || row.shelter?.name || row.shelter || row.shelterId?.name || undefined,

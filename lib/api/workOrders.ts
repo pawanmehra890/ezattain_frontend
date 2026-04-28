@@ -29,6 +29,8 @@ export interface WorkOrder {
   updatedAt?: string;
   history?: WorkOrderHistory[];
   categoryId?: string | { _id: string; name: string };
+  sortBy?: string;
+  sortOrder?: string;
 }
 
 export interface CreateWorkOrderRequest {
@@ -69,6 +71,8 @@ export interface GetWorkOrdersParams {
   status?: string;
   priority?: string;
   search?: string;
+  sortBy?: string;
+  sortOrder?: string;
 }
 
 export interface WorkOrdersResponse {
@@ -130,6 +134,8 @@ export async function getWorkOrders(params?: GetWorkOrdersParams): Promise<ApiRe
     if (params?.status) queryParams.append('status', params.status);
     if (params?.priority) queryParams.append('priority', params.priority);
     if (params?.search) queryParams.append('search', params.search);
+    if (params?.sortBy) queryParams.append('sortBy', params.sortBy);
+    if (params?.sortOrder) queryParams.append('sortOrder', params.sortOrder);
 
     const url = `${getApiUrl(API_CONFIG.ENDPOINTS.WORK_ORDERS.BASE)}${queryParams.toString() ? `?${queryParams.toString()}` : ''}`;
     const response = await axiosInstance.get<WorkOrdersApiResponse>(url);

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { SortableHeader, SortOrder } from '@/components/SortableHeader';
 import { useSearchParams } from 'next/navigation';
 import { getAnnouncements, createAnnouncement, deleteAnnouncement, Announcement } from '@/lib/api/announcements';
 import { getActiveEmployeeEmails, getEmployees, getMe } from '@/lib/api/employees';
@@ -60,7 +61,6 @@ export default function AnnouncementsPage() {
     total: 0,
     totalPages: 1,
   });
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
 
   // Date filter states
   const [startDate, setStartDate] = useState<string>('');
@@ -76,7 +76,18 @@ export default function AnnouncementsPage() {
     }
   }, [searchParams]);
 
-  const fetchData = async () => {
+  const [sortBy, setSortBy] = useState<string>('createdAt');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('DESC');
+
+  const handleSort = (field: string, order: SortOrder) => {
+    setSortBy(field);
+    setSortOrder(order);
+    fetchData(field, order);
+  };
+
+  const handleSearch = () => { fetchData(); };
+
+  const fetchData = async (sortByOverride?: string, sortOrderOverride?: 'ASC' | 'DESC') => {
     setLoading(true);
     try {
       // Fetch Announcements
@@ -86,6 +97,8 @@ export default function AnnouncementsPage() {
         startDate: startDate || undefined,
         endDate: endDate || undefined,
         shelterId: user?.role === 'admin' && selectedShelterId ? selectedShelterId : undefined,
+        sortBy: sortByOverride ?? sortBy,
+        sortOrder: sortOrderOverride ?? sortOrder,
       });
       if (announcementsResponse.data) {
         setAnnouncements(announcementsResponse.data.data);
@@ -461,7 +474,7 @@ export default function AnnouncementsPage() {
         reportTitle: 'Announcements Report',
         pageWidth,
         pageHeight,
-        headerY: 20,
+        headerY: 30,
         hideAdminLogo: true,
         useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
         customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,
@@ -760,13 +773,6 @@ export default function AnnouncementsPage() {
                 <option value={250}>250</option>
               </select>
               <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">per page</span>
-              <button
-                onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
-                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer"
-                title={`Sort by date: ${sortOrder === 'desc' ? 'Newest first' : 'Oldest first'}`}
-              >
-                {sortOrder === 'desc' ? '↓' : '↑'} {sortOrder === 'desc' ? 'Newest' : 'Oldest'}
-              </button>
             </div>
           </div>
         </div>
@@ -781,36 +787,18 @@ export default function AnnouncementsPage() {
             </div>
           ) : (
           <table className="w-full min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-              <thead className="bg-gray-50 dark:bg-gray-900">
-                <tr>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
-                    S. No
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
-                    Date & Time
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
-                    Subject
-                  </th>
-                  {user?.role === 'admin' && (
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
-                      Facility
-                    </th>
-                  )}
-                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
-                    Message
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
-                    Recipients
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
-                    Created By
-                  </th>
-                  <th className="px-4 py-3 text-right text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
+            <thead className="bg-gray-50 dark:bg-gray-900">
+              <tr>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S. No</th>
+                <SortableHeader label="Date & Time" field="createdAt" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                <SortableHeader label="Subject" field="subject" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Message</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Recipients</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Created By</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
+              </tr>
+            </thead>
               <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                 {announcements.length === 0 ? (
                   <tr>
@@ -819,7 +807,7 @@ export default function AnnouncementsPage() {
                     </td>
                   </tr>
                 ) : (
-                  sortAnnouncements(announcements, sortOrder).map((announcement, index) => {
+                  announcements.map((announcement, index) => {
                     const getShelterName = () => {
                       if (announcement.shelterName) return announcement.shelterName;
                       if (typeof announcement.shelterId === 'object' && announcement.shelterId?.name) {

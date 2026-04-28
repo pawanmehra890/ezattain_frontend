@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { SortableHeader, SortOrder } from '@/components/SortableHeader';
 import toast from 'react-hot-toast';
 import { getShelters, createShelter, updateShelterCredentials, deleteShelter, type Shelter, type CreateShelterRequest } from '@/lib/api/shelters';
 import { getOrganisations, type Organisation } from '@/lib/api/organisations';
@@ -92,13 +93,9 @@ export default function SheltersPage() {
     }, []);
 
     useEffect(() => {
-        const timeoutId = setTimeout(() => {
-            fetchShelters({ page: 1 });
-            setCurrentPage(1);
-        }, searchQuery ? 500 : 0);
-        return () => clearTimeout(timeoutId);
+        fetchShelters({ page: 1 });
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [searchQuery]);
+    }, []);  // Only on mount — search via Search button
 
     const fetchOrganisations = async () => {
         try {
@@ -113,11 +110,12 @@ export default function SheltersPage() {
         }
     };
 
-    const fetchShelters = async (opts?: { page?: number }) => {
+    const fetchShelters = async (opts?: { page?: number; sortBy?: string; sortOrder?: string }) => {
         setIsLoading(true);
         const page = opts?.page ?? currentPage;
         try {
-            const response = await getShelters({ page, limit: PAGE_LIMIT, search: searchQuery || undefined });
+            const response = await getShelters({ page, limit: PAGE_LIMIT, search: searchQuery || undefined, sortBy: opts?.sortBy || sortBy, sortOrder: (opts?.sortOrder || sortOrder) as 'ASC' | 'DESC' | undefined });
+
             if (response.error) {
                 toast.error(response.error);
                 return;
@@ -467,6 +465,21 @@ export default function SheltersPage() {
         }
     };
 
+    const [sortBy, setSortBy] = useState<string>('createdAt');
+    const [sortOrder, setSortOrder] = useState<SortOrder>('DESC');
+
+    const handleSort = (field: string, order: SortOrder) => {
+        setSortBy(field);
+        setSortOrder(order);
+        setCurrentPage(1);
+        fetchShelters({ page: 1, sortBy: field, sortOrder: order });
+    };
+
+    const handleSearch = () => {
+        setCurrentPage(1);
+        fetchShelters({ page: 1 });
+    };
+
     const handleExportPDF = async () => {
         try {
             setIsLoading(true);
@@ -522,9 +535,9 @@ export default function SheltersPage() {
             const generatedByName = user?.name || 'Admin';
 
             // Header section with logo
-            const headerY = 20;
+            const headerY = 30;
             const leftLogoX = 20;
-            const logoSize = 16;
+            const logoSize = 25;
 
             // Add admin logo on the left side if available
             if (adminLogoBase64) {
@@ -740,6 +753,15 @@ export default function SheltersPage() {
                     </div>
                     <div className="flex items-center gap-3">
                         <button
+                            onClick={handleSearch}
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
+                        >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                            </svg>
+                            Search
+                        </button>
+                        <button
                             onClick={handleExportPDF}
                             disabled={isLoading || filteredShelters.length === 0}
                             className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
@@ -763,42 +785,20 @@ export default function SheltersPage() {
 
                 <div className="overflow-x-auto">
                     <table className="w-full">
-                        <thead>
-                            <tr>
-                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">
-                                    S.no
-                                </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">
-                                    SID
-                                </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">
-                                    DHS ID
-                                </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">
-                                    Shelter Name
-                                </th>
-
-
-                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">
-                                    Phone
-                                </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">
-                                    City
-                                </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">
-                                    State
-                                </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">
-                                    Email Login
-                                </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">
-                                    Status
-                                </th>
-                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">
-                                    Action
-                                </th>
-                            </tr>
-                        </thead>
+                <thead>
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.no</th>
+                    <SortableHeader label="SID" field="code" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                    <SortableHeader label="DHS ID" field="dhsid" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                    <SortableHeader label="Shelter Name" field="name" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Phone</th>
+                    <SortableHeader label="City" field="city" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                    <SortableHeader label="State" field="state" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email Login</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
+                  </tr>
+                </thead>
                         <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                             {isLoading ? (
                                 <tr>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { SortableHeader, SortOrder } from '@/components/SortableHeader';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
@@ -29,7 +30,6 @@ export default function RoomsBedsPage() {
   const [totalRooms, setTotalRooms] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [pageSize, setPageSize] = useState(15);
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [isLoading, setIsLoading] = useState(true);
   const [isExportingPDF, setIsExportingPDF] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -111,13 +111,12 @@ export default function RoomsBedsPage() {
   }, [selectedShelterId, user?.role]);
 
   // Fetch rooms on mount and when filters change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [selectedShelterId, filterRoomNumber, filterStatus]);
+  // Filter useEffect removed — use Search button instead
 
   useEffect(() => {
     fetchRooms();
-  }, [selectedShelterId, filterRoomNumber, filterStatus]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedShelterId]);  // Filters (room number, status) via Search button
 
   // Recompute pages when pageSize changes (data already loaded)
   useEffect(() => {
@@ -127,19 +126,17 @@ export default function RoomsBedsPage() {
     }
   }, [pageSize, allBedRows.length]);
 
-  const fetchRooms = async () => {
+  const fetchRooms = async (sortByOverride?: string, sortOrderOverride?: 'ASC' | 'DESC') => {
     setIsLoading(true);
     try {
       const filters: GetRoomsFilters = {};
 
-      // Add shelter filter
       if (selectedShelterId) {
         filters.shelterId = selectedShelterId;
       } else if ((user?.role === 'shelter' || user?.role === 'staff') && user?.shelterId) {
         filters.shelterId = user.shelterId;
       }
 
-      // Add room number filter
       if (filterRoomNumber.trim()) {
         filters.room = filterRoomNumber.trim();
       }
@@ -158,7 +155,7 @@ export default function RoomsBedsPage() {
         }
       }
 
-      const response = await getRooms({ ...filters, noPagination: true });
+      const response = await getRooms({ ...filters, noPagination: true, sortBy, sortOrder });
       if (response.error) {
         toast.error(response.error);
       } else if (response.data) {
@@ -190,17 +187,6 @@ export default function RoomsBedsPage() {
   }, {} as Record<number, Room[]>);
 
   // Sort beds by room number then bed number
-  const sortBeds = (bedsToSort: { room: Room; bed: Bed }[], direction: 'asc' | 'desc' = 'asc') => {
-    return [...bedsToSort].sort((a, b) => {
-      const roomA = parseInt(a.room?.roomNumber?.match(/\d+/)?.[0] || '0');
-      const roomB = parseInt(b.room?.roomNumber?.match(/\d+/)?.[0] || '0');
-      if (roomA !== roomB) return direction === 'asc' ? roomA - roomB : roomB - roomA;
-      const bedA = parseInt(a.bed?.bedNumber?.match(/\d+/)?.[0] || '0');
-      const bedB = parseInt(b.bed?.bedNumber?.match(/\d+/)?.[0] || '0');
-      return direction === 'asc' ? bedA - bedB : bedB - bedA;
-    });
-  };
-
   const getBedColor = (bed: Bed) => {
     if (bed.status === 'occupied') {
       return 'border-red-500 bg-red-50 dark:bg-red-900/20';
@@ -692,6 +678,45 @@ export default function RoomsBedsPage() {
     }
   };
 
+  const [sortBy, setSortBy] = useState<string>('roomNumber');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('ASC');
+
+  const handleSort = (field: string, order: SortOrder) => {
+    setSortBy(field);
+    setSortOrder(order);
+    setCurrentPage(1);
+    fetchRooms(field, order);
+  };
+
+  const handleSearch = () => {
+    setCurrentPage(1);
+    fetchRooms();
+  };
+
+  const handleReset = async () => {
+    setSelectedShelterId('');
+    setFilterRoomNumber('');
+    setFilterStatus('');
+    setCurrentPage(1);
+    setIsLoading(true);
+    try {
+      const resetFilters: GetRoomsFilters = { noPagination: true };
+      if ((user?.role === 'shelter' || user?.role === 'staff') && user?.shelterId) {
+        resetFilters.shelterId = user.shelterId;
+      }
+      const response = await getRooms(resetFilters);
+      if (response.data) {
+        const fetchedRooms = response.data.data;
+        setRooms(fetchedRooms);
+        setTotalRooms(fetchedRooms.length);
+        const flatBeds = fetchedRooms.flatMap((room: any) => room.beds.map((bed: any) => ({ room, bed })));
+        setAllBedRows(flatBeds);
+        setTotalBeds(flatBeds.length);
+        setTotalPages(Math.ceil(flatBeds.length / pageSize) || 1);
+      }
+    } catch { } finally { setIsLoading(false); }
+  };
+
   const handleExportPDF = async () => {
     try {
       setIsExportingPDF(true);
@@ -792,7 +817,7 @@ export default function RoomsBedsPage() {
         reportTitle: 'Rooms & Beds Report',
         pageWidth,
         pageHeight,
-        headerY: 20,
+        headerY: 30,
         hideAdminLogo: true,
         useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
         customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,
@@ -997,12 +1022,7 @@ export default function RoomsBedsPage() {
         {/* Filter Actions */}
         <div className="flex gap-3 mt-4 items-center flex-wrap">
           <button
-            onClick={() => {
-              setSelectedShelterId('');
-              setFilterRoomNumber('');
-              setFilterStatus('');
-              setCurrentPage(1);
-            }}
+            onClick={handleReset}
             className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1010,6 +1030,15 @@ export default function RoomsBedsPage() {
             </svg>
             Reset
           </button>
+<button
+              onClick={handleSearch}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              Search
+            </button>
           <button
             onClick={handleExportPDF}
             disabled={isExportingPDF || totalBeds === 0 || (user?.role === 'admin' && !selectedShelterId)}
@@ -1126,52 +1155,25 @@ export default function RoomsBedsPage() {
                       <option value={250}>250</option>
                     </select>
                     <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">per page</span>
-                    <button
-                      onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
-                      className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer"
-                      title={`Sort by room: ${sortOrder === 'asc' ? 'Room 1 first' : 'Room last first'}`}
-                    >
-                      {sortOrder === 'asc' ? '↑' : '↓'} Room {sortOrder === 'asc' ? '↑' : '↓'}
-                    </button>
                   </div>
                 </div>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                  <thead className="bg-gray-50 dark:bg-gray-900">
-                    <tr>
-                      <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                        S. No
-                      </th>
-                      <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                        Room no.
-                      </th>
-                      <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                        Bed no.
-                      </th>
-                      <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                        Client Name
-                      </th>
-                      <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                        Floor
-                      </th>
-                      <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                        Status
-                      </th>
-                      {user?.role === 'admin' && (
-                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                          Facility
-                        </th>
-                      )}
-                      {user?.role !== 'admin' && (
-                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider whitespace-nowrap">
-                          Action
-                        </th>
-                      )}
-                    </tr>
-                  </thead>
+        <thead className="bg-gray-50 dark:bg-gray-900">
+          <tr>
+            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S. No</th>
+            <SortableHeader label="Room No." field="roomNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Bed No.</th>
+            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Client Name</th>
+            <SortableHeader label="Floor" field="floor" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
+            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
+            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
+          </tr>
+        </thead>
                   <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                    {sortBeds(allBedRows, sortOrder)
+                    {allBedRows
                       .slice((currentPage - 1) * pageSize, currentPage * pageSize)
                       .map((item, index) => {
                         const serialNo = (currentPage - 1) * pageSize + index + 1;

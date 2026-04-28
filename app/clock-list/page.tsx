@@ -1,5 +1,6 @@
 'use client';
 
+import { SortableHeader, SortOrder } from '@/components/SortableHeader';
 import { useState, useEffect, useRef } from 'react';
 import { getManualAttendanceRecords, type AttendanceRecord, type GetAttendanceRecordsParams } from '@/lib/api/attendance';
 import { getAllBeds, getRooms, type Room } from '@/lib/api/rooms';
@@ -30,7 +31,6 @@ export default function ClockListPage() {
     const [totalRecords, setTotalRecords] = useState(0);
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(15);
-    const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
     const isInitialMount = useRef(true);
 
     // Filter states
@@ -310,7 +310,9 @@ export default function ClockListPage() {
     const fetchRecordsWithParams = async (
         activeFilters: GetAttendanceRecordsParams,
         page: number,
-        shelterId: string
+        shelterId: string,
+        sortByOverride?: string,
+        sortOrderOverride?: 'ASC' | 'DESC'
     ) => {
         setIsLoading(true);
         setError(null);
@@ -346,6 +348,8 @@ export default function ClockListPage() {
                 pageNum: page,
                 limit: pageSize,
                 shelterId: shelterId || undefined,
+                sortBy: sortByOverride ?? sortBy,
+                sortOrder: sortOrderOverride ?? sortOrder,
             };
 
             console.log('[Manual Punch Page] Fetching records with params:', params);
@@ -418,6 +422,21 @@ export default function ClockListPage() {
         fetchRecordsWithParams(filters, 1, selectedShelterId);
     };
 
+    const [sortBy, setSortBy] = useState<string>('arriveTime');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('DESC');
+
+  const handleSort = (field: string, order: SortOrder) => {
+    setSortBy(field);
+    setSortOrder(order);
+    setCurrentPage(1);
+    fetchRecordsWithParams(filters, 1, selectedShelterId, field, order);
+  };
+
+  const handleSearch = () => {
+        setCurrentPage(1);
+        fetchRecordsWithParams(filters, 1, selectedShelterId);
+    };
+
     const handleResetFilters = () => {
         const defaultFilters: GetAttendanceRecordsParams = {
             startdate: undefined,
@@ -452,7 +471,8 @@ export default function ClockListPage() {
         }
     };
 
-    const getModeDisplayLabel = (mode: number) => {
+    const getModeDisplayLabel = (mode: number, isManual?: boolean) => {
+        if (isManual) return 'Manual';
         switch (mode) {
             case 1:
                 return 'Fingerprint';
@@ -660,9 +680,21 @@ export default function ClockListPage() {
 
         setIsSubmittingPunch(true);
         try {
+            // Build ISO string with browser's real timezone offset so backend
+            // can reconstruct the local wall-clock time for any timezone
+            const buildLocalISO = (date: string, time: string): string => {
+                const offsetMin = new Date().getTimezoneOffset(); // minutes behind UTC (negative = ahead)
+                const sign = offsetMin <= 0 ? '+' : '-';
+                const absMin = Math.abs(offsetMin);
+                const hh = String(Math.floor(absMin / 60)).padStart(2, '0');
+                const mm = String(absMin % 60).padStart(2, '0');
+                return new Date(`${date}T${time}:00${sign}${hh}:${mm}`).toISOString();
+            };
             const attendanceDateTime = punchAttendanceDate && punchAttendanceTime
-                ? new Date(`${punchAttendanceDate}T${punchAttendanceTime}:00`).toISOString()
+                ? buildLocalISO(punchAttendanceDate, punchAttendanceTime)
                 : new Date().toISOString();
+            // Send offset so backend stores arriveTimeStr in local time, not UTC
+            const tzOffsetMinutes = -new Date().getTimezoneOffset(); // positive = ahead of UTC
 
             const response = actionType === 'check-in'
                 ? await checkIn({
@@ -670,12 +702,14 @@ export default function ClockListPage() {
                     bedNumber: selectedPunchBed,
                     enrollId: enrollId,
                     attendanceTime: attendanceDateTime,
+                    tzOffsetMinutes,
                 })
                 : await checkOut({
                     roomNumber: selectedPunchRoom,
                     bedNumber: selectedPunchBed,
                     enrollId: enrollId,
                     attendanceTime: attendanceDateTime,
+                    tzOffsetMinutes,
                 });
 
             if (response.error) {
@@ -836,7 +870,7 @@ export default function ClockListPage() {
                 reportTitle: 'Manual Punch Report',
                 pageWidth,
                 pageHeight,
-                headerY: 20,
+                headerY: 30,
                 hideAdminLogo: true,
                 useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
                 customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,
@@ -1195,6 +1229,15 @@ export default function ClockListPage() {
                     {/* Filter Actions */}
                     <div className="flex gap-3 mt-4 items-center">
                         <button
+                            onClick={handleSearch}
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
+                        >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                            </svg>
+                            Search
+                        </button>
+                        <button
                             onClick={handleResetFilters}
                             className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
@@ -1250,13 +1293,6 @@ export default function ClockListPage() {
                             <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">
                                 per page
                             </span>
-                            <button
-                                onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
-                                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer"
-                                title={`Sort by time: ${sortOrder === 'desc' ? 'Newest first' : 'Oldest first'}`}
-                            >
-                                {sortOrder === 'desc' ? '↓' : '↑'} {sortOrder === 'desc' ? 'Newest' : 'Oldest'}
-                            </button>
                         </div>
                     </div>
                 </div>
@@ -1288,49 +1324,24 @@ export default function ClockListPage() {
                             <table className="w-full min-w-full">
                                 <thead className="bg-gray-50 dark:bg-gray-900">
                                     <tr>
-                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                            S.No.
-                                        </th>
-                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                            Room no.
-                                        </th>
-                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                            Bed no.
-                                        </th>
-                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                            Client Name
-                                        </th>
-
-                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                            Date
-                                        </th>
-                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                            Time
-                                        </th>
-
-                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                            Device Type
-                                        </th>
-                                        {/* <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                            Category
-                                        </th> */}
-                                        <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                            Mode
-                                        </th>
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
+                                        <SortableHeader label="Room no." field="roomNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Bed no.</th>
+                                        <SortableHeader label="Client Name" field="staffName" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                                        <SortableHeader label="Date" field="arriveTime" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Time</th>
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Device Type</th>
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Mode</th>
                                         {user?.role === 'admin' && (
-                                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                                Facility Name
-                                            </th>
+                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility Name</th>
                                         )}
                                         {user?.role !== 'staff' && (
-                                            <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                                                Created By
-                                            </th>
+                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Created By</th>
                                         )}
                                     </tr>
                                 </thead>
                                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                                    {sortRecords(records, sortOrder).map((record, index) => {
+                                    {records.map((record, index) => {
                                         const machineType = record.machineType || '';
                                         const dateTime = parseArriveTime(record.arriveTimeStr, record.arriveTime);
 

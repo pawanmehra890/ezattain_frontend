@@ -33,6 +33,8 @@ export interface GetAnnouncementsParams {
     startDate?: string;
     endDate?: string;
     shelterId?: string;
+  sortBy?: string;
+  sortOrder?: string;
 }
 
 export interface AnnouncementsResponse {
@@ -76,6 +78,8 @@ export async function getAnnouncements(params?: GetAnnouncementsParams): Promise
         if (params?.startDate) queryParams.append('startDate', params.startDate);
         if (params?.endDate) queryParams.append('endDate', params.endDate);
         if (params?.shelterId) queryParams.append('shelterId', params.shelterId);
+        if (params?.sortBy) queryParams.append('sortBy', params.sortBy);
+        if (params?.sortOrder) queryParams.append('sortOrder', params.sortOrder);
 
         const url = `${getApiUrl('/announcements')}${queryParams.toString() ? `?${queryParams.toString()}` : ''}`;
         const response = await axiosInstance.get<any>(url);

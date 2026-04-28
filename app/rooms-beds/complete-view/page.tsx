@@ -294,7 +294,7 @@ export default function CompleteRoomsViewPage() {
                 reportTitle: 'Complete Rooms & Beds Report',
                 pageWidth,
                 pageHeight,
-                headerY: 20,
+                headerY: 30,
                 hideAdminLogo: true,
                 useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
                 customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,

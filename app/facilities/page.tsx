@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { SortableHeader, SortOrder } from '@/components/SortableHeader';
 import toast from 'react-hot-toast';
 import { getShelters, createShelter, updateShelterCredentials, deleteShelter, type Shelter, type CreateShelterRequest } from '@/lib/api/shelters';
 import { getCountries, getStatesByCountry, type Country, type State } from '@/lib/api/geo';
@@ -55,7 +56,6 @@ export default function SheltersPage() {
     const [currentPage, setCurrentPage] = useState(1);
     const [totalCount, setTotalCount] = useState(0);
     const [pageSize, setPageSize] = useState(15);
-    const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
     const [isExportingPDF, setIsExportingPDF] = useState(false);
     const [credentialsData, setCredentialsData] = useState({
         email: '',
@@ -95,15 +95,11 @@ export default function SheltersPage() {
         getCountries().then((r) => { if (r.data) setGeoCountries(r.data); });
     }, []);
 
-    // Re-fetch when search, org filter, or pageSize changes (debounce search)
+    // Re-fetch only on pageSize change — search/filter via Search button
     useEffect(() => {
-        const timeoutId = setTimeout(() => {
-            fetchShelters({ page: 1, organisationId: selectedOrganisationId, search: searchQuery });
-            setCurrentPage(1);
-        }, searchQuery ? 500 : 0);
-        return () => clearTimeout(timeoutId);
+        fetchShelters({ page: 1, organisationId: selectedOrganisationId, search: searchQuery });
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [searchQuery, selectedOrganisationId, pageSize]);
+    }, [pageSize]);
 
     const fetchOrganisations = async () => {
         try {
@@ -118,7 +114,7 @@ export default function SheltersPage() {
         }
     };
 
-    const fetchShelters = async (opts?: { page?: number; organisationId?: string; search?: string }) => {
+    const fetchShelters = async (opts?: { page?: number; organisationId?: string; search?: string; sortBy?: string; sortOrder?: string }) => {
         setIsLoading(true);
         const page = opts?.page ?? currentPage;
         // Use explicitly passed values when provided, otherwise fall back to current state
@@ -130,7 +126,10 @@ export default function SheltersPage() {
                 organisationId: orgId || undefined,
                 page,
                 limit: pageSize,
+                sortBy: opts?.sortBy || sortBy,
+                sortOrder: (opts?.sortOrder || sortOrder) as 'ASC' | 'DESC' | undefined,
             });
+
             if (response.error) {
                 toast.error(response.error);
                 return;
@@ -547,6 +546,21 @@ export default function SheltersPage() {
         }
     };
 
+    const [sortBy, setSortBy] = useState<string>('createdAt');
+    const [sortOrder, setSortOrder] = useState<SortOrder>('DESC');
+
+    const handleSort = (field: string, order: SortOrder) => {
+        setSortBy(field);
+        setSortOrder(order);
+        setCurrentPage(1);
+        fetchShelters({ page: 1, organisationId: selectedOrganisationId, search: searchQuery, sortBy: field, sortOrder: order });
+    };
+
+    const handleSearch = () => {
+        setCurrentPage(1);
+        fetchShelters({ page: 1, organisationId: selectedOrganisationId, search: searchQuery });
+    };
+
     const handleExportPDF = async () => {
         try {
             setIsExportingPDF(true);
@@ -614,9 +628,9 @@ export default function SheltersPage() {
             const generatedByName = user?.name || 'Admin';
 
             // Header section with logo
-            const headerY = 20;
+            const headerY = 30;
             const leftLogoX = 10;
-            const maxLogoHeight = 30; // max height in mm, preserve aspect ratio
+            const maxLogoHeight = 35; // max height in mm, preserve aspect ratio
 
             // Add admin logo on the left side if available
             if (adminLogoBase64) {
@@ -892,7 +906,16 @@ export default function SheltersPage() {
                     {/* Filter Actions */}
                     <div className="flex gap-3 mt-4 items-center justify-end flex-wrap">
                         <button
-                            onClick={() => { setSearchQuery(''); setSelectedOrganisationId(''); }}
+                            onClick={handleSearch}
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
+                        >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                            </svg>
+                            Search
+                        </button>
+                        <button
+                            onClick={() => { setSearchQuery(''); setSelectedOrganisationId(''); setCurrentPage(1); fetchShelters({ page: 1 }); }}
                             className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -938,55 +961,26 @@ export default function SheltersPage() {
                                 <option value={250}>250</option>
                             </select>
                             <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">per page</span>
-                            <button
-                                onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
-                                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer"
-                                title={`Sort by name: ${sortOrder === 'asc' ? 'A→Z' : 'Z→A'}`}
-                            >
-                                {sortOrder === 'asc' ? '↑' : '↓'} {sortOrder === 'asc' ? 'A→Z' : 'Z→A'}
-                            </button>
                         </div>
                     </div>
                 </div>
                 <div className="overflow-x-auto">
                     <table className="w-full min-w-full">
-                        <thead className="bg-gray-50 dark:bg-gray-900">
-                            <tr>
-                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
-                                    S.No
-                                </th>
-                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
-                                    Logo
-                                </th>
-                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
-                                    SID
-                                </th>
-                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
-                                    DHS ID
-                                </th>
-                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
-                                    Facility Name
-                                </th>
-                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
-                                    Phone
-                                </th>
-                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
-                                    City
-                                </th>
-                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
-                                    State
-                                </th>
-                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
-                                    Email Login
-                                </th>
-                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
-                                    Status
-                                </th>
-                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">
-                                    Action
-                                </th>
-                            </tr>
-                        </thead>
+                  <thead className="bg-gray-50 dark:bg-gray-900">
+                    <tr>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No</th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Logo</th>
+                      <SortableHeader label="SID" field="code" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                      <SortableHeader label="DHS ID" field="dhsid" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                      <SortableHeader label="Facility Name" field="name" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Phone</th>
+                      <SortableHeader label="City" field="city" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                      <SortableHeader label="State" field="state" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email Login</th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
+                    </tr>
+                  </thead>
                         <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                             {isLoading ? (
                                 <tr>
@@ -1005,7 +999,7 @@ export default function SheltersPage() {
                                     </td>
                                 </tr>
                             ) : (
-                                sortShelters(paginatedShelters, sortOrder).map((shelter, index) => (
+                                paginatedShelters.map((shelter, index) => (
                                     <tr key={shelter._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {(currentPage - 1) * pageSize + index + 1}

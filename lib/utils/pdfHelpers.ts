@@ -123,7 +123,7 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
     reportTitle,
     pageWidth,
     pageHeight,
-    headerY = 15,
+    headerY = 25,
     selectedShelterId,
     customShelter,
     hideAdminLogo = false,
@@ -228,7 +228,7 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
   // 3. RENDER LOGOS
   const leftLogoX = 10;
   const rightLogoX = pageWidth - 10;
-  const maxLogoHeight = 22; // max height in mm, preserve aspect ratio
+  const maxLogoHeight = 35; // max height in mm, preserve aspect ratio
   let yPos = headerY;
 
   // Helper to get image natural dimensions and compute scaled size

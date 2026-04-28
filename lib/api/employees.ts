@@ -70,6 +70,8 @@ export interface GetEmployeesParams {
     isDeleted?: boolean;
     page?: number;
     limit?: number;
+  sortBy?: string;
+  sortOrder?: string;
 }
 
 export interface BulkUploadRequest {
@@ -167,6 +169,8 @@ export async function getEmployees(params?: GetEmployeesParams): Promise<ApiResp
         if (params?.limit !== undefined) {
             queryParams.limit = params.limit;
         }
+        if (params?.sortBy) queryParams.sortBy = params.sortBy;
+        if (params?.sortOrder) queryParams.sortOrder = params.sortOrder;
 
         const response = await axiosInstance.get<EmployeeApiResponse>(
             getApiUrl(API_CONFIG.ENDPOINTS.EMPLOYEES.BASE),

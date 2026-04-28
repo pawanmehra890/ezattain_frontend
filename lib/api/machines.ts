@@ -11,6 +11,8 @@ export interface AddDeviceRequest {
     location?: string; // Optional - location
     machineType?: string; // Optional - Type/category of machine (e.g., "check in", "check out")
     machineFor?: string; // Optional - What the machine is used for (e.g., "client", "staff", "visitor")
+  sortBy?: string;
+  sortOrder?: string;
 }
 
 export interface UpdateDeviceRequest {
@@ -173,16 +175,14 @@ export async function addDevice(deviceData: AddDeviceRequest): Promise<ApiRespon
 /**
  * Get all devices from API
  */
-export async function getDevices(shelterId?: string, page: number = 1, limit: number = 15): Promise<ApiResponse<DevicesListResponse>> {
+export async function getDevices(shelterId?: string, page: number = 1, limit: number = 15, sortBy?: string, sortOrder?: string): Promise<ApiResponse<DevicesListResponse>> {
     try {
-        // Build query parameters using URLSearchParams
         const queryParams = new URLSearchParams();
-
-        if (shelterId) {
-            queryParams.append('shelterId', shelterId);
-        }
+        if (shelterId) queryParams.append('shelterId', shelterId);
         queryParams.append('page', String(page));
         queryParams.append('limit', String(limit));
+        if (sortBy) queryParams.append('sortBy', sortBy);
+        if (sortOrder) queryParams.append('sortOrder', sortOrder);
 
         const url = getApiUrl(API_CONFIG.ENDPOINTS.DEVICES.BASE);
         const fullUrl = queryParams.toString() ? `${url}?${queryParams.toString()}` : url;
@@ -352,4 +352,3 @@ export function getDeviceTypeLabel(type: number): string {
     };
     return typeMap[type] || `Type ${type}`;
 }
-

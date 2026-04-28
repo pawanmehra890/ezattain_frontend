@@ -168,6 +168,8 @@ export interface GetRoomsFilters {
   page?: number;
   limit?: number;
   noPagination?: boolean;
+  sortBy?: string;
+  sortOrder?: string;
 }
 
 export interface RoomsPaginatedResponse {
@@ -206,6 +208,8 @@ export async function getRooms(filters?: GetRoomsFilters): Promise<ApiResponse<R
     if (filters?.noPagination) {
       queryParams.append('noPagination', 'true');
     }
+    if (filters?.sortBy) queryParams.append('sortBy', filters.sortBy);
+    if (filters?.sortOrder) queryParams.append('sortOrder', filters.sortOrder);
 
     const url = getApiUrl(API_CONFIG.ENDPOINTS.ROOMS.BASE);
     const fullUrl = queryParams.toString() ? `${url}?${queryParams.toString()}` : url;

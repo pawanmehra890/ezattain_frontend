@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { getAttendanceRecords, syncAttendance, type AttendanceRecord, type GetAttendanceRecordsParams } from '@/lib/api/attendance';
+import { SortableHeader, SortOrder } from '@/components/SortableHeader';
 import { getMe } from '@/lib/api/employees';
 import { getAllBeds } from '@/lib/api/rooms';
 import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
@@ -28,7 +29,6 @@ export default function AttendancePage() {
   const [totalRecords, setTotalRecords] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const isInitialMount = useRef(true);
   // fetchTimerRef and isAutoSyncingRef removed — auto-sync disabled
 
@@ -48,23 +48,6 @@ export default function AttendancePage() {
   };
 
   // Sort records by latest time (arriveTime/arriveTimeStr), with direction support
-  const sortRecords = (recordsToSort: AttendanceRecord[], direction: 'asc' | 'desc' = 'desc'): AttendanceRecord[] => {
-    return [...recordsToSort].sort((a, b) => {
-      const aTimeStr = a.arriveTimeStr || a.arriveTime || '';
-      const bTimeStr = b.arriveTimeStr || b.arriveTime || '';
-
-      const aTime = aTimeStr ? moment(aTimeStr).valueOf() : 0;
-      const bTime = bTimeStr ? moment(bTimeStr).valueOf() : 0;
-
-      // Records with no time go to the bottom regardless of direction
-      if (!aTime && !bTime) return 0;
-      if (!aTime) return 1;
-      if (!bTime) return -1;
-
-      return direction === 'desc' ? bTime - aTime : aTime - bTime;
-    });
-  };
-
   // Filter states
   // NOTE: Do NOT send start/end date by default.
   // They will only be added to the API when the user selects them.
@@ -120,7 +103,8 @@ export default function AttendancePage() {
     try {
       const response = await getShelters({ noPagination: true });
       if (response.data && response.data.data) {
-        const sheltersData: Shelter[] = Array.isArray(response.data.data) ? response.data.data as Shelter[] : [response.data.data as Shelter];
+        const sheltersData: Shelter[] = (Array.isArray(response.data.data) ? response.data.data : [response.data.data])
+          .map((s: any) => ({ ...s, _id: s._id || s.id })) as Shelter[];
         setShelters(sheltersData);
       }
     } catch (err) {
@@ -145,7 +129,8 @@ export default function AttendancePage() {
     } else if (shelters.length > 0 && !selectedShelterId) {
       let myShelter: Shelter | undefined;
       if (user?.shelterId) {
-        myShelter = shelters.find((s) => s._id === user.shelterId);
+        const uid = typeof user.shelterId === 'string' ? user.shelterId : (user.shelterId as any)?._id || (user.shelterId as any)?.id;
+        myShelter = shelters.find((s) => s._id === uid || (s as any).id === uid);
       } else if (user?.shelterName) {
         myShelter = shelters.find((s) => s.name === user.shelterName);
       }
@@ -265,18 +250,9 @@ export default function AttendancePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentPage, pageSize, selectedShelterId]);
 
-  // Auto-fetch on filter changes with debounce for text inputs
-  useEffect(() => {
-    if (isInitialMount.current) return;
-    const timeoutId = setTimeout(() => {
-      setCurrentPage(1);
-      fetchRecords();
-    }, 500);
-    return () => clearTimeout(timeoutId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters]);
+  // Filters are applied only when Search button is clicked (handleSearch)
 
-  const fetchRecords = async () => {
+  const fetchRecords = async (sortOverride?: { sortBy?: string; sortOrder?: 'ASC' | 'DESC' }) => {
     setIsLoading(true);
     setError(null);
 
@@ -311,7 +287,9 @@ export default function AttendancePage() {
         pageNum: currentPage,
         limit: pageSize,
         shelterId: selectedShelterId || undefined,
-        atten: true, // Add 'atten' query parameter for attendance page
+        atten: true,
+        sortBy: sortOverride?.sortBy ?? sortBy,
+        sortOrder: sortOverride?.sortOrder ?? sortOrder,
       };
 
       console.log('[Attendance Page] Fetching records with params:', params);
@@ -506,6 +484,21 @@ export default function AttendancePage() {
     // export will be enabled inside fetchRecords when data is loaded
   };
 
+  const [sortBy, setSortBy] = useState<string>('arriveTime');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('DESC');
+
+  const handleSort = (field: string, order: SortOrder) => {
+    setSortBy(field);
+    setSortOrder(order);
+    setCurrentPage(1);
+    fetchRecords({ sortBy: field, sortOrder: order });
+  };
+
+  const handleSearch = () => {
+    setCurrentPage(1);
+    fetchRecords();
+  };
+
   const handleResetFilters = () => {
     const defaultFilters: GetAttendanceRecordsParams = {
       startdate: undefined,
@@ -563,9 +556,9 @@ export default function AttendancePage() {
     }
   };
 
-  const getModeDisplayLabel = (mode: number | null | undefined) => {
-    // Check for null or undefined first
-    if (mode === null || mode === undefined || !mode) {
+  const getModeDisplayLabel = (mode: number | null | undefined, isManual?: boolean) => {
+    // Manual punch-ins have no mode — use the isManual flag from source
+    if (isManual) {
       return 'Manual';
     }
 
@@ -711,7 +704,6 @@ export default function AttendancePage() {
       }
 
       // Sort records by time
-      allRecords = sortRecords(allRecords, sortOrder);
 
       const shelterName = selectedShelter?.name || (user?.role === 'admin' ? 'Admin' : 'All Facilities');
 
@@ -810,7 +802,7 @@ export default function AttendancePage() {
         reportTitle: 'Attendance Report',
         pageWidth,
         pageHeight,
-        headerY: 20,
+        headerY: 30,
         hideAdminLogo: true,
         useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
         customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,
@@ -882,7 +874,7 @@ export default function AttendancePage() {
         const clientName = record.staffName || record.staffNumber || '-';
 
         // Mode display
-        const modeDisplay = getModeDisplayLabel(record.mode);
+        const modeDisplay = getModeDisplayLabel(record.mode, record.isManual);
 
         const baseRow = [
           index + 1, // Srno
@@ -1163,6 +1155,15 @@ export default function AttendancePage() {
 
           {/* Filter Actions */}
           <div className="flex gap-3 mt-4 flex-wrap items-center">
+<button
+              onClick={handleSearch}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              Search
+            </button>
             <button
               onClick={handleResetFilters}
               className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
@@ -1219,13 +1220,6 @@ export default function AttendancePage() {
               <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">
                 per page
               </span>
-              <button
-                onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
-                className="flex items-center gap-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer"
-                title={`Sort by time: ${sortOrder === 'desc' ? 'Newest first' : 'Oldest first'}`}
-              >
-                {sortOrder === 'desc' ? '↓' : '↑'} {sortOrder === 'desc' ? 'Newest' : 'Oldest'}
-              </button>
             </div>
           </div>
         </div>
@@ -1257,50 +1251,26 @@ export default function AttendancePage() {
               <table className="w-full min-w-full">
                 <thead className="bg-gray-50 dark:bg-gray-900">
                   <tr>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                      S.No.
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                      Room no.
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                      Bed no.
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                      Client Name
-                    </th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
+                    <SortableHeader label="Room no." field="roomNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Bed no.</th>
+                    <SortableHeader label="Client Name" field="staffName" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                     {/* {user?.role === 'admin' && ( */}
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                      Facility
-                    </th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
                     {/* )} */}
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                      Arrive Date
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                      Arrive Time
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                      Departure Date
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                      Departure Time
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                      Device Type
-                    </th>
+                    <SortableHeader label="Arrive Date" field="arriveTime" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                    <SortableHeader label="Arrive Time" field="arriveTime" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Departure Date</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Departure Time</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Device Type</th>
 
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                      Mode
-                    </th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Mode</th>
 
-                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400  tracking-wider">
-                      Pass Status
-                    </th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Pass Status</th>
                   </tr>
                 </thead>
                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                  {sortRecords(records, sortOrder).map((record, index) => {
+                  {records.map((record, index) => {
                     const machineType = record.machineType || '';
                     const dateTime = parseArriveTime(record.arriveTimeStr, record.arriveTime);
 
@@ -1330,7 +1300,7 @@ export default function AttendancePage() {
                     const displayMachineType = normalizedMachineType || '-';
 
                     return (
-                      <tr key={record.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                      <tr key={record.id} className={`${record.event === 4 || record.event === 5 ? 'bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30' : 'hover:bg-gray-50 dark:hover:bg-gray-700'}`}>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {(currentPage - 1) * pageSize + index + 1}
                         </td>
@@ -1365,7 +1335,7 @@ export default function AttendancePage() {
                         </td>
 
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                          {getModeDisplayLabel(record.mode)}
+                          {getModeDisplayLabel(record.mode, record.isManual)}
                         </td>
 
                         {/* Pass Status — shown for any record with an active pass */}

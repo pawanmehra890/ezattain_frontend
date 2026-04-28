@@ -118,6 +118,8 @@ export interface GetEmployeesParams {
     queryPic?: 0 | 1;
     customerId?: number;
     search?: string;
+  sortBy?: string;
+  sortOrder?: string;
 }
 
 // Employee interface (from Yunatt API / employee JSON)
@@ -847,6 +849,8 @@ export async function getAllClients(params: GetEmployeesParams & { clientId?: st
         if (params.search && params.search.trim() !== '') {
             queryParams.append('search', params.search.trim());
         }
+        if (params.sortBy) queryParams.append('sortBy', params.sortBy);
+        if (params.sortOrder) queryParams.append('sortOrder', params.sortOrder);
 
         // Call API endpoint /api/users with query parameters
         const endpoint = queryParams.toString()
