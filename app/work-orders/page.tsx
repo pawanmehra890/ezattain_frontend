@@ -40,7 +40,7 @@ import moment from 'moment';
 
 export default function WorkOrdersPage() {
     const { user } = useAuth();
-  const timezone = useTimezone();
+    const timezone = useTimezone();
     const permissions = getPermissions(user);
     const router = useRouter();
     const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
@@ -61,7 +61,7 @@ export default function WorkOrdersPage() {
     const [totalPages, setTotalPages] = useState(1);
     const [totalCount, setTotalCount] = useState(0);
     const [limit, setLimit] = useState(15);
-  
+
     // Room and bed dropdown states
     const [rooms, setRooms] = useState<Room[]>([]);
     const [beds, setBeds] = useState<BedUser[]>([]);
@@ -711,19 +711,19 @@ export default function WorkOrdersPage() {
     };
 
     // All filtering is now server-side; workOrders contains the filtered+paginated results
-      const filteredWorkOrders = workOrders;
+    const filteredWorkOrders = workOrders;
 
     const [sortBy, setSortBy] = useState<string>('createdAt');
-  const [sortOrder, setSortOrder] = useState<SortOrder>('DESC');
+    const [sortOrder, setSortOrder] = useState<SortOrder>('DESC');
 
-  const handleSort = (field: string, order: SortOrder) => {
-    setSortBy(field);
-    setSortOrder(order);
-    setCurrentPage(1);
-    fetchWorkOrders(field, order);
-  };
+    const handleSort = (field: string, order: SortOrder) => {
+        setSortBy(field);
+        setSortOrder(order);
+        setCurrentPage(1);
+        fetchWorkOrders(field, order);
+    };
 
-  const handleSearch = () => {
+    const handleSearch = () => {
         setDebouncedSearch(searchQuery);
         setCurrentPage(1);
         fetchWorkOrders();
@@ -1176,18 +1176,20 @@ export default function WorkOrdersPage() {
                         <>
                             <table className="w-full min-w-full">
                                 <thead className="bg-gray-50 dark:bg-gray-900">
-                                  <tr>
-                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S. No</th>
-                                    <SortableHeader label="Work Order ID" field="workOrderNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                                    <SortableHeader label="Title" field="title" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Location</th>
-                                    <SortableHeader label="Priority" field="priorityLevel" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                                    <SortableHeader label="Status" field="status" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                                    <SortableHeader label="Request Date" field="requestDate" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Requested By</th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
-                                  </tr>
+                                    <tr>
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S. No</th>
+                                        <SortableHeader label="Work Order ID" field="workOrderNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                                        <SortableHeader label="Title" field="title" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Location</th>
+                                        <SortableHeader label="Priority" field="priorityLevel" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                                        <SortableHeader label="Status" field="status" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                                        <SortableHeader label="Request Date" field="requestDate" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Requested By</th>
+                                        {isAdmin && (
+                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
+                                        )}
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
+                                    </tr>
                                 </thead>
                                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                                     {filteredWorkOrders.length === 0 ? (
