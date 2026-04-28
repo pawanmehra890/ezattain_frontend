@@ -432,7 +432,8 @@ export async function sendWorkOrderEmail(data: SendWorkOrderEmailRequest): Promi
 
 // Work Order Email Settings Interfaces and Functions
 export interface WorkOrderEmail {
-  _id: string;
+  id?: string;   // PostgreSQL/TypeORM primary key
+  _id: string;   // normalised alias — always populated from id or _id
   email: string;
   isActive: boolean;
   name?: string;
@@ -478,11 +479,13 @@ export async function getWorkOrderEmails(): Promise<ApiResponse<WorkOrderEmail[]
       // Handle nested structure: { data: [...], total, active, inactive }
       if (typeof response.data.data === 'object' && !Array.isArray(response.data.data) && 'data' in response.data.data) {
         const nestedData = response.data.data as { data: WorkOrderEmail[]; total: number; active: number; inactive: number };
-        const emails = Array.isArray(nestedData.data) ? nestedData.data : [nestedData.data];
+        const emails = (Array.isArray(nestedData.data) ? nestedData.data : [nestedData.data])
+          .map((e: any) => ({ ...e, _id: e._id || e.id }));
         return { data: emails };
       }
       // Handle direct array or single object
-      const emails = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+      const emails = (Array.isArray(response.data.data) ? response.data.data : [response.data.data])
+        .map((e: any) => ({ ...e, _id: e._id || e.id }));
       return { data: emails };
     }
 
@@ -634,7 +637,8 @@ export async function getWorkOrderEmailsByCategory(categoryId: string): Promise<
 
 // Work Order Category Interfaces and Functions
 export interface WorkOrderCategory {
-  _id: string;
+  id?: string;   // PostgreSQL/TypeORM primary key
+  _id: string;   // normalised alias
   name: string;
   description?: string;
   isActive?: boolean;
@@ -676,11 +680,13 @@ export async function getWorkOrderCategories(): Promise<ApiResponse<WorkOrderCat
       // Handle nested structure: { data: [...], total, active, inactive }
       if (typeof response.data.data === 'object' && !Array.isArray(response.data.data) && 'data' in response.data.data) {
         const nestedData = response.data.data as { data: WorkOrderCategory[]; total: number; active: number; inactive: number };
-        const categories = Array.isArray(nestedData.data) ? nestedData.data : [nestedData.data];
+        const categories = (Array.isArray(nestedData.data) ? nestedData.data : [nestedData.data])
+          .map((c: any) => ({ ...c, _id: c._id || c.id }));
         return { data: categories };
       }
       // Handle direct array or single object
-      const categories = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+      const categories = (Array.isArray(response.data.data) ? response.data.data : [response.data.data])
+        .map((c: any) => ({ ...c, _id: c._id || c.id }));
       return { data: categories };
     }
 

@@ -127,7 +127,7 @@ export default function WorkOrderCategoriesPage() {
                     isActive: formData.isActive,
                 };
 
-                const response = await updateWorkOrderCategory(selectedCategory._id, updateData);
+                const response = await updateWorkOrderCategory(selectedCategory._id || (selectedCategory as any).id, updateData);
                 if (response.error) {
                     toast.error(response.error);
                 } else {
@@ -164,7 +164,7 @@ export default function WorkOrderCategoriesPage() {
 
         setIsDeleting(true);
         try {
-            const response = await deleteWorkOrderCategory(selectedCategory._id);
+            const response = await deleteWorkOrderCategory(selectedCategory._id || (selectedCategory as any).id);
             if (response.error) {
                 toast.error(response.error);
             } else {
@@ -185,7 +185,7 @@ export default function WorkOrderCategoriesPage() {
                 isActive: !category.isActive,
             };
 
-            const response = await updateWorkOrderCategory(category._id, updateData);
+            const response = await updateWorkOrderCategory(category._id || (category as any).id, updateData);
             if (response.error) {
                 toast.error(response.error);
             } else {
@@ -246,20 +246,20 @@ export default function WorkOrderCategoriesPage() {
                         </thead>
                         <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                             {isLoading ? (
-                                <tr>
+                                <tr key="loading">
                                     <td colSpan={5} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         Loading categories...
                                     </td>
                                 </tr>
                             ) : categories.length === 0 ? (
-                                <tr>
+                                <tr key="empty">
                                     <td colSpan={5} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         No categories configured. Click "Add Category" to get started.
                                     </td>
                                 </tr>
                             ) : (
                                 categories.map((category, index) => (
-                                    <tr key={category._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                                    <tr key={category._id || (category as any).id || index} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {index + 1}
                                         </td>

@@ -174,7 +174,7 @@ export default function WorkOrderEmailSettingsPage() {
                     categoryId: formData.categoryId || undefined,
                 };
 
-                const response = await updateWorkOrderEmail(selectedEmail._id, updateData);
+                const response = await updateWorkOrderEmail(selectedEmail._id || (selectedEmail as any).id, updateData);
                 if (response.error) {
                     toast.error(response.error);
                 } else {
@@ -212,7 +212,7 @@ export default function WorkOrderEmailSettingsPage() {
 
         setIsDeleting(true);
         try {
-            const response = await deleteWorkOrderEmail(selectedEmail._id);
+            const response = await deleteWorkOrderEmail(selectedEmail._id || (selectedEmail as any).id);
             if (response.error) {
                 toast.error(response.error);
             } else {
@@ -233,7 +233,7 @@ export default function WorkOrderEmailSettingsPage() {
                 isActive: !email.isActive,
             };
 
-            const response = await updateWorkOrderEmail(email._id, updateData);
+            const response = await updateWorkOrderEmail(email._id || (email as any).id, updateData);
             if (response.error) {
                 toast.error(response.error);
             } else {
@@ -317,20 +317,20 @@ export default function WorkOrderEmailSettingsPage() {
                         </thead>
                         <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                             {isLoading ? (
-                                <tr>
+                                <tr key="loading">
                                     <td colSpan={6} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         Loading emails...
                                     </td>
                                 </tr>
                             ) : filteredEmails.length === 0 ? (
-                                <tr>
+                                <tr key="empty">
                                     <td colSpan={6} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         No emails configured. Click "Add Email" to get started.
                                     </td>
                                 </tr>
                             ) : (
                                 filteredEmails.map((email, index) => (
-                                    <tr key={email._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                                    <tr key={email._id || email.id || index} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {index + 1}
                                         </td>
