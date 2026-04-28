@@ -17,9 +17,12 @@ import 'react-datepicker/dist/react-datepicker.css';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTimezone } from '@/hooks/useTimezone';
+import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateInTimezone, getTodayInTimezone } from '@/lib/utils/timezone';
 
 export default function MealsPage() {
     const { user } = useAuth();
+  const timezone = useTimezone();
     const [records, setRecords] = useState<AttendanceRecord[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [isExportingPDF, setIsExportingPDF] = useState(false);
@@ -153,7 +156,8 @@ export default function MealsPage() {
                 if (response.error) {
                     console.error('Failed to fetch facilities:', response.error);
                 } else if (response.data?.data) {
-                    const sheltersData: Shelter[] = (Array.isArray(response.data.data) ? response.data.data : [response.data.data])
+                    const raw = response.data.data as any;
+                    const sheltersData: Shelter[] = (Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [])
                         .map((s: any) => ({ ...s, _id: s._id || s.id })) as Shelter[];
                     // Deduplicate by resolved _id
                     const uniqueShelters = Array.from(new Map(sheltersData.map(s => [s._id, s])).values());
@@ -181,16 +185,17 @@ export default function MealsPage() {
                             };
                             fetchShelterLogo();
                         } else {
-                            // Fallback: try to match by name
-                            const shelterByName = uniqueShelters.find(
-                                (shelter) => shelter.name.toLowerCase() === user.name.toLowerCase()
-                            );
+                            // Fallback: try to match by shelterName stored in user context
+                            const shelterByName = user.shelterName
+                                ? uniqueShelters.find(
+                                    (shelter) => shelter.name?.toLowerCase() === user.shelterName?.toLowerCase()
+                                )
+                                : undefined;
 
                             if (shelterByName) {
                                 setShelters([shelterByName]);
                                 setSelectedShelterId(shelterByName._id);
                             } else {
-                                console.warn('Could not find matching shelter for user:', user.name);
                                 setShelters(uniqueShelters);
                             }
                         }
@@ -901,7 +906,7 @@ export default function MealsPage() {
             doc.text(totalRecordsText, pageWidth - rightMargin - doc.getTextWidth(totalRecordsText), yPos);
             yPos += 5;
 
-            const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
+            const generatedText = `Generated: ${formatFullDateTimeInTimezone(new Date(), timezone)}`;
             doc.text(generatedText, pageWidth - rightMargin - doc.getTextWidth(generatedText), yPos);
             yPos += 5;
 
@@ -1031,7 +1036,7 @@ export default function MealsPage() {
             });
 
             // Generate filename with date range
-            const filename = `attendance-report-${filters.startdate || 'all'}-to-${filters.enddate || 'all'}-${moment().format('YYYYMMDD-HHmmss')}.pdf`;
+            const filename = `attendance-report-${filters.startdate || 'all'}-to-${filters.enddate || 'all'}-${formatFilenameTimestamp(new Date(), timezone)}.pdf`;
 
             // Save PDF
             doc.save(filename);

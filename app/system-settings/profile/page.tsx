@@ -22,9 +22,10 @@ import { filterNumbersFromName } from '@/lib/utils/nameValidation';
 import { validatePasswordStrength } from '@/lib/utils/password';
 import ImageCropper from '@/components/ImageCropper';
 import Modal from '@/components/Modal';
+import { TIMEZONE_LIST, DEFAULT_TIMEZONE } from '@/lib/utils/timezone';
 
 export default function ProfilePage() {
-    const { user } = useAuth();
+    const { user, updateUser } = useAuth();
     const [isLoading, setIsLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
 
@@ -96,6 +97,10 @@ export default function ProfilePage() {
     const [mfaEnabled, setMfaEnabled] = useState(true);
     const [isUpdatingMfa, setIsUpdatingMfa] = useState(false);
 
+    // Timezone state (admin and shelter only — employees inherit from their shelter)
+    const [adminTimezone, setAdminTimezone] = useState(DEFAULT_TIMEZONE);
+    const [shelterTimezone, setShelterTimezone] = useState(DEFAULT_TIMEZONE);
+
     // Crop state
     type CropTarget = 'adminPicture' | 'shelterProfileLogo' | 'shelterLogo' | 'employeePicture';
     const [cropSrc, setCropSrc] = useState<string | null>(null);
@@ -144,6 +149,7 @@ export default function ProfilePage() {
                         setAdminFirstName(adminProfile.firstName || '');
                         setAdminLastName(adminProfile.lastName || '');
                         setAdminMobileNumber(adminProfile.mobileNumber || '');
+                        setAdminTimezone((adminProfile as any).timezone || DEFAULT_TIMEZONE);
                     } catch (error) {
                         console.error('Failed to fetch admin profile:', error);
                     }
@@ -168,6 +174,7 @@ export default function ProfilePage() {
                     setShelterFirstName(profile.firstName || '');
                     setShelterLastName(profile.lastName || '');
                     setShelterMobileNumber(profile.mobileNumber || '');
+                    setShelterTimezone(profile.timezone || DEFAULT_TIMEZONE);
                     // Set profile logo if it exists (for profile image section)
                     if (profile.profileLogo) {
                         // If it's already a data URL, use it directly, otherwise add the prefix
@@ -222,6 +229,8 @@ export default function ProfilePage() {
                     setEmployeeFirstName(profile.firstName || '');
                     setEmployeeLastName(profile.lastName || '');
                     setEmployeeMobileNumber(profile.mobileNumber || '');
+                    // Employee timezone comes from their shelter — update user context so useTimezone() stays correct
+                    if (profile.timezone) updateUser({ timezone: profile.timezone });
 
                     // Set employee profile picture if it exists
                     if (profile.profilePicture) {
@@ -268,7 +277,9 @@ export default function ProfilePage() {
                 firstName: adminFirstName,
                 lastName: adminLastName,
                 mobileNumber: removePhoneFormatting(adminMobileNumber),
-            });
+                timezone: adminTimezone,
+            } as any);
+            updateUser({ timezone: adminTimezone });
             toast.success('Profile updated successfully');
         } catch (error: any) {
             toast.error(error.message || 'Failed to update profile');
@@ -333,10 +344,12 @@ export default function ProfilePage() {
                 firstName: shelterFirstName,
                 lastName: shelterLastName,
                 mobileNumber: removePhoneFormatting(shelterMobileNumber),
+                timezone: shelterTimezone,
                 ...(profileLogo && { profileLogo }),
             };
 
             await updateShelterProfile(updateData);
+            updateUser({ timezone: shelterTimezone });
             toast.success('Profile updated successfully');
         } catch (error: any) {
             console.error('Failed to update profile:', error);
@@ -752,6 +765,21 @@ export default function ProfilePage() {
                                         className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                     />
                                 </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Timezone</label>
+                                    <select
+                                        value={adminTimezone}
+                                        onChange={(e) => setAdminTimezone(e.target.value)}
+                                        className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    >
+                                        {TIMEZONE_LIST.map((tz) => (
+                                            <option key={tz.value} value={tz.value}>{tz.label}</option>
+                                        ))}
+                                    </select>
+                                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                        All dates and times in the app will be displayed in this timezone.
+                                    </p>
+                                </div>
                             </div>
                             <button
                                 type="button"
@@ -1075,6 +1103,21 @@ export default function ProfilePage() {
                                         placeholder="Enter mobile number"
                                         className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                     />
+                                </div>
+                                <div className="md:col-span-2">
+                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Timezone</label>
+                                    <select
+                                        value={shelterTimezone}
+                                        onChange={(e) => setShelterTimezone(e.target.value)}
+                                        className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    >
+                                        {TIMEZONE_LIST.map((tz) => (
+                                            <option key={tz.value} value={tz.value}>{tz.label}</option>
+                                        ))}
+                                    </select>
+                                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                        All dates and times in the app will be displayed in this timezone.
+                                    </p>
                                 </div>
                             </div>
                             <button

@@ -5,7 +5,7 @@ import type { AxiosError } from 'axios';
 import { API_CONFIG } from '@/lib/config';
 import axiosInstance from '@/lib/api/interceptor';
 import { getShelterLogo } from '@/lib/api/logos';
-import { getShelterProfile } from '@/lib/api/profile';
+import { getShelterProfile, getEmployeeProfile } from '@/lib/api/profile';
 import { verifyLoginOTP } from '@/lib/api/auth';
 import type { LoginRequest, LoginResponse, AuthUser } from '@/types/auth';
 
@@ -18,6 +18,7 @@ interface AuthContextType {
     loginWithOTP: (email: string, otp: string, role: string) => Promise<boolean>;
     loginDirect: (access_token: string, apiUser: any) => Promise<boolean>;
     logout: () => void;
+    updateUser: (patch: Partial<AuthUser>) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -216,6 +217,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                                 ...userData,
                                 ...(profile.firstName && { firstName: profile.firstName }),
                                 ...(profile.lastName && { lastName: profile.lastName }),
+                                ...(profile.timezone && { timezone: profile.timezone }),
                                 initials,
                             };
                             setUser(updated);
@@ -230,6 +232,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                                 : `data:image/png;base64,${profilePicture}`;
                             localStorage.setItem('employee_profile_picture', pictureData);
                         }
+                        // Fetch shelter timezone from the employee profile (inherited from shelter)
+                        getEmployeeProfile().then((profile) => {
+                            if (profile.timezone) {
+                                const updated = { ...userData, timezone: profile.timezone };
+                                setUser(updated);
+                                localStorage.setItem('user', JSON.stringify(updated));
+                            }
+                        }).catch(() => { /* non-critical */ });
                     }
                 }
 
@@ -343,6 +353,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                             : `data:image/png;base64,${picture}`;
                         localStorage.setItem('employee_profile_picture', pictureData);
                     }
+                    // Fetch shelter timezone from the employee profile (inherited from shelter)
+                    getEmployeeProfile().then((profile) => {
+                        if (profile.timezone) {
+                            const updated = { ...userData, timezone: profile.timezone };
+                            setUser(updated);
+                            localStorage.setItem('user', JSON.stringify(updated));
+                        }
+                    }).catch(() => { /* non-critical */ });
                 }
             }
 
@@ -425,6 +443,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                         ? apiUser.profilePicture : `data:image/png;base64,${apiUser.profilePicture}`;
                     localStorage.setItem('employee_profile_picture', picData);
                 }
+                // Fetch shelter timezone from the employee profile (inherited from shelter)
+                getEmployeeProfile().then((profile) => {
+                    if (profile.timezone) {
+                        const updated = { ...userData, timezone: profile.timezone };
+                        setUser(updated);
+                        localStorage.setItem('user', JSON.stringify(updated));
+                    }
+                }).catch(() => { /* non-critical */ });
             }
         }
         return true;
@@ -447,6 +473,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
     };
 
+    const updateUser = (patch: Partial<AuthUser>) => {
+        setUser((prev) => {
+            if (!prev) return prev;
+            const updated = { ...prev, ...patch };
+            if (typeof window !== 'undefined') {
+                localStorage.setItem('user', JSON.stringify(updated));
+            }
+            return updated;
+        });
+    };
+
     const contextValue: AuthContextType = {
         isAuthenticated,
         user,
@@ -456,6 +493,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loginWithOTP,
         loginDirect,
         logout,
+        updateUser,
     };
 
     return (

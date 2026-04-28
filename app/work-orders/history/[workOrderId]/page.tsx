@@ -5,6 +5,8 @@ import { useParams, useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { getWorkOrderHistory, getWorkOrderById, type WorkOrderHistory, type WorkOrder } from '@/lib/api/workOrders';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTimezone } from '@/hooks/useTimezone';
+import { formatDateLongInTimezone, formatDateTimeLongInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import moment from 'moment';
 
@@ -12,6 +14,7 @@ export default function WorkOrderHistoryPage() {
     const params = useParams();
     const router = useRouter();
     const { user } = useAuth();
+  const timezone = useTimezone();
     const permissions = getPermissions(user);
     const workOrderId = params?.workOrderId as string;
     const [historyEntries, setHistoryEntries] = useState<WorkOrderHistory[]>([]);
@@ -152,7 +155,7 @@ export default function WorkOrderHistoryPage() {
                             <div>
                                 <p className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1">Request Date</p>
                                 <p className="text-sm font-medium text-gray-900 dark:text-white">
-                                    {workOrder.requestDate ? moment(workOrder.requestDate).format('MMM DD, YYYY') : '-'}
+                                    {workOrder.requestDate ? formatDateLongInTimezone(workOrder.requestDate, timezone) : '-'}
                                 </p>
                             </div>
                             <div>
@@ -169,7 +172,7 @@ export default function WorkOrderHistoryPage() {
                                 <div>
                                     <p className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1">Completed Date</p>
                                     <p className="text-sm font-medium text-gray-900 dark:text-white">
-                                        {moment(workOrder.completedDate).format('MMM DD, YYYY HH:mm')}
+                                        {formatDateTimeLongInTimezone(workOrder.completedDate, timezone)}
                                     </p>
                                 </div>
                             )}
@@ -225,7 +228,7 @@ export default function WorkOrderHistoryPage() {
                                                     </span>
                                                 </td>
                                                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700 dark:text-gray-300">
-                                                    {entry.changedAt ? moment(entry.changedAt).format('MMM DD, YYYY HH:mm') : '-'}
+                                                    {entry.changedAt ? formatDateTimeLongInTimezone(entry.changedAt, timezone) : '-'}
                                                 </td>
                                                 {historyEntries.some(e => e.note) && (
                                                     <td className="px-6 py-4 text-sm text-gray-700 dark:text-gray-300">

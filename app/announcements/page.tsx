@@ -9,6 +9,8 @@ import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/
 import { getAllClients } from '@/lib/api/clients';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTimezone } from '@/hooks/useTimezone';
+import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateTimeMMDDYYYYHHmmInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import Pagination from '@/components/Pagination';
@@ -26,6 +28,7 @@ interface Recipient {
 
 export default function AnnouncementsPage() {
   const { user } = useAuth();
+  const timezone = useTimezone();
   const permissions = getPermissions(user);
   const searchParams = useSearchParams();
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
@@ -385,7 +388,7 @@ export default function AnnouncementsPage() {
 
 
   const formatDate = (dateString: string) => {
-    return moment(dateString).format('MM-DD-YYYY HH:mm');
+    return formatDateTimeMMDDYYYYHHmmInTimezone(dateString, timezone);
   };
 
   const handleExportPDF = async () => {
@@ -517,7 +520,7 @@ export default function AnnouncementsPage() {
       doc.text(`Total Records: ${allAnnouncements.length}`, pageWidth - rightMargin - doc.getTextWidth(`Total Records: ${allAnnouncements.length}`), yPos);
       yPos += 5;
 
-      const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
+      const generatedText = `Generated: ${formatFullDateTimeInTimezone(new Date(), timezone)}`;
       doc.text(generatedText, pageWidth - rightMargin - doc.getTextWidth(generatedText), yPos);
       yPos += 5;
 
@@ -614,7 +617,7 @@ export default function AnnouncementsPage() {
         format: 'column',
       });
 
-      const fileName = `announcements-report-${moment().format('YYYY-MM-DD-HHmmss')}.pdf`;
+      const fileName = `announcements-report-${formatFilenameTimestamp(new Date(), timezone)}.pdf`;
       doc.save(fileName);
 
       toast.success('PDF exported successfully!', { id: 'pdf-export' });

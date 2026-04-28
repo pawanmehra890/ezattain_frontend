@@ -19,10 +19,13 @@ import 'react-datepicker/dist/react-datepicker.css';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTimezone } from '@/hooks/useTimezone';
+import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 
 export default function ClockListPage() {
     const { user } = useAuth();
+  const timezone = useTimezone();
     const permissions = getPermissions(user);
     const [records, setRecords] = useState<AttendanceRecord[]>([]);
     const [isLoading, setIsLoading] = useState(false);
@@ -119,7 +122,10 @@ export default function ClockListPage() {
                 if (response.error) {
                     console.error('Failed to fetch facilities:', response.error);
                 } else if (response.data?.data) {
-                    const sheltersData = Array.isArray(response.data.data) ? response.data.data : [];
+                    // response.data.data may be a paginated object { data: [], total } or a plain array
+                    const raw = response.data.data as any;
+                    const sheltersData: Shelter[] =
+                        Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
 
                     // If user is a shelter, filter to only show their shelter and auto-select it
                     if (user?.role === 'shelter' && user?.shelterId) {
@@ -147,16 +153,18 @@ export default function ClockListPage() {
                             };
                             fetchShelterLogo();
                         } else {
-                            // Fallback: try to match by name
-                            const shelterByName = sheltersData.find(
-                                (shelter) => shelter.name.toLowerCase() === user.name.toLowerCase()
-                            );
+                            // Fallback: try to match by shelterName stored in user context
+                            const shelterByName = user.shelterName
+                                ? sheltersData.find(
+                                    (shelter) => shelter.name?.toLowerCase() === user.shelterName?.toLowerCase()
+                                )
+                                : undefined;
 
                             if (shelterByName) {
                                 setShelters([shelterByName]);
                                 setSelectedShelterId(shelterByName._id);
                             } else {
-                                console.warn('Could not find matching shelter for user:', user.name);
+                                // Still couldn't match — show all shelters so the page isn't broken
                                 setShelters(sheltersData);
                             }
                         }
@@ -900,7 +908,7 @@ export default function ClockListPage() {
             doc.text(`Total Records: ${allRecords.length}`, pageWidth - rightMargin - doc.getTextWidth(`Total Records: ${allRecords.length}`), yPos);
             yPos += 5;
 
-            const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
+            const generatedText = `Generated: ${formatFullDateTimeInTimezone(new Date(), timezone)}`;
             const generatedTextWidth = doc.getTextWidth(generatedText);
             doc.text(generatedText, pageWidth - rightMargin - generatedTextWidth, yPos);
             yPos += 5;
@@ -1024,7 +1032,7 @@ export default function ClockListPage() {
             });
 
             // Generate filename
-            const filename = `clock-list-report-${filters.startdate || 'all'}-to-${filters.enddate || 'all'}-${moment().format('YYYYMMDD-HHmmss')}.pdf`;
+            const filename = `clock-list-report-${filters.startdate || 'all'}-to-${filters.enddate || 'all'}-${formatFilenameTimestamp(new Date(), timezone)}.pdf`;
 
             // Save PDF
             doc.save(filename);

@@ -5,6 +5,8 @@ import { useState, useEffect } from "react";
 import { getCompleteRoomsData, type CompleteRoomsData, type CompleteRoom, type CompleteRoomBed, type AssignmentHistoryEntry } from '@/lib/api/rooms';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTimezone } from '@/hooks/useTimezone';
+import { formatFullDateTimeInTimezone, formatFilenameTimestamp } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import toast from 'react-hot-toast';
@@ -14,6 +16,7 @@ import autoTable from 'jspdf-autotable';
 
 const BedsReport = () => {
     const { user } = useAuth();
+  const timezone = useTimezone();
     const permissions = getPermissions(user);
     const [data, setData] = useState<CompleteRoomsData | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -137,11 +140,11 @@ const BedsReport = () => {
             yPos += 6;
 
             if (data) {
-                doc.text(`Total Rooms: ${data.summary.totalRooms} | Total Beds: ${data.summary.totalBeds} | Active: ${data.summary.totalActiveBeds} | Occupied: ${data.summary.totalOccupiedBeds} | Vacant: ${data.summary.totalAvailableBeds}`, 20, yPos);
+                doc.text(`Total Rooms: ${data.summary.totalRooms} | Total Beds: ${data.summary.totalBeds} | Active: ${data.summary.totalActiveBeds ?? '-'} | Occupied: ${data.summary.totalOccupiedBeds} | Vacant: ${data.summary.totalAvailableBeds}`, 20, yPos);
                 yPos += 6;
             }
 
-            const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
+            const generatedText = `Generated: ${formatFullDateTimeInTimezone(new Date(), timezone)}`;
             const generatedTextWidth = doc.getTextWidth(generatedText);
             doc.text(generatedText, pageWidth - 20 - generatedTextWidth, yPos);
             yPos += 6;
@@ -166,7 +169,7 @@ const BedsReport = () => {
                                 historyEntry.clientName || '-',
                                 room.floor,
                                 bed.status === 'occupied' ? 'Occupied' : 'Vacant',
-                                historyEntry.assignedAt ? moment(historyEntry.assignedAt).format('MM/DD/YYYY HH:mm:ss') : '-',
+                                historyEntry.assignedAt ? formatFullDateTimeInTimezone(historyEntry.assignedAt, timezone) : '-',
                             ]);
                         });
                     } else {
@@ -238,7 +241,7 @@ const BedsReport = () => {
                 reportType: 'Complete Rooms & Beds Report',
             });
 
-            doc.save(`beds-report-${moment().format('YYYYMMDD-HHmmss')}.pdf`);
+            doc.save(`beds-report-${formatFilenameTimestamp(new Date(), timezone)}.pdf`);
             toast.success('PDF exported successfully!', { id: 'pdf-export' });
         } catch (err: any) {
             console.error('PDF export error:', err);
@@ -355,7 +358,7 @@ const BedsReport = () => {
                             <div>
                                 <p className="text-sm text-gray-500 dark:text-gray-400">Out of Order</p>
                                 <p className="text-2xl font-bold text-gray-900 dark:text-white">
-                                    {data.summary.totalBeds - data.summary.totalActiveBeds}
+                                    {(data.summary.totalBeds || 0) - (data.summary.totalActiveBeds || 0)}
                                 </p>
                             </div>
                         </div>
@@ -403,7 +406,7 @@ const BedsReport = () => {
                                                                 </td>
                                                                 <td className="px-6 py-4 text-gray-500 dark:text-gray-400">
                                                                     {historyEntry.assignedAt
-                                                                        ? moment(historyEntry.assignedAt).format('MM/DD/YYYY HH:mm:ss')
+                                                                        ? formatFullDateTimeInTimezone(historyEntry.assignedAt, timezone)
                                                                         : "-"}
                                                                 </td>
                                                             </tr>

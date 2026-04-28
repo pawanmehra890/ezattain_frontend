@@ -20,6 +20,8 @@ import { getRoles, type Role } from '@/lib/api/roles';
 import { getShelters, getCurrentShelter, getShelterById, type Shelter } from '@/lib/api/shelters';
 import { getDepartments as getDepartmentsApi, syncDepartments, type Department as DepartmentApi } from '@/lib/api/departments';
 import { formatDateMDY } from '@/lib/utils/date';
+import { useTimezone } from '@/hooks/useTimezone';
+import { formatFullDateTimeInTimezone, formatFilenameTimestamp } from '@/lib/utils/timezone';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 import { filterNumbersFromName } from '@/lib/utils/nameValidation';
 import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
@@ -35,6 +37,7 @@ import moment from 'moment';
 
 export default function EmployeesPage() {
   const { user } = useAuth();
+  const timezone = useTimezone();
   const permissions = getPermissions(user);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -808,7 +811,7 @@ export default function EmployeesPage() {
         format: 'column',
       });
       // Save PDF
-      const fileName = `employees-report-${moment().format('YYYY-MM-DD-HHmmss')}.pdf`;
+      const fileName = `employees-report-${formatFilenameTimestamp(new Date(), timezone)}.pdf`;
       doc.save(fileName);
 
       toast.success('PDF exported successfully!', { id: 'pdf-export' });

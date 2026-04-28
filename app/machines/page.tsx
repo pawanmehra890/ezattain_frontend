@@ -13,6 +13,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import Pagination from '@/components/Pagination';
 import { getPermissions } from '@/lib/permissions';
 import { formatDateMDY } from '@/lib/utils/date';
+import { useTimezone } from '@/hooks/useTimezone';
+import { formatFullDateTimeInTimezone, formatFilenameTimestamp } from '@/lib/utils/timezone';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -27,6 +29,7 @@ interface DeviceStatus {
 
 export default function MachinesPage() {
     const { user } = useAuth();
+  const timezone = useTimezone();
     const permissions = getPermissions(user);
     const [devices, setDevices] = useState<Device[]>([]);
     const [isLoading, setIsLoading] = useState(false);
@@ -548,7 +551,7 @@ export default function MachinesPage() {
             doc.text(totalText, pageWidth - rightMargin - doc.getTextWidth(totalText), yPos);
             yPos += 5;
 
-            const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
+            const generatedText = `Generated: ${formatFullDateTimeInTimezone(new Date(), timezone)}`;
             doc.text(generatedText, pageWidth - rightMargin - doc.getTextWidth(generatedText), yPos);
             yPos += 5;
 
@@ -572,7 +575,7 @@ export default function MachinesPage() {
                     device.location || '-',
                     device.machineType || '-',
                     statusText,
-                    device.createdAt ? formatDateMDY(device.createdAt) : '-',
+                    device.createdAt ? formatDateMDY(device.createdAt, timezone) : '-',
                 ];
             });
 
@@ -622,7 +625,7 @@ export default function MachinesPage() {
                 format: 'column',
             });
 
-            const filename = `devices-report-${moment().format('YYYYMMDD-HHmmss')}.pdf`;
+            const filename = `devices-report-${formatFilenameTimestamp(new Date(), timezone)}.pdf`;
             doc.save(filename);
             toast.success(`PDF exported successfully! (${allDevices.length} records)`, { id: 'pdf-export' });
         } catch (err: any) {
@@ -820,7 +823,7 @@ export default function MachinesPage() {
                                                 )}
                                             </td>
                                             <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                {device.createdAt ? formatDateMDY(device.createdAt) : '-'}
+                                                {device.createdAt ? formatDateMDY(device.createdAt, timezone) : '-'}
                                             </td>
                                             <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {device.updatedAt ? formatDateMDY(device.updatedAt) : '-'}

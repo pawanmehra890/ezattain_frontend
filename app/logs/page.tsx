@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTimezone } from '@/hooks/useTimezone';
+import { toLocaleStringInTimezone } from '@/lib/utils/timezone';
 import {
     getLoginOtpLogs,
     getApiSyncLogs,
@@ -85,6 +87,7 @@ function CopyBtn({ text, copyKey, copiedKey, onCopy }: {
 
 export default function LogsPage() {
     const { user } = useAuth();
+  const timezone = useTimezone();
 
     if (user && user.role !== 'admin') {
         return (
@@ -269,7 +272,7 @@ export default function LogsPage() {
                                         <td className="px-5 py-4 text-sm">{roleBadge(log.role)}</td>
                                         <td className="px-5 py-4 text-sm text-gray-600 dark:text-gray-400">{log.shelterName || '-'}</td>
                                         <td className="px-5 py-4 text-sm text-gray-600 dark:text-gray-400">{log.shelterCode || '-'}</td>
-                                        <td className="px-5 py-4 text-sm text-gray-600 dark:text-gray-400">{log.verifiedAt ? new Date(log.verifiedAt).toLocaleString() : '-'}</td>
+                                        <td className="px-5 py-4 text-sm text-gray-600 dark:text-gray-400">{log.verifiedAt ? toLocaleStringInTimezone(log.verifiedAt, timezone) : '-'}</td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -392,7 +395,7 @@ export default function LogsPage() {
                                                 : <span className="text-gray-400 dark:text-gray-600">—</span>}
                                         </td>
                                         <td className="px-4 py-3 text-gray-600 dark:text-gray-400 whitespace-nowrap text-xs">
-                                            {log.startTime ? new Date(log.startTime).toLocaleString() : '-'}
+                                            {log.startTime ? toLocaleStringInTimezone(log.startTime, timezone) : '-'}
                                         </td>
                                     </tr>
                                 ))}

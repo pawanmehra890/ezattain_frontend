@@ -3,12 +3,15 @@
 import { useState, useEffect } from 'react';
 import { getLeaveRecords, syncLeaveRecords, type LeaveRecord, type GetLeaveRecordsParams } from '@/lib/api/leaveRecords';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTimezone } from '@/hooks/useTimezone';
+import { formatDateInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import Pagination from '@/components/Pagination';
 import toast from 'react-hot-toast';
 
 export default function LeaveManagementPage() {
   const { user } = useAuth();
+  const timezone = useTimezone();
   const permissions = getPermissions(user);
   const [records, setRecords] = useState<LeaveRecord[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -190,7 +193,7 @@ export default function LeaveManagementPage() {
     if (!dateStr) return 'N/A';
     try {
       const date = new Date(dateStr);
-      return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+      return formatDateInTimezone(date, timezone);
     } catch {
       return dateStr;
     }

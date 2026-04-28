@@ -3,6 +3,7 @@
 import { filterNumbersFromName } from '@/lib/utils/nameValidation';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
+import { useTimezone } from '@/hooks/useTimezone';
 import Modal from '@/components/Modal';
 
 import { useState, useMemo } from 'react';
@@ -90,6 +91,7 @@ const initialMealEntries: MealEntry[] = [
 
 export default function MealsRosterPage() {
     const { user } = useAuth();
+    const timezone = useTimezone();
     const permissions = getPermissions(user);
     const [selectedDate, setSelectedDate] = useState(new Date('2025-12-17'));
     const [mealEntries, setMealEntries] = useState<MealEntry[]>(initialMealEntries);
@@ -106,6 +108,7 @@ export default function MealsRosterPage() {
     // Format date for display
     const formatDate = (date: Date): string => {
         return date.toLocaleDateString('en-US', {
+            timeZone: timezone,
             weekday: 'long',
             year: 'numeric',
             month: 'long',

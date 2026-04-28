@@ -6,10 +6,13 @@ import { getRooms, type Room } from '@/lib/api/rooms';
 import { getRoomBeds, getBedUser, checkIn, checkOut, type BedUser } from '@/lib/api/checkInOut';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTimezone } from '@/hooks/useTimezone';
+import { getTodayISOInTimezone, getNowTimeInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 
 export default function CheckInPage() {
   const { user } = useAuth();
+  const timezone = useTimezone();
   const permissions = getPermissions(user);
   const [actionType, setActionType] = useState<'check-in' | 'check-out'>('check-in'); // Keep internal as check-in/check-out for API
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -57,11 +60,8 @@ export default function CheckInPage() {
   useEffect(() => {
     fetchRooms();
     // Set default date and time to current
-    const now = new Date();
-    setAttendanceDate(formatDate(now));
-    const hours = String(now.getHours()).padStart(2, '0');
-    const minutes = String(now.getMinutes()).padStart(2, '0');
-    setAttendanceTime(`${hours}:${minutes}`);
+    setAttendanceDate(getTodayISOInTimezone(timezone));
+    setAttendanceTime(getNowTimeInTimezone(timezone));
   }, []);
 
   // Fetch beds when room is selected

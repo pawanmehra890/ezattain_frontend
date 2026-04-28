@@ -1,12 +1,15 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useTimezone } from '@/hooks/useTimezone';
+import { toLocaleStringInTimezone } from '@/lib/utils/timezone';
 import toast from 'react-hot-toast';
 import { getRooms, type Room } from '@/lib/api/rooms';
 import { getAllClients, type ExtendedClient } from '@/lib/api/clients';
 import { getRoomBeds, getBedUser, checkIn, checkOut, getCheckInOutHistory, type BedUser, type CheckInOutHistory } from '@/lib/api/checkInOut';
 
 export default function CheckInCheckOutPage() {
+  const timezone = useTimezone();
   const [actionType, setActionType] = useState<'check-in' | 'check-out'>('check-in');
   const [rooms, setRooms] = useState<Room[]>([]);
   const [clients, setClients] = useState<ExtendedClient[]>([]);
@@ -245,14 +248,7 @@ export default function CheckInCheckOutPage() {
 
   const formatDate = (dateString: string) => {
     try {
-      const date = new Date(dateString);
-      return date.toLocaleString('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
+      return toLocaleStringInTimezone(dateString, timezone);
     } catch {
       return dateString;
     }

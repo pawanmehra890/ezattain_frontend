@@ -12,6 +12,8 @@ import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/
 import ConfirmationModal from '@/components/ConfirmationModal';
 import Pagination from '@/components/Pagination';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTimezone } from '@/hooks/useTimezone';
+import { formatFullDateTimeInTimezone, formatFilenameTimestamp } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import { getMe } from '@/lib/api/employees';
@@ -22,6 +24,7 @@ import moment from 'moment';
 export default function RoomsBedsPage() {
   const router = useRouter();
   const { user } = useAuth();
+  const timezone = useTimezone();
   const permissions = getPermissions(user);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [allBedRows, setAllBedRows] = useState<{ room: Room; bed: Bed }[]>([]);
@@ -844,7 +847,7 @@ export default function RoomsBedsPage() {
       doc.text(`Total Records: ${totalBeds}`, pageWidth - rightMargin - doc.getTextWidth(`Total Records: ${totalBeds}`), yPos);
       yPos += 5;
 
-      const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
+      const generatedText = `Generated: ${formatFullDateTimeInTimezone(new Date(), timezone)}`;
       const generatedTextWidth = doc.getTextWidth(generatedText);
       doc.text(generatedText, pageWidth - rightMargin - generatedTextWidth, yPos);
       yPos += 5;
@@ -935,7 +938,7 @@ export default function RoomsBedsPage() {
       });
 
       // Generate filename with timestamp
-      const filename = `rooms-beds-report-${moment().format('YYYYMMDD-HHmmss')}.pdf`;
+      const filename = `rooms-beds-report-${formatFilenameTimestamp(new Date(), timezone)}.pdf`;
 
       // Add Footer with column format
       addPDFFooter(doc, {

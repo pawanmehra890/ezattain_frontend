@@ -41,5 +41,6 @@ export interface AuthUser {
   // team_member specific
   customRole?: string;          // Role name e.g. "Manager"
   permissions?: Record<string, { add: boolean; view: boolean; edit: boolean; delete: boolean }>;
+  timezone?: string;            // IANA timezone e.g. "America/New_York"
 }
 

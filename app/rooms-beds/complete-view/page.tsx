@@ -7,6 +7,8 @@ import { getCompleteRoomsData, type CompleteRoomsData, type CompleteRoom, type C
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import { getMe } from '@/lib/api/employees';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTimezone } from '@/hooks/useTimezone';
+import { formatFullDateTimeInTimezone, formatFilenameTimestamp } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import Pagination from '@/components/Pagination';
 import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
@@ -17,6 +19,7 @@ import autoTable from 'jspdf-autotable';
 export default function CompleteRoomsViewPage() {
     const router = useRouter();
     const { user } = useAuth();
+  const timezone = useTimezone();
     const permissions = getPermissions(user);
     const [data, setData] = useState<CompleteRoomsData | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -38,13 +41,14 @@ export default function CompleteRoomsViewPage() {
                 if (response.error) {
                     console.error('Failed to fetch facilities:', response.error);
                 } else if (response.data?.data) {
-                    const sheltersData = Array.isArray(response.data.data) ? response.data.data : [];
+                    const raw = response.data.data as any;
+                    const sheltersData: Shelter[] = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
                     setShelters(sheltersData);
 
                     // For shelter users, find and set their shelter
                     if (user?.role === 'shelter' && user?.name) {
                         const userShelter = sheltersData.find(
-                            (shelter) => shelter.name.toLowerCase() === user.name.toLowerCase()
+                            (shelter) => shelter.name?.toLowerCase() === user.shelterName?.toLowerCase()
                         );
                         if (userShelter?._id) {
                             setSelectedShelterId(userShelter._id);
@@ -330,7 +334,7 @@ export default function CompleteRoomsViewPage() {
                 }, 0);
             }, 0)}`, 20, yPos);
 
-            const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
+            const generatedText = `Generated: ${formatFullDateTimeInTimezone(new Date(), timezone)}`;
             const generatedTextWidth = doc.getTextWidth(generatedText);
             doc.text(generatedText, pageWidth - 20 - generatedTextWidth, yPos);
             yPos += 5;
@@ -355,7 +359,7 @@ export default function CompleteRoomsViewPage() {
                                 room.floor,
                                 bed.status === 'occupied' ? 'Occupied' : 'Vacant',
                                 historyEntry.assignedAt
-                                    ? moment(historyEntry.assignedAt).format('MM/DD/YYYY HH:mm:ss')
+                                    ? formatFullDateTimeInTimezone(historyEntry.assignedAt, timezone)
                                     : '-',
                             ]);
                         });
@@ -434,7 +438,7 @@ export default function CompleteRoomsViewPage() {
             });
 
             // Generate filename
-            const filename = `complete-rooms-beds-report-${moment().format('YYYYMMDD-HHmmss')}.pdf`;
+            const filename = `complete-rooms-beds-report-${formatFilenameTimestamp(new Date(), timezone)}.pdf`;
 
             // Save PDF
             doc.save(filename);
@@ -684,7 +688,7 @@ table thead th {
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
                                                 {hasHistory && historyEntry!.assignedAt
-                                                    ? moment(historyEntry!.assignedAt).format('MM/DD/YYYY HH:mm:ss')
+                                                    ? formatFullDateTimeInTimezone(historyEntry!.assignedAt, timezone)
                                                     : '-'}
                                             </td>
                                         </tr>

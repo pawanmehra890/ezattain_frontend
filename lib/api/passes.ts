@@ -22,7 +22,8 @@ export interface CreatePassResponse {
 
 /** Pass as returned by GET /passes/client/:enrollId */
 export interface PassRecord {
-  _id: string;
+  id?: string;   // PostgreSQL/TypeORM primary key
+  _id?: string;  // legacy alias (may still appear in some responses)
   clientId: { fullName?: string; email?: string; phone?: string } | string;
   shelterId: { name?: string; code?: string } | string;
   startDate: string; // ISO

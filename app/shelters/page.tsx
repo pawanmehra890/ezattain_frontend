@@ -6,6 +6,8 @@ import toast from 'react-hot-toast';
 import { getShelters, createShelter, updateShelterCredentials, deleteShelter, type Shelter, type CreateShelterRequest } from '@/lib/api/shelters';
 import { getOrganisations, type Organisation } from '@/lib/api/organisations';
 import { formatDateMDY } from '@/lib/utils/date';
+import { useTimezone } from '@/hooks/useTimezone';
+import { formatFullDateTimeInTimezone, formatFilenameTimestamp } from '@/lib/utils/timezone';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
 import { getAdminLogo } from '@/lib/api/logos';
@@ -22,6 +24,7 @@ import moment from 'moment';
 
 export default function SheltersPage() {
     const { user } = useAuth();
+  const timezone = useTimezone();
     const permissions = getPermissions(user);
     const [shelters, setShelters] = useState<Shelter[]>([]);
     const [isLoading, setIsLoading] = useState(false);
@@ -579,7 +582,7 @@ export default function SheltersPage() {
             doc.text(`Total Records: ${filteredShelters.length}`, 20, yPos);
 
             // Generated timestamp on the same line, aligned right
-            const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
+            const generatedText = `Generated: ${formatFullDateTimeInTimezone(new Date(), timezone)}`;
             const generatedTextWidth = doc.getTextWidth(generatedText);
             doc.text(generatedText, pageWidth - 20 - generatedTextWidth, yPos);
             yPos += 5;
@@ -671,7 +674,7 @@ export default function SheltersPage() {
             });
 
             // Save PDF
-            const fileName = `shelters-report-${moment().format('YYYY-MM-DD-HHmmss')}.pdf`;
+            const fileName = `shelters-report-${formatFilenameTimestamp(new Date(), timezone)}.pdf`;
             doc.save(fileName);
 
             toast.success('PDF exported successfully!', { id: 'pdf-export' });

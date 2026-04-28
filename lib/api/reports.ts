@@ -70,7 +70,12 @@ export interface DailyReportRecord {
 export interface DayReportsResponse {
     statusCode: number;
     message: string;
-    data: DailyReportRecord[];
+    data: {
+        total: number;
+        page: number;
+        limit: number;
+        rows: DailyReportRecord[];
+    } | DailyReportRecord[]; // some API versions return plain array, others return paginated object
 }
 
 export interface GetDailyReportParams {
@@ -317,8 +322,13 @@ export async function getDailyReport(
             };
         }
 
-        // Map the data to match the expected format
-        const records = response.data.data || [];
+        // API returns either a paginated object { total, page, limit, rows } or a plain array
+        const rawData = response.data.data;
+        const records: DailyReportRecord[] = Array.isArray(rawData)
+            ? rawData
+            : Array.isArray((rawData as any)?.rows)
+            ? (rawData as any).rows
+            : [];
         
         // Apply client-side filtering if needed (for fields not supported by API)
         const filteredRecords = filterDailyReportRecords(records, params);

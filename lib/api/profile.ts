@@ -91,6 +91,7 @@ export interface ShelterProfile {
   firstName?: string;
   lastName?: string;
   mobileNumber?: string;
+  timezone?: string; // IANA timezone
   createdAt?: string;
   updatedAt?: string;
 }
@@ -115,6 +116,7 @@ export interface UpdateShelterProfileRequest {
   firstName?: string;
   lastName?: string;
   mobileNumber?: string;
+  timezone?: string; // IANA timezone
 }
 
 export interface ShelterProfileResponse {
@@ -183,6 +185,7 @@ export interface EmployeeProfile {
   firstName?: string;
   lastName?: string;
   mobileNumber?: string;
+  timezone?: string; // Inherited from shelter — read-only for employees
 }
 
 export interface UpdateEmployeeProfileRequest {

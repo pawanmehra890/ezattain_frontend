@@ -8,6 +8,8 @@ import Modal from '@/components/Modal';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import Pagination from '@/components/Pagination';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTimezone } from '@/hooks/useTimezone';
+import { formatDateTimeMMDDYYYYHHmmInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import {
     getWorkOrders,
@@ -38,6 +40,7 @@ import moment from 'moment';
 
 export default function WorkOrdersPage() {
     const { user } = useAuth();
+  const timezone = useTimezone();
     const permissions = getPermissions(user);
     const router = useRouter();
     const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
@@ -161,7 +164,7 @@ export default function WorkOrdersPage() {
     // Helper function to format date as MM-DD-YYYY HH:mm (matching manual punch format)
     const formatRequestDate = (dateStr: string): string => {
         if (!dateStr) return '-';
-        return moment(dateStr).format('MM-DD-YYYY HH:mm');
+        return formatDateTimeMMDDYYYYHHmmInTimezone(dateStr, timezone);
     };
 
     // Fetch shelters on mount (for admin users)

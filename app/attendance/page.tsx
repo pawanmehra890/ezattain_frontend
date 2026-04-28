@@ -17,10 +17,13 @@ import 'react-datepicker/dist/react-datepicker.css';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTimezone } from '@/hooks/useTimezone';
+import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateTimeInTimezone, formatDateInTimezone, getTodayInTimezone } from '@/lib/utils/timezone';
 import { formatPhoneNumber } from '@/lib/utils/phone';
 
 export default function AttendancePage() {
   const { user } = useAuth();
+  const timezone = useTimezone();
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isExportingPDF, setIsExportingPDF] = useState(false);
@@ -838,7 +841,7 @@ export default function AttendancePage() {
       doc.text(totalRecordsText, pageWidth - rightMargin - doc.getTextWidth(totalRecordsText), yPos);
       yPos += 5;
 
-      const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
+      const generatedText = `Generated: ${formatFullDateTimeInTimezone(new Date(), timezone)}`;
       doc.text(generatedText, pageWidth - rightMargin - doc.getTextWidth(generatedText), yPos);
       yPos += 5;
 
@@ -976,7 +979,7 @@ export default function AttendancePage() {
       });
 
       // Generate filename with date range
-      const filename = `attendance-report-${filters.startdate || 'all'}-to-${filters.enddate || 'all'}-${moment().format('YYYYMMDD-HHmmss')}.pdf`;
+      const filename = `attendance-report-${filters.startdate || 'all'}-to-${filters.enddate || 'all'}-${formatFilenameTimestamp(new Date(), timezone)}.pdf`;
 
       // Save PDF
       doc.save(filename);

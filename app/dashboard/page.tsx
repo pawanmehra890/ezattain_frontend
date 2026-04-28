@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTimezone } from '@/hooks/useTimezone';
 import { getDashboard, type DashboardResponse, type AdminDashboardResponse, type ShelterDashboardResponse, type EmployeeDashboardResponse } from '@/lib/api/dashboard';
 import toast from 'react-hot-toast';
 import { StatCard } from '@/components/dashboard/StatCard';
@@ -31,6 +32,7 @@ import {
 
 export default function DashboardPage() {
     const { user } = useAuth();
+  const timezone = useTimezone();
     const [lastUpdated, setLastUpdated] = useState('');
     const [dashboardData, setDashboardData] = useState<DashboardResponse | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -80,7 +82,7 @@ export default function DashboardPage() {
     useEffect(() => {
         const updateTime = () => {
             const now = new Date();
-            setLastUpdated(now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true }));
+            setLastUpdated(now.toLocaleTimeString('en-US', { timeZone: timezone, hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true }));
         };
 
         updateTime();

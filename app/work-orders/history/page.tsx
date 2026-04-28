@@ -5,12 +5,15 @@ import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { getAllWorkOrderHistory, type WorkOrderHistory } from '@/lib/api/workOrders';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTimezone } from '@/hooks/useTimezone';
+import { formatDateTimeMMDDYYYYHHmmInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import moment from 'moment';
 
 export default function AllWorkOrderHistoryPage() {
     const router = useRouter();
     const { user } = useAuth();
+  const timezone = useTimezone();
     const permissions = getPermissions(user);
     const [historyEntries, setHistoryEntries] = useState<WorkOrderHistory[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -182,7 +185,7 @@ export default function AllWorkOrderHistoryPage() {
                                             </span>
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700 dark:text-gray-300">
-                                            {entry.changedAt ? moment(entry.changedAt).format('MM-DD-YYYY HH:mm') : '-'}
+                                            {entry.changedAt ? formatDateTimeMMDDYYYYHHmmInTimezone(entry.changedAt, timezone) : '-'}
                                         </td>
                                     </tr>
                                 ))}

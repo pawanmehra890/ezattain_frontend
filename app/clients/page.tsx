@@ -7,6 +7,8 @@ import Link from 'next/link';
 import Modal from '@/components/Modal';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTimezone } from '@/hooks/useTimezone';
+import { formatFullDateTimeInTimezone, formatFilenameTimestamp, getTodayISOInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import { getShelterProfile } from '@/lib/api/profile';
 import { Upload, Plus, Search, X, RefreshCw, FileDown, Loader2, ClipboardList, Ticket, Pencil, Trash2, Download, Check } from 'lucide-react';
@@ -104,6 +106,7 @@ interface Client {
 
 export default function ClientsPage() {
   const { user } = useAuth();
+  const timezone = useTimezone();
   const permissions = getPermissions(user);
   const [clients, setClients] = useState<Client[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -276,8 +279,8 @@ export default function ClientsPage() {
         setError(response.error);
       } else if (response.data) {
         const transformedClients = response.data.map((client: ApiClient) => ({
-          _id: client._id || '',
-          id: (client as any).id || client.enrollId || client._id, // Use id, enrollId, or _id as fallback
+          _id: (client as any).id || client._id || '',
+          id: (client as any).id || client.enrollId || client._id,
           firstName: client.firstName,
           lastName: client.lastName,
           phone: client.phone,
@@ -1032,7 +1035,7 @@ export default function ClientsPage() {
       doc.text(totalRecordsText, pageWidth - rightMargin - doc.getTextWidth(totalRecordsText), yPos);
       yPos += 5;
 
-      const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
+      const generatedText = `Generated: ${formatFullDateTimeInTimezone(new Date(), timezone)}`;
       doc.text(generatedText, pageWidth - rightMargin - doc.getTextWidth(generatedText), yPos);
       yPos += 5;
 
@@ -1123,7 +1126,7 @@ export default function ClientsPage() {
       });
 
       // Generate filename with timestamp
-      const filename = `clients-report-${moment().format('YYYYMMDD-HHmmss')}.pdf`;
+      const filename = `clients-report-${formatFilenameTimestamp(new Date(), timezone)}.pdf`;
 
       // Add Footer with column format
       addPDFFooter(doc, {
@@ -1311,19 +1314,21 @@ export default function ClientsPage() {
             </div>
           ) : (
             <table className="w-full min-w-full">
-          <thead className="bg-gray-50 dark:bg-gray-900">
-            <tr>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S. No</th>
-              <SortableHeader label="Room No." field="enrollId" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Bed No.</th>
-              <SortableHeader label="Client Name" field="name" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-              <SortableHeader label="Client ID" field="staffNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Mobile Number</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
-            </tr>
-          </thead>
+              <thead className="bg-gray-50 dark:bg-gray-900">
+                <tr>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S. No</th>
+                  <SortableHeader label="Room No." field="enrollId" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Bed No.</th>
+                  <SortableHeader label="Client Name" field="name" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                  <SortableHeader label="Client ID" field="staffNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                  {user?.role === 'admin' && (
+                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
+                  )}
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Mobile Number</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
+                </tr>
+              </thead>
               <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                 {filteredClients.length === 0 ? (
                   <tr>
@@ -1333,7 +1338,7 @@ export default function ClientsPage() {
                   </tr>
                 ) : (
                   filteredClients.map((client, index) => (
-                    <tr key={client._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                    <tr key={client._id || client.id?.toString() || index} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         {index + 1}
                       </td>
@@ -1828,7 +1833,9 @@ export default function ClientsPage() {
                     <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700 text-sm">
                       <thead className="bg-gray-50 dark:bg-gray-900 sticky top-0">
                         <tr>
-                          <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Facility</th>
+                          {user?.role === 'admin' && (
+                            <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Facility</th>
+                          )}
                           <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Start</th>
                           <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">End</th>
                           <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Created</th>
@@ -1836,9 +1843,11 @@ export default function ClientsPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-200 dark:divide-gray-700 bg-white dark:bg-gray-800">
-                        {filtered.map((p) => (
-                          <tr key={p._id}>
-                            <td className="px-3 py-2 text-gray-900 dark:text-white">{shelterName(p)}</td>
+                        {filtered.map((p, idx) => (
+                          <tr key={p.id ?? p._id ?? idx}>
+                            {user?.role === 'admin' && (
+                              <td className="px-3 py-2 text-gray-900 dark:text-white">{shelterName(p)}</td>
+                            )}
                             <td className="px-3 py-2 text-gray-600 dark:text-gray-300">{formatPassDate(p.startDate)} {p.startTime || ''}</td>
                             <td className="px-3 py-2 text-gray-600 dark:text-gray-300">{formatPassDate(p.endDate)} {p.endTime || ''}</td>
                             <td className="px-3 py-2 text-gray-600 dark:text-gray-300">{p.createdAt ? formatPassDate(p.createdAt) : '—'}</td>

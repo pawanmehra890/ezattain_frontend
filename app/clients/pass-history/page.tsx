@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTimezone } from '@/hooks/useTimezone';
+import { formatDateInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import { getAllClients, type ExtendedClient } from '@/lib/api/clients';
 import { getPassesByClient, type PassRecord } from '@/lib/api/passes';
@@ -12,6 +14,7 @@ type FilterStatus = 'all' | 'active' | 'expired';
 
 export default function PassHistoryPage() {
   const { user } = useAuth();
+  const timezone = useTimezone();
   const permissions = getPermissions(user);
   const [clients, setClients] = useState<ExtendedClient[]>([]);
   const [selectedClientId, setSelectedClientId] = useState<string>('');
@@ -86,7 +89,7 @@ export default function PassHistoryPage() {
         : '—';
 
   const formatDate = (iso: string) =>
-    iso ? moment(iso).format('MM/DD/YYYY') : '—';
+    iso ? formatDateInTimezone(iso, timezone) : '—';
 
   if (!permissions.canViewClients) {
     return (

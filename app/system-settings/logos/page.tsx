@@ -46,7 +46,8 @@ export default function LogosPage() {
             fetchShelterLogo(user.shelterId);
           }
         } else if (response.data?.data) {
-          const sheltersData: Shelter[] = Array.isArray(response.data.data) ? response.data.data as Shelter[] : [response.data.data as Shelter];
+          const raw = response.data.data as any;
+          const sheltersData: Shelter[] = Array.isArray(raw) ? raw as Shelter[] : Array.isArray(raw?.data) ? raw.data as Shelter[] : [];
           setShelters(sheltersData);
 
           // For shelter users, prioritize shelterId from user object
@@ -67,7 +68,7 @@ export default function LogosPage() {
             // If not found by ID, try matching by name
             if (!shelterToUse && user?.name) {
               const userShelter = sheltersData.find(
-                (shelter) => shelter.name.toLowerCase() === user.name.toLowerCase()
+                (shelter) => shelter.name?.toLowerCase() === user.shelterName?.toLowerCase()
               );
 
               if (userShelter?._id) {

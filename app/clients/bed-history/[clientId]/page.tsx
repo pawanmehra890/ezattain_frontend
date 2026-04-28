@@ -5,6 +5,8 @@ import { useParams, useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { getBedHistory, type BedHistoryEntry } from '@/lib/api/clients';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTimezone } from '@/hooks/useTimezone';
+import { formatFullDateTimeInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import moment from 'moment';
 
@@ -12,6 +14,7 @@ export default function BedHistoryPage() {
   const params = useParams();
   const router = useRouter();
   const { user } = useAuth();
+  const timezone = useTimezone();
   const permissions = getPermissions(user);
   const enrollId = params?.clientId as string; // Using clientId from URL but it's actually enrollId
   const [bedHistory, setBedHistory] = useState<BedHistoryEntry[]>([]);
@@ -185,7 +188,7 @@ export default function BedHistoryPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {dateTime ? moment(dateTime).format('MM/DD/YYYY HH:mm:ss') : '-'}
+                        {dateTime ? formatFullDateTimeInTimezone(dateTime, timezone) : '-'}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span
