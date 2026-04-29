@@ -105,7 +105,7 @@ export function PublicLayout({ children }: PublicLayoutProps) {
       {/* Footer */}
       <footer className="bg-gradient-to-br from-[hsl(var(--sidebar-background))] via-[hsl(var(--purple))]/90 to-[hsl(var(--magenta))]/80 text-white py-16">
         <div className="container mx-auto px-4">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-8">
             <div>
               <div className="flex items-center mb-4">
                 <Image src="/logo.png" alt="ShelterCare Logo" width={120} height={48} className="h-12 w-auto brightness-200" />
@@ -141,16 +141,33 @@ export function PublicLayout({ children }: PublicLayoutProps) {
             </div>
 
             <div>
+              <h4 className="font-semibold text-white mb-4">Legal</h4>
+              <ul className="space-y-2 text-sm">
+                <li>
+                  <Link href="/privacy" className="text-white/70 hover:text-white transition-colors cursor-pointer">Privacy Policy</Link>
+                </li>
+                <li>
+                  <Link href="/terms" className="text-white/70 hover:text-white transition-colors cursor-pointer">Terms of Service</Link>
+                </li>
+              </ul>
+            </div>
+
+            <div>
               <h4 className="font-semibold text-white mb-4">Contact</h4>
               <ul className="space-y-2 text-sm text-white/70">
-                <li>support@sheltercare.com</li>
-                <li>+1 (555) 123-4567</li>
+                <li>info@ezattain.com</li>
+                <li>+1 323-363-9838</li>
               </ul>
             </div>
           </div>
 
-          <div className="border-t border-white/20 mt-12 pt-8 text-center text-sm text-white/50">
-            © {new Date().getFullYear()} ShelterCare. All rights reserved.
+          <div className="border-t border-white/20 mt-12 pt-8 flex flex-col md:flex-row items-center justify-between gap-3 text-sm text-white/50">
+            <span>© {new Date().getFullYear()} EzAttain. All rights reserved.</span>
+            <div className="flex items-center gap-4">
+              <Link href="/privacy" className="hover:text-white/80 transition-colors">Privacy Policy</Link>
+              <span>·</span>
+              <Link href="/terms" className="hover:text-white/80 transition-colors">Terms of Service</Link>
+            </div>
           </div>
         </div>
       </footer>

@@ -91,13 +91,13 @@ export function CTA() {
               className="flex flex-wrap gap-4 justify-center"
             >
               <Link href="/login">
-                <button className="inline-flex items-center gap-2 bg-white text-foreground hover:bg-white/90 font-bold px-10 py-4 text-lg rounded-xl shadow-2xl hover:shadow-white/20 transition-all hover:scale-105">
+                <button className="inline-flex items-center gap-2 bg-gradient-to-r from-[hsl(var(--coral))] via-[hsl(var(--magenta))] to-[hsl(var(--purple))] hover:opacity-90 transition-all hover:scale-105 shadow-2xl shadow-[hsl(var(--magenta))]/30 text-white font-bold px-10 py-4 text-lg rounded-xl">
                   Get Started Free
                   <ArrowRight className="w-5 h-5" />
                 </button>
               </Link>
-              <Link href="/home#faq">
-                <button className="inline-flex items-center gap-2 border-2 border-white/30 text-white hover:bg-white/10 font-semibold px-10 py-4 text-lg rounded-xl backdrop-blur-sm transition-colors cursor-pointer">
+              <Link href="/#faq">
+                <button className="inline-flex items-center gap-2 border-2 border-white/40 text-white hover:bg-white/15 hover:border-white/60 font-semibold px-10 py-4 text-lg rounded-xl backdrop-blur-sm transition-all cursor-pointer">
                   Learn More
                 </button>
               </Link>
