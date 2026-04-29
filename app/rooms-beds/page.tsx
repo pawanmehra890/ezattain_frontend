@@ -393,9 +393,11 @@ export default function RoomsBedsPage() {
 
   const handleRoomStatusConfirm = async () => {
     if (!roomStatusTarget) return;
+    const roomId = roomStatusTarget.room.id;
+    if (!roomId) { toast.error('Room ID not found'); return; }
     setIsUpdatingRoomStatus(true);
     try {
-      const response = await updateRoomStatus(roomStatusTarget.room.id, roomStatusTarget.action);
+      const response = await updateRoomStatus(roomId, roomStatusTarget.action);
       if (response.error) {
         toast.error(response.error);
       } else {
