@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { getAdminLogo, getShelterLogo } from '@/lib/api/logos';
@@ -16,50 +16,51 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const { user } = useAuth();
     const router = useRouter();
 
-    // Fetch logo based on user role
-    useEffect(() => {
-        const fetchLogo = async () => {
-            if (!user) return;
+    const fetchLogo = useCallback(async () => {
+        if (!user) return;
 
-            setIsLoadingLogo(true);
-            try {
-                if (user.role === 'admin') {
-                    const response = await getAdminLogo();
-                    if (response.data) {
-                        setUserLogo(response.data.logo || response.data.file || null);
-                    }
-                } else if (user.role === 'shelter' && user.shelterId) {
-                    // For shelter users, check localStorage for profileLogo first (for profile button)
-                    const profileLogo = localStorage.getItem('shelter_profile_logo');
-                    if (profileLogo) {
-                        setUserLogo(profileLogo);
-                        setIsLoadingLogo(false);
-                        return;
-                    }
-                    
-                    // If no profileLogo, fetch regular logo
-                    const response = await getShelterLogo(user.shelterId);
-                    if (response.data) {
-                        setUserLogo(response.data.logo || response.data.file || null);
-                    }
-                } else if (user.role === 'staff' || user.role === 'employee') {
-                    // For employee/staff users, use stored profile picture if available
-                    const employeePicture = localStorage.getItem('employee_profile_picture');
-                    if (employeePicture) {
-                        setUserLogo(employeePicture);
-                    } else {
-                        setUserLogo(null);
-                    }
+        setIsLoadingLogo(true);
+        try {
+            if (user.role === 'admin') {
+                const response = await getAdminLogo();
+                if (response.data) {
+                    setUserLogo(response.data.logo || response.data.file || null);
                 }
-            } catch (error) {
-                console.error('Failed to fetch user logo:', error);
-            } finally {
-                setIsLoadingLogo(false);
+            } else if (user.role === 'shelter' && user.shelterId) {
+                const response = await getShelterLogo(user.shelterId);
+                if (response.data) {
+                    setUserLogo(response.data.logo || response.data.file || null);
+                }
+            } else if (user.role === 'staff' || user.role === 'employee') {
+                const employeePicture = localStorage.getItem('employee_profile_picture');
+                setUserLogo(employeePicture || null);
+            }
+        } catch (error) {
+            console.error('Failed to fetch user logo:', error);
+        } finally {
+            setIsLoadingLogo(false);
+        }
+    }, [user]);
+
+    // Fetch logo on mount / user change
+    useEffect(() => {
+        fetchLogo();
+    }, [fetchLogo]);
+
+    // Re-fetch logo whenever any upload page fires the 'logo-updated' event
+    useEffect(() => {
+        const handler = (e: Event) => {
+            const detail = (e as CustomEvent).detail;
+            if (detail?.url) {
+                // Use the fresh URL directly from the event — no extra API call needed
+                setUserLogo(detail.url);
+            } else {
+                fetchLogo();
             }
         };
-
-        fetchLogo();
-    }, [user]);
+        window.addEventListener('logo-updated', handler);
+        return () => window.removeEventListener('logo-updated', handler);
+    }, [fetchLogo]);
 
     return (
         <div className="min-h-screen bg-background text-foreground">

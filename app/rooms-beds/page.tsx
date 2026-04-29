@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import Modal from '@/components/Modal';
-import { getRooms, createRoomWithBeds, updateBedStatus, uploadRoomsExcel, deleteRoom, deleteBed, assignBed, unassignBed, getUnassignedClients, type Room, type Bed, type GetRoomsFilters } from '@/lib/api/rooms';
+import { getRooms, createRoomWithBeds, updateBedStatus, updateRoomStatus, uploadRoomsExcel, deleteRoom, deleteBed, assignBed, unassignBed, getUnassignedClients, type Room, type Bed, type GetRoomsFilters } from '@/lib/api/rooms';
 import { type ExtendedClient } from '@/lib/api/clients';
 import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
 import ConfirmationModal from '@/components/ConfirmationModal';
@@ -49,6 +49,9 @@ export default function RoomsBedsPage() {
   const [isUpdatingBedStatus, setIsUpdatingBedStatus] = useState(false);
   const [isDeleteRoomModalOpen, setIsDeleteRoomModalOpen] = useState(false);
   const [isDeleteBedModalOpen, setIsDeleteBedModalOpen] = useState(false);
+  const [isRoomStatusModalOpen, setIsRoomStatusModalOpen] = useState(false);
+  const [roomStatusTarget, setRoomStatusTarget] = useState<{ room: Room; action: 'out of order' | 'vacant' } | null>(null);
+  const [isUpdatingRoomStatus, setIsUpdatingRoomStatus] = useState(false);
   const [roomToDelete, setRoomToDelete] = useState<Room | null>(null);
   const [bedToDelete, setBedToDelete] = useState<{ room: Room; bed: Bed } | null>(null);
   const [isDeletingRoom, setIsDeletingRoom] = useState(false);
@@ -379,6 +382,36 @@ export default function RoomsBedsPage() {
       toast.error('Failed to update bed status', { duration: 3000 });
     } finally {
       setIsUpdatingBedStatus(false);
+    }
+  };
+
+  // Handle room out-of-order / restore
+  const handleRoomStatusClick = (room: Room, action: 'out of order' | 'vacant') => {
+    setRoomStatusTarget({ room, action });
+    setIsRoomStatusModalOpen(true);
+  };
+
+  const handleRoomStatusConfirm = async () => {
+    if (!roomStatusTarget) return;
+    setIsUpdatingRoomStatus(true);
+    try {
+      const response = await updateRoomStatus(roomStatusTarget.room.id, roomStatusTarget.action);
+      if (response.error) {
+        toast.error(response.error);
+      } else {
+        toast.success(
+          roomStatusTarget.action === 'out of order'
+            ? `Room ${roomStatusTarget.room.roomNumber} marked as Out of Order`
+            : `Room ${roomStatusTarget.room.roomNumber} restored to Vacant`
+        );
+        setIsRoomStatusModalOpen(false);
+        setRoomStatusTarget(null);
+        fetchRooms();
+      }
+    } catch (error: any) {
+      toast.error(error?.message || 'Failed to update room status');
+    } finally {
+      setIsUpdatingRoomStatus(false);
     }
   };
 
@@ -1033,15 +1066,15 @@ export default function RoomsBedsPage() {
             </svg>
             Reset
           </button>
-<button
-              onClick={handleSearch}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-              Search
-            </button>
+          <button
+            onClick={handleSearch}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            Search
+          </button>
           <button
             onClick={handleExportPDF}
             disabled={isExportingPDF || totalBeds === 0 || (user?.role === 'admin' && !selectedShelterId)}
@@ -1163,18 +1196,20 @@ export default function RoomsBedsPage() {
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-        <thead className="bg-gray-50 dark:bg-gray-900">
-          <tr>
-            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S. No</th>
-            <SortableHeader label="Room No." field="roomNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Bed No.</th>
-            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Client Name</th>
-            <SortableHeader label="Floor" field="floor" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
-            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
-            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
-          </tr>
-        </thead>
+                  <thead className="bg-gray-50 dark:bg-gray-900">
+                    <tr>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S. No</th>
+                      <SortableHeader label="Room No." field="roomNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Bed No.</th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Client Name</th>
+                      <SortableHeader label="Floor" field="floor" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
+                      {user?.role === 'admin' && (
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
+                      )}
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
+                    </tr>
+                  </thead>
                   <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                     {allBedRows
                       .slice((currentPage - 1) * pageSize, currentPage * pageSize)
@@ -1231,8 +1266,37 @@ export default function RoomsBedsPage() {
                               <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
                                 {permissions.canManageRooms && (
                                   <div className="flex items-center gap-2">
-                                    {bed.assignedUserId || bed.status === 'occupied' ? (
+                                    {/* Room-level Out of Order / Restore — shown on first bed of each room */}
+                                    {(() => {
+                                      const pageRows = allBedRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+                                      const isFirstBedOfRoom = pageRows.findIndex(r => r.room.id === room.id) === index;
+                                      if (!isFirstBedOfRoom) return null;
+                                      const allOutOfOrder = room.beds.length > 0 && room.beds.every(b => b.status === 'out of order');
+                                      return allOutOfOrder ? (
+                                        <button
+                                          onClick={() => handleRoomStatusClick(room, 'vacant')}
+                                          className="text-green-600 dark:text-green-400 hover:text-green-800 dark:hover:text-green-600"
+                                          title="Restore Room to Vacant"
+                                        >
+                                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                          </svg>
+                                        </button>
+                                      ) : (
+                                        <button
+                                          onClick={() => handleRoomStatusClick(room, 'out of order')}
+                                          className="text-yellow-600 dark:text-yellow-400 hover:text-yellow-800 dark:hover:text-yellow-600"
+                                          title="Mark Room Out of Order"
+                                        >
+                                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                                          </svg>
+                                        </button>
+                                      );
+                                    })()}
 
+                                    {/* Bed-level actions */}
+                                    {bed.assignedUserId || bed.status === 'occupied' ? (
                                       <button
                                         onClick={() => handleUnassignBedClick(room, bed)}
                                         className="text-orange-600 dark:text-orange-400 hover:text-orange-800 dark:hover:text-orange-600"
@@ -1698,6 +1762,24 @@ export default function RoomsBedsPage() {
           </div>
         </div>
       </Modal>
+
+      {/* Room Out of Order / Restore Confirmation Modal */}
+      <ConfirmationModal
+        isOpen={isRoomStatusModalOpen}
+        onClose={() => { setIsRoomStatusModalOpen(false); setRoomStatusTarget(null); }}
+        onConfirm={handleRoomStatusConfirm}
+        title={roomStatusTarget?.action === 'out of order' ? 'Mark Room Out of Order' : 'Restore Room to Vacant'}
+        message={
+          roomStatusTarget
+            ? roomStatusTarget.action === 'out of order'
+              ? `Are you sure you want to mark Room ${roomStatusTarget.room.roomNumber} as Out of Order? All ${roomStatusTarget.room.beds.length} bed(s) will be marked out of order. This cannot be done if any bed is occupied.`
+              : `Are you sure you want to restore Room ${roomStatusTarget.room.roomNumber} to Vacant? All out-of-order beds will be set back to vacant.`
+            : ''
+        }
+        confirmText={roomStatusTarget?.action === 'out of order' ? 'Mark Out of Order' : 'Restore to Vacant'}
+        confirmButtonColor={roomStatusTarget?.action === 'out of order' ? 'yellow' : 'green'}
+        isLoading={isUpdatingRoomStatus}
+      />
 
       {/* Delete Room Confirmation Modal */}
       <ConfirmationModal

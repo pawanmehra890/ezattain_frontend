@@ -1005,30 +1005,38 @@ export default function MachinesPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 mb-5">
                         <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Device Type <span className="text-red-500">*</span>
-                            </label>
-                            <select
-                                value={formData.machineType || ''}
-                                onChange={(e) => setFormData({ ...formData, machineType: e.target.value })}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
-                            >
-                                <option value="">Select Device Type</option>
-                                <option value="arrival">Arrival</option>
-                                <option value="departure">Departure</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 Category <span className="text-red-500">*</span>
                             </label>
                             <select
                                 value={formData.machineFor || ''}
-                                onChange={(e) => setFormData({ ...formData, machineFor: e.target.value })}
+                                onChange={(e) => setFormData({ ...formData, machineFor: e.target.value, machineType: '' })}
                                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
                             >
                                 <option value="">Select Category</option>
                                 <option value="meals">Meals</option>
                                 <option value="attendance">Attendance</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Device Type <span className="text-red-500">*</span>
+                            </label>
+                            <select
+                                value={formData.machineType || ''}
+                                onChange={(e) => setFormData({ ...formData, machineType: e.target.value })}
+                                disabled={!formData.machineFor}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                <option value="">Select Device Type</option>
+                                {formData.machineFor === 'meals' && (
+                                    <option value="meals">Meals</option>
+                                )}
+                                {formData.machineFor === 'attendance' && (
+                                    <>
+                                        <option value="arrival">Arrival</option>
+                                        <option value="departure">Departure</option>
+                                    </>
+                                )}
                             </select>
                         </div>
                     </div>
@@ -1201,33 +1209,41 @@ export default function MachinesPage() {
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Category <span className="text-red-500">*</span>
+                        </label>
+                        <select
+                            required
+                            value={updateFormData.machineFor || ''}
+                            onChange={(e) => setUpdateFormData({ ...updateFormData, machineFor: e.target.value, machineType: '' })}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        >
+                            <option value="">Select Category</option>
+                            <option value="meals">Meals</option>
+                            <option value="attendance">Attendance</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                             Device Type <span className="text-red-500">*</span>
                         </label>
                         <select
                             required
                             value={updateFormData.machineType || ''}
                             onChange={(e) => setUpdateFormData({ ...updateFormData, machineType: e.target.value })}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            disabled={!updateFormData.machineFor}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <option value="">Select Device Type</option>
-                            <option value="arrival">Arrival</option>
-                            <option value="departure">Departure</option>
-                        </select>
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Category <span className="text-red-500">*</span>
-                        </label>
-                        <select
-                            required
-                            value={updateFormData.machineFor || ''}
-                            onChange={(e) => setUpdateFormData({ ...updateFormData, machineFor: e.target.value })}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        >
-                            <option value="">Select Category</option>
-                            <option value="meals">Meals</option>
-                            <option value="attendance">Attendance</option>
+                            {updateFormData.machineFor === 'meals' && (
+                                <option value="meals">Meals</option>
+                            )}
+                            {updateFormData.machineFor === 'attendance' && (
+                                <>
+                                    <option value="arrival">Arrival</option>
+                                    <option value="departure">Departure</option>
+                                </>
+                            )}
                         </select>
                     </div>
 

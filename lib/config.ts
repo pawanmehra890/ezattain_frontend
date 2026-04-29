@@ -109,7 +109,7 @@ export const API_CONFIG = {
       },
       HISTORIES: {
         BASE: '/work-orders/histories',
-        BY_WORK_ORDER: (id: string) => `/work-orders/${id}/histories`,
+        BY_WORK_ORDER: (id: string) => `/work-orders/${id}/history`,
       },
     },
     ANNOUNCEMENTS: {

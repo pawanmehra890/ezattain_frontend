@@ -111,6 +111,61 @@ export default function ClientsPage() {
   const [clients, setClients] = useState<Client[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  const validateField = (name: string, value: string): string => {
+    switch (name) {
+      case 'enrollIdManual':
+        if (!value) return 'Enroll ID is required';
+        if (value.length < 3) return 'Must be exactly 3 digits';
+        return '';
+      case 'enrollId':
+        if (!value) return 'Enroll ID is required';
+        return '';
+      case 'staffNumber':
+        if (!value.trim()) return 'Client Number is required';
+        return '';
+      case 'caresId':
+        if (value && value.length !== 7) return 'CARES ID must be exactly 7 digits';
+        return '';
+      case 'firstName':
+        if (!value.trim()) return 'First Name is required';
+        return '';
+      case 'lastName':
+        if (!value.trim()) return 'Last Name is required';
+        return '';
+      case 'sex':
+        if (!value) return 'Gender is required';
+        return '';
+      case 'email':
+        if (!value.trim()) return 'Email is required';
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return 'Enter a valid email address';
+        return '';
+      case 'phone': {
+        const digits = value.replace(/\D/g, '');
+        if (!digits) return 'Phone is required';
+        if (digits.length !== 10) return `Must be 10 digits (${digits.length} entered)`;
+        return '';
+      }
+      case 'departmentId':
+        if (!value) return 'Department is required';
+        return '';
+      case 'punchPwd':
+        if (!value) return 'Punch Password is required';
+        if (value.length < 4) return 'Must be at least 4 digits';
+        if (value.length > 6) return 'Must be at most 6 digits';
+        return '';
+      default:
+        return '';
+    }
+  };
+
+  const setFieldError = (name: string, value: string) => {
+    const msg = validateField(name, value);
+    setFieldErrors(prev => ({ ...prev, [name]: msg }));
+  };
+
+  const clearFieldErrors = () => setFieldErrors({});
   const [shelterHasCredentials, setShelterHasCredentials] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [filters, setFilters] = useState<GetEmployeesParams & { shelterId?: string }>({
@@ -678,6 +733,8 @@ export default function ClientsPage() {
       phone: '',
       caresId: '',
     });
+    clearFieldErrors();
+    setError(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -692,58 +749,38 @@ export default function ClientsPage() {
       // For shelter/staff users, combine shelter code + manual part for enrollId
       let finalEnrollId = formData.enrollId;
       if ((user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode && !editingClient) {
-        const shelterCode = (user.shelterCode || '').padStart(3, '0'); // Ensure 3 digits
-        if (formData.enrollIdManual.length < 3) {
-          setError('Enroll ID manual part must be exactly 3 digits');
-          setIsSubmitting(false);
-          return;
-        }
-        if (formData.enrollIdManual.length > 3) {
-          setError('Enroll ID manual part cannot be more than 3 digits');
-          setIsSubmitting(false);
-          return;
-        }
-        const manualPart = formData.enrollIdManual.padStart(3, '0'); // Ensure 3 digits
+        const shelterCode = (user.shelterCode || '').padStart(3, '0');
+        const manualPart = formData.enrollIdManual.padStart(3, '0');
         finalEnrollId = shelterCode + manualPart;
       }
 
-      // Validate required fields
-      if (!finalEnrollId || !formData.staffNumber || !formData.firstName || !formData.lastName || !formData.departmentId || !formData.email || !formData.phone || !formData.punchPwd || !formData.sex) {
-        setError('Please fill in all required fields: Enroll ID, Staff Number, First Name, Last Name, Department, Email, Phone, Gender, and Punch Password');
-        setIsSubmitting(false);
-        return;
+      // Run full field validation and collect all errors
+      const fieldsToValidate: Record<string, string> = {
+        firstName: formData.firstName,
+        lastName: formData.lastName,
+        sex: String(formData.sex),
+        email: formData.email,
+        phone: formData.phone,
+        departmentId: String(formData.departmentId),
+        punchPwd: formData.punchPwd,
+        caresId: formData.caresId || '',
+      };
+      if (!editingClient) {
+        if ((user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode) {
+          fieldsToValidate.enrollIdManual = formData.enrollIdManual;
+        } else {
+          fieldsToValidate.enrollId = formData.enrollId;
+        }
       }
 
-      // Validate phone number (must have 10 digits)
-      const phoneDigits = removePhoneFormatting(formData.phone.trim());
-      if (phoneDigits.length !== 10) {
-        setError(`Phone number must be exactly 10 digits. Found: ${phoneDigits.length} digits`);
-        setIsSubmitting(false);
-        return;
-      }
+      const errors: Record<string, string> = {};
+      Object.entries(fieldsToValidate).forEach(([name, value]) => {
+        const msg = validateField(name, value);
+        if (msg) errors[name] = msg;
+      });
 
-      // Validate email format
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(formData.email)) {
-        setError('Please enter a valid email address');
-        setIsSubmitting(false);
-        return;
-      }
-
-      // Validate punch password (required, must be numbers only, 4-6 digits)
-      const punchPwdDigits = formData.punchPwd.replace(/\D/g, '');
-      if (punchPwdDigits.length !== formData.punchPwd.length) {
-        setError('Punch Password must contain only numbers');
-        setIsSubmitting(false);
-        return;
-      }
-      if (punchPwdDigits.length < 4) {
-        setError('Punch Password must be at least 4 digits');
-        setIsSubmitting(false);
-        return;
-      }
-      if (punchPwdDigits.length > 6) {
-        setError('Punch Password cannot be more than 6 digits');
+      if (Object.keys(errors).length > 0) {
+        setFieldErrors(errors);
         setIsSubmitting(false);
         return;
       }
@@ -1317,7 +1354,7 @@ export default function ClientsPage() {
               <thead className="bg-gray-50 dark:bg-gray-900">
                 <tr>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S. No</th>
-                  <SortableHeader label="Room No." field="enrollId" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                  <SortableHeader label="Room No." field="roomNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Bed No.</th>
                   <SortableHeader label="Client Name" field="name" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                   <SortableHeader label="Client ID" field="staffNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
@@ -1579,6 +1616,7 @@ export default function ClientsPage() {
                       const combinedEnrollId = value.length === 3 ? shelterCode + value : '';
                       setEnrollIdStatus(null);
                       setFormData({ ...formData, enrollIdManual: value, enrollId: combinedEnrollId, staffNumber: editingClient ? formData.staffNumber : (combinedEnrollId || formData.staffNumber) });
+                      setFieldError('enrollIdManual', value);
                     }}
                     onBlur={() => {
                       const shelterCode = (user?.shelterCode || '').padStart(3, '0');
@@ -1586,7 +1624,7 @@ export default function ClientsPage() {
                       if (combined) handleEnrollIdBlur(combined);
                     }}
                     placeholder="123" maxLength={3}
-                    className="w-24 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-center font-mono text-sm transition"
+                    className={`w-24 px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-center font-mono text-sm transition ${fieldErrors.enrollIdManual ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
                   />
                   {enrollIdStatus === 'checking' && <Loader2 className="animate-spin h-4 w-4 text-blue-500" />}
                   {enrollIdStatus === 'available' && <Check className="h-4 w-4 text-green-500" />}
@@ -1594,7 +1632,8 @@ export default function ClientsPage() {
                 </div>
                 {enrollIdStatus === 'taken' && <p className="mt-1 text-xs text-red-500">This Enroll ID is already registered.</p>}
                 {enrollIdStatus === 'available' && <p className="mt-1 text-xs text-green-600">Enroll ID is available.</p>}
-                {(!enrollIdStatus || enrollIdStatus === 'checking') && <p className="mt-1 text-xs text-gray-400">Shelter code + 3 digits</p>}
+                {(!enrollIdStatus || enrollIdStatus === 'checking') && !fieldErrors.enrollIdManual && <p className="mt-1 text-xs text-gray-400">Shelter code + 3 digits</p>}
+                {fieldErrors.enrollIdManual && <p className="mt-1 text-xs text-red-500">{fieldErrors.enrollIdManual}</p>}
               </div>
             ) : (
               <div>
@@ -1608,13 +1647,15 @@ export default function ClientsPage() {
                     const v = e.target.value;
                     setEnrollIdStatus(null);
                     setFormData({ ...formData, enrollId: v, staffNumber: editingClient ? formData.staffNumber : v });
+                    setFieldError('enrollId', v);
                   }}
                   onBlur={() => { if (!editingClient && formData.enrollId) handleEnrollIdBlur(formData.enrollId); }}
                   disabled={!!editingClient} readOnly={!!editingClient}
                   placeholder="Client registration number"
-                  className={`w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg ${editingClient ? 'bg-gray-100 dark:bg-gray-700 text-gray-500 cursor-not-allowed' : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white'} focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition`}
+                  className={`w-full px-3 py-2 border rounded-lg ${editingClient ? 'bg-gray-100 dark:bg-gray-700 text-gray-500 cursor-not-allowed' : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white'} focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition ${!editingClient && fieldErrors.enrollId ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
                 />
                 {editingClient && <p className="mt-1 text-xs text-gray-400">Enroll ID cannot be changed</p>}
+                {!editingClient && fieldErrors.enrollId && <p className="mt-1 text-xs text-red-500">{fieldErrors.enrollId}</p>}
               </div>
             )}
 
@@ -1643,10 +1684,15 @@ export default function ClientsPage() {
                 type="text"
                 value={formData.caresId}
                 minLength={7} maxLength={7}
-                onChange={(e) => setFormData({ ...formData, caresId: e.target.value.replace(/\D/g, '').slice(0, 7) })}
+                onChange={(e) => {
+                  const v = e.target.value.replace(/\D/g, '').slice(0, 7);
+                  setFormData({ ...formData, caresId: v });
+                  setFieldError('caresId', v);
+                }}
                 placeholder="7-digit CARES ID"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition ${fieldErrors.caresId ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
               />
+              {fieldErrors.caresId && <p className="mt-1 text-xs text-red-500">{fieldErrors.caresId}</p>}
             </div>
           </div>
 
@@ -1660,10 +1706,11 @@ export default function ClientsPage() {
               <input
                 type="text" required
                 value={formData.firstName}
-                onChange={(e) => { const v = filterNumbersFromName(e.target.value); setFormData({ ...formData, firstName: v, name: `${v} ${formData.lastName}`.trim() }); }}
+                onChange={(e) => { const v = filterNumbersFromName(e.target.value); setFormData({ ...formData, firstName: v, name: `${v} ${formData.lastName}`.trim() }); setFieldError('firstName', v); }}
                 placeholder="e.g., John"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition ${fieldErrors.firstName ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
               />
+              {fieldErrors.firstName && <p className="mt-1 text-xs text-red-500">{fieldErrors.firstName}</p>}
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -1672,10 +1719,11 @@ export default function ClientsPage() {
               <input
                 type="text" required
                 value={formData.lastName}
-                onChange={(e) => { const v = filterNumbersFromName(e.target.value); setFormData({ ...formData, lastName: v, name: `${formData.firstName} ${v}`.trim() }); }}
+                onChange={(e) => { const v = filterNumbersFromName(e.target.value); setFormData({ ...formData, lastName: v, name: `${formData.firstName} ${v}`.trim() }); setFieldError('lastName', v); }}
                 placeholder="e.g., Doe"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition ${fieldErrors.lastName ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
               />
+              {fieldErrors.lastName && <p className="mt-1 text-xs text-red-500">{fieldErrors.lastName}</p>}
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -1683,13 +1731,14 @@ export default function ClientsPage() {
               </label>
               <select
                 required value={formData.sex}
-                onChange={(e) => setFormData({ ...formData, sex: e.target.value as '' | '0' | '1' })}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                onChange={(e) => { setFormData({ ...formData, sex: e.target.value as '' | '0' | '1' }); setFieldError('sex', e.target.value); }}
+                className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition ${fieldErrors.sex ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
               >
                 <option value="">Select gender</option>
                 <option value="0">Male</option>
                 <option value="1">Female</option>
               </select>
+              {fieldErrors.sex && <p className="mt-1 text-xs text-red-500">{fieldErrors.sex}</p>}
             </div>
           </div>
 
@@ -1703,10 +1752,11 @@ export default function ClientsPage() {
               <input
                 type="email" required
                 value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                onChange={(e) => { setFormData({ ...formData, email: e.target.value }); setFieldError('email', e.target.value); }}
                 placeholder="client@example.com"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition ${fieldErrors.email ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
               />
+              {fieldErrors.email && <p className="mt-1 text-xs text-red-500">{fieldErrors.email}</p>}
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -1715,10 +1765,11 @@ export default function ClientsPage() {
               <input
                 type="text" required
                 value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: formatPhoneNumber(e.target.value) })}
+                onChange={(e) => { const v = formatPhoneNumber(e.target.value); setFormData({ ...formData, phone: v }); setFieldError('phone', v); }}
                 placeholder="XXX-XXX-XXXX" maxLength={12}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition ${fieldErrors.phone ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
               />
+              {fieldErrors.phone && <p className="mt-1 text-xs text-red-500">{fieldErrors.phone}</p>}
             </div>
           </div>
 
@@ -1731,14 +1782,15 @@ export default function ClientsPage() {
               </label>
               <select
                 required value={formData.departmentId}
-                onChange={(e) => setFormData({ ...formData, departmentId: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                onChange={(e) => { setFormData({ ...formData, departmentId: e.target.value }); setFieldError('departmentId', e.target.value); }}
+                className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition ${fieldErrors.departmentId ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
               >
                 <option value="">Select department</option>
                 {departments.map((dept) => (
                   <option key={dept.id} value={dept.id}>{dept.name}</option>
                 ))}
               </select>
+              {fieldErrors.departmentId && <p className="mt-1 text-xs text-red-500">{fieldErrors.departmentId}</p>}
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -1747,11 +1799,14 @@ export default function ClientsPage() {
               <input
                 type="text" required
                 value={formData.punchPwd} minLength={4} maxLength={6}
-                onChange={(e) => setFormData({ ...formData, punchPwd: e.target.value.replace(/\D/g, '').slice(0, 6) })}
+                onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 6); setFormData({ ...formData, punchPwd: v }); setFieldError('punchPwd', v); }}
                 placeholder="4–6 digits"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition ${fieldErrors.punchPwd ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
               />
-              <p className="mt-1 text-xs text-gray-400">Numbers only, 4–6 digits</p>
+              {fieldErrors.punchPwd
+                ? <p className="mt-1 text-xs text-red-500">{fieldErrors.punchPwd}</p>
+                : <p className="mt-1 text-xs text-gray-400">Numbers only, 4–6 digits</p>
+              }
             </div>
             {user?.role === 'admin' && (
               <div className="sm:col-span-2">

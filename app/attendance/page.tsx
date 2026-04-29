@@ -1258,13 +1258,13 @@ export default function AttendancePage() {
                     <SortableHeader label="Room no." field="roomNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Bed no.</th>
                     <SortableHeader label="Client Name" field="staffName" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                    {/* {user?.role === 'admin' && ( */}
+                    {user?.role === 'admin' && (
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
-                    {/* )} */}
+                    )}
                     <SortableHeader label="Arrive Date" field="arriveTime" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                     <SortableHeader label="Arrive Time" field="arriveTime" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Departure Date</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Departure Time</th>
+                    <SortableHeader label="Departure Date" field="arriveTime" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                    <SortableHeader label="Departure Time" field="arriveTime" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Device Type</th>
 
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Mode</th>
@@ -1316,11 +1316,11 @@ export default function AttendancePage() {
                         <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                           {record.staffName}
                         </td>
-                        {/* {user?.role === 'admin' && ( */}
+                        {user?.role === 'admin' && (
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {record.shelterName || '-'}
                         </td>
-                        {/* )} */}
+                        )}
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {arriveDate}
                         </td>

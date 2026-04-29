@@ -340,6 +340,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                             ...userData,
                             ...(profile.firstName && { firstName: profile.firstName }),
                             ...(profile.lastName && { lastName: profile.lastName }),
+                            ...(profile.timezone && { timezone: profile.timezone }),
                             initials,
                         };
                         setUser(updated);
@@ -423,7 +424,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     localStorage.setItem('shelter_profile_logo', logoData);
                 }
 
-                // Fetch firstName/lastName to build proper initials
+                // Fetch firstName/lastName/timezone to build proper initials
                 getShelterProfile().then((profile) => {
                     const f = profile.firstName?.[0]?.toUpperCase() || '';
                     const l = profile.lastName?.[0]?.toUpperCase() || '';
@@ -432,6 +433,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                         ...userData,
                         ...(profile.firstName && { firstName: profile.firstName }),
                         ...(profile.lastName && { lastName: profile.lastName }),
+                        ...(profile.timezone && { timezone: profile.timezone }),
                         initials,
                     };
                     setUser(updated);

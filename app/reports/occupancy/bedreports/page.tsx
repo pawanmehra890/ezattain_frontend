@@ -213,9 +213,7 @@ const BedsReport = () => {
                     lineWidth: 0.5,
                     cellPadding: 3
                 },
-                alternateRowStyles: {
-                    fillColor: [255, 255, 255],
-                },
+                alternateRowStyles: { fillColor: [255, 255, 255] },
                 styles: {
                     fontSize: 9,
                     cellPadding: 3,
@@ -233,6 +231,22 @@ const BedsReport = () => {
                     const haligns: ('center' | 'left')[] = ['center', 'left', 'left', 'left', 'center', 'center', 'left'];
                     return Object.fromEntries(scaled.map((w, i) => [i, { cellWidth: w, halign: haligns[i] }]));
                 })(),
+                didParseCell: (data) => {
+                    // Status column is index 5
+                    if (data.section === 'body' && data.column.index === 5) {
+                        const val = String(data.cell.raw || '');
+                        if (val === 'Occupied') {
+                            data.cell.styles.textColor = [185, 28, 28];
+                            data.cell.styles.fillColor = [254, 226, 226];
+                        } else if (val === 'Vacant') {
+                            data.cell.styles.textColor = [21, 128, 61];
+                            data.cell.styles.fillColor = [220, 252, 231];
+                        } else if (val === 'Out of Order') {
+                            data.cell.styles.textColor = [161, 98, 7];
+                            data.cell.styles.fillColor = [254, 249, 195];
+                        }
+                    }
+                },
             });
 
             // Add Footer

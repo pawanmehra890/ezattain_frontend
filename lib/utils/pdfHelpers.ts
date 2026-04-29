@@ -228,7 +228,8 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
   // 3. RENDER LOGOS
   const leftLogoX = 10;
   const rightLogoX = pageWidth - 10;
-  const maxLogoHeight = 35; // max height in mm, preserve aspect ratio
+  const maxLogoHeight = 18; // max height in mm — keeps logos compact and clear of centre text
+  const maxLogoWidth = 28;  // cap width so wide/landscape logos don't encroach on title
   let yPos = headerY;
 
   // Helper to get image natural dimensions and compute scaled size
@@ -237,8 +238,13 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
       const img = new Image();
       img.onload = () => {
         const aspectRatio = img.naturalWidth / img.naturalHeight;
-        const h = maxLogoHeight;
-        const w = h * aspectRatio;
+        // Scale to fit within maxLogoHeight, then clamp width to maxLogoWidth
+        let h = maxLogoHeight;
+        let w = h * aspectRatio;
+        if (w > maxLogoWidth) {
+          w = maxLogoWidth;
+          h = w / aspectRatio;
+        }
         resolve({ w, h });
       };
       img.onerror = () => resolve({ w: maxLogoHeight, h: maxLogoHeight });

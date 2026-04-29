@@ -143,8 +143,7 @@ export default function EmployeesPage() {
         const filtered = isDeletedFilter === undefined
           ? employeesData
           : employeesData.filter((emp) => {
-            const isDeleted = emp.isDeleted === true || emp.status === 'deleted';
-            return isDeletedFilter ? isDeleted : !isDeleted;
+            return isDeletedFilter ? emp.isDeleted === true : emp.isDeleted !== true;
           });
         setEmployees(filtered);
         setTotalCount(total);
@@ -419,7 +418,7 @@ export default function EmployeesPage() {
       phone: formatPhoneNumber(employee.phone), // Format phone with dashes
       department: employee.department,
       sex: employee.sex ?? 0,
-      status: employee.status,
+      status: (employee.status === 'deleted' || employee.isDeleted) ? 'active' : employee.status,
       isActive: employee.isActive ?? true,
       password: '', // Don't pre-fill password
     });
@@ -932,7 +931,7 @@ export default function EmployeesPage() {
               </svg>
               Reset
             </button>
-<button
+            <button
               onClick={handleSearch}
               className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
             >
@@ -1002,19 +1001,21 @@ export default function EmployeesPage() {
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-full">
-                <thead className="bg-gray-50 dark:bg-gray-900">
-                  <tr>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S. No</th>
-                    <SortableHeader label="Employee Name" field="fullName" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Phone</th>
-                    <SortableHeader label="Login Email" field="email" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                    <SortableHeader label="Department" field="department" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Role</th>
-                    <SortableHeader label="Facility" field="shelterId" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                    <SortableHeader label="Status" field="status" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
-                  </tr>
-                </thead>
+            <thead className="bg-gray-50 dark:bg-gray-900">
+              <tr>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S. No</th>
+                <SortableHeader label="Employee Name" field="fullName" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Phone</th>
+                <SortableHeader label="Login Email" field="email" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                <SortableHeader label="Department" field="department" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Role</th>
+                {user?.role === 'admin' && (
+                  <SortableHeader label="Facility" field="shelterId" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                )}
+                <SortableHeader label="Status" field="status" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
+              </tr>
+            </thead>
             <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
               {isLoading ? (
                 <tr>
@@ -1388,10 +1389,10 @@ export default function EmployeesPage() {
               }}
               placeholder="Enter secure password or click 'Generate Password'"
               className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:border-transparent outline-none transition ${addPasswordValidation && !addPasswordValidation.isValid
-                  ? 'border-red-500 focus:ring-red-500'
-                  : addPasswordValidation?.isValid
-                    ? 'border-green-500 focus:ring-green-500'
-                    : 'border-gray-300 dark:border-gray-600 focus:ring-blue-500'
+                ? 'border-red-500 focus:ring-red-500'
+                : addPasswordValidation?.isValid
+                  ? 'border-green-500 focus:ring-green-500'
+                  : 'border-gray-300 dark:border-gray-600 focus:ring-blue-500'
                 }`}
             />
             {addPasswordValidation && (

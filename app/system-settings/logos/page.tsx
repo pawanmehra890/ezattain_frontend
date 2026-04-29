@@ -262,8 +262,10 @@ export default function LogosPage() {
         if (response.error) {
           toast.error(response.error);
         } else {
+          const freshUrl = response.data?.logo || base64String;
           toast.success('Admin logo uploaded successfully');
-          setAdminLogo(base64String);
+          setAdminLogo(freshUrl);
+          window.dispatchEvent(new CustomEvent('logo-updated', { detail: { url: freshUrl } }));
         }
       } catch (error) {
         toast.error('Failed to upload admin logo');
@@ -271,15 +273,9 @@ export default function LogosPage() {
         setIsUploadingAdmin(false);
       }
     } else {
-      // For shelter logo, use shelterId from user object or selectedShelterId
       const shelterIdToUse = user?.shelterId || selectedShelterId;
-
       if (!shelterIdToUse) {
-        if (isAdmin) {
-          toast.error('Please select a shelter first');
-        } else {
-          toast.error('Shelter ID is required. Please refresh the page or contact support.');
-        }
+        toast.error(isAdmin ? 'Please select a shelter first' : 'Shelter ID is required. Please refresh the page or contact support.');
         return;
       }
 
@@ -289,15 +285,13 @@ export default function LogosPage() {
         if (response.error) {
           toast.error(response.error);
         } else {
+          const freshUrl = response.data?.logo || base64String;
           toast.success('Shelter logo uploaded successfully');
-          setShelterLogo(base64String);
-          // Update selectedShelterId if it wasn't set
-          if (!selectedShelterId && shelterIdToUse) {
-            setSelectedShelterId(shelterIdToUse);
-          }
-          // Update the shelter in the list if it exists
+          setShelterLogo(freshUrl);
+          window.dispatchEvent(new CustomEvent('logo-updated', { detail: { url: freshUrl } }));
+          if (!selectedShelterId && shelterIdToUse) setSelectedShelterId(shelterIdToUse);
           setShelters(prev => prev.map(s =>
-            s._id === shelterIdToUse ? { ...s, logo: base64String } : s
+            s._id === shelterIdToUse ? { ...s, logo: freshUrl } : s
           ));
         }
       } catch (error) {
@@ -387,37 +381,35 @@ export default function LogosPage() {
           </div>
         )} */}
 
-        {/* Facility Logo Section - For Admin Only (Shelter users manage logo from Profile page) */}
-        {isAdmin && (
+        {/* Facility Logo Section - For Admin and Shelter users */}
+        {(isAdmin || isShelter) && (
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
             <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">
               Facility Logo
             </h2>
 
-            {/* Shelter Dropdown for Admin */}
+            {/* Shelter Dropdown for Admin only */}
             {isAdmin && (
-              <>
-                <div className="mb-4">
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    Select Facility <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={selectedShelterId}
-                    onChange={(e) => {
-                      setSelectedShelterId(e.target.value);
-                      setShelterLogo(null); // Clear logo when changing selection
-                    }}
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                  >
-                    <option value="">-- Select a shelter --</option>
-                    {shelters.map((shelter) => (
-                      <option key={shelter._id} value={shelter._id}>
-                        {shelter.name} {shelter.code ? `(${shelter.code})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </>
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  Select Facility <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={selectedShelterId}
+                  onChange={(e) => {
+                    setSelectedShelterId(e.target.value);
+                    setShelterLogo(null);
+                  }}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                >
+                  <option value="">-- Select a shelter --</option>
+                  {shelters.map((shelter) => (
+                    <option key={shelter._id} value={shelter._id}>
+                      {shelter.name} {shelter.code ? `(${shelter.code})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
             )}
 
             {isLoadingShelter ? (

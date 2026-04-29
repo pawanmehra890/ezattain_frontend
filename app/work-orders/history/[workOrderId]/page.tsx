@@ -6,7 +6,7 @@ import toast from 'react-hot-toast';
 import { getWorkOrderHistory, getWorkOrderById, type WorkOrderHistory, type WorkOrder } from '@/lib/api/workOrders';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
-import { formatDateLongInTimezone, formatDateTimeLongInTimezone } from '@/lib/utils/timezone';
+import { formatDateTimeLongInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import moment from 'moment';
 
@@ -155,13 +155,15 @@ export default function WorkOrderHistoryPage() {
                             <div>
                                 <p className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1">Request Date</p>
                                 <p className="text-sm font-medium text-gray-900 dark:text-white">
-                                    {workOrder.requestDate ? formatDateLongInTimezone(workOrder.requestDate, timezone) : '-'}
+                                    {workOrder.requestDate ? formatDateTimeLongInTimezone(workOrder.requestDate, timezone) : '-'}
                                 </p>
                             </div>
-                            <div>
-                                <p className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1">Facility</p>
-                                <p className="text-sm font-medium text-gray-900 dark:text-white">{getShelterName(workOrder)}</p>
-                            </div>
+                            {user?.role === 'admin' && (
+                                <div>
+                                    <p className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1">Facility</p>
+                                    <p className="text-sm font-medium text-gray-900 dark:text-white">{getShelterName(workOrder)}</p>
+                                </div>
+                            )}
                             {workOrder.workCompletedBy && (
                                 <div>
                                     <p className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1">Completed By</p>

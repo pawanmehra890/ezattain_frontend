@@ -630,7 +630,8 @@ export default function SheltersPage() {
             // Header section with logo
             const headerY = 30;
             const leftLogoX = 10;
-            const maxLogoHeight = 35; // max height in mm, preserve aspect ratio
+            const maxLogoHeight = 18; // mm — matches pdfHelpers standard
+            const maxLogoWidth = 28;  // cap width for wide logos
 
             // Add admin logo on the left side if available
             if (adminLogoBase64) {
@@ -643,8 +644,9 @@ export default function SheltersPage() {
                         img.src = adminLogoBase64 as string;
                     });
                     const aspectRatio = imgDimensions.width / imgDimensions.height;
-                    const logoH = maxLogoHeight;
-                    const logoW = logoH * aspectRatio;
+                    let logoH = maxLogoHeight;
+                    let logoW = logoH * aspectRatio;
+                    if (logoW > maxLogoWidth) { logoW = maxLogoWidth; logoH = logoW / aspectRatio; }
                     doc.addImage(adminLogoBase64, 'PNG', leftLogoX, headerY - logoH / 2, logoW, logoH);
                 } catch (error) {
                     console.error('Failed to add admin logo to PDF:', error);

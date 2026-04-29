@@ -11,13 +11,14 @@ interface ConfirmationModalProps {
   message: string;
   confirmText?: string;
   cancelText?: string;
-  confirmButtonColor?: 'red' | 'blue' | 'green';
+  confirmButtonColor?: 'red' | 'blue' | 'green' | 'yellow';
   isLoading?: boolean;
 }
 
 const confirmButtonColors = {
   red: 'bg-red-600 hover:bg-red-700',
   blue: 'bg-blue-600 hover:bg-blue-700',
+  yellow: 'bg-yellow-600 hover:bg-yellow-700',
   green: 'bg-green-600 hover:bg-green-700',
 };
 

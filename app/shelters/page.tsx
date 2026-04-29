@@ -539,8 +539,8 @@ export default function SheltersPage() {
 
             // Header section with logo
             const headerY = 30;
-            const leftLogoX = 20;
-            const logoSize = 25;
+            const leftLogoX = 10;
+            const logoSize = 18; // mm — matches pdfHelpers maxLogoHeight
 
             // Add admin logo on the left side if available
             if (adminLogoBase64) {

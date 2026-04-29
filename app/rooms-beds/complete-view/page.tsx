@@ -417,9 +417,7 @@ export default function CompleteRoomsViewPage() {
                     lineWidth: 0.5,
                     cellPadding: 2,
                 },
-                alternateRowStyles: {
-                    fillColor: [255, 255, 255],
-                },
+                alternateRowStyles: { fillColor: [255, 255, 255] },
                 styles: {
                     fontSize: tableFontSize,
                     cellPadding: 2,
@@ -428,6 +426,22 @@ export default function CompleteRoomsViewPage() {
                     overflow: 'linebreak',
                 },
                 columnStyles,
+                didParseCell: (data) => {
+                    // Status column is index 5
+                    if (data.section === 'body' && data.column.index === 5) {
+                        const val = String(data.cell.raw || '');
+                        if (val === 'Occupied') {
+                            data.cell.styles.textColor = [185, 28, 28];
+                            data.cell.styles.fillColor = [254, 226, 226];
+                        } else if (val === 'Vacant') {
+                            data.cell.styles.textColor = [21, 128, 61];
+                            data.cell.styles.fillColor = [220, 252, 231];
+                        } else if (val === 'Out of Order') {
+                            data.cell.styles.textColor = [161, 98, 7];
+                            data.cell.styles.fillColor = [254, 249, 195];
+                        }
+                    }
+                },
             });
 
             // Add Footer with column format
@@ -526,7 +540,7 @@ table thead th {
                     </div>
                     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
                         <div className="text-sm text-gray-600 dark:text-gray-400">Available Beds</div>
-                        <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">{data.summary.totalAvailableBeds}</div>
+                        <div className="text-2xl font-bold text-green-600 dark:text-green-400">{data.summary.totalAvailableBeds}</div>
                     </div>
                 </div>
             )}
@@ -666,7 +680,7 @@ table thead th {
                                     return (
                                         <tr
                                             key={row.key}
-                                            className={`hover:bg-gray-50 dark:hover:bg-gray-700 ${bed.status === 'occupied' ? 'bg-red-50 dark:bg-red-900/10' : ''}`}
+                                            className={`hover:bg-gray-50 dark:hover:bg-gray-700 ${bed.status === 'occupied' ? 'bg-red-50 dark:bg-red-900/10' : 'bg-green-50 dark:bg-green-900/10'}`}
                                         >
                                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {serialNumber}

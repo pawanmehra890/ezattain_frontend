@@ -149,7 +149,7 @@ export default function ProfilePage() {
                         setAdminFirstName(adminProfile.firstName || '');
                         setAdminLastName(adminProfile.lastName || '');
                         setAdminMobileNumber(adminProfile.mobileNumber || '');
-                        setAdminTimezone((adminProfile as any).timezone || DEFAULT_TIMEZONE);
+                        setAdminTimezone(adminProfile.timezone || DEFAULT_TIMEZONE);
                     } catch (error) {
                         console.error('Failed to fetch admin profile:', error);
                     }
@@ -175,16 +175,8 @@ export default function ProfilePage() {
                     setShelterLastName(profile.lastName || '');
                     setShelterMobileNumber(profile.mobileNumber || '');
                     setShelterTimezone(profile.timezone || DEFAULT_TIMEZONE);
-                    // Set profile logo if it exists (for profile image section)
-                    if (profile.profileLogo) {
-                        // If it's already a data URL, use it directly, otherwise add the prefix
-                        const logoData = profile.profileLogo.startsWith('data:')
-                            ? profile.profileLogo
-                            : `data:image/png;base64,${profile.profileLogo}`;
-                        setProfileLogo(logoData);
-                    }
 
-                    // Set shelter logo if it exists in profile response (for shelter logo section)
+                    // Set shelter logo from profile response or fetch separately
                     if (profile.logo) {
                         // Handle both URL and base64 formats
                         const logoData = profile.logo.startsWith('data:') || profile.logo.startsWith('http')
@@ -278,7 +270,7 @@ export default function ProfilePage() {
                 lastName: adminLastName,
                 mobileNumber: removePhoneFormatting(adminMobileNumber),
                 timezone: adminTimezone,
-            } as any);
+            });
             updateUser({ timezone: adminTimezone });
             toast.success('Profile updated successfully');
         } catch (error: any) {
@@ -345,7 +337,6 @@ export default function ProfilePage() {
                 lastName: shelterLastName,
                 mobileNumber: removePhoneFormatting(shelterMobileNumber),
                 timezone: shelterTimezone,
-                ...(profileLogo && { profileLogo }),
             };
 
             await updateShelterProfile(updateData);
@@ -591,8 +582,12 @@ export default function ProfilePage() {
                 const response = await uploadShelterLogo(base64Data, user.shelterId);
                 if (response.error) { toast.error(response.error); }
                 else {
-                    setShelterLogo(cropped);
-                    if (typeof window !== 'undefined') localStorage.setItem('shelter_logo', cropped);
+                    const freshUrl = response.data?.logo || cropped;
+                    setShelterLogo(freshUrl);
+                    if (typeof window !== 'undefined') {
+                        localStorage.setItem('shelter_logo', freshUrl);
+                        window.dispatchEvent(new CustomEvent('logo-updated', { detail: { url: freshUrl } }));
+                    }
                     toast.success('Logo uploaded successfully!');
                 }
             } catch (error: any) {
@@ -877,55 +872,6 @@ export default function ProfilePage() {
                 <>
                     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
                         <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">Facility Profile</h2>
-
-                        {/* Profile Image Upload */}
-                        <div className="mb-6 pb-6 border-b border-gray-200 dark:border-gray-700">
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                                Profile Image
-                            </label>
-                            <div className="flex items-center gap-4">
-                                {profileLogo ? (
-                                    <div className="relative w-[250px] h-[250px] shrink-0">
-                                        <img
-                                            src={profileLogo}
-                                            alt="Profile"
-                                            className="w-full h-full rounded-lg object-cover border-2 border-gray-300 dark:border-gray-600"
-                                        />
-                                    </div>
-                                ) : (
-                                    <div className="w-[250px] h-[250px] rounded-lg bg-gray-200 dark:bg-gray-700 flex items-center justify-center border-2 border-gray-300 dark:border-gray-600 shrink-0">
-                                        <svg className="w-16 h-16 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                                        </svg>
-                                    </div>
-                                )}
-                                <div className="flex-1">
-                                    <input
-                                        type="file"
-                                        accept="image/*"
-                                        onChange={handleProfileImageUpload}
-                                        disabled={isUploadingLogo}
-                                        className="block w-full text-sm text-gray-500 dark:text-gray-400
-                                            file:mr-4 file:py-2 file:px-4
-                                            file:rounded-md file:border-0
-                                            file:text-sm file:font-semibold
-                                            file:bg-blue-50 file:text-blue-700
-                                            hover:file:bg-blue-100
-                                            dark:file:bg-blue-900/20 dark:file:text-blue-400
-                                            dark:hover:file:bg-blue-900/30
-                                            disabled:opacity-50 disabled:cursor-not-allowed"
-                                    />
-                                    <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                                        Upload a profile image (Max 5MB). Image dimensions must be greater than 250px (width or height). Supported formats: JPG, PNG, GIF
-                                    </p>
-                                    {isUploadingLogo && (
-                                        <p className="mt-2 text-sm text-blue-600 dark:text-blue-400">
-                                            Uploading image...
-                                        </p>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
 
                         <form onSubmit={handleShelterProfileUpdate} className="space-y-4">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

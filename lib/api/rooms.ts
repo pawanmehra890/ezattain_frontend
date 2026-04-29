@@ -266,6 +266,21 @@ export async function createRoomWithBeds(
 /**
  * Update bed status
  */
+export async function updateRoomStatus(roomId: string, status: 'out of order' | 'vacant'): Promise<ApiResponse<any>> {
+  try {
+    const response = await axiosInstance.patch<{ statusCode?: number; message?: string; error?: string; data?: any }>(
+      getApiUrl(`${API_CONFIG.ENDPOINTS.ROOMS.BASE}/${roomId}/room-status`),
+      { status },
+    );
+    if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+      return { data: response.data.data, message: response.data.message };
+    }
+    return { error: response.data.error || response.data.message || 'Failed to update room status' };
+  } catch (error) {
+    return { error: extractApiErrorMessage(error, 'Failed to update room status') };
+  }
+}
+
 export async function updateBedStatus(
   roomId: string,
   bedData: UpdateBedStatusRequest
