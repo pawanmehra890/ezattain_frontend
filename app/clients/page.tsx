@@ -8,7 +8,7 @@ import Modal from '@/components/Modal';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
-import { formatFullDateTimeInTimezone, formatFilenameTimestamp, getTodayISOInTimezone } from '@/lib/utils/timezone';
+import { formatFullDateTimeInTimezone, formatFilenameTimestamp, getTodayISOInTimezone, formatDateInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import { getShelterProfile } from '@/lib/api/profile';
 import { Upload, Plus, Search, X, RefreshCw, FileDown, Loader2, ClipboardList, Ticket, Pencil, Trash2, Download, Check } from 'lucide-react';
@@ -1875,7 +1875,7 @@ export default function ClientsPage() {
                       : passList.filter((p) => !p.isExpired);
                 const shelterName = (p: PassRecord) =>
                   typeof p.shelterId === 'object' && p.shelterId?.name ? p.shelterId.name : typeof p.shelterId === 'string' ? p.shelterId : '—';
-                const formatPassDate = (iso: string) => (iso ? moment(iso).format('MM/DD/YYYY') : '—');
+                const formatPassDate = (iso: string) => (iso ? formatDateInTimezone(iso, timezone) : '—');
                 if (filtered.length === 0) {
                   return (
                     <p className="text-sm text-gray-500 dark:text-gray-400 py-4">

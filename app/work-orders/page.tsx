@@ -9,7 +9,7 @@ import ConfirmationModal from '@/components/ConfirmationModal';
 import Pagination from '@/components/Pagination';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
-import { formatDateTimeMMDDYYYYHHmmInTimezone } from '@/lib/utils/timezone';
+import { formatDateTimeMMDDYYYYHHmmInTimezone, formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateTimeLocalInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import {
     getWorkOrders,
@@ -535,10 +535,10 @@ export default function WorkOrdersPage() {
             priorityLevel: workOrder.priorityLevel,
             status: workOrder.status || 'pending',
             workCompletedBy: workOrder.workCompletedBy || '',
-            completedDate: workOrder.completedDate ? moment(workOrder.completedDate).format('YYYY-MM-DDTHH:mm') : '',
+            completedDate: workOrder.completedDate ? formatDateTimeLocalInTimezone(workOrder.completedDate, timezone) : '',
             completedWorkInspected: workOrder.completedWorkInspected || false,
             completedWorkInspectedDate: workOrder.completedWorkInspectedDate
-                ? moment(workOrder.completedWorkInspectedDate).format('YYYY-MM-DDTHH:mm')
+                ? formatDateTimeLocalInTimezone(workOrder.completedWorkInspectedDate, timezone)
                 : '',
             description: workOrder.description || '',
         });
@@ -554,10 +554,10 @@ export default function WorkOrdersPage() {
             bedNo: workOrder.bedNo || '',
             status: workOrder.status || 'pending',
             workCompletedBy: workOrder.workCompletedBy || '',
-            completedDate: workOrder.completedDate ? moment(workOrder.completedDate).format('YYYY-MM-DDTHH:mm') : '',
+            completedDate: workOrder.completedDate ? formatDateTimeLocalInTimezone(workOrder.completedDate, timezone) : '',
             completedWorkInspected: workOrder.completedWorkInspected || false,
             completedWorkInspectedDate: workOrder.completedWorkInspectedDate
-                ? moment(workOrder.completedWorkInspectedDate).format('YYYY-MM-DDTHH:mm')
+                ? formatDateTimeLocalInTimezone(workOrder.completedWorkInspectedDate, timezone)
                 : '',
             description: workOrder.description || '',
         });
@@ -878,7 +878,7 @@ export default function WorkOrdersPage() {
             doc.text(`Total Records: ${allWorkOrdersForPDF.length}`, pageWidth - rightMargin - doc.getTextWidth(`Total Records: ${allWorkOrdersForPDF.length}`), yPos);
             yPos += 5;
 
-            const generatedText = `Generated: ${moment().format('MM/DD/YYYY HH:mm:ss')}`;
+            const generatedText = `Generated: ${formatFullDateTimeInTimezone(new Date(), timezone)}`;
             const generatedTextWidth = doc.getTextWidth(generatedText);
             doc.text(generatedText, pageWidth - rightMargin - generatedTextWidth, yPos);
             yPos += 5;
@@ -976,7 +976,7 @@ export default function WorkOrdersPage() {
             });
 
             // Save PDF
-            const fileName = `work-orders-report-${moment().format('YYYY-MM-DD-HHmmss')}.pdf`;
+            const fileName = `work-orders-report-${formatFilenameTimestamp(new Date(), timezone)}.pdf`;
             doc.save(fileName);
 
             toast.success(`PDF exported successfully! (${allWorkOrdersForPDF.length} records)`, { id: 'pdf-export' });
@@ -1517,7 +1517,7 @@ export default function WorkOrdersPage() {
                                     ...editFormData,
                                     status: newStatus,
                                     completedDate: newStatus === 'completed'
-                                        ? moment().format('YYYY-MM-DDTHH:mm')
+                                        ? formatDateTimeLocalInTimezone(new Date(), timezone)
                                         : editFormData.completedDate,
                                 });
                             }}

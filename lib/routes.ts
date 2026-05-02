@@ -30,6 +30,7 @@ export const routes = {
     occupancyReport: '/reports/occupancy',
     bedsReport: '/reports/occupancy/bedreports',
     clientsReport: '/reports/occupancy/clientreport',
+    dailyReport: '/reports/daily',
     attendance: '/attendance',
     attendanceReport: '/attendance/report',
     leaveManagement: '/attendance/leave-management',
@@ -349,6 +350,12 @@ export const navigationItems: NavItem[] = [
         icon: 'bar-chart',
         roles: ['admin', 'shelter', 'staff', 'team_member'],
         children: [
+            {
+                label: 'Daily Report',
+                path: routes.dailyReport,
+                icon: 'calendar-days',
+                roles: ['admin', 'shelter', 'staff', 'team_member'],
+            },
             {
                 label: 'Occupancy Report',
                 path: routes.occupancyReport,

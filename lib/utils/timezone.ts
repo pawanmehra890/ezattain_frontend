@@ -351,3 +351,113 @@ export function toLocaleStringInTimezone(
     return '-';
   }
 }
+
+/**
+ * Format as "YYYY-MM-DDTHH:mm" in the given timezone.
+ * Used for <input type="datetime-local"> default/prefill values so the
+ * shown wall-clock time matches the user's profile timezone, not browser OS time.
+ */
+export function formatDateTimeLocalInTimezone(
+  date: Date | string | undefined | null,
+  timezone: string = DEFAULT_TIMEZONE,
+): string {
+  if (!date) return '';
+  try {
+    const d = typeof date === 'string' ? new Date(date) : date;
+    if (isNaN(d.getTime())) return '';
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hour12: false,
+    }).formatToParts(d);
+    const g = (t: string) => parts.find((p) => p.type === t)?.value ?? '00';
+    const h = g('hour') === '24' ? '00' : g('hour');
+    return `${g('year')}-${g('month')}-${g('day')}T${h}:${g('minute')}`;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Shared timezone-aware arrive-time parser for attendance/clock-list pages.
+ *
+ * Returns { date: string, time: string } formatted in the user's profile timezone.
+ *
+ * Strategy:
+ *  1. arriveTime is a numeric epoch ms (UTC) → convert via Intl to profile tz.
+ *  2. arriveTimeStr is an ISO string with tz offset → parse as UTC, convert to profile tz.
+ *  3. arriveTimeStr is "YYYY-MM-DD HH:mm:ss" wall-clock (old records) → treat as already local.
+ */
+export function parseArriveTimeInTimezone(
+  arriveTimeStr: string | undefined,
+  arriveTimeRaw: string | number | undefined,
+  timezone: string = DEFAULT_TIMEZONE,
+): { date: string; time: string } {
+  // Case 1: numeric epoch ms
+  const epochNum =
+    typeof arriveTimeRaw === 'number'
+      ? arriveTimeRaw
+      : typeof arriveTimeRaw === 'string' && /^\d{10,13}$/.test(arriveTimeRaw.trim())
+        ? Number(arriveTimeRaw)
+        : null;
+
+  if (epochNum !== null && !isNaN(epochNum)) {
+    const d = new Date(epochNum);
+    if (!isNaN(d.getTime())) {
+      try {
+        const parts = new Intl.DateTimeFormat('en-US', {
+          timeZone: timezone,
+          year: 'numeric', month: '2-digit', day: '2-digit',
+          hour: '2-digit', minute: '2-digit', second: '2-digit',
+          hour12: false,
+        }).formatToParts(d);
+        const g = (t: string) => parts.find((p) => p.type === t)?.value ?? '00';
+        const h = g('hour') === '24' ? '00' : g('hour');
+        return {
+          date: `${g('month')}-${g('day')}-${g('year')}`,
+          time: `${h}:${g('minute')}:${g('second')}`,
+        };
+      } catch { /* fall through */ }
+    }
+  }
+
+  // Case 2 / 3: fall back to arriveTimeStr
+  const timeStr =
+    arriveTimeStr || (typeof arriveTimeRaw === 'string' ? arriveTimeRaw : '') || '';
+  if (!timeStr) return { date: '-', time: '-' };
+
+  // Case 2: ISO string with timezone info
+  if (timeStr.includes('T')) {
+    try {
+      const d = new Date(timeStr);
+      if (!isNaN(d.getTime())) {
+        const parts = new Intl.DateTimeFormat('en-US', {
+          timeZone: timezone,
+          year: 'numeric', month: '2-digit', day: '2-digit',
+          hour: '2-digit', minute: '2-digit', second: '2-digit',
+          hour12: false,
+        }).formatToParts(d);
+        const g = (t: string) => parts.find((p) => p.type === t)?.value ?? '00';
+        const h = g('hour') === '24' ? '00' : g('hour');
+        return {
+          date: `${g('month')}-${g('day')}-${g('year')}`,
+          time: `${h}:${g('minute')}:${g('second')}`,
+        };
+      }
+    } catch { /* fall through */ }
+  }
+
+  // Case 3: "YYYY-MM-DD HH:mm:ss" wall-clock string (legacy records stored in local time)
+  if (timeStr.includes(' ') && timeStr.includes(':')) {
+    const parts = timeStr.split(' ');
+    const datePart = parts[0] || '-';
+    const timePart = parts[1] || '-';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
+      const [y, m, d] = datePart.split('-');
+      return { date: `${m}-${d}-${y}`, time: timePart };
+    }
+    return { date: datePart, time: timePart };
+  }
+
+  return { date: timeStr, time: '-' };
+}

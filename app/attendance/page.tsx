@@ -18,7 +18,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
-import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateTimeInTimezone, formatDateInTimezone, getTodayInTimezone } from '@/lib/utils/timezone';
+import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateTimeInTimezone, formatDateInTimezone, getTodayInTimezone, parseArriveTimeInTimezone } from '@/lib/utils/timezone';
 import { formatPhoneNumber } from '@/lib/utils/phone';
 
 export default function AttendancePage() {
@@ -614,27 +614,8 @@ export default function AttendancePage() {
     return moment(date).format('MM-DD-YYYY');
   };
 
-  const parseArriveTime = (arriveTimeStr: string | undefined, arriveTime: string | undefined) => {
-    const timeStr = arriveTimeStr || arriveTime || '';
-    if (!timeStr) {
-      return { date: '-', time: '-' };
-    }
-
-    // Check if it contains time (has space and time format)
-    if (timeStr.includes(' ') && timeStr.includes(':')) {
-      const parts = timeStr.split(' ');
-      return {
-        date: parts[0] || '-',
-        time: parts[1] || '-'
-      };
-    }
-
-    // Only date, no time
-    return {
-      date: timeStr,
-      time: '-'
-    };
-  };
+  const parseArriveTime = (arriveTimeStr: string | undefined, arriveTime: string | undefined) =>
+    parseArriveTimeInTimezone(arriveTimeStr, arriveTime, timezone);
 
   const totalPages = Math.ceil(totalRecords / pageSize);
 

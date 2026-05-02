@@ -491,26 +491,82 @@ export default function ClockListPage() {
         }
     };
 
-    const parseArriveTime = (arriveTimeStr: string | undefined, arriveTime: string | undefined) => {
-        const timeStr = arriveTimeStr || arriveTime || '';
-        if (!timeStr) {
-            return { date: '-', time: '-' };
+    /**
+     * Parse arrive time and return { date, time } strings formatted in the user's profile timezone.
+     *
+     * Strategy:
+     *  1. If arriveTime is a numeric epoch ms (UTC ground-truth) → convert via Intl to profile tz.
+     *  2. Else if arriveTimeStr looks like "YYYY-MM-DD HH:mm:ss" (wall-clock, no tz info) →
+     *     treat it as already being in the profile timezone (backward-compat for old records).
+     *  3. Else if arriveTimeStr is an ISO string with tz offset → parse as UTC, convert to profile tz.
+     */
+    const parseArriveTime = (arriveTimeStr: string | undefined, arriveTimeRaw: string | number | undefined): { date: string; time: string } => {
+        // Case 1: numeric epoch ms — the most reliable path for new records
+        const epochNum = typeof arriveTimeRaw === 'number'
+            ? arriveTimeRaw
+            : typeof arriveTimeRaw === 'string' && /^\d{10,13}$/.test(arriveTimeRaw.trim())
+                ? Number(arriveTimeRaw)
+                : null;
+
+        if (epochNum !== null && !isNaN(epochNum)) {
+            const d = new Date(epochNum);
+            if (!isNaN(d.getTime())) {
+                try {
+                    const parts = new Intl.DateTimeFormat('en-US', {
+                        timeZone: timezone,
+                        year: 'numeric', month: '2-digit', day: '2-digit',
+                        hour: '2-digit', minute: '2-digit', second: '2-digit',
+                        hour12: false,
+                    }).formatToParts(d);
+                    const g = (t: string) => parts.find((p) => p.type === t)?.value ?? '00';
+                    const h = g('hour') === '24' ? '00' : g('hour');
+                    return {
+                        date: `${g('month')}-${g('day')}-${g('year')}`,
+                        time: `${h}:${g('minute')}:${g('second')}`,
+                    };
+                } catch { /* fall through */ }
+            }
         }
 
-        // Check if it contains time (has space and time format)
+        // Case 2 / 3: fall back to arriveTimeStr
+        const timeStr = arriveTimeStr || (typeof arriveTimeRaw === 'string' ? arriveTimeRaw : '') || '';
+        if (!timeStr) return { date: '-', time: '-' };
+
+        // Case 3: ISO string with timezone info (has 'T' and 'Z'/'+'/'-')
+        if (timeStr.includes('T')) {
+            try {
+                const d = new Date(timeStr);
+                if (!isNaN(d.getTime())) {
+                    const parts = new Intl.DateTimeFormat('en-US', {
+                        timeZone: timezone,
+                        year: 'numeric', month: '2-digit', day: '2-digit',
+                        hour: '2-digit', minute: '2-digit', second: '2-digit',
+                        hour12: false,
+                    }).formatToParts(d);
+                    const g = (t: string) => parts.find((p) => p.type === t)?.value ?? '00';
+                    const h = g('hour') === '24' ? '00' : g('hour');
+                    return {
+                        date: `${g('month')}-${g('day')}-${g('year')}`,
+                        time: `${h}:${g('minute')}:${g('second')}`,
+                    };
+                }
+            } catch { /* fall through */ }
+        }
+
+        // Case 2: "YYYY-MM-DD HH:mm:ss" wall-clock string (old records stored in local time already)
         if (timeStr.includes(' ') && timeStr.includes(':')) {
             const parts = timeStr.split(' ');
-            return {
-                date: parts[0] || '-',
-                time: parts[1] || '-'
-            };
+            const datePart = parts[0] || '-';
+            const timePart = parts[1] || '-';
+            // Re-format date from YYYY-MM-DD → MM-DD-YYYY for display consistency
+            if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
+                const [y, m, d] = datePart.split('-');
+                return { date: `${m}-${d}-${y}`, time: timePart };
+            }
+            return { date: datePart, time: timePart };
         }
 
-        // Only date, no time
-        return {
-            date: timeStr,
-            time: '-'
-        };
+        return { date: timeStr, time: '-' };
     };
 
     const totalPages = Math.ceil(totalRecords / pageSize);
@@ -581,11 +637,17 @@ export default function ClockListPage() {
     const handleOpenAddPunchModal = () => {
         setIsAddPunchModalOpen(true);
         fetchPunchRooms();
+        // Default date/time to "now" in the user's profile timezone, not browser OS time
         const now = new Date();
-        setPunchAttendanceDate(formatPunchDate(now));
-        const hours = String(now.getHours()).padStart(2, '0');
-        const minutes = String(now.getMinutes()).padStart(2, '0');
-        setPunchAttendanceTime(`${hours}:${minutes}`);
+        const tzParts = new Intl.DateTimeFormat('en-US', {
+            timeZone: timezone,
+            year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit', hour12: false,
+        }).formatToParts(now);
+        const gp = (t: string) => tzParts.find((p) => p.type === t)?.value ?? '00';
+        setPunchAttendanceDate(`${gp('year')}-${gp('month')}-${gp('day')}`);
+        const h = gp('hour') === '24' ? '00' : gp('hour');
+        setPunchAttendanceTime(`${h}:${gp('minute')}`);
     };
 
     // Close Add Manual Punch Modal
@@ -688,11 +750,34 @@ export default function ClockListPage() {
 
         setIsSubmittingPunch(true);
         try {
-            // Build ISO string with browser's real timezone offset so backend
-            // can reconstruct the local wall-clock time for any timezone
+            // Compute UTC offset in minutes from the user's PROFILE timezone (IANA),
+            // not the browser OS timezone, so arriveTimeStr is stored in the correct local time.
+            const getProfileTzOffsetMinutes = (tz: string): number => {
+                try {
+                    const now = new Date();
+                    const parts = new Intl.DateTimeFormat('en-US', {
+                        timeZone: tz,
+                        year: 'numeric', month: '2-digit', day: '2-digit',
+                        hour: '2-digit', minute: '2-digit', second: '2-digit',
+                        hour12: false,
+                    }).formatToParts(now);
+                    const g = (type: string) => parts.find((p) => p.type === type)?.value ?? '0';
+                    const localMs = Date.UTC(
+                        parseInt(g('year')), parseInt(g('month')) - 1, parseInt(g('day')),
+                        parseInt(g('hour') === '24' ? '0' : g('hour')), parseInt(g('minute')), parseInt(g('second'))
+                    );
+                    return Math.round((localMs - now.getTime()) / 60000);
+                } catch {
+                    return -new Date().getTimezoneOffset();
+                }
+            };
+            const tzOffsetMinutes = getProfileTzOffsetMinutes(timezone);
+
+            // Build a UTC ISO string by treating the entered date+time as being in the
+            // user's PROFILE timezone, then converting to UTC.
             const buildLocalISO = (date: string, time: string): string => {
-                const offsetMin = new Date().getTimezoneOffset(); // minutes behind UTC (negative = ahead)
-                const sign = offsetMin <= 0 ? '+' : '-';
+                const offsetMin = tzOffsetMinutes;
+                const sign = offsetMin >= 0 ? '+' : '-';
                 const absMin = Math.abs(offsetMin);
                 const hh = String(Math.floor(absMin / 60)).padStart(2, '0');
                 const mm = String(absMin % 60).padStart(2, '0');
@@ -701,8 +786,6 @@ export default function ClockListPage() {
             const attendanceDateTime = punchAttendanceDate && punchAttendanceTime
                 ? buildLocalISO(punchAttendanceDate, punchAttendanceTime)
                 : new Date().toISOString();
-            // Send offset so backend stores arriveTimeStr in local time, not UTC
-            const tzOffsetMinutes = -new Date().getTimezoneOffset(); // positive = ahead of UTC
 
             const response = actionType === 'check-in'
                 ? await checkIn({
@@ -933,7 +1016,7 @@ export default function ClockListPage() {
                     machineType === 'check in' || machineType === 'check out') ? dateTime.time : '-';
 
                 const formattedDate = displayDate && displayDate !== '-'
-                    ? moment(displayDate).format('MM/DD/YYYY')
+                    ? moment(displayDate, ['MM-DD-YYYY', 'YYYY-MM-DD']).format('MM/DD/YYYY')
                     : '-';
 
                 const clientName = record.staffName || record.staffNumber || '-';

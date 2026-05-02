@@ -826,7 +826,7 @@ export default function MachinesPage() {
                                                 {device.createdAt ? formatDateMDY(device.createdAt, timezone) : '-'}
                                             </td>
                                             <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                {device.updatedAt ? formatDateMDY(device.updatedAt) : '-'}
+                                                {device.updatedAt ? formatDateMDY(device.updatedAt, timezone) : '-'}
                                             </td>
                                             <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
                                                 <div className="flex flex-row items-start gap-2">

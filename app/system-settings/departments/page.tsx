@@ -3,11 +3,14 @@
 import React, { useState, useEffect } from 'react';
 import { getDepartments, syncDepartments, type Department, type GetDepartmentsParams } from '@/lib/api/departments';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTimezone } from '@/hooks/useTimezone';
+import { formatDateInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import toast from 'react-hot-toast';
 
 export default function DepartmentsPage() {
     const { user } = useAuth();
+    const timezone = useTimezone();
     const permissions = getPermissions(user);
     const [departments, setDepartments] = useState<Department[]>([]);
     const [isLoading, setIsLoading] = useState(false);
@@ -136,7 +139,7 @@ export default function DepartmentsPage() {
                             if (!raw) return <span className="text-gray-400 italic text-xs">N/A</span>;
                             // Format "YYYY-MM-DD HH:mm:ss" → "MM/DD/YYYY"
                             const d = new Date(raw);
-                            return isNaN(d.getTime()) ? raw : d.toLocaleDateString('en-US');
+                            return isNaN(d.getTime()) ? raw : formatDateInTimezone(d, timezone);
                         })()}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
