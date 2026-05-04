@@ -358,7 +358,7 @@ export default function DailyReportPage() {
                         {isFetching ? 'Loading…' : 'Generate Report'}
                     </button>
 
-                    {/* Export PDF */}
+                    {/* Generate Report */}
                     {hasFetched && (
                         <button
                             onClick={handleExportPDF}
@@ -366,7 +366,7 @@ export default function DailyReportPage() {
                             className="inline-flex items-center gap-2 px-5 py-2 bg-green-600 hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors text-sm"
                         >
                             <FileDown className="w-4 h-4" />
-                            {isExportingPDF ? 'Exporting…' : 'Export PDF'}
+                            {isExportingPDF ? 'Generating…' : 'Generate Report'}
                         </button>
                     )}
                 </div>
@@ -503,7 +503,7 @@ export default function DailyReportPage() {
                                         </table>
                                         {s.total > s.records.length && (
                                             <p className="px-5 py-2 text-xs text-gray-500 dark:text-gray-400 border-t border-gray-200 dark:border-gray-700">
-                                                Showing {s.records.length} of {s.total} records. Export PDF to see all.
+                                                Showing {s.records.length} of {s.total} records. Generate Report to see all.
                                             </p>
                                         )}
                                     </div>

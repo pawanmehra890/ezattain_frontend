@@ -8,10 +8,10 @@ import Modal from '@/components/Modal';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
-import { formatFullDateTimeInTimezone, formatFilenameTimestamp, getTodayISOInTimezone, formatDateInTimezone } from '@/lib/utils/timezone';
+import { formatFullDateTimeInTimezone, formatFilenameTimestamp, getTodayISOInTimezone, formatDateInTimezone, formatTimeInTimezone, formatDateTimeInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import { getShelterProfile } from '@/lib/api/profile';
-import { Upload, Plus, Search, X, RefreshCw, FileDown, Loader2, ClipboardList, Ticket, Pencil, Trash2, Download, Check } from 'lucide-react';
+import { Upload, Plus, Search, X, RefreshCw, FileDown, Loader2, ClipboardList, Ticket, Pencil, Trash2, Download, FileText, Check } from 'lucide-react';
 import {
   getAllClients,
   addEmployee,
@@ -198,7 +198,7 @@ export default function ClientsPage() {
   const [isSyncing, setIsSyncing] = useState(false);
   // Enroll ID lookup state: null = not checked, 'checking' = loading, 'available' = not found (OK to use), 'taken' = already exists
   const [enrollIdStatus, setEnrollIdStatus] = useState<null | 'checking' | 'available' | 'taken'>(null);
-  const today = new Date().toISOString().split('T')[0];
+  const today = getTodayISOInTimezone(timezone);
   const [passFormData, setPassFormData] = useState({
     startDate: today,
     startTime: '09:00',
@@ -346,7 +346,7 @@ export default function ClientsPage() {
           bedNumber: client.bedNumber,
           bed: client.bed || (client.bedNumber ? { bedNumber: client.bedNumber } : undefined),
           machineId: client.assignMachine || client.machineId,
-          checkInDate: client.checkInDate || new Date().toISOString().split('T')[0],
+          checkInDate: client.checkInDate || getTodayISOInTimezone(timezone),
           status: normalizeStatus(client.status),
           passes: [],
           // Extended employee fields
@@ -571,7 +571,7 @@ export default function ClientsPage() {
   const handleOpenPassModal = (client: Client) => {
     setSelectedClientForPass(client);
     setPassListFilter('all');
-    const t = new Date().toISOString().split('T')[0];
+    const t = getTodayISOInTimezone(timezone);
     setPassFormData({
       startDate: t,
       startTime: '09:00',
@@ -584,7 +584,7 @@ export default function ClientsPage() {
   const handleClosePassModal = () => {
     setIsPassModalOpen(false);
     setSelectedClientForPass(null);
-    const t = new Date().toISOString().split('T')[0];
+    const t = getTodayISOInTimezone(timezone);
     setPassFormData({ startDate: t, startTime: '09:00', endDate: t, endTime: '10:00' });
   };
 
@@ -930,22 +930,11 @@ export default function ClientsPage() {
         limit: 10000,
         ...(searchQuery && searchQuery.trim() !== '' && { search: searchQuery.trim() }),
         ...(selectedShelterId && { shelterId: selectedShelterId }),
+        ...(sortBy && { sortBy }),
+        ...(sortOrder && { sortOrder }),
       };
       const pdfResponse = await getAllClients(pdfParams);
-      const allClientsForPDF = (Array.isArray(pdfResponse.data) ? pdfResponse.data : [])
-        .sort((a: any, b: any) => {
-          const roomA = a.bed?.roomNumber || '';
-          const roomB = b.bed?.roomNumber || '';
-          const bedA = a.bed?.bedNumber || a.bedNumber || '';
-          const bedB = b.bed?.bedNumber || b.bedNumber || '';
-          const hasA = roomA && bedA;
-          const hasB = roomB && bedB;
-          if (!hasA && !hasB) return 0;
-          if (!hasA) return 1;
-          if (!hasB) return -1;
-          const roomCmp = String(roomA).localeCompare(String(roomB), undefined, { numeric: true });
-          return roomCmp !== 0 ? roomCmp : String(bedA).localeCompare(String(bedB), undefined, { numeric: true });
-        });
+      const allClientsForPDF = (Array.isArray(pdfResponse.data) ? pdfResponse.data : []);
 
       if (allClientsForPDF.length === 0) {
         toast.error('No clients to export', { id: 'pdf-export' });
@@ -1297,7 +1286,7 @@ export default function ClientsPage() {
               Search
             </button>
             <button
-              onClick={() => { setSearchQuery(''); setSelectedShelterId(''); }}
+              onClick={handleResetSearch}
               className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <RefreshCw className="w-5 h-5" />
@@ -1310,7 +1299,7 @@ export default function ClientsPage() {
               title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
             >
               <FileDown className="w-5 h-5" />
-              {isExportingPDF ? 'Exporting...' : 'Export PDF'}
+              {isExportingPDF ? 'Generating…' : 'Generate Report'}
             </button>
           </div>
         </div>
@@ -1876,6 +1865,9 @@ export default function ClientsPage() {
                 const shelterName = (p: PassRecord) =>
                   typeof p.shelterId === 'object' && p.shelterId?.name ? p.shelterId.name : typeof p.shelterId === 'string' ? p.shelterId : '—';
                 const formatPassDate = (iso: string) => (iso ? formatDateInTimezone(iso, timezone) : '—');
+                // startDate/endDate are full UTC ISO datetimes — convert directly to display timezone
+                const formatPassDateTime = (isoDate: string): string =>
+                  isoDate ? formatDateTimeInTimezone(isoDate, timezone) : '—';
                 if (filtered.length === 0) {
                   return (
                     <p className="text-sm text-gray-500 dark:text-gray-400 py-4">
@@ -1903,8 +1895,8 @@ export default function ClientsPage() {
                             {user?.role === 'admin' && (
                               <td className="px-3 py-2 text-gray-900 dark:text-white">{shelterName(p)}</td>
                             )}
-                            <td className="px-3 py-2 text-gray-600 dark:text-gray-300">{formatPassDate(p.startDate)} {p.startTime || ''}</td>
-                            <td className="px-3 py-2 text-gray-600 dark:text-gray-300">{formatPassDate(p.endDate)} {p.endTime || ''}</td>
+                            <td className="px-3 py-2 text-gray-600 dark:text-gray-300">{formatPassDateTime(p.startDate)}</td>
+                            <td className="px-3 py-2 text-gray-600 dark:text-gray-300">{formatPassDateTime(p.endDate)}</td>
                             <td className="px-3 py-2 text-gray-600 dark:text-gray-300">{p.createdAt ? formatPassDate(p.createdAt) : '—'}</td>
                             <td className="px-3 py-2">
                               <span

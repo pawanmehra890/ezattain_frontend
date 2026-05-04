@@ -638,12 +638,25 @@ export default function MachinesPage() {
 
     return (
         <div>
-            <div className="mb-6">
-                <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Devices</h1>
-                <p className="text-gray-600 dark:text-gray-400">Manage devices and their assignments</p>
+            <div className="flex justify-between items-center mb-6">
+                <div>
+                    <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Devices</h1>
+                    <p className="text-gray-600 dark:text-gray-400 mt-1">Manage devices and their assignments</p>
+                </div>
+                {permissions.canAddDevice && (
+                    <button
+                        onClick={handleOpenModal}
+                        className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
+                    >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                        </svg>
+                        Add Device
+                    </button>
+                )}
             </div>
 
-            {/* Shelter Filter */}
+            {/* Shelter Filter / Actions — shown to all for Generate Report; facility dropdown + Reset only for admin */}
             <div className="mb-6 bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
                 <div className="flex flex-row gap-4 items-end justify-between">
                     {user?.role === 'admin' && (
@@ -665,17 +678,18 @@ export default function MachinesPage() {
                             </select>
                         </div>
                     )}
-                    {/* Filter Actions */}
-                    <div className="flex gap-3 mt-4 items-center justify-end">
-                        <button
-                            onClick={() => { setSelectedShelterId(''); setCurrentPage(1); }}
-                            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                            </svg>
-                            Reset
-                        </button>
+                    <div className="flex gap-3 items-center justify-end">
+                        {user?.role === 'admin' && (
+                            <button
+                                onClick={() => { setSelectedShelterId(''); setCurrentPage(1); }}
+                                className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                            >
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                </svg>
+                                Reset
+                            </button>
+                        )}
                         <button
                             onClick={exportPDF}
                             disabled={isExportingPDF || totalDevices === 0}
@@ -684,7 +698,7 @@ export default function MachinesPage() {
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                             </svg>
-                            {isExportingPDF ? 'Exporting...' : 'Export PDF'}
+                            {isExportingPDF ? 'Generating…' : 'Generate Report'}
                         </button>
                     </div>
                 </div>
@@ -714,17 +728,6 @@ export default function MachinesPage() {
                                 <option value={250}>250</option>
                             </select>
                             <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">per page</span>
-                            {permissions.canAddDevice && (
-                                <button
-                                    onClick={handleOpenModal}
-                                    className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
-                                >
-                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                                    </svg>
-                                    Add Device
-                                </button>
-                            )}
                         </div>
                     </div>
                 </div>

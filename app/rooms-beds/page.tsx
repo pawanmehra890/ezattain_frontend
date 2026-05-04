@@ -170,9 +170,17 @@ export default function RoomsBedsPage() {
         setTotalRooms(fetchedRooms.length);
 
         // Flatten all rooms → beds, then paginate client-side
+        // Also filter beds client-side to match status filter exactly
         const flatBeds = fetchedRooms.flatMap((room) =>
           room.beds.map((bed) => ({ room, bed }))
-        );
+        ).filter(({ bed }) => {
+          if (!filterStatus) return true;
+          const bedStatus = bed.status || (bed.isActive ? 'vacant' : 'out of order');
+          if (filterStatus === 'Vacant') return bedStatus === 'vacant';
+          if (filterStatus === 'Out of Order') return bedStatus === 'out of order';
+          if (filterStatus === 'Occupied') return bedStatus === 'occupied';
+          return true;
+        });
         setAllBedRows(flatBeds);
         setTotalBeds(flatBeds.length);
         setTotalPages(Math.ceil(flatBeds.length / pageSize) || 1);
@@ -773,6 +781,8 @@ export default function RoomsBedsPage() {
       if (filterStatus === 'Vacant') pdfFilters.status = 'vacant';
       else if (filterStatus === 'Out of Order') pdfFilters.status = 'out of order';
       else if (filterStatus === 'Occupied') pdfFilters.status = 'occupied';
+      if (sortBy) pdfFilters.sortBy = sortBy;
+      if (sortOrder) pdfFilters.sortOrder = sortOrder;
 
       const allDataResponse = await getRooms(pdfFilters);
       const allRoomsData = allDataResponse.data?.data ?? [];
@@ -996,9 +1006,50 @@ export default function RoomsBedsPage() {
 
   return (
     <div>
-      <div className="mb-6">
-        <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Rooms & Beds</h1>
-        <p className="text-gray-600 dark:text-gray-400">Manage room and bed assignments</p>
+      <div className="flex justify-between items-start mb-6">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Rooms & Beds</h1>
+          <p className="text-gray-600 dark:text-gray-400 mt-1">Manage room and bed assignments</p>
+        </div>
+        <div className="flex flex-col items-end gap-3">
+          <div className="flex gap-3">
+          <button
+            onClick={() => router.push('/rooms-beds/complete-view')}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-md transition-colors cursor-pointer"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+            </svg>
+            Room History
+          </button>
+          {permissions.canAddRoom && (
+            <button
+              onClick={handleOpenModal}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+              Add Room
+            </button>
+          )}
+          </div>
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-1.5">
+              <div className="w-3 h-3 border-2 border-red-500 bg-red-50 dark:bg-red-900/20"></div>
+              <span className="text-xs text-gray-600 dark:text-gray-400">Occupied</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <div className="w-3 h-3 border-2 border-green-500 bg-green-50 dark:bg-green-900/20"></div>
+              <span className="text-xs text-gray-600 dark:text-gray-400">Vacant</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <div className="w-3 h-3 border-2 border-blue-500 bg-blue-50 dark:bg-blue-900/20"></div>
+              <span className="text-xs text-gray-600 dark:text-gray-400">Out of Order</span>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Filters Section */}
@@ -1058,7 +1109,7 @@ export default function RoomsBedsPage() {
         </div>
 
         {/* Filter Actions */}
-        <div className="flex gap-3 mt-4 items-center flex-wrap">
+        <div className="flex gap-3 mt-4 items-center justify-end flex-wrap">
           <button
             onClick={handleReset}
             className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
@@ -1086,75 +1137,8 @@ export default function RoomsBedsPage() {
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
-            {isExportingPDF ? 'Exporting...' : 'Export PDF'}
+            {isExportingPDF ? 'Generating…' : 'Generate Report'}
           </button>
-        </div>
-      </div>
-
-      <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2">
-            <div className="w-4 h-4 border-2 border-red-500 bg-red-50 dark:bg-red-900/20"></div>
-            <span className="text-sm text-gray-600 dark:text-gray-400">Occupied</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-4 h-4 border-2 border-green-500 bg-green-50 dark:bg-green-900/20"></div>
-            <span className="text-sm text-gray-600 dark:text-gray-400">Vacant</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-4 h-4 border-2 border-blue-500 bg-blue-50 dark:bg-blue-900/20"></div>
-            <span className="text-sm text-gray-600 dark:text-gray-400">Out of Order</span>
-          </div>
-        </div>
-        <div className="flex gap-3">
-          <button
-            onClick={() => router.push('/rooms-beds/complete-view')}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-md transition-colors cursor-pointer"
-          >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-              />
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
-              />
-            </svg>
-            Room History
-
-          </button>
-          {/* {permissions.canManageRooms && (
-            <button
-              onClick={() => setIsUploadModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors cursor-pointer"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
-                />
-              </svg>
-              Upload Beds
-            </button>
-          )} */}
-          {permissions.canAddRoom && (
-            <button
-              onClick={handleOpenModal}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-              </svg>
-              Add Room
-            </button>
-          )}
         </div>
       </div>
 
@@ -1291,7 +1275,7 @@ export default function RoomsBedsPage() {
                                           title="Mark Room Out of Order"
                                         >
                                           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
                                           </svg>
                                         </button>
                                       );
@@ -1309,13 +1293,7 @@ export default function RoomsBedsPage() {
                                             strokeLinecap="round"
                                             strokeLinejoin="round"
                                             strokeWidth={2}
-                                            d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"
-                                          />
-                                          <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth={2}
-                                            d="M6 6l12 12M6 18L18 6"
+                                            d="M13 7a4 4 0 11-8 0 4 4 0 018 0zM9 14a6 6 0 00-6 6v1h12v-1a6 6 0 00-6-6zM21 12H15"
                                           />
                                         </svg>
                                       </button>

@@ -195,6 +195,7 @@ export interface RoomBreakdown {
 export interface OccupancyTrend {
   month: string;
   occupancyRate: number;
+  checkedIn?: number;
 }
 
 export interface OccupancyReportData {
@@ -210,11 +211,11 @@ export interface OccupancyReportData {
 /**
  * Get occupancy report data
  */
-export async function getOccupancyReport(period: string = 'month'): Promise<ApiResponse<OccupancyReportData>> {
+export async function getOccupancyReport(period: string = 'month', shelterId?: string): Promise<ApiResponse<OccupancyReportData>> {
   try {
     const response = await axiosInstance.get<{ statusCode: number; message: string; data: OccupancyReportData }>(
       getApiUrl(API_CONFIG.ENDPOINTS.DASHBOARD.OCCUPANCY),
-      { params: { period } }
+      { params: { period, ...(shelterId ? { shelterId } : {}) } }
     );
 
     if (response.data.statusCode === 200 && response.data.data) {

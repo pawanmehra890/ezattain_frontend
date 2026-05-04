@@ -9,6 +9,7 @@ import { StatCard } from '@/components/dashboard/StatCard';
 import { OccupancyChart } from '@/components/dashboard/OccupancyChart';
 import { WorkOrdersChart } from '@/components/dashboard/WorkOrdersChart';
 import { getWorkOrders } from '@/lib/api/workOrders';
+import { getShelterProfile, type ShelterProfile } from '@/lib/api/profile';
 import Link from 'next/link';
 import { routes } from '@/lib/routes';
 import {
@@ -17,6 +18,7 @@ import {
     UserCheck,
     Building2,
     Clock,
+    CloudSun,
     AlertTriangle,
     UserPlus,
     CalendarDays,
@@ -48,10 +50,34 @@ export default function DashboardPage() {
         completed: 0,
         cancelled: 0,
     });
+    const [shelterProfile, setShelterProfile] = useState<ShelterProfile | null>(null);
+    const [weatherData, setWeatherData] = useState<{ temp: number; condition: string; location: string } | null>(null);
 
     useEffect(() => {
         fetchDashboardData();
         fetchWorkOrdersData();
+        if (user?.role === 'shelter') {
+            getShelterProfile().then((profile) => {
+                setShelterProfile(profile);
+                if (profile?.city) {
+                    fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(profile.city)}&count=1&language=en&format=json`)
+                        .then(r => r.json())
+                        .then(geo => {
+                            if (!geo.results?.length) return;
+                            const { latitude, longitude, name, admin1 } = geo.results[0];
+                            return fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,weather_code&temperature_unit=fahrenheit`)
+                                .then(r => r.json())
+                                .then(w => {
+                                    const code = w.current.weather_code;
+                                    const conditions: Record<string, string> = { '0': 'Clear', '1': 'Mostly Clear', '2': 'Partly Cloudy', '3': 'Overcast' };
+                                    const condition = code <= 3 ? (conditions[String(code)] || 'Clear') : code <= 67 ? 'Rainy' : code <= 77 ? 'Snowy' : code <= 82 ? 'Showers' : 'Stormy';
+                                    setWeatherData({ temp: Math.round(w.current.temperature_2m), condition, location: [name, admin1].filter(Boolean).join(', ') });
+                                });
+                        })
+                        .catch(() => {});
+                }
+            }).catch(() => {});
+        }
     }, []);
 
     const fetchWorkOrdersData = async () => {
@@ -116,15 +142,16 @@ export default function DashboardPage() {
 
     const renderAdminDashboard = (data: AdminDashboardResponse) => {
         const { summary } = data;
+        const wo = summary.workOrders;
         return (
             <>
                 <StatCard
-                    title="Total Facilities"
-                    value={summary.shelters.total}
-                    change={`${summary.shelters.active} active`}
+                    title="Total Rooms"
+                    value={summary.rooms.total}
+                    change={`${summary.rooms.totalBeds} Total Beds`}
                     changeType="positive"
-                    icon={Building2}
-                    gradient="bg-linear-to-br from-blue-500 to-indigo-600"
+                    icon={BedDouble}
+                    gradient="bg-linear-to-br from-cyan-500 to-blue-500"
                 />
                 <StatCard
                     title="Total Employees"
@@ -135,11 +162,19 @@ export default function DashboardPage() {
                     gradient="bg-linear-to-br from-emerald-500 to-teal-600"
                 />
                 <StatCard
-                    title="Total Clients"
-                    value={summary.clients.total}
-                    change={`${summary.clients.active} active`}
-                    changeType="positive"
-                    icon={UserPlus}
+                    title="Total Beds"
+                    value={summary.rooms.totalBeds}
+                    change={`${summary.rooms.occupied ?? 0} Occupied`}
+                    changeType="neutral"
+                    icon={UserCheck}
+                    gradient="bg-linear-to-br from-purple-500 to-pink-500"
+                />
+                <StatCard
+                    title="Vacant Beds"
+                    value={summary.rooms.available ?? 0}
+                    change={`${summary.rooms.outOfOrder ?? 0} Out of Order`}
+                    changeType="neutral"
+                    icon={AlertTriangle}
                     gradient="bg-linear-to-br from-orange-500 to-red-500"
                 />
                 <StatCard
@@ -147,176 +182,178 @@ export default function DashboardPage() {
                     value={summary.devices.total}
                     change="All devices"
                     icon={Smartphone}
-                    gradient="bg-linear-to-br from-purple-500 to-pink-500"
-                />
-                <StatCard
-                    title="Total Rooms"
-                    value={summary.rooms.total}
-                    change={`${summary.rooms.totalBeds} total beds`}
-                    icon={BedDouble}
-                    gradient="bg-linear-to-br from-cyan-500 to-blue-500"
-                />
-                <StatCard
-                    title="Total Attendance"
-                    value={summary.attendance.total.toLocaleString()}
-                    change={`${summary.attendance.today} today, ${summary.attendance.last7Days} last 7 days`}
-                    icon={CalendarDays}
-                    gradient="bg-linear-to-br from-rose-500 to-orange-400"
-                />
-                <StatCard
-                    title="Total Check-Ins"
-                    value={summary.checkIns?.total ?? 0}
-                    change={`${summary.checkIns?.today || 0} today`}
-                    changeType="positive"
-                    icon={LogIn}
                     gradient="bg-linear-to-br from-violet-500 to-fuchsia-500"
                 />
-                {summary.workOrders && (
-                    <StatCard
-                        title="Work Orders"
-                        value={summary.workOrders.total}
-                        change="Total work orders"
-                        changeType="positive"
-                        icon={Wrench}
-                        gradient="bg-linear-to-br from-amber-500 to-yellow-600"
-                    />
-                )}
-            </>
-        );
-    };
-
-    const renderShelterDashboard = (data: ShelterDashboardResponse) => {
-        const { summary } = data;
-        return (
-            <>
                 <StatCard
-                    title="Total Employees"
-                    value={summary.employees.total}
-                    change={`${summary.employees.active} active`}
+                    title="Total Clients"
+                    value={summary.clients.total}
+                    change={`${summary.clients.active} active`}
                     changeType="positive"
-                    icon={Users}
+                    icon={UserPlus}
                     gradient="bg-linear-to-br from-blue-500 to-indigo-600"
-                />
-                <StatCard
-                    title="Total Clients"
-                    value={summary.clients.total}
-                    change={`${summary.clients.active} active`}
-                    changeType="positive"
-                    icon={UserPlus}
-                    gradient="bg-linear-to-br from-emerald-500 to-teal-600"
-                />
-                <StatCard
-                    title="Total Devices"
-                    value={summary.devices.total}
-                    change="All devices"
-                    icon={Smartphone}
-                    gradient="bg-linear-to-br from-orange-500 to-red-500"
-                />
-                <StatCard
-                    title="Total Rooms"
-                    value={summary.rooms.total}
-                    change={`${summary.rooms.totalBeds} total beds`}
-                    icon={BedDouble}
-                    gradient="bg-linear-to-br from-purple-500 to-pink-500"
-                />
-                <StatCard
-                    title="Occupied Beds"
-                    value={summary.rooms.occupied || 0}
-                    change={`${summary.rooms.available || 0} vacant`}
-                    changeType="positive"
-                    icon={UserCheck}
-                    gradient="bg-linear-to-br from-cyan-500 to-blue-500"
-                />
-                <StatCard
-                    title="Total Attendance"
-                    value={summary.attendance.total.toLocaleString()}
-                    change={`${summary.attendance.today} today`}
-                    icon={CalendarDays}
-                    gradient="bg-linear-to-br from-rose-500 to-orange-400"
-                />
-                <StatCard
-                    title="Total Check-Ins"
-                    value={summary.checkIns?.total ?? 0}
-                    change={`${summary.checkIns?.today || 0} today`}
-                    changeType="positive"
-                    icon={LogIn}
-                    gradient="bg-linear-to-br from-violet-500 to-fuchsia-500"
-                />
-                {summary?.workOrders && (
-                    <StatCard
-                        title="Work Orders"
-                        value={summary.workOrders.total || 0}
-                        change="Total work orders"
-                        changeType="positive"
-                        icon={Wrench}
-                        gradient="bg-linear-to-br from-amber-500 to-yellow-600"
-                    />
-                )}
-            </>
-        );
-    };
-
-    const renderEmployeeDashboard = (data: EmployeeDashboardResponse) => {
-        const summary = data.summary;
-        return (
-            <>
-                <StatCard
-                    title="Total Clients"
-                    value={summary.clients.total}
-                    change={`${summary.clients.active} active`}
-                    changeType="positive"
-                    icon={UserPlus}
-                    gradient="bg-linear-to-br from-emerald-500 to-teal-600"
-                />
-                <StatCard
-                    title="Total Devices"
-                    value={summary.devices.total}
-                    change="All devices"
-                    icon={Smartphone}
-                    gradient="bg-linear-to-br from-orange-500 to-red-500"
-                />
-                <StatCard
-                    title="Total Rooms"
-                    value={summary.rooms.total}
-                    change={`${summary.rooms.totalBeds} total beds`}
-                    icon={BedDouble}
-                    gradient="bg-linear-to-br from-purple-500 to-pink-500"
-                />
-                <StatCard
-                    title="Occupied Beds"
-                    value={summary.rooms.occupied || 0}
-                    change={`${summary.rooms.available || 0} vacant`}
-                    changeType="positive"
-                    icon={UserCheck}
-                    gradient="bg-linear-to-br from-cyan-500 to-blue-500"
-                />
-                <StatCard
-                    title="Total Attendance"
-                    value={summary.attendance.total.toLocaleString()}
-                    change={`${summary.attendance.today} today`}
-                    icon={CalendarDays}
-                    gradient="bg-linear-to-br from-rose-500 to-orange-400"
-                />
-                <StatCard
-                    title="Total Check-Ins"
-                    value={summary.checkIns?.total ?? 0}
-                    change={`${summary.checkIns?.today || 0} today`}
-                    changeType="positive"
-                    icon={LogIn}
-                    gradient="bg-linear-to-br from-violet-500 to-fuchsia-500"
                 />
                 <StatCard
                     title="Work Orders"
-                    value={(workOrdersData.pending + workOrdersData.inProgress + workOrdersData.completed + workOrdersData.cancelled) || summary?.workOrders?.total || 0}
-                    change="Total work orders"
-                    changeType="positive"
+                    value={wo?.total ?? (workOrdersData.pending + workOrdersData.inProgress + workOrdersData.completed)}
+                    change={`${wo?.pending ?? workOrdersData.pending} Pending · ${wo?.inProgress ?? workOrdersData.inProgress} In Progress · ${wo?.completed ?? workOrdersData.completed} Done`}
+                    changeType="neutral"
                     icon={Wrench}
                     gradient="bg-linear-to-br from-amber-500 to-yellow-600"
+                />
+                <StatCard
+                    title="Total Attendance"
+                    value={summary.attendance.total.toLocaleString()}
+                    change={`${summary.attendance.today} Today`}
+                    changeType="positive"
+                    icon={CalendarDays}
+                    gradient="bg-linear-to-br from-rose-500 to-orange-400"
                 />
             </>
         );
     };
+    const renderShelterDashboard = (data: ShelterDashboardResponse) => {
+        const { summary } = data;
+        const wo = summary.workOrders;
+        return (
+            <>
+                <StatCard
+                    title="Total Rooms"
+                    value={summary.rooms.total}
+                    change={`${summary.rooms.totalBeds} Total Beds`}
+                    changeType="positive"
+                    icon={BedDouble}
+                    gradient="bg-linear-to-br from-cyan-500 to-blue-500"
+                />
+                <StatCard
+                    title="Total Employees"
+                    value={summary.employees.total}
+                    change={`${summary.employees.active} active`}
+                    changeType="positive"
+                    icon={Users}
+                    gradient="bg-linear-to-br from-emerald-500 to-teal-600"
+                />
+                <StatCard
+                    title="Total Beds"
+                    value={summary.rooms.totalBeds}
+                    change={`${summary.rooms.occupied ?? 0} Occupied`}
+                    changeType="neutral"
+                    icon={UserCheck}
+                    gradient="bg-linear-to-br from-purple-500 to-pink-500"
+                />
+                <StatCard
+                    title="Vacant Beds"
+                    value={summary.rooms.available ?? 0}
+                    change={`${summary.rooms.outOfOrder ?? 0} Out of Order`}
+                    changeType="neutral"
+                    icon={AlertTriangle}
+                    gradient="bg-linear-to-br from-orange-500 to-red-500"
+                />
+                <StatCard
+                    title="Total Devices"
+                    value={summary.devices.total}
+                    change="All devices"
+                    icon={Smartphone}
+                    gradient="bg-linear-to-br from-violet-500 to-fuchsia-500"
+                />
+                <StatCard
+                    title="Total Clients"
+                    value={summary.clients.total}
+                    change={`${summary.clients.active} active`}
+                    changeType="positive"
+                    icon={UserPlus}
+                    gradient="bg-linear-to-br from-blue-500 to-indigo-600"
+                />
+                <StatCard
+                    title="Work Orders"
+                    value={wo?.total ?? (workOrdersData.pending + workOrdersData.inProgress + workOrdersData.completed)}
+                    change={`${wo?.pending ?? workOrdersData.pending} Pending · ${wo?.inProgress ?? workOrdersData.inProgress} In Progress · ${wo?.completed ?? workOrdersData.completed} Done`}
+                    changeType="neutral"
+                    icon={Wrench}
+                    gradient="bg-linear-to-br from-amber-500 to-yellow-600"
+                />
+                <StatCard
+                    title="Total Attendance"
+                    value={summary.attendance.total.toLocaleString()}
+                    change={`${summary.attendance.today} Today`}
+                    changeType="positive"
+                    icon={CalendarDays}
+                    gradient="bg-linear-to-br from-rose-500 to-orange-400"
+                />
 
+            </>
+        );
+    };
+    const renderEmployeeDashboard = (data: EmployeeDashboardResponse) => {
+        const summary = data.summary;
+        const wo = summary.workOrders;
+        return (
+            <>
+                <StatCard
+                    title="Total Rooms"
+                    value={summary.rooms.total}
+                    change={`${summary.rooms.totalBeds} Total Beds`}
+                    changeType="positive"
+                    icon={BedDouble}
+                    gradient="bg-linear-to-br from-cyan-500 to-blue-500"
+                />
+                <StatCard
+                    title="Total Employees"
+                    value={summary.employees.total}
+                    change={`${summary.employees.active} active`}
+                    changeType="positive"
+                    icon={Users}
+                    gradient="bg-linear-to-br from-emerald-500 to-teal-600"
+                />
+                <StatCard
+                    title="Total Beds"
+                    value={summary.rooms.totalBeds}
+                    change={`${summary.rooms.occupied ?? 0} Occupied`}
+                    changeType="neutral"
+                    icon={UserCheck}
+                    gradient="bg-linear-to-br from-purple-500 to-pink-500"
+                />
+                <StatCard
+                    title="Vacant Beds"
+                    value={summary.rooms.available ?? 0}
+                    change={`${summary.rooms.outOfOrder ?? 0} Out of Order`}
+                    changeType="neutral"
+                    icon={AlertTriangle}
+                    gradient="bg-linear-to-br from-orange-500 to-red-500"
+                />
+                <StatCard
+                    title="Total Devices"
+                    value={summary.devices.total}
+                    change="All devices"
+                    icon={Smartphone}
+                    gradient="bg-linear-to-br from-violet-500 to-fuchsia-500"
+                />
+                <StatCard
+                    title="Total Clients"
+                    value={summary.clients.total}
+                    change={`${summary.clients.active} active`}
+                    changeType="positive"
+                    icon={UserPlus}
+                    gradient="bg-linear-to-br from-blue-500 to-indigo-600"
+                />
+                <StatCard
+                    title="Work Orders"
+                    value={wo?.total ?? (workOrdersData.pending + workOrdersData.inProgress + workOrdersData.completed)}
+                    change={`${wo?.pending ?? workOrdersData.pending} Pending · ${wo?.inProgress ?? workOrdersData.inProgress} In Progress · ${wo?.completed ?? workOrdersData.completed} Done`}
+                    changeType="neutral"
+                    icon={Wrench}
+                    gradient="bg-linear-to-br from-amber-500 to-yellow-600"
+                />
+                <StatCard
+                    title="Total Attendance"
+                    value={summary.attendance.total.toLocaleString()}
+                    change={`${summary.attendance.today} Today`}
+                    changeType="positive"
+                    icon={CalendarDays}
+                    gradient="bg-linear-to-br from-rose-500 to-orange-400"
+                />
+            </>
+        );
+    };
 
     const renderDashboard = () => {
         if (!dashboardData) return null;
@@ -345,9 +382,18 @@ export default function DashboardPage() {
                         {user?.role === 'staff' && 'Your personal dashboard'}
                     </p>
                 </div>
-                <div className="flex items-center gap-2 text-sm text-white/80 bg-white/10 px-4 py-2 rounded-full backdrop-blur-sm">
-                    <Clock className="w-4 h-4" />
-                    <span>Last updated: {lastUpdated}</span>
+                <div className="flex items-center gap-3 flex-wrap justify-end">
+                    {weatherData && user?.role === 'shelter' && (
+                        <div className="flex items-center gap-2 text-sm text-white/80 bg-white/10 px-4 py-2 rounded-full backdrop-blur-sm">
+                            <CloudSun className="w-4 h-4" />
+                            <span>{weatherData.temp}°F · {weatherData.condition}</span>
+                            <span className="text-white/50 text-xs hidden sm:inline">📍 {weatherData.location}</span>
+                        </div>
+                    )}
+                    <div className="flex items-center gap-2 text-sm text-white/80 bg-white/10 px-4 py-2 rounded-full backdrop-blur-sm">
+                        <Clock className="w-4 h-4" />
+                        <span>Last updated: {lastUpdated}</span>
+                    </div>
                 </div>
             </div>
 

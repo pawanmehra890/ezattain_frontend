@@ -26,10 +26,12 @@ export interface PassRecord {
   _id?: string;  // legacy alias (may still appear in some responses)
   clientId: { fullName?: string; email?: string; phone?: string } | string;
   shelterId: { name?: string; code?: string } | string;
-  startDate: string; // ISO
-  startTime: string;
-  endDate: string;
-  endTime: string;
+  startDate: string; // UTC ISO datetime (full date+time stored in UTC)
+  endDate: string;   // UTC ISO datetime (full date+time stored in UTC)
+  // Legacy fields — present on old records only, ignored for display
+  startTime?: string;
+  endTime?: string;
+  timezone?: string;
   createdAt?: string;
   isExpired: boolean;
 }

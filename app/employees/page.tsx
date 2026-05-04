@@ -518,6 +518,10 @@ export default function EmployeesPage() {
 
   const handleSaveAssignRole = async () => {
     if (!assignRoleEmployee) return;
+    if (!assignRoleValue) {
+      toast.error('Please select a role to assign');
+      return;
+    }
     setIsAssigningRole(true);
     try {
       const result = await assignEmployeeRole(
@@ -854,7 +858,7 @@ export default function EmployeesPage() {
 
       {/* Filters Section */}
       <div className="mb-6 bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
-        <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-${user?.role === 'admin' ? 4 : 3} gap-4`}>
+        <div className={`grid grid-cols-1 sm:grid-cols-2 ${user?.role === 'admin' ? 'lg:grid-cols-3' : 'lg:grid-cols-2'} gap-4`}>
           <div>
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
               Search (Phone/Email/Name)
@@ -863,6 +867,7 @@ export default function EmployeesPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
               placeholder="Search by name, phone or email"
               className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             />
@@ -913,45 +918,45 @@ export default function EmployeesPage() {
               ))}
             </select>
           </div>
+        </div>
 
-          {/* Filter Actions */}
-          <div className="flex gap-3 mt-4 items-center justify-end flex-wrap">
-            <button
-              onClick={() => {
-                setSearchQuery('');
-                setSelectedShelterId('');
-                setSelectedDepartmentId('');
-                setCurrentPage(1);
-                fetchEmployees({ isDeleted: activeTab === 'deleted', page: 1 });
-              }}
-              className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-              Reset
-            </button>
-            <button
-              onClick={handleSearch}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-              Search
-            </button>
-            <button
-              onClick={handleExportPDF}
-              disabled={isExportingPDF || employees.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-              {isExportingPDF ? 'Exporting...' : 'Export PDF'}
-            </button>
-          </div>
+        {/* Filter Actions */}
+        <div className="flex gap-3 mt-4 items-center justify-end flex-wrap">
+          <button
+            onClick={() => {
+              setSearchQuery('');
+              setSelectedShelterId('');
+              setSelectedDepartmentId('');
+              setCurrentPage(1);
+              fetchEmployees({ isDeleted: activeTab === 'deleted', page: 1 });
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            Reset
+          </button>
+          <button
+            onClick={handleSearch}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            Search
+          </button>
+          <button
+            onClick={handleExportPDF}
+            disabled={isExportingPDF || employees.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            {isExportingPDF ? 'Generating…' : 'Generate Report'}
+          </button>
         </div>
       </div>
 
@@ -1796,7 +1801,7 @@ export default function EmployeesPage() {
             <button
               type="button"
               onClick={handleSaveAssignRole}
-              disabled={isAssigningRole}
+              disabled={isAssigningRole || !assignRoleValue}
               className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors disabled:opacity-50 shadow-sm"
             >
               {isAssigningRole && (
@@ -1826,14 +1831,14 @@ export default function EmployeesPage() {
           {/* Role dropdown */}
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Role
+              Role <span className="text-red-500">*</span>
             </label>
             <select
               value={assignRoleValue}
               onChange={(e) => setAssignRoleValue(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition"
             >
-              <option value="">— No role (remove) —</option>
+              <option value="" disabled>— Select a role —</option>
               {roles.map((r) => (
                 <option key={r.id} value={r.name}>{r.name}</option>
               ))}

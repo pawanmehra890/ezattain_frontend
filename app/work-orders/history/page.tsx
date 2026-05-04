@@ -143,7 +143,7 @@ export default function AllWorkOrderHistoryPage() {
                             <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                                 {historyEntries.map((entry, index) => (
                                     <tr
-                                        key={entry._id || index}
+                                        key={entry._id || entry.id || index}
                                         className="hover:bg-gray-50 dark:hover:bg-gray-700 cursor-pointer"
                                         onClick={() => handleWorkOrderClick(entry.workOrderId)}
                                     >

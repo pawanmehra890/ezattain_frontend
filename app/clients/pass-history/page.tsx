@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
-import { formatDateInTimezone } from '@/lib/utils/timezone';
+import { formatDateInTimezone, formatDateTimeInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import { getAllClients, type ExtendedClient } from '@/lib/api/clients';
 import { getPassesByClient, type PassRecord } from '@/lib/api/passes';
@@ -173,10 +173,8 @@ export default function PassHistoryPage() {
                     <tr>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Client</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Facility</th>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Start Date</th>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Start Time</th>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">End Date</th>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">End Time</th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Start</th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">End</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Created</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Status</th>
                     </tr>
@@ -186,10 +184,8 @@ export default function PassHistoryPage() {
                       <tr key={p._id} className="bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700/50">
                         <td className="px-4 py-3 text-sm text-gray-900 dark:text-white">{clientName(p)}</td>
                         <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{shelterName(p)}</td>
-                        <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{formatDate(p.startDate)}</td>
-                        <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{p.startTime || '—'}</td>
-                        <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{formatDate(p.endDate)}</td>
-                        <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{p.endTime || '—'}</td>
+                        <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{p.startDate ? formatDateTimeInTimezone(p.startDate, timezone) : '—'}</td>
+                        <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{p.endDate ? formatDateTimeInTimezone(p.endDate, timezone) : '—'}</td>
                         <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
                           {p.createdAt ? formatDate(p.createdAt) : '—'}
                         </td>

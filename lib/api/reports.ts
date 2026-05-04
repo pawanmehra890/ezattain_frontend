@@ -132,7 +132,7 @@ export interface MonthlyReportRecord {
 export interface MonthReportsResponse {
     statusCode: number;
     message: string;
-    data: MonthlyReportRecord[];
+    data: MonthlyReportRecord[] | { total: number; page: number; limit: number; rows: MonthlyReportRecord[] };
 }
 
 export interface GetMonthlyReportParams {
@@ -457,12 +457,30 @@ export async function getMonthlyReport(
         }
 
         // Map the data to match the expected format
-        const records = response.data.data || [];
-        
+        const rawData = response.data.data;
+        const records: MonthlyReportRecord[] = Array.isArray(rawData)
+          ? rawData
+          : Array.isArray((rawData as any)?.rows)
+          ? (rawData as any).rows
+          : [];
+        const serverTotal: number = (rawData as any)?.total ?? records.length;
+
         // Apply client-side filtering if needed (for fields not supported by API)
         const filteredRecords = filterMonthlyReportRecords(records, params);
 
-        // Apply pagination
+        // If server returned paginated results already, don't re-paginate
+        const isPaginated = !Array.isArray(rawData) && (rawData as any)?.rows !== undefined;
+        if (isPaginated) {
+          return {
+            data: {
+              statusCode: response.data.statusCode,
+              message: response.data.message,
+              data: { total: serverTotal, rows: filteredRecords },
+            },
+          };
+        }
+
+        // Apply pagination for legacy plain-array responses
         const pageNum = params.pageNum || 1;
         const limit = params.limit || 15;
         const startIndex = (pageNum - 1) * limit;

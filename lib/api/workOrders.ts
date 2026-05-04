@@ -85,6 +85,7 @@ export interface WorkOrdersResponse {
 // Work Order History
 export interface WorkOrderHistory {
   _id: string;
+  id?: string;
   workOrderId: string;
   workOrderNumber?: string;
   shelterId?: string | { _id: string; name: string; code?: string };
@@ -321,7 +322,7 @@ export async function createWorkOrderHistory(
 export async function getAllWorkOrderHistory(): Promise<ApiResponse<WorkOrderHistory[]>> {
   try {
     const response = await axiosInstance.get<WorkOrderHistoryApiResponse>(
-      getApiUrl('/work-orders/history/all')
+      getApiUrl('/work-orders/history/all?limit=9999')
     );
 
     if (response.data.statusCode === 200 && response.data.data) {
@@ -617,11 +618,13 @@ export async function getWorkOrderEmailsByCategory(categoryId: string): Promise<
       // Handle nested structure: { data: [...], total, active, inactive }
       if (typeof response.data.data === 'object' && !Array.isArray(response.data.data) && 'data' in response.data.data) {
         const nestedData = response.data.data as { data: WorkOrderEmail[]; total: number; active: number; inactive: number };
-        const emails = Array.isArray(nestedData.data) ? nestedData.data : [nestedData.data];
+        const emails = (Array.isArray(nestedData.data) ? nestedData.data : [nestedData.data])
+          .map((e: any) => ({ ...e, _id: e._id || e.id }));
         return { data: emails };
       }
       // Handle direct array or single object
-      const emails = Array.isArray(response.data.data) ? response.data.data : [response.data.data];
+      const emails = (Array.isArray(response.data.data) ? response.data.data : [response.data.data])
+        .map((e: any) => ({ ...e, _id: e._id || e.id }));
       return { data: emails };
     }
 

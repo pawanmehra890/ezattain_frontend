@@ -442,7 +442,16 @@ export default function ClockListPage() {
 
   const handleSearch = () => {
         setCurrentPage(1);
-        fetchRecordsWithParams(filters, 1, selectedShelterId);
+        // If only one date is set, fill the other to match (single-day filter)
+        let searchFilters = { ...filters };
+        if (searchFilters.startdate && !searchFilters.enddate) {
+            searchFilters = { ...searchFilters, enddate: searchFilters.startdate };
+            setFilters(searchFilters);
+        } else if (!searchFilters.startdate && searchFilters.enddate) {
+            searchFilters = { ...searchFilters, startdate: searchFilters.enddate };
+            setFilters(searchFilters);
+        }
+        fetchRecordsWithParams(searchFilters, 1, selectedShelterId);
     };
 
     const handleResetFilters = () => {
@@ -848,6 +857,8 @@ export default function ClockListPage() {
                 pageNum: 1,
                 limit: 10000, // Large limit to get all records
                 shelterId: selectedShelterId || undefined,
+                sortBy,
+                sortOrder,
             };
 
             const response = await getManualAttendanceRecords(params);
@@ -1023,12 +1034,8 @@ export default function ClockListPage() {
                 // Use entryType to match the table display
                 const modeDisplay = record.entryType || '-';
 
-                // Created By label: "Name (type)"
-                const createdByLabel = record.createdByName
-                    ? record.createdByType
-                        ? `${record.createdByName} (${record.createdByType})`
-                        : record.createdByName
-                    : '-';
+                // Created By label: name only
+                const createdByLabel = record.createdByName || '-';
 
                 const row: (string | number)[] = [
                     index + 1, // Srno
@@ -1186,48 +1193,6 @@ export default function ClockListPage() {
                     <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Filters</h2>
                     {/* All filters in one row */}
                     <div className="flex flex-wrap items-end gap-4 mb-4">
-                        <div className="flex-1 min-w-[150px]">
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Facility
-                            </label>
-                            <select
-                                value={selectedShelterId}
-                                onChange={(e) => {
-                                    const newShelterId = e.target.value;
-                                    setSelectedShelterId(newShelterId);
-                                    setRooms([]);
-                                    const newFilters = { ...filters, roomNumber: '' };
-                                    setFilters(newFilters);
-                                    setCurrentPage(1);
-                                    fetchRecordsWithParams(newFilters, 1, newShelterId);
-                                }}
-                                disabled={user?.role === 'shelter'}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-60 disabled:cursor-not-allowed"
-                            >
-                                {user?.role === 'shelter' ? (
-                                    // For shelter users, only show their shelter (no "Select" option)
-                                    shelters.length > 0 ? (
-                                        shelters.map((shelter) => (
-                                            <option key={shelter._id} value={shelter._id}>
-                                                {shelter.name}
-                                            </option>
-                                        ))
-                                    ) : (
-                                        <option value="">No facility found</option>
-                                    )
-                                ) : (
-                                    // For admin/other users, show all shelters with "All Facilities" option
-                                    <>
-                                        <option value="">All Facilities</option>
-                                        {shelters.map((shelter) => (
-                                            <option key={shelter._id} value={shelter._id}>
-                                                {shelter.name}
-                                            </option>
-                                        ))}
-                                    </>
-                                )}
-                            </select>
-                        </div>
                         {/* Start Date */}
                         <div className="flex-1 min-w-[150px]">
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -1237,10 +1202,8 @@ export default function ClockListPage() {
                                 selected={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : null}
                                 onChange={(date: Date | null) => {
                                     const formattedDate = date ? moment(date).format('MM-DD-YYYY') : undefined;
-                                    const newFilters = { ...filters, startdate: formattedDate };
-                                    setFilters(newFilters);
+                                    setFilters(prev => ({ ...prev, startdate: formattedDate }));
                                     setCurrentPage(1);
-                                    fetchRecordsWithParams(newFilters, 1, selectedShelterId);
                                 }}
                                 dateFormat="MM-dd-yyyy"
                                 placeholderText="MM-DD-YYYY"
@@ -1258,10 +1221,8 @@ export default function ClockListPage() {
                                 selected={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : null}
                                 onChange={(date: Date | null) => {
                                     const formattedDate = date ? moment(date).format('MM-DD-YYYY') : undefined;
-                                    const newFilters = { ...filters, enddate: formattedDate };
-                                    setFilters(newFilters);
+                                    setFilters(prev => ({ ...prev, enddate: formattedDate }));
                                     setCurrentPage(1);
-                                    fetchRecordsWithParams(newFilters, 1, selectedShelterId);
                                 }}
                                 dateFormat="MM-dd-yyyy"
                                 placeholderText="MM-DD-YYYY"
@@ -1318,7 +1279,7 @@ export default function ClockListPage() {
                     </div>
 
                     {/* Filter Actions */}
-                    <div className="flex gap-3 mt-4 items-center">
+                    <div className="flex gap-3 mt-4 items-center justify-end flex-wrap">
                         <button
                             onClick={handleSearch}
                             className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
@@ -1346,7 +1307,7 @@ export default function ClockListPage() {
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                             </svg>
-                            {isExportingPDF ? 'Exporting...' : 'Export PDF'}
+                            {isExportingPDF ? 'Generating…' : 'Generate Report'}
                         </button>
                     </div>
                 </div>
@@ -1486,11 +1447,7 @@ export default function ClockListPage() {
                                                 )}
                                                 {user?.role !== 'staff' && (
                                                     <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                        {record.createdByName
-                                                            ? record.createdByType
-                                                                ? `${record.createdByName} (${record.createdByType})`
-                                                                : record.createdByName
-                                                            : '-'}
+                                                        {record.createdByName || '-'}
                                                     </td>
                                                 )}
                                             </tr>

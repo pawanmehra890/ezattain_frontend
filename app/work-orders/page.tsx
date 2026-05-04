@@ -27,7 +27,6 @@ import {
     type WorkOrderEmail,
     type WorkOrderHistory,
     type GetWorkOrdersParams,
-    createWorkOrderHistory,
 } from '@/lib/api/workOrders';
 import { getRooms, type Room } from '@/lib/api/rooms';
 import { getRoomBeds, type BedUser } from '@/lib/api/checkInOut';
@@ -377,7 +376,7 @@ export default function WorkOrdersPage() {
     };
 
     const handleCreate = async () => {
-        if (!formData.title || !firstName || !lastName || !selectedRoom || !selectedBed || !formData.description) {
+        if (!formData.title || !firstName || !lastName || !selectedRoom || !formData.description) {
             toast.error('Please fill in all required fields');
             return;
         }
@@ -414,7 +413,6 @@ export default function WorkOrdersPage() {
     const handleEdit = async () => {
         if (!selectedWorkOrder) return;
 
-        const previousStatus = selectedWorkOrder.status || 'pending';
         const payload: UpdateWorkOrderRequest = {
             status: editFormData.status,
             ...(editFormData.status === 'completed' && editFormData.completedDate && { completedDate: editFormData.completedDate }),
@@ -426,17 +424,6 @@ export default function WorkOrdersPage() {
             if (response.error) {
                 toast.error(response.error);
                 return;
-            }
-
-            // Create history entry for status change (best-effort, don't block UI)
-            try {
-                await createWorkOrderHistory({
-                    workOrderId: selectedWorkOrder.id || selectedWorkOrder._id,
-                    fromStatus: previousStatus,
-                    toStatus: editFormData.status || previousStatus,
-                });
-            } catch (historyError) {
-                console.error('Failed to create work order history:', historyError);
             }
 
             toast.success('Work order updated successfully');
@@ -455,7 +442,6 @@ export default function WorkOrdersPage() {
 
         const workCompletedBy = `${workCompletedByFirstName.trim()} ${workCompletedByLastName.trim()}`.trim();
 
-        const previousStatus = selectedWorkOrder.status || 'pending';
         const payload: UpdateWorkOrderRequest = {
             firstName: firstName.trim(),
             lastName: lastName.trim(),
@@ -477,19 +463,6 @@ export default function WorkOrdersPage() {
             if (response.error) {
                 toast.error(response.error);
                 return;
-            }
-
-            // Create history entry for status change (best-effort, don't block UI)
-            if (previousStatus !== fullEditFormData.status) {
-                try {
-                    await createWorkOrderHistory({
-                        workOrderId: selectedWorkOrder.id || selectedWorkOrder._id,
-                        fromStatus: previousStatus,
-                        toStatus: fullEditFormData.status || previousStatus,
-                    });
-                } catch (historyError) {
-                    console.error('Failed to create work order history:', historyError);
-                }
             }
 
             toast.success('Work order updated successfully');
@@ -1014,19 +987,91 @@ export default function WorkOrdersPage() {
             </div>
 
             {/* Filters Section */}
-            <div className="mb-6 bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            <div className="mb-6 bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
+                {/* Row 1: Search (full width) */}
+                <div className="mb-3">
+                    <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">Search</label>
+                    <div className="relative">
+                        <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                        <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
+                            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                            placeholder="Search by ID, title, requester, room..."
+                            className="w-full pl-9 pr-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700/60 text-gray-900 dark:text-white text-sm placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-colors"
+                        />
+                    </div>
+                </div>
+
+                {/* Row 2: filters left, buttons right */}
+                <div className="flex flex-wrap items-end gap-3">
+                    {/* 2. Status */}
+                    <div className="w-44">
+                        <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">Status</label>
+                        <select
+                            value={statusFilter}
+                            onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}
+                            className="w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700/60 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-colors"
+                        >
+                            <option value="">All Statuses</option>
+                            <option value="pending">Pending</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="completed">Completed</option>
+                            <option value="cancelled">Cancelled</option>
+                        </select>
+                    </div>
+
+                    {/* 3. Priority */}
+                    <div className="w-44">
+                        <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">Priority</label>
+                        <select
+                            value={priorityFilter}
+                            onChange={(e) => { setPriorityFilter(e.target.value); setCurrentPage(1); }}
+                            className="w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700/60 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-colors"
+                        >
+                            <option value="">All Priorities</option>
+                            <option value="low">Low</option>
+                            <option value="medium">Medium</option>
+                            <option value="high">High</option>
+                            <option value="urgent">Urgent</option>
+                        </select>
+                    </div>
+
+                    {/* 4. Start Date */}
+                    <div className="w-44">
+                        <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">Start Date</label>
+                        <input
+                            type="date"
+                            value={startDate}
+                            onChange={(e) => { setStartDate(e.target.value); setCurrentPage(1); }}
+                            className="w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700/60 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-colors"
+                        />
+                    </div>
+
+                    {/* 5. End Date */}
+                    <div className="w-44">
+                        <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">End Date</label>
+                        <input
+                            type="date"
+                            value={endDate}
+                            onChange={(e) => { setEndDate(e.target.value); setCurrentPage(1); }}
+                            className="w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700/60 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-colors"
+                        />
+                    </div>
 
                     {isAdmin && (
-                        <div>
-                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Facility</label>
+                        <div className="w-44">
+                            <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">Facility</label>
                             <select
                                 value={selectedShelterId}
                                 onChange={(e) => {
                                     setSelectedShelterId(e.target.value);
                                     setCurrentPage(1);
                                 }}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                                className="w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700/60 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-colors"
                             >
                                 <option value="">All Facilities</option>
                                 {shelters.map((shelter) => (
@@ -1038,81 +1083,23 @@ export default function WorkOrdersPage() {
                         </div>
                     )}
 
-                    <div>
-                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Status</label>
-                        <select
-                            value={statusFilter}
-                            onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        >
-                            <option value="">All Statuses</option>
-                            <option value="pending">Pending</option>
-                            <option value="in_progress">In Progress</option>
-                            <option value="completed">Completed</option>
-                            <option value="cancelled">Cancelled</option>
-                        </select>
-                    </div>
+                    {/* Spacer pushes buttons to right */}
+                    <div className="flex-1" />
 
-                    <div>
-                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Priority</label>
-                        <select
-                            value={priorityFilter}
-                            onChange={(e) => { setPriorityFilter(e.target.value); setCurrentPage(1); }}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        >
-                            <option value="">All Priorities</option>
-                            <option value="low">Low</option>
-                            <option value="medium">Medium</option>
-                            <option value="high">High</option>
-                            <option value="urgent">Urgent</option>
-                        </select>
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Start Date</label>
-                        <input
-                            type="date"
-                            value={startDate}
-                            onChange={(e) => { setStartDate(e.target.value); setCurrentPage(1); }}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">End Date</label>
-                        <input
-                            type="date"
-                            value={endDate}
-                            onChange={(e) => { setEndDate(e.target.value); setCurrentPage(1); }}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Search</label>
-                        <input
-                            type="text"
-                            value={searchQuery}
-                            onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
-                            placeholder="ID, title, requester, room..."
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                    </div>
-
-                    {/* Filter Actions */}
-                    <div className="flex gap-3 mt-4 items-center">
+                    {/* 6. Buttons */}
+                    <div className="flex gap-2 shrink-0">
                         <button
                             onClick={handleReset}
-                            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="inline-flex items-center gap-2 px-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
                         >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                             </svg>
                             Reset
                         </button>
                         <button
                             onClick={handleSearch}
-                            className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
+                            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#ff2d78] hover:bg-[#e0266a] text-white text-sm font-medium rounded-lg transition-colors"
                         >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -1122,16 +1109,15 @@ export default function WorkOrdersPage() {
                         <button
                             onClick={handleExportPDF}
                             disabled={isExportingPDF || filteredWorkOrders.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
-                            className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="inline-flex items-center gap-2 px-4 py-2.5 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
                         >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                             </svg>
-                            {isExportingPDF ? 'Exporting...' : 'Export PDF'}
+                            {isExportingPDF ? 'Generating…' : 'Generate Report'}
                         </button>
                     </div>
-
                 </div>
             </div>
 
@@ -1401,12 +1387,11 @@ export default function WorkOrdersPage() {
                             </select>
                         </div>
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Bed No <span className="text-red-500">*</span></label>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Bed No</label>
                             <select
                                 value={selectedBed}
                                 onChange={(e) => setSelectedBed(e.target.value)}
                                 disabled={!selectedRoom || isLoadingBeds}
-                                required
                                 className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                                 <option value="">{selectedRoom ? (isLoadingBeds ? 'Loading beds...' : 'Select Bed') : 'Select Room First'}</option>
@@ -1767,119 +1752,20 @@ export default function WorkOrdersPage() {
             {/* Send Email Modal */}
             <Modal
                 isOpen={isEmailModalOpen}
-                accent="blue"
+                accent="green"
                 onClose={() => {
                     setIsEmailModalOpen(false);
                     setEmailAddress('');
                     setSelectedWorkOrder(null);
                     setCategoryEmails([]);
                     setSelectedCategoryId('');
+                    setSelectedEmails([]);
                 }}
                 title="Send Work Order Email"
                 maxWidth="md"
-            >
-                <div className="space-y-4">
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                            Work Order Number
-                        </label>
-                        <input
-                            type="text"
-                            value={selectedWorkOrder?.workOrderNumber || selectedWorkOrder?._id || ''}
-                            readOnly
-                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed font-mono"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                            Work Order Title
-                        </label>
-                        <input
-                            type="text"
-                            value={selectedWorkOrder?.title || ''}
-                            readOnly
-                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 cursor-not-allowed"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                            Category <span className="text-red-500">*</span>
-                        </label>
-                        <select
-                            value={selectedCategoryId}
-                            onChange={(e) => setSelectedCategoryId(e.target.value)}
-                            disabled={isLoadingCategories}
-                            required
-                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            <option value="">Select Category</option>
-                            {categories.filter(cat => cat.isActive !== false).map((category) => (
-                                <option key={category._id} value={category._id}>
-                                    {category.name}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-
-                    {isLoadingCategoryEmails && (
-                        <p className="text-sm text-gray-500 dark:text-gray-400">
-                            Loading emails...
-                        </p>
-                    )}
-
-                    {selectedCategoryId && !isLoadingCategoryEmails && categoryEmails.length > 0 && (
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                                Select Emails to Notify <span className="text-red-500">*</span>
-                            </label>
-                            <div className="space-y-2 max-h-60 overflow-y-auto p-3 border border-gray-200 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-900/20">
-                                {categoryEmails.map((email) => (
-                                    <label
-                                        key={email._id}
-                                        className="flex items-center gap-2 p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded cursor-pointer"
-                                    >
-                                        <input
-                                            type="checkbox"
-                                            checked={selectedEmails.includes(email._id)}
-                                            onChange={(e) => {
-                                                if (e.target.checked) {
-                                                    setSelectedEmails([...selectedEmails, email._id]);
-                                                } else {
-                                                    setSelectedEmails(selectedEmails.filter(id => id !== email._id));
-                                                }
-                                            }}
-                                            className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                                        />
-                                        <div className="flex-1">
-                                            <span className="text-sm text-gray-900 dark:text-white">
-                                                {email.email}
-                                            </span>
-                                            {email.name && (
-                                                <span className="text-xs text-gray-500 dark:text-gray-400 ml-2">
-                                                    ({email.name})
-                                                </span>
-                                            )}
-                                        </div>
-                                    </label>
-                                ))}
-                            </div>
-                            {selectedEmails.length > 0 && (
-                                <p className="mt-2 text-xs text-blue-700 dark:text-blue-300 font-medium">
-                                    {selectedEmails.length} email{selectedEmails.length !== 1 ? 's' : ''} selected
-                                </p>
-                            )}
-                        </div>
-                    )}
-
-                    {selectedCategoryId && !isLoadingCategoryEmails && categoryEmails.length === 0 && (
-                        <p className="text-sm text-red-500 dark:text-red-400">
-                            No active emails found for this category
-                        </p>
-                    )}
-
-                    <div className="flex justify-end gap-3 pt-4">
+                description="Select a category and choose the recipients to notify."
+                footer={
+                    <div className="flex justify-end gap-3">
                         <button
                             onClick={() => {
                                 setIsEmailModalOpen(false);
@@ -1889,18 +1775,159 @@ export default function WorkOrdersPage() {
                                 setCategoryEmails([]);
                                 setSelectedCategoryId('');
                             }}
-                            className="px-4 py-2 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-900 dark:text-white rounded-md transition-colors cursor-pointer"
+                            className="px-4 py-2 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-900 dark:text-white rounded-md transition-colors cursor-pointer text-sm font-medium"
                         >
                             Cancel
                         </button>
                         <button
                             onClick={handleSendEmail}
                             disabled={isSendingEmail || selectedEmails.length === 0}
-                            className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium"
                         >
-                            {isSendingEmail ? 'Sending...' : 'Send Email'}
+                            {isSendingEmail ? (
+                                <>
+                                    <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                                    </svg>
+                                    Sending...
+                                </>
+                            ) : (
+                                <>
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                                    </svg>
+                                    Send to {selectedEmails.length > 0 ? `${selectedEmails.length} Recipient${selectedEmails.length !== 1 ? 's' : ''}` : 'Recipients'}
+                                </>
+                            )}
                         </button>
                     </div>
+                }
+            >
+                <div className="space-y-5">
+                    {/* Work Order Info */}
+                    <div>
+                        <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-3">Work Order Details</p>
+                        <div className="grid grid-cols-2 gap-3">
+                            <div>
+                                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Work Order #</label>
+                                <div className="px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-sm font-mono truncate">
+                                    {selectedWorkOrder?.workOrderNumber || selectedWorkOrder?._id || '—'}
+                                </div>
+                            </div>
+                            <div>
+                                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Title</label>
+                                <div className="px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-sm truncate">
+                                    {selectedWorkOrder?.title || '—'}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Category */}
+                    <div>
+                        <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-3">Email Category</p>
+                        <select
+                            value={selectedCategoryId}
+                            onChange={(e) => setSelectedCategoryId(e.target.value)}
+                            disabled={isLoadingCategories}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed text-sm"
+                        >
+                            <option value="">{isLoadingCategories ? 'Loading categories...' : 'Select a category'}</option>
+                            {categories.filter(cat => cat.isActive !== false).map((category) => (
+                                <option key={category._id} value={category._id}>
+                                    {category.name}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
+                    {/* Email Recipients */}
+                    {selectedCategoryId && (
+                        <div>
+                            <div className="flex items-center justify-between mb-3">
+                                <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                                    Recipients
+                                    {!isLoadingCategoryEmails && categoryEmails.length > 0 && (
+                                        <span className="ml-2 text-gray-400 font-normal normal-case">({categoryEmails.length} available)</span>
+                                    )}
+                                </p>
+                                {!isLoadingCategoryEmails && categoryEmails.length > 0 && (
+                                    <button
+                                        onClick={() => {
+                                            if (selectedEmails.length === categoryEmails.length) {
+                                                setSelectedEmails([]);
+                                            } else {
+                                                setSelectedEmails(categoryEmails.map(e => e._id));
+                                            }
+                                        }}
+                                        className="text-xs font-medium text-green-600 dark:text-green-400 hover:text-green-700 dark:hover:text-green-300 transition-colors cursor-pointer"
+                                    >
+                                        {selectedEmails.length === categoryEmails.length ? 'Deselect All' : 'Select All'}
+                                    </button>
+                                )}
+                            </div>
+
+                            {isLoadingCategoryEmails ? (
+                                <div className="flex items-center gap-2 px-3 py-4 border border-gray-200 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-800/50">
+                                    <svg className="animate-spin h-4 w-4 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                                    </svg>
+                                    <span className="text-sm text-gray-500 dark:text-gray-400">Loading recipients...</span>
+                                </div>
+                            ) : categoryEmails.length === 0 ? (
+                                <div className="flex items-center gap-2 px-3 py-4 border border-red-200 dark:border-red-800 rounded-md bg-red-50 dark:bg-red-900/20">
+                                    <svg className="w-4 h-4 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                                    </svg>
+                                    <span className="text-sm text-red-600 dark:text-red-400">No active recipients found for this category.</span>
+                                </div>
+                            ) : (
+                                <div className="border border-gray-200 dark:border-gray-600 rounded-md overflow-hidden">
+                                    <div className="max-h-52 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-700">
+                                        {categoryEmails.map((email) => (
+                                            <label
+                                                key={email._id}
+                                                className="flex items-center gap-3 px-3 py-2.5 hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer transition-colors"
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    checked={selectedEmails.includes(email._id)}
+                                                    onChange={(e) => {
+                                                        if (e.target.checked) {
+                                                            setSelectedEmails([...selectedEmails, email._id]);
+                                                        } else {
+                                                            setSelectedEmails(selectedEmails.filter(id => id !== email._id));
+                                                        }
+                                                    }}
+                                                    className="h-4 w-4 rounded border-gray-300 text-green-600 focus:ring-green-500 flex-shrink-0"
+                                                />
+                                                <div className="flex-1 min-w-0">
+                                                    <p className="text-sm text-gray-900 dark:text-white truncate">{email.email}</p>
+                                                    {email.name && (
+                                                        <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{email.name}</p>
+                                                    )}
+                                                </div>
+                                                {selectedEmails.includes(email._id) && (
+                                                    <svg className="w-4 h-4 text-green-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                                                    </svg>
+                                                )}
+                                            </label>
+                                        ))}
+                                    </div>
+                                    {selectedEmails.length > 0 && (
+                                        <div className="px-3 py-2 bg-green-50 dark:bg-green-900/20 border-t border-green-100 dark:border-green-800">
+                                            <p className="text-xs text-green-700 dark:text-green-300 font-medium">
+                                                {selectedEmails.length} of {categoryEmails.length} recipient{selectedEmails.length !== 1 ? 's' : ''} selected
+                                            </p>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    )}
                 </div>
             </Modal>
 

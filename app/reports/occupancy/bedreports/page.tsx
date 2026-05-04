@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, BedDouble, CheckCircle, AlertTriangle } from "lucide-react";
+import { Download, BedDouble, CheckCircle, AlertTriangle, FileText } from "lucide-react";
 import { useState, useEffect } from "react";
 import { getCompleteRoomsData, type CompleteRoomsData, type CompleteRoom, type CompleteRoomBed, type AssignmentHistoryEntry } from '@/lib/api/rooms';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
@@ -9,6 +9,7 @@ import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
+import { getShelterLogo } from '@/lib/api/logos';
 import toast from 'react-hot-toast';
 import moment from 'moment';
 import jsPDF from 'jspdf';
@@ -20,6 +21,7 @@ const BedsReport = () => {
     const permissions = getPermissions(user);
     const [data, setData] = useState<CompleteRoomsData | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [isExportingPDF, setIsExportingPDF] = useState(false);
     const [shelters, setShelters] = useState<Shelter[]>([]);
 
     // Filters
@@ -102,6 +104,7 @@ const BedsReport = () => {
     };
 
     const handleExportPDF = async () => {
+        setIsExportingPDF(true);
         try {
             toast.loading('Generating PDF...', { id: 'pdf-export' });
 
@@ -116,6 +119,15 @@ const BedsReport = () => {
 
             const generatedByName = user?.name || 'Admin';
 
+            // Org logo for shelter users
+            let customLeftLogo: string | null = null;
+            if (user?.role === 'shelter') {
+                try {
+                    const logoRes = await getShelterLogo(user?.shelterId);
+                    customLeftLogo = logoRes.data?.organisationLogo || null;
+                } catch { /* non-fatal */ }
+            }
+
             // Setup PDF header
             const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
                 doc,
@@ -125,6 +137,7 @@ const BedsReport = () => {
                 pageHeight,
                 headerY: 30,
                 selectedShelterId: selectedShelter !== 'all' ? selectedShelter : undefined,
+                customLeftLogo,
             });
 
             // Get organization name for footer
@@ -260,6 +273,8 @@ const BedsReport = () => {
         } catch (err: any) {
             console.error('PDF export error:', err);
             toast.error('Failed to export PDF', { id: 'pdf-export' });
+        } finally {
+            setIsExportingPDF(false);
         }
     };
 
@@ -319,6 +334,16 @@ const BedsReport = () => {
                         <Download className="w-4 h-4" />
                         Export
                     </button> */}
+                    <button
+                        onClick={handleExportPDF}
+                        disabled={isExportingPDF || !data || filteredRooms.length === 0}
+                        className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
+                    >
+                        {isExportingPDF
+                            ? <div className="w-4 h-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                            : <FileText className="w-4 h-4" />}
+                        {isExportingPDF ? 'Generating…' : 'Generate Report'}
+                    </button>
                 </div>
             </div>
 

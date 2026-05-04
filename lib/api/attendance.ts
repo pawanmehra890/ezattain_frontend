@@ -593,6 +593,12 @@ export async function getManualAttendanceRecords(
         if (params.shelterId) {
             queryParams.append('shelterId', params.shelterId);
         }
+        if (params.sortBy) {
+            queryParams.append('sortBy', params.sortBy);
+        }
+        if (params.sortOrder) {
+            queryParams.append('sortOrder', params.sortOrder);
+        }
 
         // Call API endpoint /api/attendance/manual
         const response = await axiosInstance.get<{

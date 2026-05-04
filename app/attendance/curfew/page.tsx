@@ -215,7 +215,9 @@ export default function MealsPage() {
     // Fetch rooms and logo when shelter is selected
     useEffect(() => {
         const fetchRooms = async () => {
-            if (!selectedShelterId) {
+            // Admin must have a shelter selected; non-admin uses JWT shelter (no param needed)
+            const isAdmin = user?.role === 'admin';
+            if (isAdmin && !selectedShelterId) {
                 setRooms([]);
                 setSelectedShelterLogo(null);
                 return;
@@ -223,7 +225,7 @@ export default function MealsPage() {
 
             setIsLoadingRooms(true);
             try {
-                const response = await getAllBeds(selectedShelterId);
+                const response = await getAllBeds(isAdmin ? selectedShelterId : undefined);
                 if (response.error) {
                     console.error('Failed to fetch rooms:', response.error);
                 } else if (response.data) {
@@ -321,15 +323,17 @@ export default function MealsPage() {
     // Fetch records whenever filters change (auto-search on select/change)
     // Filter useEffect removed — use Search button instead
 
-    const fetchRecords = async (sortOverride?: { sortBy?: string; sortOrder?: 'ASC' | 'DESC' }) => {
+    const fetchRecords = async (overrides?: { sortBy?: string; sortOrder?: 'ASC' | 'DESC'; filtersOverride?: GetAttendanceRecordsParams; shelterIdOverride?: string }) => {
         setIsLoading(true);
         setError(null);
+        const effectiveFilters = overrides?.filtersOverride ?? filters;
+        const effectiveShelterId = overrides?.shelterIdOverride !== undefined ? overrides.shelterIdOverride : selectedShelterId;
 
         try {
             // Validate dates before making API call
-            if (filters.startdate && filters.enddate) {
-                const startDate = moment(filters.startdate, 'MM-DD-YYYY');
-                const endDate = moment(filters.enddate, 'MM-DD-YYYY');
+            if (effectiveFilters.startdate && effectiveFilters.enddate) {
+                const startDate = moment(effectiveFilters.startdate, 'MM-DD-YYYY');
+                const endDate = moment(effectiveFilters.enddate, 'MM-DD-YYYY');
 
                 if (!startDate.isValid() || !endDate.isValid()) {
                     const errorMsg = 'Please enter valid dates in MM-DD-YYYY format';
@@ -350,14 +354,14 @@ export default function MealsPage() {
 
             // Convert dates from MM-DD-YYYY to YYYY-MM-DD for API
             const params: any = {
-                ...filters,
-                startdate: filters.startdate ? convertDateForAPI(filters.startdate) : undefined,
-                enddate: filters.enddate ? convertDateForAPI(filters.enddate) : undefined,
+                ...effectiveFilters,
+                startdate: effectiveFilters.startdate ? convertDateForAPI(effectiveFilters.startdate) : undefined,
+                enddate: effectiveFilters.enddate ? convertDateForAPI(effectiveFilters.enddate) : undefined,
                 pageNum: currentPage,
                 limit: pageSize,
-                shelterId: selectedShelterId || undefined,
-                sortBy: sortOverride?.sortBy ?? sortBy,
-                sortOrder: sortOverride?.sortOrder ?? sortOrder,
+                shelterId: effectiveShelterId || undefined,
+                sortBy: overrides?.sortBy ?? sortBy,
+                sortOrder: overrides?.sortOrder ?? sortOrder,
             };
 
             console.log('[Attendance Page] Fetching records with params:', params);
@@ -593,12 +597,14 @@ export default function MealsPage() {
         };
         setFilters(defaultFilters);
         setCurrentPage(1);
-        setSelectedShelterId('');
-        setRooms([]);
+        const resetShelterId = (user?.role !== 'shelter' && user?.role !== 'employee') ? '' : selectedShelterId;
+        if (user?.role !== 'shelter' && user?.role !== 'employee') {
+            setSelectedShelterId('');
+            setRooms([]);
+        }
         setCanExport(false);
         setHasSearched(false);
-        // Fetch with reset filters immediately
-        setTimeout(() => fetchRecords(), 0);
+        fetchRecords({ filtersOverride: defaultFilters, shelterIdOverride: resetShelterId });
     };
 
     const getTypeLabel = (type: number) => {
@@ -724,6 +730,8 @@ export default function MealsPage() {
                 limit: 10000, // Large limit to get all records
                 shelterId: selectedShelterId || undefined,
                 meals: true, // Add 'meals' query parameter for meals page PDF export
+                sortBy,
+                sortOrder,
             };
 
             const response = await getAttendanceRecords(params);
@@ -1064,8 +1072,7 @@ export default function MealsPage() {
                 <div className="p-4 border-b border-gray-200 dark:border-gray-700">
                     <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Filters</h2>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-                        {(user?.role !== 'shelter' && user?.role !== 'employee') && <div>
-                            {/* <pre>{JSON.stringify(shelters, null, 2)}</pre> */}
+                        {user?.role === 'admin' && <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 Facility
                             </label>
@@ -1075,31 +1082,14 @@ export default function MealsPage() {
                                     setSelectedShelterId(e.target.value);
                                     setRooms([]);
                                 }}
-                                disabled={user?.role === 'shelter' || user?.role === 'employee'}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-60 disabled:cursor-not-allowed"
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                             >
-                                {user?.role === 'shelter' || user?.role === 'employee' ? (
-                                    // For shelter/employee users, only show their shelter (no "Select" option)
-                                    shelters.length > 0 ? (
-                                        shelters.map((shelter, i) => (
-                                            <option key={shelter._id || i} value={shelter._id}>
-                                                {shelter.name}
-                                            </option>
-                                        ))
-                                    ) : (
-                                        <option value="">No facility found</option>
-                                    )
-                                ) : (
-                                    // For admin/other users, show all shelters with "All Shelters" option
-                                    <>
-                                        <option value="">All Facilities</option>
-                                        {shelters.map((shelter, i) => (
-                                            <option key={shelter._id || i} value={shelter._id}>
-                                                {shelter.name}
-                                            </option>
-                                        ))}
-                                    </>
-                                )}
+                                <option value="">All Facilities</option>
+                                {shelters.map((shelter, i) => (
+                                    <option key={shelter._id || i} value={shelter._id}>
+                                        {shelter.name}
+                                    </option>
+                                ))}
                             </select>
                         </div>}
                         {/* Meal Type */}
@@ -1173,7 +1163,7 @@ export default function MealsPage() {
                             <select
                                 value={filters.roomNumber || ''}
                                 onChange={(e) => handleFilterChange('roomNumber', e.target.value)}
-                                disabled={isLoadingRooms || !selectedShelterId}
+                                disabled={isLoadingRooms || (user?.role === 'admin' && !selectedShelterId)}
                                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                                 <option value="">All Rooms</option>
@@ -1224,7 +1214,7 @@ export default function MealsPage() {
                     </div>
 
                     {/* Filter Actions */}
-                    <div className="flex gap-3 mt-4 flex-wrap items-center">
+                    <div className="flex gap-3 mt-4 flex-wrap items-center justify-end">
                         <button
                             onClick={handleSearch}
                             className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
@@ -1252,7 +1242,7 @@ export default function MealsPage() {
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                             </svg>
-                            {isExportingPDF ? 'Exporting...' : 'Export PDF'}
+                            {isExportingPDF ? 'Generating…' : 'Generate Report'}
                         </button>
                     </div>
                 </div>
