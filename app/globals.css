@@ -222,20 +222,21 @@ body {
 
 /* Table header styling */
 table thead th {
-  background-color: hsl(217 91% 50%) !important;
-  color: white !important;
   white-space: nowrap;
-  overflow: hidden;
   text-overflow: ellipsis;
+  overflow: hidden;
+  color: #fff !important;
   -webkit-print-color-adjust: exact !important;
   print-color-adjust: exact !important;
   color-adjust: exact !important;
+  /* background-color: #0b64f4 !important; */
+  background-color: var(--tw-sidebar-primary);
 }
 
 @media print {
   table thead th {
-    background-color: hsl(217 91% 50%) !important;
-    color: white !important;
+    background-color: var(--tw-sidebar-primary) !important;
+    color: #fff !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
     color-adjust: exact !important;
