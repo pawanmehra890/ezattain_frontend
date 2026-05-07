@@ -243,6 +243,14 @@ table thead th {
   }
 }
 
+/* Override all blue button backgrounds to use theme primary (pink) color */
+.bg-blue-600,
+.bg-blue-700,
+.hover\:bg-blue-700:hover,
+.hover\:bg-blue-800:hover {
+  background-color: var(--tw-sidebar-primary) !important;
+}
+
 /* Animation keyframes */
 @keyframes fade-in {
   from { opacity: 0; transform: translateY(10px); }
