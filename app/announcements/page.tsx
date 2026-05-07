@@ -830,10 +830,12 @@ export default function AnnouncementsPage() {
                             {getShelterName()}
                           </td>
                         )}
-                        <td className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400 max-w-xs truncate" title={announcement.message}>
-                          {announcement.message}
+                        <td className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400 max-w-[200px]">
+                          <div className="truncate" title={announcement.message}>
+                            {announcement.message}
+                          </div>
                         </td>
-                        <td className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">
+                        <td className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
                           <div className="flex items-center gap-2">
                             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold text-white" style={{ backgroundColor: 'var(--tw-sidebar-primary)' }}>
                               {announcement.emails.length} recipient(s)
