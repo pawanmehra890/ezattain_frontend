@@ -187,49 +187,46 @@ export default function DepartmentsPage() {
             )}
 
             {/* Filters Section */}
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 mb-6">
-                <div className="p-4 border-b border-gray-200 dark:border-gray-700">
-                    <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Filters</h2>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {/* Department ID */}
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Department ID
-                            </label>
-                            <input
-                                type="number"
-                                value={filters.deptId || ''}
-                                onChange={(e) => handleFilterChange('deptId', e.target.value ? parseInt(e.target.value) : undefined)}
-                                placeholder="Enter department ID"
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                            />
-                        </div>
-
-                        {/* Department Name */}
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Department Name
-                            </label>
-                            <input
-                                type="text"
-                                value={filters.deptName || ''}
-                                onChange={(e) => handleFilterChange('deptName', e.target.value)}
-                                placeholder="Enter department name"
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                            />
-                        </div>
+            <div className="mb-6">
+                <div className="flex flex-wrap items-end gap-4">
+                    {/* Department ID */}
+                    <div className="flex-1 min-w-[160px]">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Department ID
+                        </label>
+                        <input
+                            type="number"
+                            value={filters.deptId || ''}
+                            onChange={(e) => handleFilterChange('deptId', e.target.value ? parseInt(e.target.value) : undefined)}
+                            placeholder="Enter department ID"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
                     </div>
 
-                    {/* Filter Actions */}
-                    <div className="flex gap-3 mt-4 items-center justify-end flex-wrap">
+                    {/* Department Name */}
+                    <div className="flex-1 min-w-[180px]">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Department Name
+                        </label>
+                        <input
+                            type="text"
+                            value={filters.deptName || ''}
+                            onChange={(e) => handleFilterChange('deptName', e.target.value)}
+                            placeholder="Enter department name"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        />
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex items-center gap-3">
                         <button
                             onClick={handleApplyFilters}
-                            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors cursor-pointer"
                         >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                             </svg>
-                            Apply Filters
+                            Search
                         </button>
                         <button
                             onClick={handleResetFilters}

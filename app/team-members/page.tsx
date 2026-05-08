@@ -196,16 +196,26 @@ export default function TeamMembersPage() {
 
       {/* Table */}
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+        <div className="p-4 border-b border-gray-200 dark:border-gray-700">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Team Members</h2>
+              <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                Total: {members.length} records
+              </p>
+            </div>
+          </div>
+        </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-full">
-            <thead className="bg-gray-50 dark:bg-gray-900">
+          <table className="w-full min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+            <thead>
               <tr>
                 {['S.No', 'Name', 'Email', 'Mobile', 'Role', 'Status', 'Actions'].map((h) => (
-                  <th key={h} className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 tracking-wider">{h}</th>
+                  <th key={h} className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider">{h}</th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
+            <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
               {isLoading ? (
                 <tr><td colSpan={7} className="px-6 py-10 text-center text-gray-500 dark:text-gray-400">
                   <svg className="animate-spin h-7 w-7 mx-auto mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -219,25 +229,25 @@ export default function TeamMembersPage() {
                   No team members yet. Click "Add Member" to get started.
                 </td></tr>
               ) : members.map((m, idx) => (
-                <tr key={m.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
-                  <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-400">{idx + 1}</td>
-                  <td className="px-4 py-3 text-sm font-medium text-gray-900 dark:text-white">{getFullName(m)}</td>
-                  <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-400">{m.email}</td>
-                  <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-400">{m.mobileNumber || '—'}</td>
-                  <td className="px-4 py-3 text-sm">
+                <tr key={m.id} className="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
+                  <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{idx + 1}</td>
+                  <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">{getFullName(m)}</td>
+                  <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{m.email}</td>
+                  <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{m.mobileNumber || '—'}</td>
+                  <td className="px-4 py-3 whitespace-nowrap text-sm">
                     <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">
                       {m.customRole}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-sm">
+                  <td className="px-4 py-3 whitespace-nowrap text-sm">
                     <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${m.isActive ? 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300' : 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300'}`}>
                       {m.isActive ? 'Active' : 'Inactive'}
                     </span>
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3 whitespace-nowrap">
                     <div className="flex items-center gap-3">
-                      <button onClick={() => openEdit(m)} className="text-yellow-600 dark:text-yellow-400 hover:text-yellow-800" title="Edit"><EditIcon /></button>
-                      <button onClick={() => openDelete(m)} className="text-red-500 dark:text-red-400 hover:text-red-700" title="Delete"><TrashIcon /></button>
+                      <button onClick={() => openEdit(m)} className="text-gray-500 hover:text-yellow-600 dark:text-gray-400 dark:hover:text-yellow-400 transition-colors" title="Edit"><EditIcon /></button>
+                      <button onClick={() => openDelete(m)} className="text-gray-500 hover:text-red-600 dark:text-gray-400 dark:hover:text-red-400 transition-colors" title="Delete"><TrashIcon /></button>
                     </div>
                   </td>
                 </tr>

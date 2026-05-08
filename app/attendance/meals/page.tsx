@@ -1023,19 +1023,19 @@ export default function MealsPage() {
                     <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Meals Punch-in</h1>
                     <p className="text-gray-600 dark:text-gray-400">View and filter client attendance records</p>
                 </div>
-                {/* {selectedShelterLogo && (
-                    <div className="flex items-center">
-                        <img
-                            src={selectedShelterLogo}
-                            alt="Facility Logo"
-                            className="h-16 w-16 object-contain"
-                            onError={(e) => {
-                                // Hide image if it fails to load
-                                e.currentTarget.style.display = 'none';
-                            }}
-                        />
-                    </div>
-                )} */}
+                {hasSearched && (
+                    <button
+                        onClick={handleExportPDF}
+                        disabled={isExportingPDF || !canExport || (user?.role === 'admin' && !selectedShelterId)}
+                        className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        title={user?.role === 'admin' && !selectedShelterId ? 'Please select a facility first' : 'Export Meals Report as PDF'}
+                    >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        {isExportingPDF ? 'Generating…' : 'Generate Report'}
+                    </button>
+                )}
             </div>
 
             {error && (
@@ -1045,34 +1045,34 @@ export default function MealsPage() {
             )}
 
             {/* Filters Section */}
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 mb-6">
-                <div className="p-4 border-b border-gray-200 dark:border-gray-700">
-                    <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Filters</h2>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-                        {user?.role === 'admin' && <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Facility
-                            </label>
-                            <select
-                                value={selectedShelterId}
-                                onChange={(e) => {
-                                    setSelectedShelterId(e.target.value);
-                                    setRooms([]);
-                                }}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                            >
-                                <option value="">All Facilities</option>
-                                {shelters.map((shelter, i) => (
-                                    <option key={shelter._id || i} value={shelter._id}>
-                                        {shelter.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>}
+            <div className="mb-6">
+                <div className="flex flex-wrap items-end gap-3">
+                        {user?.role === 'admin' && (
+                            <div className="min-w-[140px] flex-1">
+                                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                    Facility
+                                </label>
+                                <select
+                                    value={selectedShelterId}
+                                    onChange={(e) => {
+                                        setSelectedShelterId(e.target.value);
+                                        setRooms([]);
+                                    }}
+                                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                                >
+                                    <option value="">All Facilities</option>
+                                    {shelters.map((shelter, i) => (
+                                        <option key={shelter._id || i} value={shelter._id}>
+                                            {shelter.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        )}
 
                         {/* Start Date */}
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                        <div className="min-w-[130px] flex-1">
+                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 Start Date
                             </label>
                             <DatePicker
@@ -1093,8 +1093,8 @@ export default function MealsPage() {
                         </div>
 
                         {/* End Date */}
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                        <div className="min-w-[130px] flex-1">
+                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 End Date
                             </label>
                             <DatePicker
@@ -1115,8 +1115,8 @@ export default function MealsPage() {
                         </div>
 
                         {/* Room Number */}
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                        <div className="min-w-[120px] flex-1">
+                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 Room Number
                             </label>
                             <select
@@ -1135,8 +1135,8 @@ export default function MealsPage() {
                         </div>
 
                         {/* Meal Type */}
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                        <div className="min-w-[120px] flex-1">
+                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 Meal Type
                             </label>
                             <select
@@ -1151,52 +1151,27 @@ export default function MealsPage() {
                             </select>
                         </div>
 
-                    </div>
-
-                    {/* Filter Actions */}
-                    <div className="flex gap-3 mt-4 flex-wrap items-center justify-end">
-                        <button
-                            onClick={handleSearch}
-                            className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
-                        >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                            </svg>
-                            Search
-                        </button>
-                        <button
-                            onClick={handleResetFilters}
-                            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer"
-                        >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                            </svg>
-                            Reset
-                        </button>
-                        {hasSearched && (
+                        {/* Actions */}
+                        <div className="flex items-center gap-3">
                             <button
-                                onClick={handleExportPDF}
-                                disabled={isExportingPDF || !canExport || (user?.role === 'admin' && !selectedShelterId)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                title={user?.role === 'admin' && !selectedShelterId ? 'Please select a facility first' : 'Export Meals Report as PDF'}
+                                onClick={handleSearch}
+                                className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
                             >
-                                <svg
-                                    className="w-4 h-4"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    viewBox="0 0 24 24"
-                                >
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth={2}
-                                        d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                                    />
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                                 </svg>
-                                {isExportingPDF ? 'Generating…' : 'Generate Report'}
+                                Search
                             </button>
-                        )}
-                    </div>
+                            <button
+                                onClick={handleResetFilters}
+                                className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer"
+                            >
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                </svg>
+                                Reset
+                            </button>
+                        </div>
                 </div>
             </div>
 
