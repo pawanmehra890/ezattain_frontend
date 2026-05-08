@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 interface Props {
   imageSrc: string;
   aspectRatio?: number;
+  freeAspect?: boolean;
   maxOutputPx?: number;
   onCrop: (dataUrl: string) => void;
   onCancel: () => void;
@@ -17,6 +18,7 @@ const MIN_SIZE = 40;
 export default function ImageCropper({
   imageSrc,
   aspectRatio = 1,
+  freeAspect = false,
   maxOutputPx = 250,
   onCrop,
   onCancel,
@@ -55,8 +57,10 @@ export default function ImageCropper({
     setCanvasH(dH);
 
     // Initial crop: centred, AR-correct, ~85% of the smaller dimension
-    const initW = Math.min(dW, dH * aspectRatio) * 0.85;
-    const initH = initW / aspectRatio;
+    const initW = freeAspect
+      ? dW * 0.85
+      : Math.min(dW, dH * aspectRatio) * 0.85;
+    const initH = freeAspect ? dH * 0.85 : initW / aspectRatio;
     setCrop({
       x: Math.floor((dW - initW) / 2),
       y: Math.floor((dH - initH) / 2),
@@ -95,21 +99,27 @@ export default function ImageCropper({
   }, [computeSize]);
 
   // ── Aspect ratio helper ────────────────────────────────────────────────────
-  const withAR = (r: Rect): Rect => ({ ...r, h: r.w / aspectRatio });
+  const withAR = (r: Rect): Rect => freeAspect ? r : ({ ...r, h: r.w / aspectRatio });
 
   // ── Clamp to canvas bounds while preserving AR ────────────────────────────
   const clamp = useCallback((r: Rect): Rect => {
-    let { x, y, w } = r;
+    let { x, y, w, h } = r;
     if (w < MIN_SIZE) w = MIN_SIZE;
-    // Fit width + derived height inside canvas
-    w = Math.min(w, canvasW);
-    let h = w / aspectRatio;
-    if (h > canvasH) { h = canvasH; w = h * aspectRatio; }
+    if (freeAspect) {
+      if (h < MIN_SIZE) h = MIN_SIZE;
+      w = Math.min(w, canvasW);
+      h = Math.min(h, canvasH);
+    } else {
+      // Fit width + derived height inside canvas
+      w = Math.min(w, canvasW);
+      h = w / aspectRatio;
+      if (h > canvasH) { h = canvasH; w = h * aspectRatio; }
+    }
     // Clamp origin so rect stays inside canvas
     x = Math.max(0, Math.min(x, canvasW - w));
     y = Math.max(0, Math.min(y, canvasH - h));
     return { x, y, w, h };
-  }, [canvasW, canvasH, aspectRatio]);
+  }, [canvasW, canvasH, aspectRatio, freeAspect]);
 
   // ── Draw ──────────────────────────────────────────────────────────────────
   const draw = useCallback(() => {
@@ -209,10 +219,18 @@ export default function ImageCropper({
     // Width drives height to maintain AR
     let next: Rect = { ...r };
     if      (dragMode.current === 'move') { next = { ...r, x: r.x+dx, y: r.y+(my-dragStart.current.my) }; }
-    else if (dragMode.current === 'se')   { next = withAR({ x: r.x,    y: r.y,    w: r.w+dx, h:0 }); }
-    else if (dragMode.current === 'sw')   { next = withAR({ x: r.x+dx, y: r.y,    w: r.w-dx, h:0 }); }
-    else if (dragMode.current === 'ne')   { const nw=r.w+dx; next = withAR({ x: r.x,    y: r.y+(r.h-nw/aspectRatio), w: nw, h:0 }); }
-    else if (dragMode.current === 'nw')   { const nw=r.w-dx; next = withAR({ x: r.x+dx, y: r.y+(r.h-nw/aspectRatio), w: nw, h:0 }); }
+    else if (freeAspect) {
+      const dy = my - dragStart.current.my;
+      if      (dragMode.current === 'se') { next = { x: r.x,    y: r.y,    w: r.w+dx,  h: r.h+dy }; }
+      else if (dragMode.current === 'sw') { next = { x: r.x+dx, y: r.y,    w: r.w-dx,  h: r.h+dy }; }
+      else if (dragMode.current === 'ne') { next = { x: r.x,    y: r.y+dy, w: r.w+dx,  h: r.h-dy }; }
+      else if (dragMode.current === 'nw') { next = { x: r.x+dx, y: r.y+dy, w: r.w-dx,  h: r.h-dy }; }
+    } else {
+      if      (dragMode.current === 'se')   { next = withAR({ x: r.x,    y: r.y,    w: r.w+dx, h:0 }); }
+      else if (dragMode.current === 'sw')   { next = withAR({ x: r.x+dx, y: r.y,    w: r.w-dx, h:0 }); }
+      else if (dragMode.current === 'ne')   { const nw=r.w+dx; next = withAR({ x: r.x,    y: r.y+(r.h-nw/aspectRatio), w: nw, h:0 }); }
+      else if (dragMode.current === 'nw')   { const nw=r.w-dx; next = withAR({ x: r.x+dx, y: r.y+(r.h-nw/aspectRatio), w: nw, h:0 }); }
+    }
     setCrop(clamp(next));
   };
 

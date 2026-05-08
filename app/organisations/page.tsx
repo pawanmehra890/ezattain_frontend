@@ -86,7 +86,7 @@ export default function OrganisationsPage() {
   const validateLogoDimensions = (base64String: string): Promise<boolean> => {
     return new Promise((resolve) => {
       const img = new Image();
-      img.onload = () => resolve(img.width <= 250 && img.height <= 250);
+      img.onload = () => resolve(img.width <= 800 && img.height <= 800);
       img.onerror = () => resolve(false);
       img.src = base64String;
     });
@@ -117,7 +117,7 @@ export default function OrganisationsPage() {
     if (newOrganisation.logo?.trim()) {
       const isValid = await validateLogoDimensions(newOrganisation.logo);
       if (!isValid) {
-        toast.error('Logo dimensions exceed 250x250 pixels.');
+        toast.error('Logo dimensions exceed 800x800 pixels.');
         return;
       }
     }
@@ -155,7 +155,7 @@ export default function OrganisationsPage() {
     if (newOrganisation.logo?.trim()) {
       const isValid = await validateLogoDimensions(newOrganisation.logo);
       if (!isValid) {
-        toast.error('Logo dimensions exceed 250x250 pixels.');
+        toast.error('Logo dimensions exceed 800x800 pixels.');
         return;
       }
     }
@@ -422,8 +422,8 @@ export default function OrganisationsPage() {
         {cropSrc && (
           <ImageCropper
             imageSrc={cropSrc}
-            aspectRatio={1}
-            maxOutputPx={250}
+            freeAspect
+            maxOutputPx={400}
             onCrop={handleCropDone}
             onCancel={handleCropCancel}
           />

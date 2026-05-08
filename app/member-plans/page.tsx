@@ -646,13 +646,13 @@ export default function MemberPlansPage() {
   ];
 
   if (loading) return (
-    <div className="min-h-screen bg-[#0d0d1a] flex items-center justify-center">
+    <div className="flex items-center justify-center py-16">
       <div className="text-gray-400 text-sm">Loading…</div>
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-[#0d0d1a] text-white p-6">
+    <div className="text-white">
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>

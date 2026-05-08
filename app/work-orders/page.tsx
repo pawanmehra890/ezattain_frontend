@@ -964,8 +964,22 @@ export default function WorkOrdersPage() {
     return (
         <div className="">
             <div className="flex justify-between items-center mb-6">
-                <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Work Orders</h1>
+                <div>
+                    <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Work Orders</h1>
+                    <p className="text-gray-600 dark:text-gray-400 mt-1">Manage maintenance and facility requests</p>
+                </div>
                 <div className="flex gap-3">
+                    <button
+                        onClick={handleExportPDF}
+                        disabled={isExportingPDF || filteredWorkOrders.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
+                        className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
+                    >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        {isExportingPDF ? 'Generating…' : 'Generate Report'}
+                    </button>
                     <button
                         onClick={() => router.push('/work-orders/history')}
                         className="inline-flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-md transition-colors cursor-pointer"
@@ -978,8 +992,11 @@ export default function WorkOrdersPage() {
                     {permissions.canAddWorkOrder && (
                         <button
                             onClick={() => setIsCreateModalOpen(true)}
-                            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
                         >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                            </svg>
                             New Work Order
                         </button>
                     )}
@@ -987,34 +1004,33 @@ export default function WorkOrdersPage() {
             </div>
 
             {/* Filters Section */}
-            <div className="mb-6 bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
-                {/* Row 1: Search (full width) */}
-                <div className="mb-3">
-                    <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">Search</label>
-                    <div className="relative">
-                        <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                        </svg>
-                        <input
-                            type="text"
-                            value={searchQuery}
-                            onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
-                            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-                            placeholder="Search by ID, title, requester, room..."
-                            className="w-full pl-9 pr-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700/60 text-gray-900 dark:text-white text-sm placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-colors"
-                        />
-                    </div>
-                </div>
-
-                {/* Row 2: filters left, buttons right */}
+            <div className="mb-6">
                 <div className="flex flex-wrap items-end gap-3">
-                    {/* 2. Status */}
-                    <div className="w-44">
-                        <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">Status</label>
+                    {/* Search */}
+                    <div className="flex-[2] min-w-[180px]">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Search</label>
+                        <div className="relative">
+                            <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                            </svg>
+                            <input
+                                type="text"
+                                value={searchQuery}
+                                onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
+                                onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                                placeholder="Search by ID, title, requester, room..."
+                                className="w-full pl-9 pr-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            />
+                        </div>
+                    </div>
+
+                    {/* Status */}
+                    <div className="flex-1 min-w-[120px]">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Status</label>
                         <select
                             value={statusFilter}
                             onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}
-                            className="w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700/60 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-colors"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         >
                             <option value="">All Statuses</option>
                             <option value="pending">Pending</option>
@@ -1024,13 +1040,13 @@ export default function WorkOrdersPage() {
                         </select>
                     </div>
 
-                    {/* 3. Priority */}
-                    <div className="w-44">
-                        <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">Priority</label>
+                    {/* Priority */}
+                    <div className="flex-1 min-w-[110px]">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Priority</label>
                         <select
                             value={priorityFilter}
                             onChange={(e) => { setPriorityFilter(e.target.value); setCurrentPage(1); }}
-                            className="w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700/60 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-colors"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         >
                             <option value="">All Priorities</option>
                             <option value="low">Low</option>
@@ -1040,38 +1056,36 @@ export default function WorkOrdersPage() {
                         </select>
                     </div>
 
-                    {/* 4. Start Date */}
-                    <div className="w-44">
-                        <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">Start Date</label>
+                    {/* Start Date */}
+                    <div className="flex-1 min-w-[120px]">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Start Date</label>
                         <input
                             type="date"
                             value={startDate}
                             onChange={(e) => { setStartDate(e.target.value); setCurrentPage(1); }}
-                            className="w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700/60 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-colors"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                     </div>
 
-                    {/* 5. End Date */}
-                    <div className="w-44">
-                        <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">End Date</label>
+                    {/* End Date */}
+                    <div className="flex-1 min-w-[120px]">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">End Date</label>
                         <input
                             type="date"
                             value={endDate}
                             onChange={(e) => { setEndDate(e.target.value); setCurrentPage(1); }}
-                            className="w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700/60 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-colors"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
                     </div>
 
+                    {/* Facility — admin only */}
                     {isAdmin && (
-                        <div className="w-44">
-                            <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">Facility</label>
+                        <div className="flex-1 min-w-[130px]">
+                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Facility</label>
                             <select
                                 value={selectedShelterId}
-                                onChange={(e) => {
-                                    setSelectedShelterId(e.target.value);
-                                    setCurrentPage(1);
-                                }}
-                                className="w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700/60 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-colors"
+                                onChange={(e) => { setSelectedShelterId(e.target.value); setCurrentPage(1); }}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                             >
                                 <option value="">All Facilities</option>
                                 {shelters.map((shelter) => (
@@ -1083,14 +1097,11 @@ export default function WorkOrdersPage() {
                         </div>
                     )}
 
-                    {/* Spacer pushes buttons to right */}
-                    <div className="flex-1" />
-
-                    {/* 6. Buttons */}
-                    <div className="flex gap-2 shrink-0">
+                    {/* Actions */}
+                    <div className="flex items-center gap-2">
                         <button
                             onClick={handleReset}
-                            className="inline-flex items-center gap-2 px-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
                         >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -1099,23 +1110,12 @@ export default function WorkOrdersPage() {
                         </button>
                         <button
                             onClick={handleSearch}
-                            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#ff2d78] hover:bg-[#e0266a] text-white text-sm font-medium rounded-lg transition-colors"
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white text-sm font-medium rounded-md transition-colors"
                         >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                             </svg>
                             Search
-                        </button>
-                        <button
-                            onClick={handleExportPDF}
-                            disabled={isExportingPDF || filteredWorkOrders.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
-                            className="inline-flex items-center gap-2 px-4 py-2.5 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                            title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
-                        >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                            </svg>
-                            {isExportingPDF ? 'Generating…' : 'Generate Report'}
                         </button>
                     </div>
                 </div>

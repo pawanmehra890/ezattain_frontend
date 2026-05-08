@@ -1195,6 +1195,15 @@ export default function ClientsPage() {
           <p className="text-gray-600 dark:text-gray-400">Manage client information and status</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            onClick={handleExportPDF}
+            disabled={isExportingPDF || filteredClients.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
+          >
+            <FileDown className="w-5 h-5" />
+            {isExportingPDF ? 'Generating…' : 'Generate Report'}
+          </button>
           {permissions.canUploadClientExcel && (
             <button
               onClick={() => setIsUploadModalOpen(true)}
@@ -1223,8 +1232,8 @@ export default function ClientsPage() {
       )}
 
       {/* Filters Section */}
-      <div className="mb-6 bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
-        <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-${user?.role === 'admin' ? 3 : 2} gap-4`}>
+      <div className="mb-6">
+        <div className="flex flex-wrap items-end gap-4">
           <div>
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
               Search
@@ -1287,19 +1296,10 @@ export default function ClientsPage() {
             </button>
             <button
               onClick={handleResetSearch}
-              className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
             >
               <RefreshCw className="w-5 h-5" />
               Reset
-            </button>
-            <button
-              onClick={handleExportPDF}
-              disabled={isExportingPDF || filteredClients.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
-            >
-              <FileDown className="w-5 h-5" />
-              {isExportingPDF ? 'Generating…' : 'Generate Report'}
             </button>
           </div>
         </div>
