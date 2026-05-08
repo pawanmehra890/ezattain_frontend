@@ -657,7 +657,7 @@ export default function MachinesPage() {
             </div>
 
             {/* Shelter Filter / Actions — shown to all for Generate Report; facility dropdown + Reset only for admin */}
-            <div className="mb-6 bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
+            <div className="mb-6">
                 <div className="flex flex-row gap-4 items-end justify-between">
                     {user?.role === 'admin' && (
                         <div className="w-full sm:w-60">
