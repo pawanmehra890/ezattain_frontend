@@ -1487,7 +1487,7 @@ export default function SheltersPage() {
                 {logoCropSrc && (
                     <ImageCropper
                         imageSrc={logoCropSrc}
-                        aspectRatio={1}
+                        freeAspect={true}
                         maxOutputPx={250}
                         onCrop={handleLogoCropDone}
                         onCancel={() => setLogoCropSrc(null)}
