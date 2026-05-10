@@ -9,10 +9,12 @@
  * has not yet saved a preference in their profile.
  * Falls back to 'America/New_York' in non-browser environments (SSR).
  */
-export const DEFAULT_TIMEZONE: string =
-  typeof Intl !== 'undefined'
-    ? Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York'
-    : 'America/New_York';
+// export const DEFAULT_TIMEZONE: string =
+//   typeof Intl !== 'undefined'
+//     ? Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York'
+//     : 'America/New_York';
+
+export const DEFAULT_TIMEZONE:string = 'America/New_York';
 
 export const TIMEZONE_LIST: { label: string; value: string }[] = [
   { label: 'Pacific/Midway (UTC-11:00)', value: 'Pacific/Midway' },

@@ -9,5 +9,7 @@ import { DEFAULT_TIMEZONE } from '@/lib/utils/timezone';
  */
 export function useTimezone(): string {
   const { user } = useAuth();
+
+  console.log('DEFAULT_TIMEZONE', DEFAULT_TIMEZONE)
   return user?.timezone || DEFAULT_TIMEZONE;
 }

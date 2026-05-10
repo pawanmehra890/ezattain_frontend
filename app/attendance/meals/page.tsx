@@ -23,6 +23,8 @@ import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateInTime
 export default function MealsPage() {
     const { user } = useAuth();
   const timezone = useTimezone();
+
+  console.log('timezone', timezone)
     const [records, setRecords] = useState<AttendanceRecord[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [isExportingPDF, setIsExportingPDF] = useState(false);
@@ -907,10 +909,13 @@ export default function MealsPage() {
                 const machineType = record.machineType || '';
                 const dateTime = parseArriveTime(record.arriveTimeStr, record.arriveTime);
 
+                
+
                 const normalizedMachineType = machineType === 'check in' ? 'arrival' :
                     machineType === 'check out' ? 'departure' : machineType;
 
-                const isArrival = normalizedMachineType === 'arrival' || machineType === 'check in';
+                // "meals" machineType also counts as arrival for display purposes
+                const isArrival = normalizedMachineType === 'arrival' || machineType === 'check in' || machineType === 'meals';
                 const isDeparture = normalizedMachineType === 'departure' || machineType === 'check out';
 
                 // Format dates as MM/DD/YYYY for display
@@ -1256,19 +1261,21 @@ export default function MealsPage() {
                                     {records.map((record, index) => {
                                         const machineType = record.machineType || '';
                                         const dateTime = parseArriveTime(record.arriveTimeStr, record.arriveTime);
-
+                                        console.log('dateTime', dateTime)
                                         // Normalize machine type: "check in" -> "arrival", "check out" -> "departure"
                                         const normalizedMachineType = machineType === 'check in' ? 'arrival' :
                                             machineType === 'check out' ? 'departure' :
                                                 machineType;
 
                                         // Determine if this is an arrival or departure
-                                        const isArrival = normalizedMachineType === 'arrival' || machineType === 'check in';
+                                        // "meals" machineType also counts as arrival for display purposes
+                                        const isArrival = normalizedMachineType === 'arrival' || machineType === 'check in' || machineType === 'meals';
                                         const isDeparture = normalizedMachineType === 'departure' || machineType === 'check out';
 
                                         // Format date and time separately for display
+                                        // dateTime.date is already MM-DD-YYYY from parseArriveTimeInTimezone
                                         const formattedDate = dateTime.date && dateTime.date !== '-'
-                                            ? moment(dateTime.date).format('MM-DD-YYYY')
+                                            ? dateTime.date
                                             : '-';
                                         const formattedTime = dateTime.time && dateTime.time !== '-'
                                             ? dateTime.time
