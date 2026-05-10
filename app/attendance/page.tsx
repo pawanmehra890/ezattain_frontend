@@ -793,7 +793,7 @@ export default function AttendancePage() {
         reportTitle: 'Attendance Report',
         pageWidth,
         pageHeight,
-        headerY: 30,
+        headerY: 20,
         hideAdminLogo: true,
         useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
         customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,

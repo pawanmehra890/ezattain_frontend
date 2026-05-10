@@ -859,7 +859,7 @@ export default function MealsPage() {
                 reportTitle: 'Curfew Report',
                 pageWidth,
                 pageHeight,
-                headerY: 30,
+                headerY: 20,
                 hideAdminLogo: true,
                 useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
                 customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,

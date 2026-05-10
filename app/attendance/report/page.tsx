@@ -193,7 +193,7 @@ export default function AttendanceReportPage() {
       } catch { /* non-fatal */ }
     }
     const { yPos, currentShelter } = await setupPDFHeader({
-      doc, user, reportTitle: title, pageWidth, pageHeight, headerY: 30, customLeftLogo,
+      doc, user, reportTitle: title, pageWidth, pageHeight, headerY: 18, customLeftLogo,
     });
     const orgName = user?.role === 'admin' ? 'Ezattain' : (currentShelter?.name || 'Ezattain');
     return { yPos, pageWidth, orgName };
