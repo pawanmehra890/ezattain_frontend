@@ -36,6 +36,7 @@ export const routes = {
     attendanceReport: '/attendance/report',
     leaveManagement: '/attendance/leave-management',
     departments: '/system-settings/departments',
+    departmentRequests: '/system-settings/department-requests',
     logos: '/system-settings/logos',
     organisations: '/organisations',
     profile: '/system-settings/profile',
@@ -188,6 +189,12 @@ export const navigationItems: NavItem[] = [
         label: 'Dashboard',
         path: routes.dashboard,
         icon: 'grid',
+    },
+    {
+        label: 'Department Requests',
+        path: routes.departmentRequests,
+        icon: 'building',
+        roles: ['admin'],
     },
     {
         label: 'Organisations',

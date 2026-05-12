@@ -334,3 +334,85 @@ export async function updateDepartment(
         return { error: extractApiErrorMessage(error, 'Failed to update department') };
     }
 }
+
+// ── Admin: Department Requests ────────────────────────────────────────────────
+
+export interface PendingFacility {
+    shelterId: string;
+    facilityName: string;
+    pendingCount: number;
+}
+
+export interface PendingFacilitiesResponse {
+    statusCode: number;
+    message: string;
+    data: PendingFacility[];
+}
+
+export interface PendingDepartment {
+    id: string;
+    name: string;
+    code?: string;
+    phone?: string;
+    remark?: string;
+    shelterId?: string;
+    companyId?: string;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface PendingDepartmentsResponse {
+    statusCode: number;
+    message: string;
+    data: PendingDepartment[];
+}
+
+/**
+ * GET /api/departments/pending-facilities
+ * Admin only — returns facilities that have at least one pending department request.
+ */
+export async function getPendingFacilities(): Promise<ApiResponse<PendingFacilitiesResponse>> {
+    try {
+        const response = await axiosInstance.get<any>(
+            API_CONFIG.ENDPOINTS.DEPARTMENTS.PENDING_FACILITIES
+        );
+        // Response is double-wrapped: { statusCode, message, data: { statusCode, message, data: [...] } }
+        const inner = response.data?.data ?? response.data;
+        const list: PendingFacility[] = Array.isArray(inner?.data) ? inner.data : [];
+        return {
+            data: {
+                statusCode: 200,
+                message: inner?.message ?? 'OK',
+                data: list,
+            },
+        };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to fetch pending facilities') };
+    }
+}
+
+/**
+ * GET /api/departments/pending-by-facility/:shelterId
+ * Admin only — returns all pending departments for a given facility.
+ */
+export async function getPendingDepartmentsByFacility(
+    shelterId: string
+): Promise<ApiResponse<PendingDepartmentsResponse>> {
+    try {
+        const response = await axiosInstance.get<any>(
+            API_CONFIG.ENDPOINTS.DEPARTMENTS.PENDING_BY_FACILITY(shelterId)
+        );
+        // Response is double-wrapped: { statusCode, message, data: { statusCode, message, data: [...] } }
+        const inner = response.data?.data ?? response.data;
+        const list: PendingDepartment[] = Array.isArray(inner?.data) ? inner.data : [];
+        return {
+            data: {
+                statusCode: 200,
+                message: inner?.message ?? 'OK',
+                data: list,
+            },
+        };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to fetch pending departments') };
+    }
+}
