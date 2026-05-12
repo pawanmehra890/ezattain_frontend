@@ -5,6 +5,8 @@ import { extractApiErrorMessage } from './errorHandler';
 
 export interface Department {
     id: number;
+    _id?: string;                   // MongoDB record ID (present for company-created records)
+    departmentId?: number | null;   // Yunatt numeric ID; null/undefined means not yet synced
     name: string;
     code: string;
     phone: string;
@@ -140,6 +142,10 @@ export async function getDepartments(
         // Backend stores Yunatt numeric ID in `departmentId`; use that as the stable key
         const departments: Department[] = response.data.data.map((dept: any) => ({
             id: dept.departmentId ?? dept.id,   // prefer numeric departmentId as the tree key
+            // MongoDB record ID: use _id if present, otherwise fall back to `id` for pending
+            // records (where departmentId is null and `id` is the MongoDB string ID)
+            _id: dept._id ?? (!dept.departmentId ? String(dept.id) : undefined),
+            departmentId: dept.departmentId ?? null,  // raw Yunatt ID; null = not yet synced
             name: dept.name || '',
             code: dept.code || '',
             phone: dept.phone || '',
@@ -231,3 +237,100 @@ export async function getDepartmentById(id: number): Promise<ApiResponse<Departm
     }
 }
 
+
+// ── Company create departments ────────────────────────────────────────────────
+
+export interface DepartmentRowPayload {
+    name: string;
+    code?: string;
+    phone?: string;
+    remark?: string;
+}
+
+export interface CompanyCreateDepartmentPayload {
+    facilityId: string;
+    departments: DepartmentRowPayload[];
+}
+
+export interface CreatedDepartment {
+    id: string;
+    name: string;
+    code?: string;
+    phone?: string;
+    remark?: string;
+    shelterId?: string;
+    companyId?: string;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface CompanyCreateDepartmentResponse {
+    statusCode: number;
+    message: string;
+    data: CreatedDepartment[];
+}
+
+/**
+ * POST /api/departments/company
+ * Creates one or more departments for the logged-in company user.
+ * facilityId is mapped to shelterId on the backend.
+ * companyId is derived from the JWT token on the backend.
+ * Status defaults to "pending".
+ */
+export async function companyCreateDepartments(
+    payload: CompanyCreateDepartmentPayload
+): Promise<ApiResponse<CompanyCreateDepartmentResponse>> {
+    try {
+        const response = await axiosInstance.post<CompanyCreateDepartmentResponse>(
+            API_CONFIG.ENDPOINTS.DEPARTMENTS.COMPANY_CREATE,
+            payload
+        );
+
+        if (response.data.statusCode === 201 || response.data.statusCode === 200) {
+            return { data: response.data };
+        }
+
+        return { error: (response.data as any).message || 'Failed to create departments' };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to create departments') };
+    }
+}
+
+// ── Company update department (pending only) ──────────────────────────────────
+
+export interface UpdateDepartmentPayload {
+    name?: string;
+    code?: string;
+    phone?: string;
+    remark?: string;
+}
+
+export interface UpdateDepartmentResponse {
+    statusCode: number;
+    message: string;
+    data: CreatedDepartment;
+}
+
+/**
+ * PATCH /api/departments/company/:id
+ * Updates a pending (not-yet-synced) department created by the company user.
+ */
+export async function updateDepartment(
+    id: string,
+    payload: UpdateDepartmentPayload
+): Promise<ApiResponse<UpdateDepartmentResponse>> {
+    try {
+        const response = await axiosInstance.patch<UpdateDepartmentResponse>(
+            API_CONFIG.ENDPOINTS.DEPARTMENTS.COMPANY_UPDATE(id),
+            payload
+        );
+
+        if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+            return { data: response.data };
+        }
+
+        return { error: (response.data as any).message || 'Failed to update department' };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to update department') };
+    }
+}

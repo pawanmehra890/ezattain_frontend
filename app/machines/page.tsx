@@ -54,6 +54,9 @@ export default function MachinesPage() {
     const [departments, setDepartments] = useState<Array<{ id: number; name: string; parentId?: number | string }>>([]);
     const [shelters, setShelters] = useState<Array<{ _id: string; name: string; customerId?: number }>>([]);
     const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+    // Facility selected inside the Add Device modal (company role only)
+    const [addModalFacilityId, setAddModalFacilityId] = useState<string>('');
+    const [addModalFacilityError, setAddModalFacilityError] = useState<string>('');
     const [formData, setFormData] = useState<AddDeviceRequest>({
         series: '',
         type: 9, // Default to AI dynamic face machine
@@ -73,7 +76,6 @@ export default function MachinesPage() {
         shelterId: '',
         departmentIds: [],
     });
-
     // Delete states
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [deviceToDelete, setDeviceToDelete] = useState<Device | null>(null);
@@ -190,6 +192,8 @@ export default function MachinesPage() {
             machineType: '',
             machineFor: '',
         });
+        setAddModalFacilityId('');
+        setAddModalFacilityError('');
         setError(null);
         setIsModalOpen(true);
     };
@@ -197,6 +201,8 @@ export default function MachinesPage() {
     const handleCloseModal = () => {
         setIsModalOpen(false);
         setError(null);
+        setAddModalFacilityId('');
+        setAddModalFacilityError('');
         setFormData({
             series: '',
             type: 9,
@@ -288,6 +294,13 @@ export default function MachinesPage() {
         setIsSubmitting(true);
         setError(null);
 
+        // Company users must select a facility
+        if (user?.role === 'company' && !addModalFacilityId) {
+            setAddModalFacilityError('Please select a facility.');
+            setIsSubmitting(false);
+            return;
+        }
+
         if (!formData.series || !formData.name || !formData.modelname) {
             setError('Please fill in all required fields: Series, Name, and Model Name');
             setIsSubmitting(false);
@@ -301,7 +314,11 @@ export default function MachinesPage() {
         }
 
         try {
-            const response = await addDevice(formData);
+            const payload: AddDeviceRequest = { ...formData };
+            if (user?.role === 'company') {
+                payload.facilityId = addModalFacilityId;
+            }
+            const response = await addDevice(payload);
             if (response.error) {
                 // Backend returns the correct message for all 4 conflict cases
                 toast.error(response.error);
@@ -947,6 +964,39 @@ export default function MachinesPage() {
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                             </svg>
                             <p className="text-sm text-red-800 dark:text-red-200">{error}</p>
+                        </div>
+                    )}
+
+                    {/* ── Facility selector (company role only) ── */}
+                    {user?.role === 'company' && (
+                        <div className="mb-5">
+                            <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Facility</p>
+                            <div className="relative">
+                                <select
+                                    value={addModalFacilityId}
+                                    onChange={(e) => {
+                                        setAddModalFacilityId(e.target.value);
+                                        if (e.target.value) setAddModalFacilityError('');
+                                        // Load departments scoped to selected facility
+                                        if (e.target.value) fetchDepartments(e.target.value);
+                                        else setDepartments([]);
+                                    }}
+                                    className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none appearance-none pr-8 ${
+                                        addModalFacilityError ? 'border-red-400 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'
+                                    }`}
+                                >
+                                    <option value="">— Select a facility —</option>
+                                    {shelters.map((s) => (
+                                        <option key={s._id} value={s._id}>{s.name}</option>
+                                    ))}
+                                </select>
+                                <svg className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </div>
+                            {addModalFacilityError && (
+                                <p className="mt-1 text-xs text-red-500">{addModalFacilityError}</p>
+                            )}
                         </div>
                     )}
 

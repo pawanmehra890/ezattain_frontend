@@ -37,6 +37,8 @@ export const API_CONFIG = {
     DEPARTMENTS: {
       BASE: '/departments',
       SYNC: '/departments/sync-now',
+      COMPANY_CREATE: '/departments/company',
+      COMPANY_UPDATE: (id: string) => `/departments/company/${id}`,
     },
     LEAVE_RECORDS: {
       BASE: '/leave-records',

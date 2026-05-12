@@ -206,3 +206,38 @@ export async function updateMfaStatus(mfaEnabled: boolean): Promise<{ mfaEnabled
         throw new Error(errorMessage);
     }
 }
+
+// ─── Company Signup ───────────────────────────────────────────────────────────
+
+export interface SignupRequest {
+    email: string;
+    password: string;
+    firstName: string;
+    lastName: string;
+    mobileNumber: string;
+    role: 'company';
+}
+
+export interface SignupResponse {
+    message: string;
+    email?: string;
+}
+
+export async function signupCompany(data: Omit<SignupRequest, 'role'>): Promise<SignupResponse> {
+    try {
+        const response = await axiosInstance.post<ApiResponseWrapper<SignupResponse>>(
+            getApiUrl('/auth/signup'),
+            { ...data, role: 'company' } satisfies SignupRequest,
+            { skipAuth: true }
+        );
+
+        if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+            return response.data.data ?? { message: response.data.message };
+        }
+
+        throw new Error(response.data.message || 'Signup failed');
+    } catch (error) {
+        const errorMessage = extractApiErrorMessage(error, 'Signup failed');
+        throw new Error(errorMessage);
+    }
+}

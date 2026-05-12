@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { routes } from '@/lib/routes';
 
-const IDLE_MS = 5 * 60 * 1000; // 5 minutes
+const IDLE_MS = 50 * 60 * 1000; // 5 minutes
 const WARNING_SECONDS = 30;     // 30-second countdown before logout
 
 export default function InactivityHandler() {

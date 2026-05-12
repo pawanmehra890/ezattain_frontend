@@ -1050,10 +1050,15 @@ export default function SheltersPage() {
                                             {shelter.email || '-'}
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                            <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${shelter.isActive ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
-                                                }`}>
-                                                {shelter.isActive ? 'Active' : 'Inactive'}
-                                            </span>
+                                            {(!shelter.token || !shelter.customerId) ? (
+                                                <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400">
+                                                    Pending
+                                                </span>
+                                            ) : (
+                                                <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${shelter.isActive ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'}`}>
+                                                    {shelter.isActive ? 'Active' : 'Inactive'}
+                                                </span>
+                                            )}
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
                                             <div className="flex items-center gap-3">

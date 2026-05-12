@@ -1,0 +1,802 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import toast from 'react-hot-toast';
+import {
+    getShelters,
+    createShelter,
+    deleteShelter,
+    type Shelter,
+    type CreateShelterRequest,
+} from '@/lib/api/shelters';
+import { getCountries, getStatesByCountry, type Country, type State } from '@/lib/api/geo';
+import { getOrganisations, type Organisation } from '@/lib/api/organisations';
+import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
+import { getShelterLogo, uploadShelterLogo } from '@/lib/api/logos';
+import { getAllBeds, getCompleteRoomsData } from '@/lib/api/rooms';
+import Modal from '@/components/Modal';
+import ImageCropper from '@/components/ImageCropper';
+import { useAuth } from '@/contexts/AuthContext';
+import { Building2, MapPin, Phone, Mail, Pencil, Trash2, Plus, KeyRound } from 'lucide-react';
+
+interface ShelterWithOccupancy extends Shelter {
+    totalBeds?: number;
+    occupiedBeds?: number;
+}
+
+export default function CompanySheltersPage() {
+    const { user } = useAuth();
+
+    const [shelters, setShelters] = useState<ShelterWithOccupancy[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [searchQuery, setSearchQuery] = useState('');
+
+    // Add / Edit modal
+    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [editingShelter, setEditingShelter] = useState<Shelter | null>(null);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    // Logo crop
+    const [logoCropSrc, setLogoCropSrc] = useState<string | null>(null);
+    const [modalLogoPreview, setModalLogoPreview] = useState<string | null>(null);
+    const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+
+    // Delete state
+    const [deletingShelterId, setDeletingShelterId] = useState<string | null>(null);
+
+    // Token modal state
+    const [isTokenModalOpen, setIsTokenModalOpen] = useState(false);
+    const [tokenShelter, setTokenShelter] = useState<Shelter | null>(null);
+    const [tokenData, setTokenData] = useState({ token: '', customerId: '' });
+
+    const [formData, setFormData] = useState({
+        name: '',
+        code: '',
+        address: '',
+        city: '',
+        state: '',
+        country: '',
+        phone: '',
+        dhsid: '',
+        email: '',
+        capacity: '',
+        zipCode: '',
+        billingEmail: '',
+        organisationId: '',
+        isActive: true,
+    });
+
+    // Geo data
+    const [geoCountries, setGeoCountries] = useState<Country[]>([]);
+    const [geoStates, setGeoStates] = useState<State[]>([]);
+    const [isLoadingGeoStates, setIsLoadingGeoStates] = useState(false);
+
+    // Organisations
+    const [organisations, setOrganisations] = useState<Organisation[]>([]);
+
+    // ── Fetch ──────────────────────────────────────────────────────────────
+    const fetchShelters = async () => {
+        setIsLoading(true);
+        try {
+            const res = await getShelters({ noPagination: true });
+            if (res.error) { toast.error(res.error); return; }
+
+            const raw = res.data?.data as any;
+            const list: Shelter[] = Array.isArray(raw)
+                ? raw
+                : raw && typeof raw === 'object' && 'data' in raw
+                    ? raw.data
+                    : raw ? [raw] : [];
+
+            // Enrich with bed counts in parallel
+            const enriched: ShelterWithOccupancy[] = await Promise.all(
+                list.map(async (s) => {
+                    try {
+                        const bedsRes = await getCompleteRoomsData(s._id);
+                        if (bedsRes.data?.summary) {
+                            return {
+                                ...s,
+                                totalBeds: bedsRes.data.summary.totalBeds ?? 0,
+                                occupiedBeds: bedsRes.data.summary.totalOccupiedBeds ?? 0,
+                            };
+                        }
+                    } catch { /* non-fatal */ }
+                    return s;
+                })
+            );
+
+            setShelters(enriched);
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to fetch shelters');
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchShelters();
+        getCountries().then((r) => { if (r.data) setGeoCountries(r.data); });
+        getOrganisations().then((r) => { if (r.data?.data) setOrganisations(r.data.data as Organisation[]); });
+    }, []);
+
+    // ── Filtered list ──────────────────────────────────────────────────────
+    const filtered = shelters.filter((s) =>
+        !searchQuery ||
+        s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (s.city || '').toLowerCase().includes(searchQuery.toLowerCase())
+    );
+
+    // ── Modal helpers ──────────────────────────────────────────────────────
+    const openAddModal = () => {
+        setEditingShelter(null);
+        setFormData({ name: '', code: '', address: '', city: '', state: '', country: '', phone: '', dhsid: '', email: '', capacity: '', zipCode: '', billingEmail: '', organisationId: '', isActive: true });
+        setGeoStates([]);
+        setModalLogoPreview(null);
+        setLogoCropSrc(null);
+        setIsModalOpen(true);
+    };
+
+    const openEditModal = async (shelter: Shelter) => {
+        setEditingShelter(shelter);
+        setFormData({
+            name: shelter.name,
+            code: shelter.code,
+            address: shelter.address || '',
+            city: shelter.city,
+            state: shelter.state || '',
+            country: shelter.country || '',
+            phone: formatPhoneNumber(shelter.phone),
+            dhsid: shelter.dhsid || '',
+            email: shelter.email || '',
+            capacity: '',
+            zipCode: (shelter as any).zipCode || '',
+            billingEmail: shelter.billingEmail || '',
+            organisationId: shelter.organisationId || '',
+            isActive: shelter.isActive ?? true,
+        });
+        setGeoStates([]);
+        if (shelter.country) {
+            let countriesList = geoCountries;
+            if (countriesList.length === 0) {
+                const res = await getCountries();
+                if (res.data) { setGeoCountries(res.data); countriesList = res.data; }
+            }
+            const matched = countriesList.find((c) => c.name === shelter.country);
+            if (matched) {
+                setIsLoadingGeoStates(true);
+                const statesRes = await getStatesByCountry(matched.id);
+                if (statesRes.data) setGeoStates(statesRes.data);
+                setIsLoadingGeoStates(false);
+            }
+        }
+        setModalLogoPreview(shelter.logo || null);
+        setLogoCropSrc(null);
+        if (!shelter.logo) {
+            getShelterLogo(shelter._id).then((r) => {
+                if (r.data?.logo) setModalLogoPreview(r.data.logo);
+                else if (r.data?.file) setModalLogoPreview(r.data.file);
+            });
+        }
+        setIsModalOpen(true);
+    };
+
+    const closeModal = () => {
+        setIsModalOpen(false);
+        setEditingShelter(null);
+        setLogoCropSrc(null);
+        setModalLogoPreview(null);
+        setGeoStates([]);
+    };
+
+    // ── Logo handlers ──────────────────────────────────────────────────────
+    const handleLogoFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        e.target.value = '';
+        if (!file.type.startsWith('image/')) { toast.error('Please select an image file'); return; }
+        if (file.size > 2 * 1024 * 1024) { toast.error('Logo must be under 2MB'); return; }
+        const reader = new FileReader();
+        reader.onload = (ev) => { if (ev.target?.result) setLogoCropSrc(ev.target.result as string); };
+        reader.readAsDataURL(file);
+    };
+
+    const handleLogoCropDone = async (cropped: string) => {
+        setLogoCropSrc(null);
+        setModalLogoPreview(cropped);
+        if (editingShelter) {
+            setIsUploadingLogo(true);
+            try {
+                const res = await uploadShelterLogo(cropped, editingShelter._id);
+                if (res.error) toast.error(res.error);
+                else toast.success('Logo updated');
+            } catch { toast.error('Failed to upload logo'); }
+            finally { setIsUploadingLogo(false); }
+        }
+    };
+
+    // ── Submit ─────────────────────────────────────────────────────────────
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setIsSubmitting(true);
+        try {
+            if (!/^\d{3}$/.test(formData.code)) {
+                toast.error('Facility ID must be exactly 3 digits'); return;
+            }
+            const phoneDigits = removePhoneFormatting(formData.phone);
+            if (!/^\d{10}$/.test(phoneDigits)) {
+                toast.error('Phone number must contain exactly 10 digits'); return;
+            }
+            if (!formData.dhsid?.trim()) {
+                toast.error('DHS ID is required'); return;
+            }
+            if (!/^[A-Za-z0-9]{5,7}$/.test(formData.dhsid.trim())) {
+                toast.error('DHSID must be 5-7 alphanumeric characters'); return;
+            }
+
+            const payload: any = {
+                name: formData.name,
+                code: formData.code,
+                address: formData.address,
+                city: formData.city,
+                state: formData.state,
+                ...(formData.country?.trim() && { country: formData.country.trim() }),
+                phone: phoneDigits,
+                dhsid: formData.dhsid.trim(),
+                isActive: formData.isActive ?? true,
+                ...(formData.billingEmail?.trim() && { billingEmail: formData.billingEmail.trim() }),
+                ...(formData.zipCode?.trim() && { zipCode: formData.zipCode.trim() }),
+                ...(formData.organisationId?.trim() && { organisationId: formData.organisationId.trim() }),
+            };
+            if (editingShelter) payload.id = editingShelter._id;
+
+            const res = await createShelter(payload);
+            if (res.error) { toast.error(res.error); return; }
+
+            toast.success(editingShelter ? 'Shelter updated!' : 'Shelter created!');
+
+            // Upload logo for newly created shelter
+            if (!editingShelter && modalLogoPreview && res.data) {
+                const newId = (res.data as any)?._id || (res.data as any)?.id;
+                if (newId) {
+                    try { await uploadShelterLogo(modalLogoPreview, newId); } catch { /* non-fatal */ }
+                }
+            }
+
+            closeModal();
+            fetchShelters();
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
+    // ── Token modal ────────────────────────────────────────────────────────
+    const openTokenModal = (shelter: Shelter) => {
+        setTokenShelter(shelter);
+        setTokenData({ token: shelter.token || '', customerId: shelter.customerId?.toString() || '' });
+        setIsTokenModalOpen(true);
+    };
+
+    const closeTokenModal = () => {
+        setIsTokenModalOpen(false);
+        setTokenShelter(null);
+        setTokenData({ token: '', customerId: '' });
+    };
+
+    // ── Delete ─────────────────────────────────────────────────────────────
+    const handleDelete = async (shelter: Shelter) => {
+        if (!window.confirm(`Delete "${shelter.name}"? This cannot be undone.`)) return;
+        setDeletingShelterId(shelter._id);
+        try {
+            const res = await deleteShelter(shelter._id);
+            if (res.error) { toast.error(res.error); return; }
+            toast.success('Shelter deleted');
+            fetchShelters();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to delete shelter');
+        } finally {
+            setDeletingShelterId(null);
+        }
+    };
+
+    // ── Render ─────────────────────────────────────────────────────────────
+    return (
+        <div>
+            {/* Page header */}
+            <div className="mb-6 flex items-center justify-between">
+                <div>
+                    <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-1">My Facilities</h1>
+                    <p className="text-gray-500 dark:text-gray-400 text-sm">Manage your shelter facilities</p>
+                </div>
+                <button
+                    onClick={openAddModal}
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
+                >
+                    <Plus className="w-4 h-4" />
+                    Add Facility
+                </button>
+            </div>
+
+            {/* Cards */}
+            {isLoading ? (
+                <div className="flex items-center justify-center py-20">
+                    <svg className="animate-spin h-8 w-8 text-pink-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                    </svg>
+                </div>
+            ) : filtered.length === 0 ? (
+                <div className="text-center py-20 text-gray-500 dark:text-gray-400">
+                    {searchQuery ? 'No shelters match your search.' : 'No shelters found. Click Add Shelter to get started.'}
+                </div>
+            ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {filtered.map((shelter) => (
+                        <ShelterCard
+                            key={shelter._id}
+                            shelter={shelter}
+                            onEdit={() => openEditModal(shelter)}
+                            onDelete={() => handleDelete(shelter)}
+                            onToken={() => openTokenModal(shelter)}
+                            isDeleting={deletingShelterId === shelter._id}
+                        />
+                    ))}
+                </div>
+            )}
+
+            {/* Add / Edit Modal */}
+            <Modal
+                isOpen={isModalOpen}
+                onClose={closeModal}
+                title={editingShelter ? 'Update Facility' : 'Add New Facility'}
+                description={editingShelter ? 'Update the facility information below' : 'Fill in the details to register a new facility'}
+                maxWidth="xl"
+                accent="blue"
+                footer={
+                    <div className="flex justify-end gap-3">
+                        <button
+                            type="button"
+                            form="shelter-form"
+                            onClick={closeModal}
+                            disabled={isSubmitting}
+                            className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            form="shelter-form"
+                            disabled={isSubmitting}
+                            className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+                        >
+                            {isSubmitting && (
+                                <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                                </svg>
+                            )}
+                            {isSubmitting
+                                ? (editingShelter ? 'Updating…' : 'Creating…')
+                                : (editingShelter ? 'Update Facility' : 'Create Facility')}
+                        </button>
+                    </div>
+                }
+            >
+                <form id="shelter-form" onSubmit={handleSubmit}>
+                    {/* ── Identity ─────────────────────────────────────── */}
+                    <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Identity</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 mb-5">
+                        <div className="sm:col-span-2">
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Facility Name <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text" required
+                                value={formData.name}
+                                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                                placeholder="e.g., Downtown Facility"
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Facility ID <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text" required
+                                value={formData.code}
+                                onChange={(e) => setFormData({ ...formData, code: e.target.value.replace(/\D/g, '').slice(0, 3) })}
+                                placeholder="e.g., 001" maxLength={3}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            />
+                            {formData.code && formData.code.length !== 3 && (
+                                <p className="mt-1 text-xs text-red-500">Must be exactly 3 digits</p>
+                            )}
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                DHS ID <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text" required
+                                value={formData.dhsid}
+                                onChange={(e) => setFormData({ ...formData, dhsid: e.target.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 7) })}
+                                placeholder="e.g., 12345 or ABC12" maxLength={7}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            />
+                            {formData.dhsid && (formData.dhsid.length < 5 || formData.dhsid.length > 7) && (
+                                <p className="mt-1 text-xs text-red-500">5–7 alphanumeric characters</p>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* ── Location ─────────────────────────────────────── */}
+                    <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Location</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 mb-5">
+                        <div className="sm:col-span-2">
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Address <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text" required
+                                value={formData.address}
+                                onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                                placeholder="e.g., 123 Main Street"
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Country</label>
+                            <select
+                                value={formData.country}
+                                onChange={(e) => {
+                                    const selectedName = e.target.value;
+                                    setFormData({ ...formData, country: selectedName, state: '' });
+                                    setGeoStates([]);
+                                    const matched = geoCountries.find((c) => c.name === selectedName);
+                                    if (matched) {
+                                        setIsLoadingGeoStates(true);
+                                        getStatesByCountry(matched.id).then((r) => {
+                                            if (r.data) setGeoStates(r.data);
+                                            setIsLoadingGeoStates(false);
+                                        });
+                                    }
+                                }}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            >
+                                <option value="">-- Select Country --</option>
+                                {geoCountries.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                State <span className="text-red-500">*</span>
+                            </label>
+                            {isLoadingGeoStates ? (
+                                <div className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-400 flex items-center gap-2">
+                                    <div className="w-3 h-3 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
+                                    Loading states...
+                                </div>
+                            ) : geoStates.length > 0 ? (
+                                <select
+                                    value={formData.state}
+                                    onChange={(e) => setFormData({ ...formData, state: e.target.value })}
+                                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                                >
+                                    <option value="">-- Select State --</option>
+                                    {geoStates.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
+                                </select>
+                            ) : (
+                                <input
+                                    type="text" required
+                                    value={formData.state}
+                                    onChange={(e) => setFormData({ ...formData, state: e.target.value.replace(/[^a-zA-Z\s'-]/g, '') })}
+                                    placeholder={formData.country ? 'Enter state / province' : 'Select a country first'}
+                                    disabled={!formData.country}
+                                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition disabled:opacity-50"
+                                />
+                            )}
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                City <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text" required
+                                value={formData.city}
+                                onChange={(e) => setFormData({ ...formData, city: e.target.value.replace(/[^a-zA-Z\s'-]/g, '') })}
+                                placeholder="e.g., New York"
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Zip Code / Pincode</label>
+                            <input
+                                type="text"
+                                value={formData.zipCode}
+                                onChange={(e) => setFormData({ ...formData, zipCode: e.target.value.slice(0, 10) })}
+                                placeholder="e.g., 10001" maxLength={10}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Phone <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="tel" required
+                                value={formData.phone}
+                                onChange={(e) => setFormData({ ...formData, phone: formatPhoneNumber(e.target.value) })}
+                                placeholder="e.g., 333-333-3333" maxLength={12}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            />
+                            {formData.phone && removePhoneFormatting(formData.phone).length !== 10 && (
+                                <p className="mt-1 text-xs text-red-500">Must be exactly 10 digits</p>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* ── Admin ─────────────────────────────────────────── */}
+                    <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Admin</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 mb-6">
+                        <div className="sm:col-span-2">
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Billing Email</label>
+                            <input
+                                type="email"
+                                value={formData.billingEmail}
+                                onChange={(e) => setFormData({ ...formData, billingEmail: e.target.value })}
+                                placeholder="e.g., billing@facility.com"
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            />
+                            {formData.billingEmail && formData.billingEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.billingEmail.trim()) && (
+                                <p className="mt-1 text-xs text-red-500">Please enter a valid email address</p>
+                            )}
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Organisation</label>
+                            <select
+                                value={formData.organisationId}
+                                onChange={(e) => setFormData({ ...formData, organisationId: e.target.value })}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            >
+                                <option value="">— Select an organisation —</option>
+                                {organisations.map((org) => (
+                                    <option key={org._id} value={org._id}>
+                                        {org.name}{org.country ? ` (${org.country}${org.state ? `, ${org.state}` : ''})` : ''}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Status <span className="text-red-500">*</span>
+                            </label>
+                            <select
+                                required
+                                value={formData.isActive ? 'active' : 'inactive'}
+                                onChange={(e) => setFormData({ ...formData, isActive: e.target.value === 'active' })}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                            >
+                                <option value="active">Active</option>
+                                <option value="inactive">Inactive</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    {/* ── Facility Logo ─────────────────────────────────── */}
+                    <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Facility Logo</p>
+                    <div className="mb-4">
+                        <div className="flex items-start gap-4">
+                            <div className="flex-shrink-0 w-20 h-20 rounded-lg border-2 border-dashed border-gray-300 dark:border-gray-600 flex items-center justify-center bg-gray-50 dark:bg-gray-800 overflow-hidden">
+                                {modalLogoPreview ? (
+                                    <img src={modalLogoPreview} alt="Facility Logo" className="w-full h-full object-contain p-1" />
+                                ) : (
+                                    <svg className="w-8 h-8 text-gray-300 dark:text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                    </svg>
+                                )}
+                            </div>
+                            <div className="flex-1">
+                                <label className={`inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border cursor-pointer transition-colors ${isUploadingLogo ? 'opacity-50 cursor-not-allowed' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600'}`}>
+                                    {isUploadingLogo ? (
+                                        <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                                        </svg>
+                                    ) : (
+                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                                        </svg>
+                                    )}
+                                    {isUploadingLogo ? 'Uploading…' : modalLogoPreview ? 'Change Logo' : 'Upload Logo'}
+                                    <input type="file" accept="image/*" className="hidden" disabled={isUploadingLogo} onChange={handleLogoFileSelect} />
+                                </label>
+                                {modalLogoPreview && (
+                                    <button type="button" onClick={() => setModalLogoPreview(null)} className="ml-2 text-xs text-red-500 hover:text-red-700 transition-colors">
+                                        Remove
+                                    </button>
+                                )}
+                                <p className="mt-1.5 text-xs text-gray-400 dark:text-gray-500">JPG, PNG — max 2MB</p>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </Modal>
+
+            {/* Logo Crop Modal */}
+            <Modal
+                isOpen={!!logoCropSrc}
+                onClose={() => setLogoCropSrc(null)}
+                title="Crop Facility Logo"
+                description="Adjust the crop area and click Apply Crop."
+                maxWidth="lg"
+                accent="blue"
+            >
+                {logoCropSrc && (
+                    <ImageCropper
+                        imageSrc={logoCropSrc}
+                        freeAspect={true}
+                        maxOutputPx={250}
+                        onCrop={handleLogoCropDone}
+                        onCancel={() => setLogoCropSrc(null)}
+                    />
+                )}
+            </Modal>
+
+            {/* Token & Customer ID Modal — read-only view */}
+            <Modal
+                isOpen={isTokenModalOpen}
+                onClose={closeTokenModal}
+                title={tokenShelter ? `Token & Customer ID — ${tokenShelter.name}` : 'Token & Customer ID'}
+                description="API token and customer ID for this shelter"
+                accent="blue"
+                footer={
+                    <div className="flex justify-end">
+                        <button
+                            type="button"
+                            onClick={closeTokenModal}
+                            className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors cursor-pointer"
+                        >
+                            Close
+                        </button>
+                    </div>
+                }
+            >
+                <div className="space-y-4">
+                    <div>
+                        <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-1">Token</p>
+                        <p className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 font-mono text-sm text-gray-900 dark:text-white break-all">
+                            {tokenData.token || <span className="text-gray-400 italic">No token set</span>}
+                        </p>
+                    </div>
+                    <div>
+                        <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-1">Customer ID</p>
+                        <p className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-sm text-gray-900 dark:text-white">
+                            {tokenData.customerId || <span className="text-gray-400 italic">No customer ID set</span>}
+                        </p>
+                    </div>
+                </div>
+            </Modal>
+        </div>
+    );
+}
+
+// ── Shelter Card component ─────────────────────────────────────────────────────
+function ShelterCard({
+    shelter,
+    onEdit,
+    onDelete,
+    onToken,
+    isDeleting,
+}: {
+    shelter: ShelterWithOccupancy;
+    onEdit: () => void;
+    onDelete: () => void;
+    onToken: () => void;
+    isDeleting: boolean;
+}) {
+    const total = shelter.totalBeds ?? 0;
+    const occupied = shelter.occupiedBeds ?? 0;
+    const occupancyPct = total > 0 ? Math.round((occupied / total) * 100) : 0;
+
+    return (
+        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5 flex flex-col gap-4 shadow-sm hover:shadow-md transition-shadow">
+            {/* Header: icon + name + status */}
+            <div className="flex items-start gap-3">
+                <div className="w-11 h-11 rounded-lg bg-pink-100 dark:bg-pink-900/30 flex items-center justify-center flex-shrink-0 overflow-hidden">
+                    {shelter.logo ? (
+                        <img src={shelter.logo} alt={shelter.name} className="w-full h-full object-contain" />
+                    ) : (
+                        <Building2 className="w-5 h-5 text-pink-500" />
+                    )}
+                </div>
+                <div className="min-w-0">
+                    <h3 className="font-semibold text-gray-900 dark:text-white text-base leading-tight truncate">{shelter.name}</h3>
+                    <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-xs font-medium ${
+                        shelter.isActive
+                            ? 'bg-[#ff2d78] text-white'
+                            : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'
+                    }`}>
+                        {shelter.isActive ? 'Active' : 'Inactive'}
+                    </span>
+                </div>
+            </div>
+
+            {/* Contact details */}
+            <div className="space-y-1.5 text-sm text-gray-600 dark:text-gray-400">
+                {(shelter.address || shelter.city) && (
+                    <div className="flex items-start gap-2">
+                        <MapPin className="w-4 h-4 mt-0.5 flex-shrink-0 text-gray-400" />
+                        <span className="truncate">
+                            {[shelter.address, shelter.city, shelter.state].filter(Boolean).join(', ')}
+                        </span>
+                    </div>
+                )}
+                {shelter.phone && (
+                    <div className="flex items-center gap-2">
+                        <Phone className="w-4 h-4 flex-shrink-0 text-gray-400" />
+                        <span>{formatPhoneNumber(shelter.phone)}</span>
+                    </div>
+                )}
+                {shelter.billingEmail && (
+                    <div className="flex items-center gap-2">
+                        <Mail className="w-4 h-4 flex-shrink-0 text-gray-400" />
+                        <span className="truncate">{shelter.billingEmail}</span>
+                    </div>
+                )}
+            </div>
+
+            {/* Occupancy bar */}
+            {total > 0 && (
+                <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                        <span className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1">
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+                            </svg>
+                            Occupancy
+                        </span>
+                        <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">{occupied}/{total}</span>
+                    </div>
+                    <div className="w-full h-1.5 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+                        <div
+                            className="h-full bg-pink-500 rounded-full transition-all duration-500"
+                            style={{ width: `${occupancyPct}%` }}
+                        />
+                    </div>
+                </div>
+            )}
+
+            {/* Action buttons */}
+            <div className="flex items-center gap-2 pt-1 border-t border-gray-100 dark:border-gray-700">
+                <button
+                    onClick={onEdit}
+                    disabled={!!shelter.token}
+                    title={shelter.token ? 'Cannot edit — token is set' : 'Edit shelter'}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                    <Pencil className="w-3.5 h-3.5" />
+                    Edit
+                </button>
+                <button
+                    onClick={onDelete}
+                    disabled={isDeleting || !!shelter.token}
+                    title={shelter.token ? 'Cannot delete — token is set' : 'Delete shelter'}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm border border-red-300 dark:border-red-700 rounded-md text-red-600 dark:text-red-400 bg-white dark:bg-gray-700 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    {isDeleting ? 'Deleting...' : 'Delete'}
+                </button>
+                {/* Key icon — only shown when token exists */}
+                {shelter.token && (
+                    <button
+                        onClick={onToken}
+                        title="View / update token & customer ID"
+                        className="ml-auto inline-flex items-center justify-center w-8 h-8 rounded-md border border-yellow-300 dark:border-yellow-600 text-yellow-600 dark:text-yellow-400 bg-white dark:bg-gray-700 hover:bg-yellow-50 dark:hover:bg-yellow-900/20 transition-colors"
+                    >
+                        <KeyRound className="w-4 h-4" />
+                    </button>
+                )}
+            </div>
+        </div>
+    );
+}
