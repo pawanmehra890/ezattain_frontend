@@ -143,7 +143,7 @@ export const API_BASE_URL = getBaseUrl();
 
 // Attendance API Configuration (Yunatt)
 export const ATTENDANCE_API_CONFIG = {
-  BASE_URL: 'https://global.yunatt.com/api/v2',
+  BASE_URL: process.env.NEXT_PUBLIC_GLOBAL_API_BASE_URL+'/api/v2',
   API_TOKEN: 'b90fe4ac-3ad3-4141-96b3-3c064b6fd021',
   CUSTOMER_ID: 9085,
   ENDPOINTS: {
@@ -153,7 +153,7 @@ export const ATTENDANCE_API_CONFIG = {
 
 // Department API Configuration (Yunatt)
 export const DEPARTMENT_API_CONFIG = {
-  BASE_URL: 'https://global.yunatt.com/api/v2',
+  BASE_URL: process.env.NEXT_PUBLIC_GLOBAL_API_BASE_URL+'/api/v2',
   API_TOKEN: '8d6bea78-a7ad-4eee-bcf7-03724af319fc',
   CUSTOMER_ID: 9085,
   ENDPOINTS: {
@@ -163,7 +163,7 @@ export const DEPARTMENT_API_CONFIG = {
 
 // Employee API Configuration (Yunatt)
 export const EMPLOYEE_API_CONFIG = {
-  BASE_URL: 'https://global.yunatt.com/api/v2',
+  BASE_URL: process.env.NEXT_PUBLIC_GLOBAL_API_BASE_URL+'/api/v2',
   API_TOKEN: '8d6bea78-a7ad-4eee-bcf7-03724af319fc',
   CUSTOMER_ID: 9085,
   ENDPOINTS: {
@@ -176,7 +176,7 @@ export const EMPLOYEE_API_CONFIG = {
 
 // Machine API Configuration (Yunatt)
 export const MACHINE_API_CONFIG = {
-  BASE_URL: 'https://global.yunatt.com/api/v2',
+  BASE_URL: process.env.NEXT_PUBLIC_GLOBAL_API_BASE_URL+'/api/v2',
   API_TOKEN: '8d6bea78-a7ad-4eee-bcf7-03724af319fc',
   CUSTOMER_ID: 9085,
   ENDPOINTS: {

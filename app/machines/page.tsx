@@ -95,7 +95,10 @@ export default function MachinesPage() {
 
             // Then fetch latest departments and shelters
             // Pass shelterId so shelter-role users only see their own departments on init
-            await fetchDepartments(user?.shelterId || undefined);
+            // Company users: departments are loaded on-demand when a facility is selected in the modal
+            if (user?.role !== 'company') {
+                await fetchDepartments(user?.shelterId || undefined);
+            }
             await fetchShelters();
 
             // For shelter users, set their shelter ID
@@ -168,12 +171,29 @@ export default function MachinesPage() {
         }
     };
 
+    const fetchDepartmentsByCustomerId = async (customerId: number) => {
+        try {
+            const response = await getDepartments({ customerId });
+            if (response.data && response.data.data) {
+                const uniqueDepartments = Array.from(
+                    new Map(response.data.data.map((dept: any) => [dept.id, dept])).values()
+                );
+                setDepartments(uniqueDepartments);
+            } else {
+                setDepartments([]);
+            }
+        } catch (err) {
+            console.error('Failed to fetch departments by customerId:', err);
+            setDepartments([]);
+        }
+    };
+
     const fetchShelters = async () => {
         try {
             const response = await getShelters({ noPagination: true });
             if (response.data?.data) {
                 const sheltersData = Array.isArray(response.data.data) ? response.data.data : [];
-                setShelters(sheltersData.map(s => ({ _id: s._id, name: s.name })));
+                setShelters(sheltersData.map(s => ({ _id: s._id, name: s.name, customerId: s.customerId })));
             }
         } catch (err) {
             console.error('Failed to fetch facilities:', err);
@@ -941,7 +961,7 @@ export default function MachinesPage() {
                         <button
                             type="submit"
                             form="add-device-form"
-                            disabled={isSubmitting}
+                            disabled={isSubmitting || !formData.departmentIds || formData.departmentIds.length === 0}
                             className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
                         >
                             {isSubmitting && (
@@ -977,9 +997,17 @@ export default function MachinesPage() {
                                     onChange={(e) => {
                                         setAddModalFacilityId(e.target.value);
                                         if (e.target.value) setAddModalFacilityError('');
-                                        // Load departments scoped to selected facility
-                                        if (e.target.value) fetchDepartments(e.target.value);
-                                        else setDepartments([]);
+                                        // Load departments scoped to the selected facility's customerId
+                                        if (e.target.value) {
+                                            const selected = shelters.find(s => s._id === e.target.value);
+                                            if (selected?.customerId) {
+                                                fetchDepartmentsByCustomerId(selected.customerId);
+                                            } else {
+                                                setDepartments([]);
+                                            }
+                                        } else {
+                                            setDepartments([]);
+                                        }
                                     }}
                                     className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none appearance-none pr-8 ${
                                         addModalFacilityError ? 'border-red-400 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'
@@ -1098,12 +1126,16 @@ export default function MachinesPage() {
                     <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Departments <span className="text-red-500">*</span></p>
                     <div className="mb-5">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-lg p-3 bg-gray-50 dark:bg-gray-800/50">
-                            {departments.length === 0 ? (
+                            {user?.role === 'company' && !addModalFacilityId ? (
+                                <p className="text-xs text-gray-500 dark:text-gray-400 px-1 py-1 col-span-2">
+                                    Select a facility above to load its departments.
+                                </p>
+                            ) : departments.filter(d => d.parentId).length === 0 ? (
                                 <p className="text-xs text-gray-500 dark:text-gray-400 px-1 py-1 col-span-2">
                                     No departments found. Please sync departments first.
                                 </p>
                             ) : (
-                                departments.map((dept) => {
+                                departments.filter(d => d.parentId).map((dept) => {
                                     const checked = formData.departmentIds.includes(dept.id);
                                     return (
                                         <label key={dept.id} className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
