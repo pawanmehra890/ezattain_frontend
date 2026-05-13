@@ -7,6 +7,7 @@ import {
     type PendingFacility,
     type PendingDepartment,
 } from '@/lib/api/departments';
+import { triggerSync } from '@/lib/api/sync';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
 import Modal from '@/components/Modal';
@@ -27,6 +28,7 @@ export default function DepartmentRequestsPage() {
     const [pendingDepts, setPendingDepts] = useState<PendingDepartment[]>([]);
     const [isDeptLoading, setIsDeptLoading] = useState(false);
     const [deptError, setDeptError] = useState<string | null>(null);
+    const [isSyncing, setIsSyncing] = useState(false);
 
     // ── Search / filter ───────────────────────────────────────────────────────
     const [search, setSearch] = useState('');
@@ -86,6 +88,27 @@ export default function DepartmentRequestsPage() {
         setSelectedFacility(null);
         setPendingDepts([]);
         setDeptError(null);
+    };
+
+    // ── Sync departments for the selected facility ────────────────────────────
+    const handleSync = async () => {
+        if (!selectedFacility || isSyncing) return;
+        setIsSyncing(true);
+        const toastId = toast.loading(`Syncing departments for ${selectedFacility.name}…`);
+        try {
+            const result = await triggerSync('departments', { shelterId: selectedFacility.shelterId });
+            if (result.status === 'success') {
+                toast.success(result.message || 'Departments synced successfully', { id: toastId });
+                // Reload the pending list so the count updates
+                await fetchPendingFacilities();
+            } else {
+                toast.error(result.message || 'Sync failed', { id: toastId });
+            }
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Sync failed', { id: toastId });
+        } finally {
+            setIsSyncing(false);
+        }
     };
 
     // ── Filtered facilities ───────────────────────────────────────────────────
@@ -293,7 +316,22 @@ export default function DepartmentRequestsPage() {
                 maxWidth="2xl"
                 accent="purple"
                 footer={
-                    <div className="flex justify-end">
+                    <div className="flex justify-end gap-3">
+                        <button
+                            onClick={handleSync}
+                            disabled={isSyncing || isDeptLoading}
+                            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-purple-600 hover:bg-purple-700 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            <svg
+                                className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`}
+                                fill="none"
+                                stroke="currentColor"
+                                viewBox="0 0 24 24"
+                            >
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                            </svg>
+                            {isSyncing ? 'Syncing…' : 'Sync Departments'}
+                        </button>
                         <button
                             onClick={closeModal}
                             className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
