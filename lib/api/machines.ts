@@ -11,8 +11,9 @@ export interface AddDeviceRequest {
     location?: string; // Optional - location
     machineType?: string; // Optional - Type/category of machine (e.g., "check in", "check out")
     machineFor?: string; // Optional - What the machine is used for (e.g., "client", "staff", "visitor")
-  sortBy?: string;
-  sortOrder?: string;
+    facilityId?: string; // Required for company role — maps to shelterId on the backend
+    sortBy?: string;
+    sortOrder?: string;
 }
 
 export interface UpdateDeviceRequest {
@@ -141,6 +142,7 @@ export async function addDevice(deviceData: AddDeviceRequest): Promise<ApiRespon
             ...(deviceData.location && { location: deviceData.location }),
             ...(deviceData.machineType && { machineType: deviceData.machineType }),
             ...(deviceData.machineFor && { machineFor: deviceData.machineFor }),
+            ...(deviceData.facilityId && { facilityId: deviceData.facilityId }),
         };
 
         const response = await axiosInstance.post<DeviceApiResponse>(

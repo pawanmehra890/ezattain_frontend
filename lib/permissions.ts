@@ -9,7 +9,7 @@
 
 import { AuthUser } from '@/types/auth';
 
-export type UserRole = 'admin' | 'shelter' | 'staff' | 'team_member';
+export type UserRole = 'admin' | 'shelter' | 'staff' | 'team_member' | 'company';
 
 export interface Permissions {
   // Employee permissions
@@ -226,14 +226,14 @@ export function getPermissions(user: AuthUser | null): Permissions {
     canDeleteFacility:           role === 'admin',
 
     // Devices
-    canAddDevice:                role === 'shelter',
-    canViewDevices:              role === 'admin' || role === 'shelter' || role === 'staff',
-    canManageDevices:            role === 'shelter',
+    canAddDevice:                role === 'shelter' || role === 'company',
+    canViewDevices:              role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
+    canManageDevices:            role === 'shelter' || role === 'company',
     canUpdateDevice:             role === 'admin',
-    canDeleteDevice:             role === 'shelter',
+    canDeleteDevice:             role === 'shelter' || role === 'company',
 
     // Departments
-    canViewDepartments:          role === 'admin' || role === 'shelter' || role === 'staff',
+    canViewDepartments:          role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
     canManageDepartments:        role === 'admin' || role === 'shelter',
     canAddDepartment:            role === 'admin',
     canEditDepartment:           role === 'admin',

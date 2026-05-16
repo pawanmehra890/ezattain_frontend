@@ -1,13 +1,15 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { getAdminLogo, getShelterLogo } from '@/lib/api/logos';
+import { getShelters, type Shelter } from '@/lib/api/shelters';
 import { routes } from '@/lib/routes';
 import Sidebar from './Sidebar';
 import ProfileButton from './ProfileButton';
 import { ThemeToggle } from './ThemeToggle';
+import { Building2, ChevronDown, Check } from 'lucide-react';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -15,6 +17,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const [isLoadingLogo, setIsLoadingLogo] = useState(false);
     const { user } = useAuth();
     const router = useRouter();
+    const pathname = usePathname();
+
+    // Shelter dropdown state
+    const [shelterList, setShelterList] = useState<Shelter[]>([]);
+    const [selectedShelter, setSelectedShelter] = useState<Shelter | null>(null);
+    const [dropdownOpen, setDropdownOpen] = useState(false);
+    const dropdownRef = useRef<HTMLDivElement>(null);
+
+    const showShelterDropdown = pathname === routes.companyShelters;
 
     const fetchLogo = useCallback(async () => {
         if (!user) return;
@@ -52,7 +63,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         const handler = (e: Event) => {
             const detail = (e as CustomEvent).detail;
             if (detail?.url) {
-                // Use the fresh URL directly from the event — no extra API call needed
                 setUserLogo(detail.url);
             } else {
                 fetchLogo();
@@ -61,6 +71,31 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         window.addEventListener('logo-updated', handler);
         return () => window.removeEventListener('logo-updated', handler);
     }, [fetchLogo]);
+
+    // Fetch shelters for dropdown when on company/shelters page
+    useEffect(() => {
+        if (!showShelterDropdown) return;
+        getShelters({ noPagination: true }).then((res) => {
+            const raw = res.data?.data as any;
+            const list: Shelter[] = Array.isArray(raw)
+                ? raw
+                : raw && typeof raw === 'object' && 'data' in raw
+                    ? raw.data
+                    : raw ? [raw] : [];
+            setShelterList(list);
+        }).catch(() => {});
+    }, [showShelterDropdown]);
+
+    // Close dropdown on outside click
+    useEffect(() => {
+        const handler = (e: MouseEvent) => {
+            if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+                setDropdownOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handler);
+        return () => document.removeEventListener('mousedown', handler);
+    }, []);
 
     return (
         <div className="min-h-screen bg-background text-foreground">
@@ -80,6 +115,60 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
                             </svg>
                         </button>
+
+                        {/* Shelter dropdown — only on /company/shelters */}
+                        {showShelterDropdown && (
+                            <div className="relative ml-2 lg:ml-0" ref={dropdownRef}>
+                                <button
+                                    onClick={() => setDropdownOpen((o) => !o)}
+                                    className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-gray-600 dark:border-gray-600 bg-gray-800 dark:bg-gray-800 hover:bg-gray-700 dark:hover:bg-gray-700 transition-colors"
+                                >
+                                    {/* Icon */}
+                                    <div className="flex items-center justify-center w-6 h-6 rounded bg-[#ff2d78]/20">
+                                        <Building2 className="w-3.5 h-3.5 text-[#ff2d78]" />
+                                    </div>
+                                    {/* Badge */}
+                                    <span className="text-[10px] font-bold tracking-widest text-[#ff2d78] uppercase">
+                                        Shelter
+                                    </span>
+                                    {/* Label */}
+                                    <span className="text-sm text-gray-200 font-medium">
+                                        {selectedShelter ? selectedShelter.name : 'Select shelter'}
+                                    </span>
+                                    <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${dropdownOpen ? 'rotate-180' : ''}`} />
+                                </button>
+
+                                {/* Dropdown list */}
+                                {dropdownOpen && (
+                                    <div className="absolute left-0 top-full mt-2 w-56 rounded-xl border border-gray-700 bg-gray-900 shadow-xl z-50 overflow-hidden">
+                                        {/* All option */}
+                                        <button
+                                            onClick={() => { setSelectedShelter(null); setDropdownOpen(false); }}
+                                            className="w-full flex items-center justify-between px-4 py-2.5 text-sm text-gray-300 hover:bg-gray-800 transition-colors"
+                                        >
+                                            <span>All Shelters</span>
+                                            {!selectedShelter && <Check className="w-4 h-4 text-[#ff2d78]" />}
+                                        </button>
+                                        <div className="border-t border-gray-700/60" />
+                                        {shelterList.length === 0 ? (
+                                            <p className="px-4 py-3 text-xs text-gray-500">No shelters found</p>
+                                        ) : (
+                                            shelterList.map((s) => (
+                                                <button
+                                                    key={s._id}
+                                                    onClick={() => { setSelectedShelter(s); setDropdownOpen(false); }}
+                                                    className="w-full flex items-center justify-between px-4 py-2.5 text-sm text-gray-300 hover:bg-gray-800 transition-colors"
+                                                >
+                                                    <span className="truncate">{s.name}</span>
+                                                    {selectedShelter?._id === s._id && <Check className="w-4 h-4 text-[#ff2d78] flex-shrink-0" />}
+                                                </button>
+                                            ))
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
                         <div className="flex-1" />
                         {/* Theme Toggle */}
                         <ThemeToggle />

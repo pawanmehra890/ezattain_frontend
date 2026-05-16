@@ -4,6 +4,7 @@ export const routes = {
     login: '/login',
     adminLogin: '/login/admin',
     forgotPassword: '/forgot-password',
+    signup: '/signup',
     home: '/',
 
     // Protected routes
@@ -35,6 +36,7 @@ export const routes = {
     attendanceReport: '/attendance/report',
     leaveManagement: '/attendance/leave-management',
     departments: '/system-settings/departments',
+    departmentRequests: '/system-settings/department-requests',
     logos: '/system-settings/logos',
     organisations: '/organisations',
     profile: '/system-settings/profile',
@@ -45,6 +47,7 @@ export const routes = {
     teamMembers: '/team-members',
     memberPlans: '/member-plans',
     logs: '/logs',
+    companyShelters: '/company/shelters',
 } as const;
 
 // Navigation menu structure
@@ -188,10 +191,22 @@ export const navigationItems: NavItem[] = [
         icon: 'grid',
     },
     {
+        label: 'Department Requests',
+        path: routes.departmentRequests,
+        icon: 'building',
+        roles: ['admin'],
+    },
+    {
         label: 'Organisations',
         path: routes.organisations,
         icon: 'tag',
         roles: ['admin'],
+    },
+    {
+        label: 'My Facilities',
+        path: routes.companyShelters,
+        icon: 'building',
+        roles: ['company'],
     },
     {
         label: 'Facilities',
@@ -331,7 +346,7 @@ export const navigationItems: NavItem[] = [
         label: 'Devices',
         path: routes.machines,
         icon: 'cpu',
-        roles: ['admin', 'shelter', 'team_member'],
+        roles: ['admin', 'shelter', 'team_member', 'company'],
     },
     // {
     //     label: 'Stock Management',
@@ -428,13 +443,13 @@ export const navigationItems: NavItem[] = [
         label: 'System Settings',
         path: '#',
         icon: 'settings',
-        roles: ['admin', 'shelter', 'staff', 'team_member'],
+        roles: ['admin', 'shelter', 'staff', 'team_member', 'company'],
         children: [
             {
                 label: 'Departments',
                 path: routes.departments,
                 icon: 'building',
-                roles: ['admin', 'shelter', 'team_member'],
+                roles: ['admin', 'shelter', 'team_member', 'company'],
             },
             {
                 label: 'Sync',
