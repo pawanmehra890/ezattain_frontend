@@ -42,5 +42,7 @@ export interface AuthUser {
   customRole?: string;          // Role name e.g. "Manager"
   permissions?: Record<string, { add: boolean; view: boolean; edit: boolean; delete: boolean }>;
   timezone?: string;            // IANA timezone e.g. "America/New_York"
+  // company specific
+  companyId?: string;           // The company's own userId (from JWT)
 }
 

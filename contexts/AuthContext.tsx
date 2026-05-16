@@ -19,6 +19,7 @@ interface AuthContextType {
     loginDirect: (access_token: string, apiUser: any) => Promise<boolean>;
     logout: () => void;
     updateUser: (patch: Partial<AuthUser>) => void;
+    selectCompanyShelter: (shelter: { id: string; name: string; code?: string } | null) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -61,6 +62,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                             const storedPerms = localStorage.getItem('team_member_permissions');
                             if (storedPerms) {
                                 try { parsedUser.permissions = JSON.parse(storedPerms); } catch { /* ignore */ }
+                            }
+                        }
+                        // Restore company selected shelter from localStorage
+                        if (parsedUser.role === 'company') {
+                            const savedShelterId = localStorage.getItem('company_selected_shelter_id');
+                            const savedShelterName = localStorage.getItem('company_selected_shelter_name');
+                            if (savedShelterId && savedShelterName) {
+                                parsedUser.shelterId = savedShelterId;
+                                parsedUser.shelterName = savedShelterName;
+                            } else {
+                                // Clear any stale shelterId so the select page shows
+                                parsedUser.shelterId = undefined;
+                                parsedUser.shelterName = undefined;
                             }
                         }
                         setIsAuthenticated(true);
@@ -152,6 +166,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     shelterName: apiUser.shelterName,
                     dhsid: (apiUser as any).dhsid,
                     customRole: apiUser.customRole,
+                    ...(apiUser.role === 'company' && { companyId: (apiUser as any).userId }),
                 };
 
                 setIsAuthenticated(true);
@@ -285,6 +300,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 shelterName: apiUser.shelterName,
                 dhsid: (apiUser as any).dhsid,
                 customRole: (apiUser as any).customRole,
+                ...(apiUser.role === 'company' && { companyId: (apiUser as any).userId }),
             };
 
             setIsAuthenticated(true);
@@ -396,6 +412,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             shelterName: apiUser.shelterName,
             dhsid: apiUser.dhsid,
             customRole: apiUser.customRole,
+            ...(apiUser.role === 'company' && { companyId: apiUser.userId }),
         };
 
         setIsAuthenticated(true);
@@ -472,6 +489,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             localStorage.removeItem('shelter_name');
             localStorage.removeItem('employee_profile_picture');
             localStorage.removeItem('team_member_permissions');
+            localStorage.removeItem('company_selected_shelter_id');
+            localStorage.removeItem('company_selected_shelter_name');
         }
     };
 
@@ -481,6 +500,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             const updated = { ...prev, ...patch };
             if (typeof window !== 'undefined') {
                 localStorage.setItem('user', JSON.stringify(updated));
+            }
+            return updated;
+        });
+    };
+
+    /** Company-only: set the active shelter so all pages scope data to it */
+    const selectCompanyShelter = (shelter: { id: string; name: string; code?: string } | null) => {
+        setUser((prev) => {
+            if (!prev) return prev;
+            const updated: AuthUser = {
+                ...prev,
+                shelterId: shelter?.id ?? undefined,
+                shelterName: shelter?.name ?? undefined,
+                shelterCode: shelter?.code ?? undefined,
+            };
+            if (typeof window !== 'undefined') {
+                localStorage.setItem('user', JSON.stringify(updated));
+                if (shelter) {
+                    localStorage.setItem('company_selected_shelter_id', shelter.id);
+                    localStorage.setItem('company_selected_shelter_name', shelter.name);
+                } else {
+                    localStorage.removeItem('company_selected_shelter_id');
+                    localStorage.removeItem('company_selected_shelter_name');
+                }
             }
             return updated;
         });
@@ -496,6 +539,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loginDirect,
         logout,
         updateUser,
+        selectCompanyShelter,
     };
 
     return (

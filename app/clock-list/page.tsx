@@ -168,6 +168,10 @@ export default function ClockListPage() {
                                 setShelters(sheltersData);
                             }
                         }
+                    } else if (user?.role === 'company' && user?.shelterId) {
+                        // Company user: show all their managed shelters, auto-select current one
+                        setShelters(sheltersData);
+                        setSelectedShelterId(user.shelterId);
                     } else {
                         // Admin or other roles see all shelters
                         setShelters(sheltersData);
@@ -277,14 +281,14 @@ export default function ClockListPage() {
         };
 
         fetchRoomsForFilter();
-        if (user?.role === 'admin' || user?.role === 'shelter') {
+        if (user?.role === 'admin' || user?.role === 'shelter' || user?.role === 'company') {
             fetchShelterLogo();
         }
     }, [selectedShelterId, user?.role]);
 
     // Fetch full shelter details when admin selects a shelter (for PDF header center)
     useEffect(() => {
-        if (!selectedShelterId || user?.role !== 'admin') {
+        if (!selectedShelterId || (user?.role !== 'admin' && user?.role !== 'company')) {
             setSelectedShelterDetails(null);
             return;
         }
@@ -301,10 +305,24 @@ export default function ClockListPage() {
 
     // Fetch records on mount
     useEffect(() => {
+        // Company users: skip initial fetch — records will load once their shelter is auto-selected
+        if (user?.role === 'company') {
+            isInitialMount.current = false;
+            return;
+        }
         fetchRecords();
         isInitialMount.current = false;
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    // Re-fetch when company user's selected shelter changes (initial auto-select or dropdown switch)
+    useEffect(() => {
+        if (user?.role === 'company' && selectedShelterId) {
+            setCurrentPage(1);
+            fetchRecordsWithParams(filters, 1, selectedShelterId);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selectedShelterId]);
 
     const handlePageChange = (page: number) => {
         setCurrentPage(page);
@@ -481,6 +499,12 @@ export default function ClockListPage() {
             setRooms([]);
             // Fetch records with cleared filters directly (no shelter)
             fetchRecordsWithParams(defaultFilters, 1, '');
+        } else if (user?.role === 'company') {
+            // Company: reset to their default (login) shelter
+            const defaultShelterId = user?.shelterId || '';
+            setSelectedShelterId(defaultShelterId);
+            setRooms([]);
+            fetchRecordsWithParams(defaultFilters, 1, defaultShelterId);
         } else {
             // Shelter/staff: keep selectedShelterId, just reset rooms dropdown selection
             setFilters(prev => ({ ...defaultFilters, roomNumber: '' }));
@@ -1154,9 +1178,9 @@ export default function ClockListPage() {
                 <div className="flex items-center gap-3">
                     <button
                         onClick={handleExportPDF}
-                        disabled={isExportingPDF || records.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
+                        disabled={isExportingPDF || records.length === 0 || ((user?.role === 'admin' || user?.role === 'company') && !selectedShelterId)}
                         className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                        title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
+                        title={(user?.role === 'admin' || user?.role === 'company') && !selectedShelterId ? 'Please select a shelter first' : ''}
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -1187,7 +1211,7 @@ export default function ClockListPage() {
             <div className="mb-6">
                 <div className="flex flex-wrap items-end gap-3">
                         {/* Facility filter — admin only */}
-                        {user?.role === 'admin' && (
+                        {(user?.role === 'admin' || user?.role === 'company') && (
                             <div className="flex-1 min-w-[140px]">
                                 <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
                                     Facility

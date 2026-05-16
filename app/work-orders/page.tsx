@@ -166,7 +166,7 @@ export default function WorkOrdersPage() {
         return formatDateTimeMMDDYYYYHHmmInTimezone(dateStr, timezone);
     };
 
-    // Fetch shelters on mount (for admin users)
+    // Fetch shelters on mount (for admin users); set shelterId for non-admin roles
     useEffect(() => {
         if (isAdmin) {
             const fetchShelters = async () => {
@@ -183,8 +183,11 @@ export default function WorkOrdersPage() {
                 }
             };
             fetchShelters();
+        } else if ((isShelter || Staff || user?.role === 'company') && user?.shelterId) {
+            // For shelter, staff and company users, scope to their own shelter
+            setSelectedShelterId(user.shelterId);
         }
-    }, [isAdmin]);
+    }, [isAdmin, isShelter, Staff, user?.role, user?.shelterId]);
 
     useEffect(() => {
         fetchWorkOrders();
@@ -192,9 +195,9 @@ export default function WorkOrdersPage() {
 
     // Debounce removed — search triggered via Search button only
 
-    // Fetch full shelter details when admin selects a shelter (for PDF header center)
+    // Fetch full shelter details when a shelter is selected (for PDF header center)
     useEffect(() => {
-        if (!selectedShelterId || user?.role !== 'admin') {
+        if (!selectedShelterId) {
             setSelectedShelterDetails(null);
             return;
         }
@@ -349,6 +352,8 @@ export default function WorkOrdersPage() {
             };
             if (isAdmin && selectedShelterId) {
                 params.shelterId = selectedShelterId;
+            } else if (!isAdmin && (isShelter || Staff || user?.role === 'company') && user?.shelterId) {
+                params.shelterId = selectedShelterId || user.shelterId;
             }
             if (startDate) params.startDate = startDate;
             if (endDate) params.endDate = endDate;
@@ -703,7 +708,9 @@ export default function WorkOrdersPage() {
     };
 
     const handleReset = async () => {
-        setSelectedShelterId('');
+        // Admin clears facility filter; non-admin users keep their own shelterId
+        const resetShelterId = isAdmin ? '' : (user?.shelterId ?? '');
+        setSelectedShelterId(resetShelterId);
         setStatusFilter('');
         setPriorityFilter('');
         setStartDate('');
@@ -714,7 +721,9 @@ export default function WorkOrdersPage() {
         // fetch directly with cleared values since state updates are async
         setIsLoading(true);
         try {
-            const response = await getWorkOrders({ page: 1, limit });
+            const resetParams: GetWorkOrdersParams = { page: 1, limit };
+            if (resetShelterId) resetParams.shelterId = resetShelterId;
+            const response = await getWorkOrders(resetParams);
             if (response.data) {
                 setWorkOrders(response.data.data || []);
                 const total = response.data.total || 0;

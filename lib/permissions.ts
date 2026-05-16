@@ -241,7 +241,7 @@ export function getPermissions(user: AuthUser | null): Permissions {
 
     // Check-in/out
     canCheckInOut:               role === 'staff' || role === 'shelter',
-    canViewClockList:            role === 'admin' || role === 'shelter' || role === 'staff',
+    canViewClockList:            role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
 
     // Rooms & Beds
     canAddRoom:                  role === 'shelter' || role === 'staff',

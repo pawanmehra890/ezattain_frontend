@@ -96,6 +96,9 @@ export default function EmployeesPage() {
   const isShelterUser = user?.role === 'shelter';
   const noDepartments = isShelterUser && !isInitializing && departments.length === 0;
 
+  // For company role, always scope to the selected shelter from context
+  const isCompany = user?.role === 'company';
+
   // Name split states
   const [addName, setAddName] = useState({ first: '', last: '' });
   const [updateName, setUpdateName] = useState({ first: '', last: '' });
@@ -182,7 +185,12 @@ export default function EmployeesPage() {
       // Fetch roles for assign-role modal (shelter and admin)
       await fetchRoles();
       // Fetch employees once after all initialization is complete (active tab by default)
-      await fetchEmployees({ isDeleted: false });
+      // For company role, always scope to the selected shelter from context
+      const initShelterId = user?.role === 'company' ? (user?.shelterId || undefined) : undefined;
+      if (user?.role === 'company' && user?.shelterId) {
+        setSelectedShelterId(user.shelterId);
+      }
+      await fetchEmployees({ shelterId: initShelterId, isDeleted: false });
       setIsInitializing(false);
     };
     initializeData();
@@ -220,6 +228,21 @@ export default function EmployeesPage() {
     setCurrentPage(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedShelterId, activeTab, pageSize]);  // filters (searchQuery, dept) via Search button
+
+  // Re-fetch when company user switches shelter from the header dropdown
+  useEffect(() => {
+    if (!isCompany || isInitializing) return;
+    const newShelterId = user?.shelterId || '';
+    setSelectedShelterId(newShelterId);
+    fetchEmployees({
+      shelterId: newShelterId || undefined,
+      departmentId: selectedDepartmentId ? Number(selectedDepartmentId) : undefined,
+      isDeleted: activeTab === 'deleted',
+      page: 1,
+    });
+    setCurrentPage(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.shelterId]);
 
   const fetchShelters = async () => {
     try {
@@ -937,10 +960,14 @@ export default function EmployeesPage() {
             <button
               onClick={() => {
                 setSearchQuery('');
-                setSelectedShelterId('');
+                if (!isCompany) setSelectedShelterId('');
                 setSelectedDepartmentId('');
                 setCurrentPage(1);
-                fetchEmployees({ isDeleted: activeTab === 'deleted', page: 1 });
+                fetchEmployees({
+                  shelterId: isCompany ? (user?.shelterId || undefined) : undefined,
+                  isDeleted: activeTab === 'deleted',
+                  page: 1,
+                });
               }}
               className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
             >

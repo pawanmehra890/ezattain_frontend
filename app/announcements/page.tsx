@@ -72,6 +72,18 @@ export default function AnnouncementsPage() {
   const [selectedShelterId, setSelectedShelterId] = useState<string>('');
   const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
 
+  const isAdmin = user?.role === 'admin';
+  const isShelter = user?.role === 'shelter';
+  const isStaff = user?.role === 'staff';
+  const isCompany = user?.role === 'company';
+
+  // Set shelterId for non-admin roles on mount
+  useEffect(() => {
+    if (!isAdmin && (isShelter || isStaff || isCompany) && user?.shelterId) {
+      setSelectedShelterId(user.shelterId);
+    }
+  }, [isAdmin, isShelter, isStaff, isCompany, user?.shelterId]);
+
   // Auto-open create modal when navigated with ?create=true
   useEffect(() => {
     if (searchParams.get('create') === 'true') {
@@ -99,7 +111,7 @@ export default function AnnouncementsPage() {
         limit: pagination.limit,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
-        shelterId: user?.role === 'admin' && selectedShelterId ? selectedShelterId : undefined,
+        shelterId: selectedShelterId || undefined,
         sortBy: sortByOverride ?? sortBy,
         sortOrder: sortOrderOverride ?? sortOrder,
       });
@@ -204,9 +216,9 @@ export default function AnnouncementsPage() {
     fetchData();
   }, [pagination.page, pagination.limit, startDate, endDate, selectedShelterId]);
 
-  // Fetch full shelter details when admin selects a shelter (for PDF header center)
+  // Fetch full shelter details when a shelter is selected (for PDF header)
   useEffect(() => {
-    if (!selectedShelterId || user?.role !== 'admin') {
+    if (!selectedShelterId) {
       setSelectedShelterDetails(null);
       return;
     }
@@ -737,7 +749,8 @@ export default function AnnouncementsPage() {
               onClick={() => {
                 setStartDate('');
                 setEndDate('');
-                setSelectedShelterId('');
+                // Admin clears facility filter; non-admin users keep their own shelterId
+                setSelectedShelterId(isAdmin ? '' : (user?.shelterId ?? ''));
                 setPagination(prev => ({ ...prev, page: 1 }));
               }}
               className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"

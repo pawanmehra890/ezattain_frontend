@@ -144,7 +144,19 @@ export default function MealsPage() {
 
     // State for shelter and bed filters
     const [shelters, setShelters] = useState<Shelter[]>([]);
-    const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+    const [selectedShelterId, setSelectedShelterId] = useState<string>(() => {
+        if (typeof window === 'undefined') return '';
+        try {
+            const stored = localStorage.getItem('user');
+            if (stored) {
+                const parsed = JSON.parse(stored);
+                if ((parsed.role === 'shelter' || parsed.role === 'employee' || parsed.role === 'company') && parsed.shelterId) {
+                    return parsed.shelterId;
+                }
+            }
+        } catch { /* ignore */ }
+        return '';
+    });
     const [selectedShelterLogo, setSelectedShelterLogo] = useState<string | null>(null);
     const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
 
@@ -162,7 +174,7 @@ export default function MealsPage() {
                     // Deduplicate by resolved _id
                     const uniqueShelters = Array.from(new Map(sheltersData.map(s => [s._id, s])).values());
 
-                    if ((user?.role === 'shelter' || user?.role === 'employee') && user?.shelterId) {
+                    if ((user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'company') && user?.shelterId) {
                         const userShelterId = typeof user.shelterId === 'string' ? user.shelterId : (user.shelterId as any)?._id || (user.shelterId as any)?.id;
                         const userShelter = uniqueShelters.find(
                             (shelter) => shelter._id === userShelterId || (shelter as any).id === userShelterId
@@ -269,11 +281,10 @@ export default function MealsPage() {
         };
 
         fetchRooms();
-        // Only fetch logo for admin users (shelter/employee users already have their logo)
+        // Only fetch logo for admin users (shelter/employee/company users already have their logo)
         if (user?.role === 'admin') {
             fetchShelterLogo();
-        } else if (user?.role === 'shelter' || user?.role === 'employee') {
-            // For shelter/employee users, fetch their own logo
+        } else if (user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'company') {
             fetchShelterLogo();
         }
     }, [selectedShelterId, user?.role]);
@@ -309,6 +320,15 @@ export default function MealsPage() {
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    // When company user switches facility from the header dropdown, update selectedShelterId and re-fetch
+    useEffect(() => {
+        if (user?.role !== 'company') return;
+        const newShelterId = user?.shelterId || '';
+        setSelectedShelterId(newShelterId);
+        fetchRecords({ shelterIdOverride: newShelterId });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user?.shelterId]);
 
     // Visibility/focus auto-sync REMOVED — tab switching no longer triggers sync
 
