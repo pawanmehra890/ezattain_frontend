@@ -251,20 +251,20 @@ export function getPermissions(user: AuthUser | null): Permissions {
     canDeleteRoom:               role === 'shelter' || role === 'staff',
 
     // Attendance
-    canViewAttendance:           role === 'admin' || role === 'shelter' || role === 'staff',
+    canViewAttendance:           role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
     canManualPunch:              role === 'shelter' || role === 'staff',
 
     // Work Orders
-    canViewWorkOrders:           role === 'admin' || role === 'shelter' || role === 'staff',
-    canAddWorkOrder:             role === 'shelter' || role === 'staff',
-    canEditWorkOrder:            role === 'shelter' || role === 'staff',
-    canDeleteWorkOrder:          role === 'shelter' || role === 'staff',
+    canViewWorkOrders:           role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
+    canAddWorkOrder:             role === 'shelter' || role === 'staff' || role === 'company',
+    canEditWorkOrder:            role === 'shelter' || role === 'staff' || role === 'company',
+    canDeleteWorkOrder:          role === 'shelter' || role === 'staff' || role === 'company',
 
     // Announcements
-    canViewAnnouncements:        role === 'admin' || role === 'shelter' || role === 'staff',
-    canAddAnnouncement:          role === 'admin' || role === 'shelter' || role === 'staff',
-    canEditAnnouncement:         role === 'admin' || role === 'shelter' || role === 'staff',
-    canDeleteAnnouncement:       role === 'admin' || role === 'shelter' || role === 'staff',
+    canViewAnnouncements:        role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
+    canAddAnnouncement:          role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
+    canEditAnnouncement:         role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
+    canDeleteAnnouncement:       role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
 
     // Roles & Permissions
     canManageRoles:              role === 'admin' || role === 'shelter',
@@ -279,12 +279,12 @@ export function getPermissions(user: AuthUser | null): Permissions {
     canManageLogos:              role === 'admin' || role === 'shelter',
 
     // Reports
-    canViewOccupancyReport:      role === 'admin' || role === 'shelter' || role === 'staff',
-    canViewBedsReport:           role === 'admin' || role === 'shelter' || role === 'staff',
-    canViewClientsReport:        role === 'admin' || role === 'shelter' || role === 'staff',
-    canViewMealsReport:          role === 'admin' || role === 'shelter' || role === 'staff',
-    canViewAttendanceReport:     role === 'admin' || role === 'shelter' || role === 'staff',
-    canViewWorkOrderReport:      role === 'admin' || role === 'shelter' || role === 'staff',
+    canViewOccupancyReport:      role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
+    canViewBedsReport:           role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
+    canViewClientsReport:        role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
+    canViewMealsReport:          role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
+    canViewAttendanceReport:     role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
+    canViewWorkOrderReport:      role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
   };
 }
 

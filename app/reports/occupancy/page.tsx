@@ -106,24 +106,34 @@ const OccupancyReport = () => {
     const [isGenerating, setIsGenerating] = useState(false);
     const [expandedRooms, setExpandedRooms] = useState<Set<string>>(new Set());
 
+    const isAdmin = user?.role === "admin";
+    const isCompany = user?.role === "company";
+
+    // Fetch shelters list for admin dropdown
     useEffect(() => {
-        if (user?.role === "admin") {
-            getShelters({ limit: 200 }).then(res => {
-                if (res.data) {
-                    const d = res.data.data;
-                    const list = Array.isArray(d) ? d : (d as any)?.data ?? [];
-                    setShelters(list);
-                }
-            }).catch(() => {});
+        if (!isAdmin) return;
+        getShelters({ limit: 200 }).then(res => {
+            if (res.data) {
+                const d = res.data.data;
+                const list = Array.isArray(d) ? d : (d as any)?.data ?? [];
+                setShelters(list);
+            }
+        }).catch(() => {});
+    }, [isAdmin]);
+
+    // Set selectedShelterId from user context for non-admin roles (shelter, staff, company)
+    useEffect(() => {
+        if (!isAdmin && user?.shelterId) {
+            setSelectedShelterId(user.shelterId);
         }
-    }, [user?.role]);
+    }, [isAdmin, user?.shelterId]);
 
     useEffect(() => { fetchOccupancyData(); }, [selectedPeriod, selectedShelterId]);
 
     const fetchOccupancyData = async () => {
         setIsLoading(true);
         try {
-            const shelterId = user?.role === "admin" ? (selectedShelterId || undefined) : user?.shelterId;
+            const shelterId = isAdmin ? (selectedShelterId || undefined) : (selectedShelterId || user?.shelterId);
             const response = await getOccupancyReport(selectedPeriod, shelterId);
             if (response.error) toast.error(response.error);
             else if (response.data) setData(response.data);
@@ -161,7 +171,7 @@ const OccupancyReport = () => {
             const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
                 doc, user, reportTitle: "Occupancy Report", pageWidth, pageHeight, headerY: 30,
                 customLeftLogo,
-                selectedShelterId: user?.role === "admin" ? selectedShelterId || undefined : undefined,
+                selectedShelterId: selectedShelterId || undefined,
             });
 
             const organizationName = user?.role === "admin" ? "Ezattain" : (currentShelter?.name || "Ezattain");
