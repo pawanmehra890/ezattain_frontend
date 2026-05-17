@@ -148,9 +148,10 @@ export async function getActiveEmployeeEmails(shelterId?: string): Promise<ApiRe
  * Get all employees from API
  */
 export async function getEmployees(params?: GetEmployeesParams): Promise<ApiResponse<EmployeeApiResponse>> {
+    console.log('queryParams', params)
     try {
         const queryParams: Record<string, string | number> = {};
-
+        
         if (params?.shelterId) {
             queryParams.shelterId = params.shelterId;
         }

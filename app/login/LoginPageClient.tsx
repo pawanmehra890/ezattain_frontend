@@ -5,10 +5,12 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { routes } from '@/lib/routes';
-import { requestLoginOTP } from '@/lib/api/auth';
+import { requestLoginOTP, verifyLoginOTP } from '@/lib/api/auth';
+import { getShelters, type Shelter } from '@/lib/api/shelters';
 import OTPVerifyScreen from '@/components/OTPVerifyScreen';
+import { Building2, MapPin, Phone, ChevronRight, Search, X } from 'lucide-react';
 
-type Step = 'credentials' | 'otp';
+type Step = 'credentials' | 'otp' | 'select-facility';
 
 export default function LoginPage() {
     const [step, setStep] = useState<Step>('credentials');
@@ -20,7 +22,16 @@ export default function LoginPage() {
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
     const [loading, setLoading] = useState(false);
-    const { loginWithOTP, loginDirect, isAuthenticated, isLoading } = useAuth();
+
+    // Facility selection state
+    const [shelters, setShelters] = useState<Shelter[]>([]);
+    const [shelterSearch, setShelterSearch] = useState('');
+    const [isFetchingShelters, setIsFetchingShelters] = useState(false);
+    // Pending login data — held until shelter is selected
+    const [pendingToken, setPendingToken] = useState<string | null>(null);
+    const [pendingUser, setPendingUser] = useState<any>(null);
+
+    const { loginWithOTP, loginDirect, selectCompanyShelter, isAuthenticated, isLoading, user } = useAuth();
     const router = useRouter();
 
     useEffect(() => {
@@ -29,7 +40,48 @@ export default function LoginPage() {
         }
     }, [isAuthenticated, isLoading, router]);
 
-    // Step 1: Email + Password → if MFA enabled, send OTP and show OTP screen; if disabled, log in directly
+    // Fetch shelters after company credentials are verified, before completing login
+    const fetchAndHandleShelters = async (token: string, apiUser: any) => {
+        setIsFetchingShelters(true);
+        try {
+            // Temporarily store token so axiosInstance can use it for the shelters call
+            if (typeof window !== 'undefined') {
+                localStorage.setItem('access_token', token);
+            }
+            const res = await getShelters({ noPagination: true });
+            const raw = res.data?.data as any;
+            const list: Shelter[] = Array.isArray(raw)
+                ? raw
+                : raw && typeof raw === 'object' && 'data' in raw
+                    ? raw.data
+                    : raw ? [raw] : [];
+            const active = list.filter((s) => s.isActive !== false);
+
+            if (active.length === 1) {
+                // Single shelter — auto-select, complete login immediately
+                const s = active[0];
+                const ok = await loginDirect(token, { ...apiUser, shelterId: s._id, shelterName: s.name, shelterCode: s.code });
+                if (ok) {
+                    selectCompanyShelter({ id: s._id, name: s.name, code: s.code });
+                    router.replace(routes.dashboard);
+                }
+            } else {
+                // Multiple shelters — show picker popup
+                setShelters(active);
+                setPendingToken(token);
+                setPendingUser(apiUser);
+                setStep('select-facility');
+            }
+        } catch {
+            // Fallback: complete login without shelter selection
+            const ok = await loginDirect(token, apiUser);
+            if (ok) router.replace(routes.dashboard);
+        } finally {
+            setIsFetchingShelters(false);
+        }
+    };
+
+    // Step 1: Email + Password
     const handleSignIn = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
@@ -37,10 +89,15 @@ export default function LoginPage() {
         setLoading(true);
         try {
             const res = await requestLoginOTP({ email, password });
-            // If backend returned an access_token, MFA is disabled — log in directly
             if ((res as any).mfaEnabled === false && (res as any).access_token) {
-                const ok = await loginDirect((res as any).access_token, (res as any).user);
-                if (ok) router.replace(routes.dashboard);
+                const token = (res as any).access_token;
+                const apiUser = (res as any).user;
+                if (apiUser?.role === 'company') {
+                    await fetchAndHandleShelters(token, apiUser);
+                } else {
+                    const ok = await loginDirect(token, apiUser);
+                    if (ok) router.replace(routes.dashboard);
+                }
             } else {
                 setSuccess('OTP sent to your email. Enter it below.');
                 setRole(res.role || 'admin');
@@ -54,17 +111,43 @@ export default function LoginPage() {
         }
     };
 
-    // Step 2: OTP correct → log in and go to panel
+    // Step 2: OTP verified
     const handleVerifyOTP = async (otpString: string) => {
         setError('');
         setSuccess('');
         setLoading(true);
         try {
-            const ok = await loginWithOTP(email, otpString, role);
-            if (ok) router.replace(routes.dashboard);
+            if (role === 'company') {
+                // For company OTP flow: verify OTP to get token, then show shelter picker
+                const data = await verifyLoginOTP({ email, otp: otpString, role });
+                await fetchAndHandleShelters(data.access_token, data.user);
+            } else {
+                const ok = await loginWithOTP(email, otpString, role);
+                if (ok) router.replace(routes.dashboard);
+            }
         } catch (err) {
             const message = err instanceof Error ? err.message : 'Invalid OTP. Please try again.';
             setError(message);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    // Step 3: Shelter selected from popup
+    const handleShelterSelect = async (shelter: Shelter) => {
+        if (!pendingToken || !pendingUser) return;
+        setLoading(true);
+        try {
+            const ok = await loginDirect(pendingToken, {
+                ...pendingUser,
+                shelterId: shelter._id,
+                shelterName: shelter.name,
+                shelterCode: shelter.code,
+            });
+            if (ok) {
+                selectCompanyShelter({ id: shelter._id, name: shelter.name, code: shelter.code });
+                router.replace(routes.dashboard);
+            }
         } finally {
             setLoading(false);
         }
@@ -91,6 +174,13 @@ export default function LoginPage() {
         }
     };
 
+    const filteredShelters = shelters.filter((s) =>
+        !shelterSearch.trim() ||
+        s.name.toLowerCase().includes(shelterSearch.toLowerCase()) ||
+        s.city?.toLowerCase().includes(shelterSearch.toLowerCase()) ||
+        s.code?.toLowerCase().includes(shelterSearch.toLowerCase())
+    );
+
     if (isLoading) {
         return (
             <div className="light" data-force-theme="light">
@@ -111,6 +201,84 @@ export default function LoginPage() {
             <div className="min-h-screen relative flex items-center justify-center p-4 overflow-auto scrollbar-thin" style={{ backgroundImage: 'url(/login-bg.jpg)', backgroundSize: 'cover', backgroundPosition: 'center' }}>
                 <div className="absolute inset-0 bg-linear-to-br from-primary/80 via-primary/70 to-chart-4/80" />
 
+                {/* ── Facility picker modal overlay ── */}
+                {step === 'select-facility' && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+                        <div className="w-full max-w-lg bg-card rounded-2xl shadow-2xl overflow-hidden animate-fade-in-scale">
+                            {/* Modal header */}
+                            <div className="flex items-center justify-between px-6 py-5 border-b border-border">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-9 h-9 rounded-xl bg-[#ff2d78]/10 flex items-center justify-center">
+                                        <Building2 className="w-5 h-5 text-[#ff2d78]" />
+                                    </div>
+                                    <div>
+                                        <h2 className="text-base font-semibold text-foreground">Select a Facility</h2>
+                                        <p className="text-xs text-muted-foreground">Choose which facility to manage</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Search */}
+                            <div className="px-6 pt-4 pb-2">
+                                <div className="relative">
+                                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                                    <input
+                                        type="text"
+                                        placeholder="Search by name, city or code..."
+                                        value={shelterSearch}
+                                        onChange={(e) => setShelterSearch(e.target.value)}
+                                        className="w-full pl-9 pr-4 py-2 rounded-lg border border-border bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-[#ff2d78]/40 text-sm"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Shelter list */}
+                            <div className="px-6 pb-6 max-h-[380px] overflow-y-auto space-y-2 mt-2">
+                                {isFetchingShelters ? (
+                                    <div className="flex justify-center py-10">
+                                        <div className="animate-spin rounded-full h-7 w-7 border-b-2 border-[#ff2d78]" />
+                                    </div>
+                                ) : filteredShelters.length === 0 ? (
+                                    <p className="text-center py-10 text-sm text-muted-foreground">
+                                        {shelterSearch ? 'No facilities match your search.' : 'No facilities found.'}
+                                    </p>
+                                ) : (
+                                    filteredShelters.map((shelter) => (
+                                        <button
+                                            key={shelter._id}
+                                            onClick={() => handleShelterSelect(shelter)}
+                                            disabled={loading}
+                                            className="w-full flex items-center gap-3 p-3.5 rounded-xl border border-border bg-background hover:border-[#ff2d78]/60 hover:bg-[#ff2d78]/5 transition-all text-left group disabled:opacity-60"
+                                        >
+                                            <div className="flex-shrink-0 w-10 h-10 rounded-xl bg-[#ff2d78]/10 flex items-center justify-center">
+                                                {shelter.logo ? (
+                                                    <img src={shelter.logo} alt={shelter.name} className="w-8 h-8 rounded-lg object-cover" />
+                                                ) : (
+                                                    <Building2 className="w-5 h-5 text-[#ff2d78]" />
+                                                )}
+                                            </div>
+                                            <div className="flex-1 min-w-0">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="font-medium text-sm text-foreground truncate">{shelter.name}</span>
+                                                    <span className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded font-mono flex-shrink-0">{shelter.code}</span>
+                                                </div>
+                                                {(shelter.city || shelter.state) && (
+                                                    <span className="flex items-center gap-1 text-xs text-muted-foreground mt-0.5">
+                                                        <MapPin className="w-3 h-3" />
+                                                        {[shelter.city, shelter.state].filter(Boolean).join(', ')}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-[#ff2d78] transition-colors flex-shrink-0" />
+                                        </button>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* ── Login card ── */}
                 <div className="relative z-10 w-full max-w-md shadow-2xl border-0 bg-card/95 backdrop-blur-md rounded-lg animate-fade-in-scale">
                     <div className="text-center pb-2 pt-8 px-8">
                         {step === 'otp' && (
@@ -231,10 +399,10 @@ export default function LoginPage() {
                                 </div>
                                 <button
                                     type="submit"
-                                    disabled={loading}
+                                    disabled={loading || isFetchingShelters}
                                     className="w-full h-11 bg-linear-to-r from-primary to-chart-4 hover:from-primary/90 hover:to-chart-4/90 text-primary-foreground font-semibold rounded-md shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
-                                    {loading ? 'Checking...' : 'Sign In'}
+                                    {loading || isFetchingShelters ? 'Please wait...' : 'Sign In'}
                                 </button>
                                 <div className="mt-6 text-center text-sm text-muted-foreground space-y-2">
                                     <p>Don&apos;t have an account? <Link href="/signup" className="text-primary hover:underline font-medium">Sign up</Link></p>

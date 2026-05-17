@@ -48,6 +48,7 @@ export const routes = {
     memberPlans: '/member-plans',
     logs: '/logs',
     companyShelters: '/company/shelters',
+    companySelectFacility: '/company/select-facility',
 } as const;
 
 // Navigation menu structure

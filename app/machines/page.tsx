@@ -95,14 +95,14 @@ export default function MachinesPage() {
 
             // Then fetch latest departments and shelters
             // Pass shelterId so shelter-role users only see their own departments on init
-            // Company users: departments are loaded on-demand when a facility is selected in the modal
-            if (user?.role !== 'company') {
+            // Company/staff users: departments are loaded on-demand when a facility is selected in the modal
+            if (user?.role !== 'company' && user?.role !== 'staff') {
                 await fetchDepartments(user?.shelterId || undefined);
             }
             await fetchShelters();
 
-            // For shelter users, set their shelter ID
-            if (user?.role === 'shelter' && user?.shelterId) {
+            // For shelter/staff/company users, set their shelter ID
+            if ((user?.role === 'shelter' || user?.role === 'staff' || user?.role === 'company') && user?.shelterId) {
                 setSelectedShelterId(user.shelterId);
             }
         };
@@ -128,7 +128,11 @@ export default function MachinesPage() {
     const fetchDevices = async (sortByOverride?: string, sortOrderOverride?: 'ASC' | 'DESC') => {
         setIsLoading(true);
         try {
-            const shelterIdToUse = selectedShelterId || (user?.role === 'shelter' && user?.shelterId ? user.shelterId : undefined);
+            const shelterIdToUse = selectedShelterId || (
+                (user?.role === 'shelter' || user?.role === 'staff' || user?.role === 'company') && user?.shelterId
+                    ? user.shelterId
+                    : undefined
+            );
             const response = await getDevices(shelterIdToUse, currentPage, pageSize, sortByOverride ?? sortBy, sortOrderOverride ?? sortOrder);
             if (response.error) {
                 toast.error(response.error);
@@ -473,7 +477,11 @@ export default function MachinesPage() {
             }
 
             // Fetch all devices for export (no pagination limit)
-            const shelterIdToUse = selectedShelterId || (user?.role === 'shelter' && user?.shelterId ? user.shelterId : undefined);
+            const shelterIdToUse = selectedShelterId || (
+                (user?.role === 'shelter' || user?.role === 'staff' || user?.role === 'company') && user?.shelterId
+                    ? user.shelterId
+                    : undefined
+            );
             const allResponse = await getDevices(shelterIdToUse, 1, 10000);
             const allDevices = allResponse.data?.data ?? devices;
 

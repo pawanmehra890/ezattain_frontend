@@ -179,7 +179,19 @@ export default function ClientsPage() {
     totalPages: 1,
   });
   const [pageSize, setPageSize] = useState(15);
-  const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+  const [selectedShelterId, setSelectedShelterId] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      const stored = localStorage.getItem('user');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (parsed.role === 'company' && parsed.shelterId) {
+          return parsed.shelterId;
+        }
+      }
+    } catch { /* ignore */ }
+    return '';
+  });
   const [selectedShelterDetails, setSelectedShelterDetails] = useState<ShelterApi | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
@@ -253,7 +265,11 @@ export default function ClientsPage() {
       }
       // Fetch data after sync - await to ensure departments are loaded before rendering
       await fetchDepartments(user?.shelterId || undefined);
-      fetchClients();
+      const initShelterId = user?.role === 'company' ? (user?.shelterId || undefined) : undefined;
+      if (user?.role === 'company' && user?.shelterId) {
+        setSelectedShelterId(user.shelterId);
+      }
+      fetchClients(initShelterId ? { shelterId: initShelterId } : undefined);
       fetchShelters();
     };
     initializeData();
@@ -264,6 +280,15 @@ export default function ClientsPage() {
     fetchClients({ page: 1 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedShelterId, pageSize]);  // Shelter/page changes still re-fetch; search via button
+
+  // When company user switches facility from the header dropdown, update selectedShelterId and re-fetch
+  useEffect(() => {
+    if (user?.role !== 'company') return;
+    const newShelterId = user?.shelterId || '';
+    setSelectedShelterId(newShelterId);
+    fetchClients({ shelterId: newShelterId || undefined, page: 1 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.shelterId]);
 
   const fetchDepartments = async (shelterId?: string) => {
     try {

@@ -68,9 +68,26 @@ export default function AnnouncementsPage() {
   // Date filter states
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
-  // Shelter filter state (for admin)
+  // Shelter filter state — initialised empty; synced from user once auth context loads
   const [selectedShelterId, setSelectedShelterId] = useState<string>('');
   const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
+
+  const isAdmin = user?.role === 'admin';
+  const isShelter = user?.role === 'shelter';
+  const isStaff = user?.role === 'staff';
+  const isCompany = user?.role === 'company';
+
+  // Tracks whether the initial shelterId has been resolved from the auth context
+  const [shelterIdReady, setShelterIdReady] = useState(false);
+
+  // Once user loads, set selectedShelterId and mark as ready
+  useEffect(() => {
+    if (!user) return; // auth context not loaded yet
+    if (!isAdmin && (isShelter || isStaff || isCompany) && user.shelterId) {
+      setSelectedShelterId(user.shelterId);
+    }
+    setShelterIdReady(true);
+  }, [user?.role, user?.shelterId]);
 
   // Auto-open create modal when navigated with ?create=true
   useEffect(() => {
@@ -99,7 +116,7 @@ export default function AnnouncementsPage() {
         limit: pagination.limit,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
-        shelterId: user?.role === 'admin' && selectedShelterId ? selectedShelterId : undefined,
+        shelterId: selectedShelterId || undefined,
         sortBy: sortByOverride ?? sortBy,
         sortOrder: sortOrderOverride ?? sortOrder,
       });
@@ -110,7 +127,6 @@ export default function AnnouncementsPage() {
 
       // Fetch potential recipients and shelters (if Admin)
       const userIsAdmin = user?.role === 'admin';
-      // Admin: active-emails API only when shelter selected. Shelter + Employee: use getEmployees (regular employees API)
       const getShelterIdForUser = (): string | undefined => {
         if (userIsAdmin) return selectedShelterId || undefined;
         const sid = user?.shelterId;
@@ -131,21 +147,23 @@ export default function AnnouncementsPage() {
         } catch (_) { /* ignore */ }
       }
 
-      const promises: Promise<any>[] = [getAllClients()];
-      const useActiveEmailsApi = userIsAdmin && shelterIdForEmployees;
-      if (useActiveEmailsApi) {
-        promises.unshift(getActiveEmployeeEmails(shelterIdForEmployees));
-      } else if (shelterIdForEmployees && (user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff')) {
-        promises.unshift(getEmployees({ shelterId: shelterIdForEmployees }));
-      }
-      if (userIsAdmin) {
-        promises.push(getShelters({ noPagination: true }));
-      }
-
-      const results = await Promise.all(promises);
-      const employeesRes = (useActiveEmailsApi || shelterIdForEmployees) ? results[0] : null;
-      const clientsRes = (useActiveEmailsApi || shelterIdForEmployees) ? results[1] : results[0];
-      const sheltersRes = userIsAdmin ? results[results.length - 1] : null;
+      // Build named parallel fetches to avoid fragile index arithmetic
+      const [employeesRes, clientsRes, sheltersRes] = await Promise.all([
+        // Employees: admin with shelter selected → active-emails; shelter/employee/staff → getEmployees
+        userIsAdmin && shelterIdForEmployees
+          ? getActiveEmployeeEmails(shelterIdForEmployees)
+          : (shelterIdForEmployees && (user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff'))
+            ? getEmployees({ shelterId: shelterIdForEmployees })
+            : Promise.resolve(null),
+        // Clients: only admin and shelter roles have access
+        (userIsAdmin || user?.role === 'shelter')
+          ? getAllClients().catch(() => ({ data: [] }))
+          : Promise.resolve({ data: [] }),
+        // Shelters list: admin only
+        userIsAdmin
+          ? getShelters({ noPagination: true })
+          : Promise.resolve(null),
+      ]);
 
       if (sheltersRes?.data?.data) {
         const shelterPayload = sheltersRes.data.data;
@@ -177,9 +195,9 @@ export default function AnnouncementsPage() {
         }
       }
 
-      if (clientsRes.data) {
-        clientsRes.data.forEach((client: any) => {
-          if (client.email) {
+      if (clientsRes?.data) {
+        (clientsRes.data as any[]).forEach((client: any) => {
+          if (client?.email) {
             loadedRecipients.push({
               id: client._id || client.email,
               name: `${client.firstName} ${client.lastName}`.trim() || client.email,
@@ -201,12 +219,13 @@ export default function AnnouncementsPage() {
   };
 
   useEffect(() => {
+    if (!shelterIdReady) return; // wait until shelterId is resolved from auth context
     fetchData();
-  }, [pagination.page, pagination.limit, startDate, endDate, selectedShelterId]);
+  }, [shelterIdReady, pagination.page, pagination.limit, startDate, endDate, selectedShelterId]);
 
-  // Fetch full shelter details when admin selects a shelter (for PDF header center)
+  // Fetch full shelter details when a shelter is selected (for PDF header)
   useEffect(() => {
-    if (!selectedShelterId || user?.role !== 'admin') {
+    if (!selectedShelterId) {
       setSelectedShelterDetails(null);
       return;
     }
@@ -737,7 +756,8 @@ export default function AnnouncementsPage() {
               onClick={() => {
                 setStartDate('');
                 setEndDate('');
-                setSelectedShelterId('');
+                // Admin clears facility filter; non-admin users keep their own shelterId
+                setSelectedShelterId(isAdmin ? '' : (user?.shelterId ?? ''));
                 setPagination(prev => ({ ...prev, page: 1 }));
               }}
               className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"

@@ -295,12 +295,17 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
             hasRedirected.current = true;
 
             if (isAuthenticated) {
-                router.replace(routes.dashboard);
+                // Company users without a selected shelter go to the facility selector first
+                if (user?.role === 'company' && !user?.shelterId) {
+                    router.replace(routes.companySelectFacility);
+                } else {
+                    router.replace(routes.dashboard);
+                }
             } else {
                 router.replace('/');
             }
         }
-    }, [isAuthenticated, pathname, router]);
+    }, [isAuthenticated, pathname, router, user]);
 
     return (
         <>

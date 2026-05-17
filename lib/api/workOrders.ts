@@ -673,10 +673,12 @@ interface WorkOrderCategoryApiResponse {
   };
 }
 
-export async function getWorkOrderCategories(): Promise<ApiResponse<WorkOrderCategory[]>> {
+export async function getWorkOrderCategories(shelterId?: string): Promise<ApiResponse<WorkOrderCategory[]>> {
   try {
+    const url = getApiUrl(`${API_CONFIG.ENDPOINTS.WORK_ORDERS.BASE}/categories`);
     const response = await axiosInstance.get<WorkOrderCategoryApiResponse>(
-      getApiUrl(`${API_CONFIG.ENDPOINTS.WORK_ORDERS.BASE}/categories`)
+      url,
+      shelterId ? { params: { shelterId } } : undefined
     );
 
     if (response.data.statusCode === 200 && response.data.data) {

@@ -73,7 +73,19 @@ export default function RoomsBedsPage() {
 
   // Filter states
   const [shelters, setShelters] = useState<Shelter[]>([]);
-  const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+  const [selectedShelterId, setSelectedShelterId] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      const stored = localStorage.getItem('user');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (parsed.role === 'company' && parsed.shelterId) {
+          return parsed.shelterId;
+        }
+      }
+    } catch { /* ignore */ }
+    return '';
+  });
   const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
   const [filterRoomNumber, setFilterRoomNumber] = useState<string>('');
   const [filterStatus, setFilterStatus] = useState<string>('');
@@ -93,11 +105,20 @@ export default function RoomsBedsPage() {
         }
       };
       fetchShelters();
-    } else if ((user?.role === 'shelter' || user?.role === 'staff') && user?.shelterId) {
-      // For shelter and staff users, set their shelter ID
+    } else if ((user?.role === 'shelter' || user?.role === 'staff' || user?.role === 'company') && user?.shelterId) {
+      // For shelter, staff and company users, set their shelter ID
       setSelectedShelterId(user.shelterId);
     }
   }, [user?.role, user?.shelterId]);
+
+  // When company user switches facility from the header dropdown, update selectedShelterId and re-fetch
+  useEffect(() => {
+    if (user?.role !== 'company') return;
+    const newShelterId = user?.shelterId || '';
+    setSelectedShelterId(newShelterId);
+    // fetchRooms reads selectedShelterId via closure — the selectedShelterId useEffect below will trigger it
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.shelterId]);
 
   // Fetch full shelter details when admin selects a shelter (for PDF header center)
   useEffect(() => {
@@ -139,7 +160,7 @@ export default function RoomsBedsPage() {
 
       if (selectedShelterId) {
         filters.shelterId = selectedShelterId;
-      } else if ((user?.role === 'shelter' || user?.role === 'staff') && user?.shelterId) {
+      } else if ((user?.role === 'shelter' || user?.role === 'staff' || user?.role === 'company') && user?.shelterId) {
         filters.shelterId = user.shelterId;
       }
 

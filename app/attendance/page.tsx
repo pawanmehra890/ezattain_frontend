@@ -92,7 +92,7 @@ export default function AttendancePage() {
       const stored = localStorage.getItem('user');
       if (stored) {
         const parsed = JSON.parse(stored);
-        if ((parsed.role === 'shelter' || parsed.role === 'employee') && parsed.shelterId) {
+        if ((parsed.role === 'shelter' || parsed.role === 'employee' || parsed.role === 'company') && parsed.shelterId) {
           return parsed.shelterId;
         }
       }
@@ -115,17 +115,17 @@ export default function AttendancePage() {
     }
   };
 
-  // Fetch shelters on mount — only needed for admin (shelter/employee use shelterId directly)
+  // Fetch shelters on mount — only needed for admin (shelter/employee/company use shelterId directly)
   useEffect(() => {
-    if (user?.role !== 'shelter' && user?.role !== 'employee') {
+    if (user?.role !== 'shelter' && user?.role !== 'employee' && user?.role !== 'company') {
       fetchShelters();
     }
   }, [user?.role, user?.name, user?.shelterId]);
 
-  // For shelter/employee: set selectedShelterId directly from user object on mount
+  // For shelter/employee/company: set selectedShelterId directly from user object on mount
   // For admin: auto-select by shelterId or shelterName once the shelter list loads
   useEffect(() => {
-    if (user?.role === 'shelter' || user?.role === 'employee') {
+    if (user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'company') {
       if (user?.shelterId && !selectedShelterId) {
         setSelectedShelterId(user.shelterId);
       }
@@ -242,6 +242,16 @@ export default function AttendancePage() {
     isInitialMount.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // When company user switches facility from the header dropdown, update selectedShelterId and re-fetch
+  useEffect(() => {
+    if (user?.role !== 'company') return;
+    const newShelterId = user?.shelterId || '';
+    setSelectedShelterId(newShelterId);
+    // fetchRecords reads selectedShelterId via closure — pass override directly
+    fetchRecords({ shelterIdOverride: newShelterId });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.shelterId]);
 
   // Visibility/focus auto-sync REMOVED — tab switching no longer triggers sync
 

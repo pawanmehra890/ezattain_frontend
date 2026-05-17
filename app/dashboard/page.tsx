@@ -95,15 +95,18 @@ export default function DashboardPage() {
             }
         } catch (err) {
             console.error('Failed to fetch work orders:', err);
-            // Set default values on error
-            setWorkOrdersData({
-                pending: 0,
-                inProgress: 0,
-                completed: 0,
-                cancelled: 0,
-            });
+            setWorkOrdersData({ pending: 0, inProgress: 0, completed: 0, cancelled: 0 });
         }
     };
+
+    // Re-fetch dashboard when company switches shelter
+    useEffect(() => {
+        if (user?.role === 'company') {
+            fetchDashboardData();
+            fetchWorkOrdersData();
+        }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user?.shelterId]);
 
     useEffect(() => {
         const updateTime = () => {
