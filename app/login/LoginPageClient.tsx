@@ -57,20 +57,19 @@ export default function LoginPage() {
                     : raw ? [raw] : [];
             const active = list.filter((s) => s.isActive !== false);
 
-            if (active.length === 1) {
-                // Single shelter — auto-select, complete login immediately
+            if (active.length === 0) {
+                // No facilities yet — login without shelter, go to My Facilities page
+                const ok = await loginDirect(token, apiUser);
+                if (ok) router.replace(routes.companyShelters);
+            } else {
+                // One or more shelters — auto-select the first, go straight to dashboard
+                // User can switch facility at any time via the header dropdown
                 const s = active[0];
                 const ok = await loginDirect(token, { ...apiUser, shelterId: s._id, shelterName: s.name, shelterCode: s.code });
                 if (ok) {
                     selectCompanyShelter({ id: s._id, name: s.name, code: s.code });
                     router.replace(routes.dashboard);
                 }
-            } else {
-                // Multiple shelters — show picker popup
-                setShelters(active);
-                setPendingToken(token);
-                setPendingUser(apiUser);
-                setStep('select-facility');
             }
         } catch {
             // Fallback: complete login without shelter selection
