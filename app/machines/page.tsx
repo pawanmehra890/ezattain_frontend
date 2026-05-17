@@ -804,7 +804,7 @@ export default function MachinesPage() {
                                     </td>
                                 </tr>
                             ) : devices.length === 0 ? (
-                                <tr>
+                                <tr key={'header'}>
                                     <td colSpan={14} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         No devices found
                                     </td>
