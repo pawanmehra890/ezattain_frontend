@@ -493,7 +493,7 @@ export default function SheltersPage() {
                 return;
             }
 
-            toast.success(editingShelterId ? 'Shelter updated successfully!' : 'Shelter created successfully!');
+            toast.success(editingShelterId ? 'Facility updated successfully!' : 'Facility created successfully!');
 
             // Upload logo for newly created shelter
             if (!editingShelterId && modalLogoPreview && response.data) {
@@ -506,7 +506,7 @@ export default function SheltersPage() {
             handleCloseModal();
             await fetchShelters();
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Failed to save shelter');
+            toast.error(err instanceof Error ? err.message : 'Failed to save facility');
         } finally {
             setIsSubmitting(false);
         }
@@ -1153,7 +1153,7 @@ export default function SheltersPage() {
                             )}
                             {isSubmitting
                                 ? (editingShelterId ? 'Updating…' : 'Creating…')
-                                : (editingShelterId ? 'Update Facility' : 'Create Facility')}
+                                : (editingShelterId ? 'Submit' : 'Submit')}
                         </button>
                     </div>
                 }

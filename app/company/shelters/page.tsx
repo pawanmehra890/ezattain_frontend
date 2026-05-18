@@ -207,8 +207,15 @@ export default function CompanySheltersPage() {
             setIsUploadingLogo(true);
             try {
                 const res = await uploadShelterLogo(cropped, editingShelter._id);
-                if (res.error) toast.error(res.error);
-                else toast.success('Logo updated');
+                if (res.error) {
+                    toast.error(res.error);
+                } else {
+                    toast.success('Logo updated');
+                    // Update the logo in the shelter list so the card reflects it immediately
+                    setShelters((prev) =>
+                        prev.map((s) => s._id === editingShelter._id ? { ...s, logo: cropped } : s)
+                    );
+                }
             } catch { toast.error('Failed to upload logo'); }
             finally { setIsUploadingLogo(false); }
         }
@@ -252,16 +259,34 @@ export default function CompanySheltersPage() {
             const res = await createShelter(payload);
             if (res.error) { toast.error(res.error); return; }
 
-            toast.success(editingShelter ? 'Shelter updated!' : 'Shelter created!');
+            // Upload logo if one was selected
+            if (modalLogoPreview) {
+                let targetId: string | null = null;
 
-            // Upload logo for newly created shelter
-            if (!editingShelter && modalLogoPreview && res.data) {
-                const newId = (res.data as any)?._id || (res.data as any)?.id;
-                if (newId) {
-                    try { await uploadShelterLogo(modalLogoPreview, newId); } catch { /* non-fatal */ }
+                if (editingShelter) {
+                    // Update: use existing shelter ID
+                    targetId = editingShelter._id;
+                } else {
+                    // Create: extract new shelter ID from response
+                    const resData = res.data?.data as any;
+                    targetId = resData?.shelter?._id
+                        || resData?.shelter?.id
+                        || resData?._id
+                        || resData?.id
+                        || null;
+                }
+
+                if (targetId) {
+                    try {
+                        const logoRes = await uploadShelterLogo(modalLogoPreview, targetId);
+                        if (logoRes.error) toast.error(`Facility saved but logo upload failed: ${logoRes.error}`);
+                    } catch {
+                        toast.error('Facility saved but logo upload failed');
+                    }
                 }
             }
 
+            toast.success(editingShelter ? 'Facility updated!' : 'Facility created!');
             closeModal();
             fetchShelters();
         } finally {
@@ -289,10 +314,10 @@ export default function CompanySheltersPage() {
         try {
             const res = await deleteShelter(shelter._id);
             if (res.error) { toast.error(res.error); return; }
-            toast.success('Shelter deleted');
+            toast.success('Facility deleted');
             fetchShelters();
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Failed to delete shelter');
+            toast.error(err instanceof Error ? err.message : 'Failed to delete facility');
         } finally {
             setDeletingShelterId(null);
         }
@@ -305,7 +330,7 @@ export default function CompanySheltersPage() {
             <div className="mb-6 flex items-center justify-between">
                 <div>
                     <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-1">My Facilities</h1>
-                    <p className="text-gray-500 dark:text-gray-400 text-sm">Manage your shelter facilities</p>
+                    <p className="text-gray-500 dark:text-gray-400 text-sm">Manage your facilities</p>
                 </div>
                 <button
                     onClick={openAddModal}
@@ -326,7 +351,7 @@ export default function CompanySheltersPage() {
                 </div>
             ) : filtered.length === 0 ? (
                 <div className="text-center py-20 text-gray-500 dark:text-gray-400">
-                    {searchQuery ? 'No shelters match your search.' : 'No shelters found. Click Add Shelter to get started.'}
+                    {searchQuery ? 'No facilities match your search.' : 'No facilities found. Click Add Facility to get started.'}
                 </div>
             ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -376,7 +401,7 @@ export default function CompanySheltersPage() {
                             )}
                             {isSubmitting
                                 ? (editingShelter ? 'Updating…' : 'Creating…')
-                                : (editingShelter ? 'Update Facility' : 'Create Facility')}
+                                : (editingShelter ? 'Submit' : 'Submit')}
                         </button>
                     </div>
                 }
@@ -647,7 +672,7 @@ export default function CompanySheltersPage() {
                 isOpen={isTokenModalOpen}
                 onClose={closeTokenModal}
                 title={tokenShelter ? `Token & Customer ID — ${tokenShelter.name}` : 'Token & Customer ID'}
-                description="API token and customer ID for this shelter"
+                description="API token and customer ID for this facility"
                 accent="blue"
                 footer={
                     <div className="flex justify-end">
@@ -712,11 +737,13 @@ function ShelterCard({
                 <div className="min-w-0">
                     <h3 className="font-semibold text-gray-900 dark:text-white text-base leading-tight truncate">{shelter.name}</h3>
                     <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-xs font-medium ${
-                        shelter.isActive
-                            ? 'bg-[#ff2d78] text-white'
-                            : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'
+                        !shelter.token
+                            ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'
+                            : shelter.isActive
+                                ? 'bg-[#ff2d78] text-white'
+                                : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'
                     }`}>
-                        {shelter.isActive ? 'Active' : 'Inactive'}
+                        {!shelter.token ? 'Pending' : shelter.isActive ? 'Active' : 'Inactive'}
                     </span>
                 </div>
             </div>
@@ -771,7 +798,7 @@ function ShelterCard({
                 <button
                     onClick={onEdit}
                     disabled={!!shelter.token}
-                    title={shelter.token ? 'Cannot edit — token is set' : 'Edit shelter'}
+                    title={shelter.token ? 'Cannot edit — token is set' : 'Edit facility'}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors font-medium disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                     <Pencil className="w-3.5 h-3.5" />
@@ -780,7 +807,7 @@ function ShelterCard({
                 <button
                     onClick={onDelete}
                     disabled={isDeleting || !!shelter.token}
-                    title={shelter.token ? 'Cannot delete — token is set' : 'Delete shelter'}
+                    title={shelter.token ? 'Cannot delete — token is set' : 'Delete facility'}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm border border-red-300 dark:border-red-700 rounded-md text-red-600 dark:text-red-400 bg-white dark:bg-gray-700 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors font-medium disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                     <Trash2 className="w-3.5 h-3.5" />
