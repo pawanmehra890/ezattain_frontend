@@ -72,10 +72,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         return () => window.removeEventListener('logo-updated', handler);
     }, [fetchLogo]);
 
-    // Fetch shelters list for company dropdown
+    // Fetch shelters list for company dropdown — only those with token+customerId
     useEffect(() => {
         if (!isCompany) return;
-        getShelters({ noPagination: true }).then((res) => {
+        getShelters({ noPagination: true, requireCredentials: true }).then((res) => {
             const raw = res.data?.data as any;
             const list: Shelter[] = Array.isArray(raw)
                 ? raw

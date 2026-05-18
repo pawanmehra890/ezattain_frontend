@@ -48,7 +48,7 @@ export default function LoginPage() {
             if (typeof window !== 'undefined') {
                 localStorage.setItem('access_token', token);
             }
-            const res = await getShelters({ noPagination: true });
+            const res = await getShelters({ noPagination: true, requireCredentials: true });
             const raw = res.data?.data as any;
             const list: Shelter[] = Array.isArray(raw)
                 ? raw

@@ -70,8 +70,10 @@ export interface GetSheltersParams {
     page?: number;
     limit?: number;
     noPagination?: boolean;
-  sortBy?: string;
-  sortOrder?: string;
+    sortBy?: string;
+    sortOrder?: string;
+    /** Only return shelters with token + customerId configured (for dropdowns/pickers) */
+    requireCredentials?: boolean;
 }
 
 export interface ApiResponse<T> {
@@ -115,6 +117,7 @@ export async function getShelters(params?: GetSheltersParams): Promise<ApiRespon
         if (params?.noPagination) queryParams.noPagination = 'true';
         if (params?.sortBy) queryParams.sortBy = params.sortBy;
         if (params?.sortOrder) queryParams.sortOrder = params.sortOrder;
+        if (params?.requireCredentials) queryParams.requireCredentials = 'true';
 
         const response = await axiosInstance.get<ShelterApiResponse>(
             getApiUrl(API_CONFIG.ENDPOINTS.SHELTERS.BASE),
