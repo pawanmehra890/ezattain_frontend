@@ -127,8 +127,8 @@ export default function ProfilePage() {
 
             setIsLoading(true);
             try {
-                if (user.role === 'admin') {
-                    // Fetch admin profile picture
+                if (user.role === 'admin' || user.role === 'company') {
+                    // Fetch profile picture
                     try {
                         const logoResponse = await getAdminLogo();
                         if (logoResponse.data) {
@@ -143,7 +143,7 @@ export default function ProfilePage() {
                     } catch (error) {
                         console.error('Failed to fetch admin logo:', error);
                     }
-                    // Fetch admin personal profile
+                    // Fetch personal profile
                     try {
                         const adminProfile = await getAdminProfile();
                         setAdminFirstName(adminProfile.firstName || '');
@@ -151,7 +151,7 @@ export default function ProfilePage() {
                         setAdminMobileNumber(adminProfile.mobileNumber || '');
                         setAdminTimezone(adminProfile.timezone || DEFAULT_TIMEZONE);
                     } catch (error) {
-                        console.error('Failed to fetch admin profile:', error);
+                        console.error('Failed to fetch profile:', error);
                     }
                 } else if (user.role === 'shelter') {
                     const profile = await getShelterProfile();
@@ -661,7 +661,7 @@ export default function ProfilePage() {
             </div>
 
             {/* Admin Profile */}
-            {user.role === 'admin' && (
+            {(user.role === 'admin' || user.role === 'company') && (
                 <>
                     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
                         <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">Admin Profile</h2>
