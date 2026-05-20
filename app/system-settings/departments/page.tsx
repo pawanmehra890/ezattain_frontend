@@ -56,10 +56,11 @@ export default function DepartmentsPage() {
     const [editErrors, setEditErrors] = useState<{ name?: string }>({});
     const [isEditSubmitting, setIsEditSubmitting] = useState(false);
 
-    // Fetch departments on mount
+    // Fetch departments on mount and when company user switches facility
     useEffect(() => {
         fetchDepartments();
-    }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user?.shelterId]);
 
     // Fetch facilities for the dropdown when modal opens
     useEffect(() => {
