@@ -1096,7 +1096,7 @@ export default function SheltersPage() {
                                                     onClick={() => handleSyncDepartments(shelter)}
                                                     disabled={!!syncingDeptForShelter}
                                                     className="inline-flex items-center justify-center w-5 h-5 text-orange-600 dark:text-orange-400 hover:text-orange-800 dark:hover:text-orange-600 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                                                    title="Sync Departments from Yunatt"
+                                                    title="Sync Departments"
                                                 >
                                                     <RefreshCw className={`w-5 h-5 ${syncingDeptForShelter === shelter._id ? 'animate-spin' : ''}`} />
                                                 </button>

@@ -122,7 +122,7 @@ export interface GetEmployeesParams {
   sortOrder?: string;
 }
 
-// Employee interface (from Yunatt API / employee JSON)
+// Employee interface (from employee JSON)
 export interface Employee {
     id: number;
     enrollId: string;
@@ -551,7 +551,7 @@ export async function updateUser(userData: UpdateUserRequest): Promise<ApiRespon
 }
 
 /**
- * Update employee using Yunatt API
+ * Update employee
  */
 export async function updateEmployee(employeeData: UpdateEmployeeRequest): Promise<ApiResponse<EmployeeApiResponse>> {
     try {
@@ -1029,7 +1029,7 @@ export async function updateClient(
 }
 
 /**
- * Delete a client by ID using Yunatt API (removeEmployee)
+ * Delete a client by ID (removeEmployee)
  */
 export async function deleteClient(enrollId: number | string): Promise<ApiResponse<void>> {
     try {

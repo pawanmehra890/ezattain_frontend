@@ -63,7 +63,7 @@ function RateLimitBanner({ seconds, onDone }: { seconds: number; onDone: () => v
     <div className="flex items-start gap-3 p-4 bg-orange-50 dark:bg-orange-900/20 rounded-xl border border-orange-200 dark:border-orange-700">
       <Timer size={18} className="text-orange-500 mt-0.5 shrink-0" />
       <div className="text-sm text-orange-700 dark:text-orange-300">
-        <strong>Yunatt rate limit hit.</strong> The device API is temporarily blocking requests.
+        <strong>Rate limit hit.</strong> The API is temporarily blocking requests.
         {remaining > 0
           ? <span> Please wait <strong>{remaining}s</strong> before retrying.</span>
           : <span> You can retry now.</span>}
@@ -144,7 +144,7 @@ function AttendanceDateModal({ isOpen, syncing, onClose, onSubmit }: AttendanceD
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Sync Attendance"
-      description="Choose the date range to pull from Yunatt. Maximum span is 3 months."
+      description="Choose the date range to pull attendance data. Maximum span is 3 months."
       maxWidth="sm" accent="blue"
       footer={
         <div className="flex justify-end gap-3">
@@ -303,7 +303,7 @@ export default function SyncPage() {
     return (
       <div className="flex items-center gap-3 p-6 bg-yellow-50 dark:bg-yellow-900/20 rounded-xl border border-yellow-200 dark:border-yellow-700 max-w-md mt-8 mx-auto">
         <AlertCircle size={20} className="text-yellow-500 shrink-0" />
-        <p className="text-sm text-yellow-700 dark:text-yellow-300">Only administrators can manage Yunatt sync.</p>
+        <p className="text-sm text-yellow-700 dark:text-yellow-300">Only administrators can manage sync.</p>
       </div>
     );
   }
@@ -323,10 +323,10 @@ export default function SyncPage() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
             <RefreshCw size={24} className="text-blue-500" />
-            Yunatt Sync
+            Sync
           </h1>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            Manually pull data from the Yunatt biometric device API into the local database.
+            Manually pull data from the biometric device into the local database.
           </p>
         </div>
         <button

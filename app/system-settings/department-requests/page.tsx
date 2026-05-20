@@ -312,7 +312,7 @@ export default function DepartmentRequestsPage() {
                 isOpen={isModalOpen}
                 onClose={closeModal}
                 title={`Pending Departments — ${selectedFacility?.name ?? ''}`}
-                description="Departments submitted by the company user that are awaiting sync to Yunatt."
+                description="Departments submitted by the company user that are awaiting sync."
                 maxWidth="2xl"
                 accent="purple"
                 footer={

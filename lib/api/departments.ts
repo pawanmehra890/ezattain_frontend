@@ -6,7 +6,7 @@ import { extractApiErrorMessage } from './errorHandler';
 export interface Department {
     id: number;
     _id?: string;                   // MongoDB record ID (present for company-created records)
-    departmentId?: number | null;   // Yunatt numeric ID; null/undefined means not yet synced
+    departmentId?: number | null;   // Device numeric ID; null/undefined means not yet synced
     name: string;
     code: string;
     phone: string;
@@ -144,20 +144,20 @@ export async function getDepartments(
         }
 
         // Map API response to Department format
-        // Backend stores Yunatt numeric ID in `departmentId`; use that as the stable key
+        // Backend stores device numeric ID in `departmentId`; use that as the stable key
         const departments: Department[] = response.data.data.map((dept: any) => ({
             id: dept.departmentId ?? dept.id,   // prefer numeric departmentId as the tree key
             // MongoDB record ID: use _id if present, otherwise fall back to `id` for pending
             // records (where departmentId is null and `id` is the MongoDB string ID)
             _id: dept._id ?? (!dept.departmentId ? String(dept.id) : undefined),
-            departmentId: dept.departmentId ?? null,  // raw Yunatt ID; null = not yet synced
+            departmentId: dept.departmentId ?? null,  // raw device ID; null = not yet synced
             name: dept.name || '',
             code: dept.code || '',
             phone: dept.phone || '',
             createDate: dept.createDate || '',
             createDateStr: dept.createDateStr || '',
             remark: dept.remark || '',
-            parentId: dept.parentId ?? '',       // numeric parentId from Yunatt
+            parentId: dept.parentId ?? '',       // numeric parentId from device
             customerId: dept.customerId || 0,
         }));
 
@@ -401,11 +401,12 @@ export async function getPendingFacilities(): Promise<ApiResponse<PendingFacilit
  * Admin only — returns all pending departments for a given facility.
  */
 export async function getPendingDepartmentsByFacility(
-    shelterId: string
+    shelterId: string | null
 ): Promise<ApiResponse<PendingDepartmentsResponse>> {
     try {
+        console.log('shelterId', shelterId)
         const response = await axiosInstance.get<any>(
-            API_CONFIG.ENDPOINTS.DEPARTMENTS.PENDING_BY_FACILITY(shelterId)
+            API_CONFIG.ENDPOINTS.DEPARTMENTS.PENDING_BY_FACILITY(shelterId?shelterId:'')
         );
         // Response is double-wrapped: { statusCode, message, data: { statusCode, message, data: [...] } }
         const inner = response.data?.data ?? response.data;

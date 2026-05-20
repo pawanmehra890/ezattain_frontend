@@ -92,7 +92,7 @@ export default function DepartmentsPage() {
 
         try {
             const effectiveFilters = user?.shelterId
-            ? { ...filters, shelterId: user.shelterId }
+            ? { ...filters, shelterId: user?.role=='company'?'':user.shelterId }
             : filters;
         const response = await getDepartments(effectiveFilters);
 
