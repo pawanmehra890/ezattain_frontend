@@ -298,6 +298,35 @@ export async function getShelterById(shelterId: string): Promise<ApiResponse<She
 }
 
 /**
+ * Check if a facility code (Facility ID) is already taken.
+ * Pass excludeId when editing an existing shelter so it doesn't flag itself.
+ */
+export async function checkShelterCode(
+    code: string,
+    excludeId?: string,
+): Promise<ApiResponse<{ available: boolean; conflictName?: string }>> {
+    try {
+        const url = getApiUrl(API_CONFIG.ENDPOINTS.SHELTERS.CHECK_CODE(code));
+        const response = await axiosInstance.get<{
+            statusCode: number;
+            message: string;
+            data: { available: boolean; conflictName?: string };
+        }>(url, { params: excludeId ? { excludeId } : undefined });
+
+        return { data: response.data.data ?? (response.data as any) };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to check facility code',
+        };
+    }
+}
+
+/**
  * Get current shelter details (for logged-in shelter user)
  */
 export async function getCurrentShelter(): Promise<ApiResponse<Shelter>> {
