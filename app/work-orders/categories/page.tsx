@@ -67,7 +67,7 @@ export default function WorkOrderCategoriesPage() {
     useEffect(() => {
         if (!canAccess) return;
         // Non-admin: wait until shelterId is set from JWT
-        if (!isAdmin && !selectedShelterId) return;
+        // if (!isAdmin && !selectedShelterId) return;
         fetchCategories(selectedShelterId || undefined);
     }, [selectedShelterId, canAccess]);
 
@@ -241,7 +241,7 @@ export default function WorkOrderCategoriesPage() {
                 <p className="text-gray-600 dark:text-gray-400">Manage categories for organizing work orders</p>
             </div>
 
-            {/* Facility filter — admin only */}
+            {/* Facility filter — inin only */}
             {isAdmin && (
                 <div className="mb-6 flex flex-wrap items-end gap-4">
                     <div className="w-full sm:w-72">

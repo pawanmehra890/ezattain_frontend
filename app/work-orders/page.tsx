@@ -266,10 +266,20 @@ export default function WorkOrdersPage() {
         setIsLoadingCategories(true);
         try {
             const response = await getWorkOrderCategories();
+            console.log('Raw categories response:', response.data);
+            
             if (response.error) {
                 toast.error(response.error);
             } else if (response.data) {
-                setCategories(response.data);
+                // Handle both old format (direct array) and new format ({ categories: [...] })
+                const categoriesData = (response.data && typeof response.data === 'object' && Array.isArray((response.data as any).categories))
+                  ? (response.data as any).categories
+                  : Array.isArray(response.data)
+                    ? response.data
+                    : response.data?.data?.categories || response.data?.data || [];
+                
+                console.log('Extracted categories:', categoriesData);
+                setCategories(categoriesData);
             }
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Failed to fetch categories');

@@ -304,9 +304,21 @@ export default function ClientsPage() {
         response = await getDepartments({ shelterId });
       }
       if (response.data && response.data.data) {
+        // API returns { departments: [...], rooms: [...], categories: [...] } structure
+        const rawData = response.data.data as any;
+        console.log('Raw departments response:', rawData);
+
+        const depts = (typeof rawData === 'object' && Array.isArray((rawData as any).departments))
+          ? (rawData as any).departments
+          : Array.isArray(rawData)
+            ? rawData
+            : [];
+
+        console.log('Extracted departments:', depts);
+
         // Filter to show only sub-departments (those WITH a parentId)
         // This excludes the root/parent department
-        const subDepartments = response.data.data
+        const subDepartments = depts
           .filter((dept: any) => dept.parentId)
           .map((dept: any) => ({ id: dept.id, name: dept.name }));
 
@@ -1580,7 +1592,7 @@ export default function ClientsPage() {
         isOpen={isModalOpen}
         onClose={handleCloseModal}
         title={editingClient ? 'Edit Client' : 'Add New Client'}
-        description={editingClient ? 'Update the client information below' : 'Fill in the details to register a new client'}
+        description={editingClient ? 'Update the client information below' : 'Fill in the details to register a new client testing'}
         maxWidth="xl"
         accent="blue"
         footer={

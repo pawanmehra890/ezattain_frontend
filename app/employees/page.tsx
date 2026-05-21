@@ -280,11 +280,22 @@ export default function EmployeesPage() {
         toast.error(response.error);
         return;
       }
-      const departmentsData = response.data?.data;
-      if (departmentsData && Array.isArray(departmentsData)) {
+      const departmentsData = response.data?.data as any;
+      console.log('Raw departments response:', departmentsData);
+
+      // API returns { departments: [...], rooms: [...], categories: [...] } structure
+      const depts = (departmentsData && typeof departmentsData === 'object' && Array.isArray((departmentsData as any).departments))
+        ? (departmentsData as any).departments
+        : Array.isArray(departmentsData)
+          ? departmentsData
+          : [];
+
+      console.log('Extracted departments:', depts);
+
+      if (depts.length > 0) {
         // Deduplicate by id
         const seen = new Set();
-        const unique = departmentsData
+        const unique = depts
           .filter((dept: any) => dept.parentId) // exclude parent departments
           .filter((dept: any) => {
             if (seen.has(dept.id)) return false;
