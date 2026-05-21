@@ -6,6 +6,7 @@ import {
     getShelters,
     createShelter,
     deleteShelter,
+    checkShelterCode,
     type Shelter,
     type CreateShelterRequest,
 } from '@/lib/api/shelters';
@@ -48,6 +49,10 @@ export default function CompanySheltersPage() {
     const [isTokenModalOpen, setIsTokenModalOpen] = useState(false);
     const [tokenShelter, setTokenShelter] = useState<Shelter | null>(null);
     const [tokenData, setTokenData] = useState({ token: '', customerId: '' });
+
+    // Facility ID duplicate check
+    const [codeCheckError, setCodeCheckError] = useState<string | null>(null);
+    const [isCheckingCode, setIsCheckingCode] = useState(false);
 
     const [formData, setFormData] = useState({
         name: '',
@@ -186,6 +191,7 @@ export default function CompanySheltersPage() {
         setLogoCropSrc(null);
         setModalLogoPreview(null);
         setGeoStates([]);
+        setCodeCheckError(null);
     };
 
     // ── Logo handlers ──────────────────────────────────────────────────────
@@ -229,6 +235,9 @@ export default function CompanySheltersPage() {
             if (!/^\d{3}$/.test(formData.code)) {
                 toast.error('Facility ID must be exactly 3 digits'); return;
             }
+            if (codeCheckError) {
+                toast.error(codeCheckError); return;
+            }
             const phoneDigits = removePhoneFormatting(formData.phone);
             if (!/^\d{10}$/.test(phoneDigits)) {
                 toast.error('Phone number must contain exactly 10 digits'); return;
@@ -238,6 +247,9 @@ export default function CompanySheltersPage() {
             }
             if (!/^[A-Za-z0-9]{5,7}$/.test(formData.dhsid.trim())) {
                 toast.error('DHSID must be 5-7 alphanumeric characters'); return;
+            }
+            if (formData.zipCode?.trim() && !/^\d{3,8}$/.test(formData.zipCode.trim())) {
+                toast.error('Zip Code / Pincode must be between 3 and 8 digits'); return;
             }
 
             const payload: any = {
@@ -429,11 +441,43 @@ export default function CompanySheltersPage() {
                             <input
                                 type="text" required
                                 value={formData.code}
-                                onChange={(e) => setFormData({ ...formData, code: e.target.value.replace(/\D/g, '').slice(0, 3) })}
+                                onChange={(e) => {
+                                    setFormData({ ...formData, code: e.target.value.replace(/\D/g, '').slice(0, 3) });
+                                    setCodeCheckError(null);
+                                }}
+                                onBlur={async () => {
+                                    // Only call API when client-side validation passes
+                                    if (!/^\d{3}$/.test(formData.code)) return;
+                                    setIsCheckingCode(true);
+                                    setCodeCheckError(null);
+                                    try {
+                                        const res = await checkShelterCode(
+                                            formData.code,
+                                            editingShelter?._id,
+                                        );
+                                        if (res.error) {
+                                            // Network/server error — silently ignore, server will catch on submit
+                                        } else if (res.data && !res.data.available) {
+                                            setCodeCheckError(
+                                                res.data.conflictName
+                                                    ? `Already used by "${res.data.conflictName}"`
+                                                    : 'This Facility ID is already taken',
+                                            );
+                                        }
+                                    } finally {
+                                        setIsCheckingCode(false);
+                                    }
+                                }}
                                 placeholder="e.g., 001" maxLength={3}
                                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
                             />
-                            {formData.code && formData.code.length !== 3 && (
+                            {isCheckingCode && (
+                                <p className="mt-1 text-xs text-gray-400">Checking availability…</p>
+                            )}
+                            {!isCheckingCode && codeCheckError && (
+                                <p className="mt-1 text-xs text-red-500">{codeCheckError}</p>
+                            )}
+                            {!isCheckingCode && !codeCheckError && formData.code && formData.code.length !== 3 && (
                                 <p className="mt-1 text-xs text-red-500">Must be exactly 3 digits</p>
                             )}
                         </div>
@@ -538,10 +582,13 @@ export default function CompanySheltersPage() {
                             <input
                                 type="text"
                                 value={formData.zipCode}
-                                onChange={(e) => setFormData({ ...formData, zipCode: e.target.value.slice(0, 10) })}
-                                placeholder="e.g., 10001" maxLength={10}
+                                onChange={(e) => setFormData({ ...formData, zipCode: e.target.value.replace(/\D/g, '').slice(0, 8) })}
+                                placeholder="e.g., 10001234" maxLength={8}
                                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
                             />
+                            {formData.zipCode && (formData.zipCode.length < 3 || formData.zipCode.length > 8) && (
+                                <p className="mt-1 text-xs text-red-500">Must be between 3 and 8 digits</p>
+                            )}
                         </div>
                         <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">

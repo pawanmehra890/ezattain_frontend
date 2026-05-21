@@ -345,6 +345,8 @@ export async function updateDepartment(
 export interface PendingFacility {
     shelterId: string;
     facilityName: string;
+    facilityCode: string;
+    companyName: string;
     pendingCount: number;
 }
 
@@ -362,6 +364,8 @@ export interface PendingDepartment {
     remark?: string;
     shelterId?: string;
     companyId?: string;
+    companyName?: string;
+    departmentId?: number | null;
     createdAt: string;
     updatedAt: string;
 }
