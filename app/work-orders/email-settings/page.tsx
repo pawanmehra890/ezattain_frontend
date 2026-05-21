@@ -17,6 +17,7 @@ import {
     type UpdateWorkOrderEmailRequest,
     type WorkOrderCategory,
 } from '@/lib/api/workOrders';
+import { getShelters, type Shelter } from '@/lib/api/shelters';
 
 export default function WorkOrderEmailSettingsPage() {
     const { user } = useAuth();
@@ -31,6 +32,7 @@ export default function WorkOrderEmailSettingsPage() {
     const [selectedEmail, setSelectedEmail] = useState<WorkOrderEmail | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
+    const [shelters, setShelters] = useState<Shelter[]>([]);
 
     const isAdmin = user?.role === 'admin';
     const isShelter = user?.role === 'shelter';
@@ -48,13 +50,27 @@ export default function WorkOrderEmailSettingsPage() {
         isActive: false,
         categoryId: undefined,
     });
+    const [selectedShelterId, setSelectedShelterId] = useState<string>('');
 
     useEffect(() => {
-        if (!isAdmin && isShelter) {
-            fetchEmails();
-            fetchCategories();
-        }
+        // if (!isAdmin && isShelter) {
+        fetchEmails();
+        fetchCategories();
+        fetchShelters();
+        // }
     }, [isAdmin, isShelter]);
+
+    const fetchShelters = async () => {
+        try {
+            const response = await getShelters({ noPagination: true });
+            if (response.data?.data) {
+                const shelterData = Array.isArray(response.data.data) ? response.data.data : [];
+                setShelters(shelterData);
+            }
+        } catch (err) {
+            console.error('Error fetching shelters:', err);
+        }
+    };
 
     const fetchEmails = async () => {
         setIsLoading(true);
@@ -102,6 +118,7 @@ export default function WorkOrderEmailSettingsPage() {
             isActive: false,
             categoryId: undefined,
         });
+        setSelectedShelterId('');
         // Refresh categories when opening modal
         if (categories.length === 0) {
             fetchCategories();
@@ -117,6 +134,7 @@ export default function WorkOrderEmailSettingsPage() {
             isActive: false,
             categoryId: undefined,
         });
+        setSelectedShelterId('');
     };
 
     const handleOpenEditModal = (email: WorkOrderEmail) => {
@@ -140,6 +158,7 @@ export default function WorkOrderEmailSettingsPage() {
             isActive: false,
             categoryId: undefined,
         });
+        setSelectedShelterId('');
     };
 
     const handleOpenDeleteModal = (email: WorkOrderEmail) => {
@@ -278,7 +297,7 @@ export default function WorkOrderEmailSettingsPage() {
     return (
         <div>
             <div className="mb-6">
-                <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Work Order Email Settings</h1>
+                <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Vendor List</h1>
                 <p className="text-gray-600 dark:text-gray-400">Manage email addresses for work order notifications</p>
             </div>
 
@@ -289,7 +308,7 @@ export default function WorkOrderEmailSettingsPage() {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                         </svg>
                         <span className="text-sm text-gray-600 dark:text-gray-400">
-                            {filteredEmails.length} email{filteredEmails.length !== 1 ? 's' : ''} configured
+                            {filteredEmails.length}   Vendor
                         </span>
                     </div>
                     <button
@@ -299,7 +318,7 @@ export default function WorkOrderEmailSettingsPage() {
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
                         </svg>
-                        Add Email
+                        Add Vendor
                     </button>
                 </div>
 
@@ -325,7 +344,7 @@ export default function WorkOrderEmailSettingsPage() {
                             ) : filteredEmails.length === 0 ? (
                                 <tr key="empty">
                                     <td colSpan={6} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
-                                        No emails configured. Click "Add Email" to get started.
+                                        No Vendor. Click "Add Email" to get started.
                                     </td>
                                 </tr>
                             ) : (
@@ -399,10 +418,28 @@ export default function WorkOrderEmailSettingsPage() {
                 isOpen={isCreateModalOpen || isEditModalOpen}
                 onClose={selectedEmail ? handleCloseEditModal : handleCloseCreateModal}
                 accent="blue"
-                title={selectedEmail ? 'Edit Email' : 'Add Email'}
-                description={selectedEmail ? 'Update the email information below' : 'Enter the email information below'}
+                title={selectedEmail ? 'Edit Vendor' : 'Add Vendor'}
+                description={selectedEmail ? 'Update the email information below' : 'Enter the Vendor information below'}
             >
                 <form onSubmit={handleSubmit} className="space-y-4">
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Facility
+                        </label>
+                        <select
+                            value={selectedShelterId}
+                            onChange={(e) => setSelectedShelterId(e.target.value)}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        >
+                            <option value="">All Facilities</option>
+                            {shelters.map((shelter) => (
+                                <option key={shelter._id} value={shelter._id}>
+                                    {shelter.name}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                             Email Address <span className="text-red-500">*</span>

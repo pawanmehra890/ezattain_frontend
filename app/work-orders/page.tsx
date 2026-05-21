@@ -166,9 +166,9 @@ export default function WorkOrdersPage() {
         return formatDateTimeMMDDYYYYHHmmInTimezone(dateStr, timezone);
     };
 
-    // Fetch shelters on mount (for admin users); set shelterId for non-admin roles
+    // Fetch shelters on mount (for admin, company, shelter, and staff users)
     useEffect(() => {
-        if (isAdmin) {
+        if (isAdmin || user?.role === 'company' || isShelter || Staff) {
             const fetchShelters = async () => {
                 try {
                     const response = await getShelters({ noPagination: true });
@@ -183,8 +183,10 @@ export default function WorkOrdersPage() {
                 }
             };
             fetchShelters();
-        } else if ((isShelter || Staff || user?.role === 'company') && user?.shelterId) {
-            // For shelter, staff and company users, scope to their own shelter
+        }
+
+        // For non-admin users with a shelterId, set it as default
+        if (!isAdmin && (user?.role === 'company' || isShelter || Staff) && user?.shelterId) {
             setSelectedShelterId(user.shelterId);
         }
     }, [isAdmin, isShelter, Staff, user?.role, user?.shelterId]);
@@ -216,7 +218,7 @@ export default function WorkOrdersPage() {
     useEffect(() => {
         if (isCreateModalOpen) {
             fetchRooms();
-            fetchCategories();
+            // fetchCategories(); // commented out to avoid calling /api/work-orders/categories when the create modal opens
         } else {
             // Reset when modal closes
             setRooms([]);
@@ -350,10 +352,10 @@ export default function WorkOrdersPage() {
                 page: currentPage,
                 limit,
             };
-            if (isAdmin && selectedShelterId) {
+            if (selectedShelterId) {
                 params.shelterId = selectedShelterId;
             } else if (!isAdmin && (isShelter || Staff || user?.role === 'company') && user?.shelterId) {
-                params.shelterId = selectedShelterId || user.shelterId;
+                params.shelterId = user.shelterId;
             }
             if (startDate) params.startDate = startDate;
             if (endDate) params.endDate = endDate;
@@ -393,6 +395,7 @@ export default function WorkOrdersPage() {
                 firstName: firstName.trim(),
                 lastName: lastName.trim(),
                 requestDate: new Date().toISOString(), // Send current date/time
+                shelterId: selectedShelterId || undefined,
                 ...(selectedCategoryId && {
                     categoryId: selectedCategoryId,
                     emails: categoryEmails.filter(email => selectedEmails.includes(email._id)).map(email => email.email),
@@ -1087,24 +1090,21 @@ export default function WorkOrdersPage() {
                         />
                     </div>
 
-                    {/* Facility — admin only */}
-                    {isAdmin && (
-                        <div className="flex-1 min-w-[130px]">
-                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Facility</label>
-                            <select
-                                value={selectedShelterId}
-                                onChange={(e) => { setSelectedShelterId(e.target.value); setCurrentPage(1); }}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                            >
-                                <option value="">All Facilities</option>
-                                {shelters.map((shelter) => (
-                                    <option key={shelter._id} value={shelter._id}>
-                                        {shelter.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                    )}
+                    <div className="flex-1 min-w-[130px]">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Facility</label>
+                        <select
+                            value={selectedShelterId}
+                            onChange={(e) => { setSelectedShelterId(e.target.value); setCurrentPage(1); }}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        >
+                            <option value="">All Facilities</option>
+                            {shelters.map((shelter) => (
+                                <option key={shelter._id} value={shelter._id}>
+                                    {shelter.name}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
 
                     {/* Actions */}
                     <div className="flex items-center gap-2">
@@ -1180,9 +1180,7 @@ export default function WorkOrdersPage() {
                                         <SortableHeader label="Status" field="status" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                                         <SortableHeader label="Request Date" field="requestDate" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Requested By</th>
-                                        {isAdmin && (
-                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
-                                        )}
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
                                     </tr>
                                 </thead>
@@ -1190,7 +1188,7 @@ export default function WorkOrdersPage() {
                                     {filteredWorkOrders.length === 0 ? (
                                         <tr>
                                             <td
-                                                colSpan={isAdmin ? 10 : 9}
+                                                colSpan={10}
                                                 className="px-6 py-8 text-center text-gray-500 dark:text-gray-400"
                                             >
                                                 No work orders found
@@ -1233,11 +1231,9 @@ export default function WorkOrdersPage() {
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {getRequesterDisplay(order)}
                                                 </td>
-                                                {isAdmin && (
-                                                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                        {getShelterName(order)}
-                                                    </td>
-                                                )}
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                    {getShelterName(order)}
+                                                </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm">
                                                     <div className="flex items-center gap-2">
                                                         <button
@@ -1345,7 +1341,21 @@ export default function WorkOrdersPage() {
                 maxWidth="lg"
             >
                 <div className="space-y-4">
-
+                    <div className="flex-1 min-w-[130px]">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Facility</label>
+                        <select
+                            value={selectedShelterId}
+                            onChange={(e) => { setSelectedShelterId(e.target.value); setCurrentPage(1); }}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        >
+                            <option value="">All Facilities</option>
+                            {shelters.map((shelter) => (
+                                <option key={shelter._id} value={shelter._id}>
+                                    {shelter.name}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
                     <div className="grid grid-cols-2 gap-4">
                         <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">

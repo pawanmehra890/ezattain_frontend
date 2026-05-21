@@ -33,8 +33,8 @@ export interface GetAnnouncementsParams {
     startDate?: string;
     endDate?: string;
     shelterId?: string;
-  sortBy?: string;
-  sortOrder?: string;
+    sortBy?: string;
+    sortOrder?: string;
 }
 
 export interface AnnouncementsResponse {

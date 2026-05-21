@@ -49,7 +49,7 @@ export default function WorkOrderCategoriesPage() {
 
     // Fetch shelters for admin; set shelterId for non-admin roles
     useEffect(() => {
-        if (isAdmin) {
+        if (isAdmin || isStaff || isCompany) {
             getShelters({ noPagination: true })
                 .then((res) => {
                     if (res.data?.data) {
@@ -152,6 +152,7 @@ export default function WorkOrderCategoriesPage() {
                     name: formData.name.trim(),
                     description: formData.description?.trim() || undefined,
                     isActive: formData.isActive,
+                    shelterId: selectedShelterId || undefined,
                 };
 
                 const response = await updateWorkOrderCategory(selectedCategory._id || (selectedCategory as any).id, updateData);
@@ -168,6 +169,7 @@ export default function WorkOrderCategoriesPage() {
                     name: formData.name.trim(),
                     description: formData.description?.trim() || undefined,
                     isActive: formData.isActive,
+                    shelterId: selectedShelterId || undefined,
                 };
 
                 const response = await createWorkOrderCategory(createData);
@@ -385,6 +387,23 @@ export default function WorkOrderCategoriesPage() {
                 description={selectedCategory ? 'Update the category information below' : 'Enter the category information below'}
             >
                 <form onSubmit={handleSubmit} className="space-y-4">
+                    <div className="mb-6 flex flex-wrap items-end gap-4">
+                        <div className="w-full ">
+                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Facility
+                            </label>
+                            <select
+                                value={selectedShelterId}
+                                onChange={(e) => { setSelectedShelterId(e.target.value); setCategories([]); }}
+                                className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            >
+                                <option value="">— Select a facility —</option>
+                                {shelters.map((s) => (
+                                    <option key={s._id} value={s._id}>{s.name}</option>
+                                ))}
+                            </select>
+                        </div>
+                    </div>
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                             Category Name <span className="text-red-500">*</span>

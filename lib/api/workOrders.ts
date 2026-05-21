@@ -45,6 +45,7 @@ export interface CreateWorkOrderRequest {
   description?: string;
   categoryId?: string;
   emails?: string[]; // Array of email addresses to notify
+  shelterId?: string;
 }
 
 export interface UpdateWorkOrderRequest {
@@ -654,12 +655,14 @@ export interface CreateWorkOrderCategoryRequest {
   name: string;
   description?: string;
   isActive?: boolean;
+  shelterId?: string;
 }
 
 export interface UpdateWorkOrderCategoryRequest {
   name?: string;
   description?: string;
   isActive?: boolean;
+  shelterId?: string;
 }
 
 interface WorkOrderCategoryApiResponse {

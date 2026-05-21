@@ -67,6 +67,7 @@ export default function RoomsBedsPage() {
   const [isUnassigning, setIsUnassigning] = useState(false);
   const [formData, setFormData] = useState({
     roomNumber: '',
+    shelterId: '',
     floor: '' as string | number,
     beds: [{ bedNumber: '', isActive: true }] as Bed[], // isActive: true means vacant initially
   });
@@ -92,23 +93,36 @@ export default function RoomsBedsPage() {
 
   // Fetch shelters on mount (for admin)
   useEffect(() => {
-    if (user?.role === 'admin') {
-      const fetchShelters = async () => {
-        try {
-          const response = await getShelters({ noPagination: true });
-          if (response.data?.data) {
-            const sheltersData = Array.isArray(response.data.data) ? response.data.data : [];
-            setShelters(sheltersData);
-          }
-        } catch (error) {
-          console.error('Failed to fetch facilities:', error);
+    // if (user?.role === 'admin') {
+    //   const fetchShelters = async () => {
+    //     try {
+    //       const response = await getShelters({ noPagination: true });
+    //       if (response.data?.data) {
+    //         const sheltersData = Array.isArray(response.data.data) ? response.data.data : [];
+    //         setShelters(sheltersData);
+    //       }
+    //     } catch (error) {
+    //       console.error('Failed to fetch facilities:', error);
+    //     }
+    //   };
+    //   fetchShelters();
+    // }
+    //  else if ((user?.role === 'shelter' || user?.role === 'staff' || user?.role === 'company') && user?.shelterId) {
+    //   // For shelter, staff and company users, set their shelter ID
+    //   setSelectedShelterId(user.shelterId);
+    // }
+    const fetchShelters = async () => {
+      try {
+        const response = await getShelters({ noPagination: true });
+        if (response.data?.data) {
+          const sheltersData = Array.isArray(response.data.data) ? response.data.data : [];
+          setShelters(sheltersData);
         }
-      };
-      fetchShelters();
-    } else if ((user?.role === 'shelter' || user?.role === 'staff' || user?.role === 'company') && user?.shelterId) {
-      // For shelter, staff and company users, set their shelter ID
-      setSelectedShelterId(user.shelterId);
-    }
+      } catch (error) {
+        console.error('Failed to fetch facilities:', error);
+      }
+    };
+    fetchShelters();
   }, [user?.role, user?.shelterId]);
 
   // When company user switches facility from the header dropdown, update selectedShelterId and re-fetch
@@ -247,6 +261,7 @@ export default function RoomsBedsPage() {
   const handleOpenModal = () => {
     setFormData({
       roomNumber: '',
+      shelterId: "",
       floor: '',
       beds: [{ bedNumber: '', isActive: true }],
     });
@@ -257,6 +272,7 @@ export default function RoomsBedsPage() {
     setIsModalOpen(false);
     setFormData({
       roomNumber: '',
+      shelterId: "",
       floor: '',
       beds: [{ bedNumber: '', isActive: true }],
     });
@@ -724,6 +740,8 @@ export default function RoomsBedsPage() {
       const response = await createRoomWithBeds({
         roomNumber: formData.roomNumber.trim(),
         floor: typeof formData.floor === 'string' ? parseInt(formData.floor) : formData.floor,
+        // include shelterId when creating a room (use selectedShelterId or user's shelterId when available)
+        shelterId: formData.shelterId || selectedShelterId || (user?.shelterId ?? ''),
         beds: formData.beds.map((bed) => ({
           bedNumber: bed.bedNumber.trim(),
           // Map isActive to status: true = vacant, false = out of order
@@ -943,6 +961,9 @@ export default function RoomsBedsPage() {
         return row;
       });
 
+      {
+        console.log(shelters, 'shelters')
+      }
       // Define column headers
       const headers: string[] = ['S. No', 'Room no.', 'Bed no.', 'Client Name', 'Floor', 'Status'];
 
@@ -1034,28 +1055,28 @@ export default function RoomsBedsPage() {
         </div>
         <div className="flex flex-col items-end gap-3">
           <div className="flex gap-3">
-          <button
-            onClick={handleExportPDF}
-            disabled={isExportingPDF || totalBeds === 0 || (user?.role === 'admin' && !selectedShelterId)}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
-          >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            {isExportingPDF ? 'Generating…' : 'Generate Report'}
-          </button>
-          <button
-            onClick={() => router.push('/rooms-beds/complete-view')}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-md transition-colors cursor-pointer"
-          >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-            </svg>
-            Room History
-          </button>
-          {permissions.canAddRoom && (
+            <button
+              onClick={handleExportPDF}
+              disabled={isExportingPDF || totalBeds === 0 || (user?.role === 'admin' && !selectedShelterId)}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              {isExportingPDF ? 'Generating…' : 'Generate Report'}
+            </button>
+            <button
+              onClick={() => router.push('/rooms-beds/complete-view')}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-md transition-colors cursor-pointer"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+              </svg>
+              Room History
+            </button>
+            {/* {permissions.canAddRoom && ( */}
             <button
               onClick={handleOpenModal}
               className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
@@ -1065,7 +1086,7 @@ export default function RoomsBedsPage() {
               </svg>
               Add Room
             </button>
-          )}
+            {/* )} */}
           </div>
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-1.5">
@@ -1406,8 +1427,25 @@ export default function RoomsBedsPage() {
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Room Details */}
           <div className="border-b border-gray-200 dark:border-gray-700 pb-4">
+            <div className="mb-2">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Facility
+              </label>
+              <select
+                value={formData.shelterId}
+                onChange={(e) => setFormData({ ...formData, shelterId: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+              >
+
+                <option value="">Select Facility</option>
+                {shelters.map((shelter) => (
+                  <option key={shelter._id} value={shelter._id}>{shelter.name}</option>
+                ))}
+              </select>
+            </div>
             <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">Room Details</h4>
             <div className="grid grid-cols-2 gap-4">
+
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                   Room Number <span className="text-red-500">*</span>

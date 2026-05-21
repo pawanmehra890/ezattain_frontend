@@ -179,9 +179,9 @@ export default function EmployeesPage() {
         await fetchDepartments(user?.shelterId || undefined);
       }
       // Only fetch shelters if user is admin
-      if (user?.role === 'admin') {
-        await fetchShelters();
-      }
+      // if (user?.role === 'admin') {
+      await fetchShelters();
+      // }
       // Fetch roles for assign-role modal (shelter and admin)
       await fetchRoles();
       // Fetch employees once after all initialization is complete (active tab by default)
@@ -267,7 +267,15 @@ export default function EmployeesPage() {
 
   const fetchDepartments = async (shelterId?: string) => {
     try {
-      const response = await getDepartmentsApi({ shelterId });
+      // Prefer calling departments API with customerId when the shelter has it configured
+      const matched = shelterId ? shelters.find((s) => s._id === shelterId) : undefined;
+      let response;
+      if (matched && matched.customerId) {
+        const cid = typeof matched.customerId === 'string' ? parseInt(matched.customerId, 10) : matched.customerId;
+        response = await getDepartmentsApi({ customerId: Number(cid) });
+      } else {
+        response = await getDepartmentsApi({ shelterId });
+      }
       if (response.error) {
         toast.error(response.error);
         return;
@@ -296,10 +304,7 @@ export default function EmployeesPage() {
   const [modalShelterId, setModalShelterId] = useState<string>('');
 
   const handleOpenModal = () => {
-    if (user?.role === 'shelter' && !shelterHasCredentials) {
-      toast.error('Please connect admin to add token and customer ID for this page to work');
-      return;
-    }
+    // Allow shelter and staff users to open the modal even if credentials aren't configured
     setFormData({
       fullName: '',
       email: '',
@@ -310,8 +315,8 @@ export default function EmployeesPage() {
       password: '',
     });
     setAddName({ first: '', last: '' });
-    // Pre-seed with the currently-filtered shelter (if any) and load its departments
-    const preselected = selectedShelterId || '';
+    // Pre-seed with the currently-filtered shelter (if any) or the user's shelter for shelter/staff
+    const preselected = selectedShelterId || ((user?.role === 'shelter' || user?.role === 'staff') ? (user?.shelterId || '') : '');
     setModalShelterId(preselected);
     if (preselected) {
       fetchDepartments(preselected);
@@ -365,6 +370,7 @@ export default function EmployeesPage() {
         ...formData,
         phone: formData.phone,
         customRole: formData.customRole || undefined,
+        shelterId: modalShelterId || ((user?.role === 'shelter' || user?.role === 'staff') ? user?.shelterId : undefined),
       });
       if (response.error) {
         toast.error(response.error);
@@ -650,7 +656,7 @@ export default function EmployeesPage() {
       let shelterUserLogo: string | null = null;
       let shelterOrganisationName: string | null = null;
 
-      if (user?.role === 'admin' && selectedShelterId) {
+      if (selectedShelterId) {
         try {
           const shelterRes = await getShelterById(selectedShelterId);
           if (shelterRes.data) customShelter = shelterRes.data;
@@ -719,7 +725,7 @@ export default function EmployeesPage() {
         customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,
         customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || adminOrganisationLogo || null,
         customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
-        selectedShelterId: user?.role === 'admin' ? (selectedShelterId || undefined) : undefined,
+        selectedShelterId: selectedShelterId || undefined,
         customShelter: customShelter || undefined,
       });
 
@@ -878,17 +884,17 @@ export default function EmployeesPage() {
             </svg>
             {isExportingPDF ? 'Generating…' : 'Generate Report'}
           </button>
-          {permissions.canAddEmployee && !noDepartments && (
-            <button
-              onClick={() => handleOpenModal()}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-              </svg>
-              Add Employee
-            </button>
-          )}
+          {/* {permissions.canAddEmployee && !noDepartments && ( */}
+          <button
+            onClick={() => handleOpenModal()}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+            </svg>
+            Add Employee
+          </button>
+          {/* )} */}
         </div>
       </div>
 
@@ -910,30 +916,30 @@ export default function EmployeesPage() {
           </div>
 
           {/* Facilities filter - admin only */}
-          {user?.role === 'admin' && (
-            <div className="flex-1 min-w-[160px]">
-              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Facility
-              </label>
-              <select
-                value={selectedShelterId}
-                onChange={async (e) => {
-                  const value = e.target.value;
-                  setSelectedDepartmentId('');
-                  await fetchDepartments(value || undefined);
-                  setSelectedShelterId(value);
-                }}
-                className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              >
-                <option value="">All Facilities</option>
-                {shelters.map((shelter) => (
-                  <option key={shelter._id} value={shelter._id}>
-                    {shelter.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          {/* {user?.role === 'admin' && ( */}
+          <div className="flex-1 min-w-[160px]">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Facility
+            </label>
+            <select
+              value={selectedShelterId}
+              onChange={async (e) => {
+                const value = e.target.value;
+                setSelectedDepartmentId('');
+                await fetchDepartments(value || undefined);
+                setSelectedShelterId(value);
+              }}
+              className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+            >
+              <option value="">All Facilities</option>
+              {shelters.map((shelter) => (
+                <option key={shelter._id} value={shelter._id}>
+                  {shelter.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          {/* )} */}
 
           {/* Departments - single dropdown for all roles */}
           <div className="flex-1 min-w-[160px]">
@@ -1232,8 +1238,32 @@ export default function EmployeesPage() {
       >
         <form id="add-employee-form" onSubmit={handleSubmit}>
 
+          {/* ── Facility (admin) ── */}
+          {/* {user?.role === 'admin' && ( */}
+          <div className="mb-4">
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Facility</label>
+            <select
+              value={modalShelterId}
+              onChange={async (e) => {
+                const val = e.target.value;
+                setModalShelterId(val);
+                setFormData((prev) => ({ ...prev, department: '' }));
+                setDepartments([]);
+                if (val) await fetchDepartments(val);
+              }}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+            >
+              <option value="" disabled>Select facility</option>
+              {shelters.map((s) => (
+                <option key={s._id} value={s._id}>{s.name}</option>
+              ))}
+            </select>
+          </div>
+          {/* )} */}
+
           {/* ── Section: Personal Info ── */}
           <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Personal Info</p>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 mb-5">
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -1322,31 +1352,8 @@ export default function EmployeesPage() {
 
           {/* ── Section: Assignment ── */}
           <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Assignment</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 mb-5">
-            {user?.role === 'admin' && (
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Facility <span className="text-red-500">*</span>
-                </label>
-                <select
-                  required
-                  value={modalShelterId}
-                  onChange={async (e) => {
-                    const val = e.target.value;
-                    setModalShelterId(val);
-                    setFormData((prev) => ({ ...prev, department: '' }));
-                    setDepartments([]);
-                    if (val) await fetchDepartments(val);
-                  }}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
-                >
-                  <option value="" disabled>Select facility</option>
-                  {shelters.map((s) => (
-                    <option key={s._id} value={s._id}>{s.name}</option>
-                  ))}
-                </select>
-              </div>
-            )}
+          <div className="grid  gap-x-4 gap-y-4 mb-5">
+
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Department <span className="text-red-500">*</span>

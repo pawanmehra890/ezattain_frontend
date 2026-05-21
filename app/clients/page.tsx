@@ -263,14 +263,15 @@ export default function ClientsPage() {
           console.error('Failed to sync departments:', err);
         }
       }
-      // Fetch data after sync - await to ensure departments are loaded before rendering
+      // Fetch shelters first so we can use customerId when fetching departments
+      await fetchShelters();
+      // Fetch departments after shelters are loaded so we can lookup customerId
       await fetchDepartments(user?.shelterId || undefined);
       const initShelterId = user?.role === 'company' ? (user?.shelterId || undefined) : undefined;
       if (user?.role === 'company' && user?.shelterId) {
         setSelectedShelterId(user.shelterId);
       }
       fetchClients(initShelterId ? { shelterId: initShelterId } : undefined);
-      fetchShelters();
     };
     initializeData();
   }, []);
@@ -292,7 +293,16 @@ export default function ClientsPage() {
 
   const fetchDepartments = async (shelterId?: string) => {
     try {
-      const response = await getDepartments(shelterId ? { shelterId } : {});
+      // If we have a matching shelter with a customerId, call API with customerId
+      const matched = shelterId ? shelters.find((s) => s._id === shelterId) : undefined;
+      let response;
+      if (matched && matched.customerId) {
+        // customerId from API may be string; convert to number when possible
+        const cid = typeof matched.customerId === 'string' ? parseInt(matched.customerId, 10) : matched.customerId;
+        response = await getDepartments({ customerId: Number(cid) });
+      } else {
+        response = await getDepartments({ shelterId });
+      }
       if (response.data && response.data.data) {
         // Filter to show only sub-departments (those WITH a parentId)
         // This excludes the root/parent department
@@ -301,9 +311,12 @@ export default function ClientsPage() {
           .map((dept: any) => ({ id: dept.id, name: dept.name }));
 
         setDepartments(subDepartments);
+      } else {
+        setDepartments([]);
       }
     } catch (err) {
       console.error('Failed to fetch departments:', err);
+      setDepartments([]);
     }
   };
 
@@ -552,6 +565,8 @@ export default function ClientsPage() {
         phone: formattedPhone,
         caresId: client.caresId ?? '', // Use nullish coalescing to ensure it's always a string
       });
+      // Fetch departments for this shelter so department dropdown is populated
+      if (shelterId) fetchDepartments(shelterId);
     } else {
       setEditingClient(null);
       // For shelter/staff users, auto-select their shelter
@@ -1198,18 +1213,7 @@ export default function ClientsPage() {
     }
   };
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'checked in':
-        return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200';
-      case 'awol':
-        return 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200';
-      case 'checked out':
-        return 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300';
-      default:
-        return 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300';
-    }
-  };
+
 
 
   return (
@@ -1238,15 +1242,15 @@ export default function ClientsPage() {
               Upload Excel
             </button>
           )}
-          {permissions.canAddClient && (
-            <button
-              onClick={() => handleOpenModal()}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
-            >
-              <Plus className="w-5 h-5" />
-              Add Client
-            </button>
-          )}
+          {/* {permissions.canAddClient && ( */}
+          <button
+            onClick={() => handleOpenModal()}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
+          >
+            <Plus className="w-5 h-5" />
+            Add Client
+          </button>
+          {/* )} */}
         </div>
       </div>
 
@@ -1295,7 +1299,14 @@ export default function ClientsPage() {
               </label>
               <select
                 value={selectedShelterId}
-                onChange={(e) => setSelectedShelterId(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSelectedShelterId(val);
+                  // Fetch departments for the selected facility (include customerId when available)
+                  fetchDepartments(val || undefined);
+                  // Refresh clients for the selected facility
+                  fetchClients({ shelterId: val || undefined, page: 1 });
+                }}
                 className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               >
                 <option value="">All Facilities</option>
@@ -1608,6 +1619,27 @@ export default function ClientsPage() {
           <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Identity</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 mb-5">
             {/* Enroll ID */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Facility
+              </label>
+              <select
+                value={formData.shelterId || ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setFormData({ ...formData, shelterId: val, departmentId: '' });
+                  fetchDepartments(val || undefined);
+                }}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              >
+                <option value="">Select Facility</option>
+                {shelters.map((shelter) => (
+                  <option key={shelter._id} value={shelter._id}>
+                    {shelter.name}
+                  </option>
+                ))}
+              </select>
+            </div>
             {(user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode && !editingClient ? (
               <div className="sm:col-span-2">
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -1829,7 +1861,11 @@ export default function ClientsPage() {
                 </label>
                 <select
                   value={formData.shelterId}
-                  onChange={(e) => setFormData({ ...formData, shelterId: e.target.value })}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setFormData({ ...formData, shelterId: val, departmentId: '' });
+                    fetchDepartments(val || undefined);
+                  }}
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
                 >
                   <option value="">Select Facility</option>

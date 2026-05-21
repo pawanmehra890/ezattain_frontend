@@ -129,6 +129,7 @@ export interface CreateRoomWithBedsRequest {
   roomNumber: string;
   floor: number;
   beds: CreateBedRequest[];
+  shelterId?: string; // optional: include shelter id when creating a room
 }
 
 export interface UpdateBedStatusRequest {
