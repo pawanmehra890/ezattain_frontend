@@ -303,10 +303,18 @@ export default function ClientsPage() {
       } else {
         response = await getDepartments({ shelterId });
       }
+      console.log('Departments API response:', response);
+      if (response.error) {
+        console.error('getDepartments error:', response.error);
+        setDepartments([]);
+        return;
+      }
+      console.log('Departments API response.data:', response.data);
       if (response.data && response.data.data) {
-        // API returns { departments: [...], rooms: [...], categories: [...] } structure
         const rawData = response.data.data as any;
-        console.log('Raw departments response:', rawData);
+        console.log('Raw departments response data:', rawData);
+        console.log('Is rawData an object?', typeof rawData === 'object');
+        console.log('Does it have departments array?', Array.isArray((rawData as any)?.departments));
 
         const depts = (typeof rawData === 'object' && Array.isArray((rawData as any).departments))
           ? (rawData as any).departments
@@ -314,16 +322,22 @@ export default function ClientsPage() {
             ? rawData
             : [];
 
-        console.log('Extracted departments:', depts);
+        console.log('Extracted departments (raw):', depts);
+        console.log('Extracted departments count:', depts.length);
 
         // Filter to show only sub-departments (those WITH a parentId)
         // This excludes the root/parent department
         const subDepartments = depts
-          .filter((dept: any) => dept.parentId)
+          .filter((dept: any) => {
+            console.log(`Filtering dept: ${dept.name}, parentId: ${dept.parentId}`);
+            return dept.parentId;
+          })
           .map((dept: any) => ({ id: dept.id, name: dept.name }));
 
+        console.log('Departments after filtering:', subDepartments);
         setDepartments(subDepartments);
       } else {
+        console.log('No departments data in response');
         setDepartments([]);
       }
     } catch (err) {
@@ -334,10 +348,14 @@ export default function ClientsPage() {
 
   const fetchShelters = async () => {
     try {
+      console.log('Fetching shelters...');
       const response = await getShelters({ noPagination: true });
+      console.log('Shelters API response:', response);
       if (response.data && response.data.data) {
         const sheltersData: ShelterApi[] = Array.isArray(response.data.data) ? response.data.data as ShelterApi[] : [response.data.data as ShelterApi];
-        setShelters(sheltersData.map((s: any) => ({ _id: s._id, name: s.name, customerId: s.customerId })));
+        const mappedShelters = sheltersData.map((s: any) => ({ _id: s._id, name: s.name, customerId: s.customerId }));
+        console.log('Mapped shelters:', mappedShelters);
+        setShelters(mappedShelters);
       }
     } catch (err) {
       console.error('Failed to fetch facilities:', err);
@@ -601,6 +619,8 @@ export default function ClientsPage() {
         phone: '',
         caresId: '',
       });
+      // Fetch departments for this shelter so department dropdown is populated
+      if (shelterId) fetchDepartments(shelterId);
     }
     setIsModalOpen(true);
   };
@@ -1639,7 +1659,10 @@ export default function ClientsPage() {
                 value={formData.shelterId || ''}
                 onChange={(e) => {
                   const val = e.target.value;
+                  console.log('Facility changed:', val);
+                  console.log('Available shelters:', shelters);
                   setFormData({ ...formData, shelterId: val, departmentId: '' });
+                  console.log('Calling fetchDepartments with:', val || undefined);
                   fetchDepartments(val || undefined);
                 }}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"

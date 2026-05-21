@@ -267,17 +267,28 @@ export default function WorkOrdersPage() {
         try {
             const response = await getWorkOrderCategories();
             console.log('Raw categories response:', response.data);
-            
+
             if (response.error) {
                 toast.error(response.error);
             } else if (response.data) {
-                // Handle both old format (direct array) and new format ({ categories: [...] })
-                const categoriesData = (response.data && typeof response.data === 'object' && Array.isArray((response.data as any).categories))
-                  ? (response.data as any).categories
-                  : Array.isArray(response.data)
-                    ? response.data
-                    : response.data?.data?.categories || response.data?.data || [];
-                
+                // API structure: response.data could be:
+                // 1. Direct array: [...]
+                // 2. Nested object: { categories: [...] }
+                // 3. With data wrapper: { data: { categories: [...] } }
+                let categoriesData: any[] = [];
+
+                // if (Array.isArray(response.data)) {
+                //     categoriesData = response.data;
+                // } else if (response.data && typeof response.data === 'object') {
+                //     if (Array.isArray((response.data as any).categories)) {
+                //         categoriesData = (response.data as any).categories;
+                //     } else if (Array.isArray((response.data as any).data?.categories)) {
+                //         categoriesData = (response.data as any).data.categories;
+                //     } else if (Array.isArray((response.data as any).data)) {
+                //         categoriesData = (response.data as any).data;
+                //     }
+                // }
+
                 console.log('Extracted categories:', categoriesData);
                 setCategories(categoriesData);
             }

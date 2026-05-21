@@ -128,7 +128,7 @@ export async function getDepartments(
         const response = await axiosInstance.get<{
             statusCode: number;
             message: string;
-            data: any[];
+            data: any;
         }>(API_CONFIG.ENDPOINTS.DEPARTMENTS.BASE, {
             params: params.customerId
                 ? { customerId: params.customerId }
@@ -143,9 +143,20 @@ export async function getDepartments(
             };
         }
 
+        const apiData = response.data.data as any;
+        const departmentItems: any[] = Array.isArray(apiData)
+            ? apiData
+            : Array.isArray(apiData?.departments)
+                ? apiData.departments
+                : [];
+
+        if (!Array.isArray(departmentItems)) {
+            return { error: 'Unexpected departments response format' };
+        }
+
         // Map API response to Department format
         // Backend stores device numeric ID in `departmentId`; use that as the stable key
-        const departments: Department[] = response.data.data.map((dept: any) => ({
+        const departments: Department[] = departmentItems.map((dept: any) => ({
             id: dept.departmentId ?? dept.id,   // prefer numeric departmentId as the tree key
             // MongoDB record ID: use _id if present, otherwise fall back to `id` for pending
             // records (where departmentId is null and `id` is the MongoDB string ID)
@@ -410,7 +421,7 @@ export async function getPendingDepartmentsByFacility(
     try {
         console.log('shelterId', shelterId)
         const response = await axiosInstance.get<any>(
-            API_CONFIG.ENDPOINTS.DEPARTMENTS.PENDING_BY_FACILITY(shelterId?shelterId:'')
+            API_CONFIG.ENDPOINTS.DEPARTMENTS.PENDING_BY_FACILITY(shelterId ? shelterId : '')
         );
         // Response is double-wrapped: { statusCode, message, data: { statusCode, message, data: [...] } }
         const inner = response.data?.data ?? response.data;

@@ -837,9 +837,7 @@ export async function getAllClients(params: GetEmployeesParams & { clientId?: st
         if (params.roomNumber && params.roomNumber.trim() !== '') {
             queryParams.append('roomNumber', params.roomNumber.trim());
         }
-        if (params.shelterId && params.shelterId.trim() !== '') {
-            queryParams.append('shelterId', params.shelterId.trim());
-        }
+        // NOTE: /api/users does not accept shelterId for this endpoint, so avoid passing it here.
         if (params.pageNum) {
             queryParams.append('pageNum', params.pageNum.toString());
         }

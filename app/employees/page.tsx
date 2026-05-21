@@ -282,6 +282,8 @@ export default function EmployeesPage() {
       }
       const departmentsData = response.data?.data as any;
       console.log('Raw departments response:', departmentsData);
+      console.log('Is departmentsData an object?', typeof departmentsData === 'object');
+      console.log('Does it have departments array?', Array.isArray((departmentsData as any)?.departments));
 
       // API returns { departments: [...], rooms: [...], categories: [...] } structure
       const depts = (departmentsData && typeof departmentsData === 'object' && Array.isArray((departmentsData as any).departments))
@@ -290,18 +292,23 @@ export default function EmployeesPage() {
           ? departmentsData
           : [];
 
-      console.log('Extracted departments:', depts);
+      console.log('Extracted departments (raw):', depts);
+      console.log('Extracted departments count:', depts.length);
 
       if (depts.length > 0) {
         // Deduplicate by id
         const seen = new Set();
         const unique = depts
-          .filter((dept: any) => dept.parentId) // exclude parent departments
+          .filter((dept: any) => {
+            console.log(`Filtering dept: ${dept.name}, parentId: ${dept.parentId}`);
+            return dept.parentId;
+          })
           .filter((dept: any) => {
             if (seen.has(dept.id)) return false;
             seen.add(dept.id);
             return true;
           });
+        console.log('Departments after filtering:', unique);
         setDepartments(unique);
       } else {
         setDepartments([]);
