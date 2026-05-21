@@ -251,6 +251,9 @@ export default function DepartmentRequestsPage() {
                                         Facility ID
                                     </th>
                                     <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                        Company Name
+                                    </th>
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                         Pending Requests
                                     </th>
                                     <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
@@ -276,8 +279,11 @@ export default function DepartmentRequestsPage() {
                                                 </span>
                                             </div>
                                         </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400 font-mono text-xs">
-                                            {facility.shelterId}
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400 font-mono">
+                                            {facility.facilityCode || <span className="italic text-gray-400 text-xs">N/A</span>}
+                                        </td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700 dark:text-gray-300">
+                                            {facility.companyName}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap">
                                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400">
@@ -378,6 +384,9 @@ export default function DepartmentRequestsPage() {
                                         Name
                                     </th>
                                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                        Department ID
+                                    </th>
+                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                         Code
                                     </th>
                                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
@@ -385,6 +394,9 @@ export default function DepartmentRequestsPage() {
                                     </th>
                                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                         Remark
+                                    </th>
+                                    <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                        Company Name
                                     </th>
                                     <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                         Submitted On
@@ -400,6 +412,11 @@ export default function DepartmentRequestsPage() {
                                         <td className="px-4 py-3 font-medium text-gray-900 dark:text-white">
                                             {dept.name}
                                         </td>
+                                        <td className="px-4 py-3 text-gray-600 dark:text-gray-400 font-mono text-xs">
+                                            {dept.departmentId != null
+                                                ? dept.departmentId
+                                                : <span className="text-yellow-600 dark:text-yellow-400 font-sans font-medium">Pending</span>}
+                                        </td>
                                         <td className="px-4 py-3 text-gray-600 dark:text-gray-400">
                                             {dept.code?.trim() || <span className="text-gray-400 italic text-xs">N/A</span>}
                                         </td>
@@ -408,6 +425,9 @@ export default function DepartmentRequestsPage() {
                                         </td>
                                         <td className="px-4 py-3 text-gray-600 dark:text-gray-400 max-w-[160px] truncate" title={dept.remark || ''}>
                                             {dept.remark?.trim() || <span className="text-gray-400 italic text-xs">N/A</span>}
+                                        </td>
+                                        <td className="px-4 py-3 text-gray-700 dark:text-gray-300">
+                                            {dept.companyName || <span className="text-gray-400 italic text-xs">N/A</span>}
                                         </td>
                                         <td className="px-4 py-3 text-gray-500 dark:text-gray-400 whitespace-nowrap">
                                             {dept.createdAt
