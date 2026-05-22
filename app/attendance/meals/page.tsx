@@ -22,9 +22,9 @@ import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateInTime
 
 export default function MealsPage() {
     const { user } = useAuth();
-  const timezone = useTimezone();
+    const timezone = useTimezone();
 
-  console.log('timezone', timezone)
+    console.log('timezone', timezone)
     const [records, setRecords] = useState<AttendanceRecord[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [isExportingPDF, setIsExportingPDF] = useState(false);
@@ -290,7 +290,7 @@ export default function MealsPage() {
 
     // Fetch full shelter details when admin selects a shelter (for PDF header center)
     useEffect(() => {
-        if (!selectedShelterId || user?.role !== 'admin') {
+        if (!selectedShelterId || !(user?.role === 'admin' || user?.role === 'company' || user?.role === 'staff')) {
             setSelectedShelterDetails(null);
             return;
         }
@@ -580,16 +580,16 @@ export default function MealsPage() {
     };
 
     const [sortBy, setSortBy] = useState<string>('arriveTime');
-  const [sortOrder, setSortOrder] = useState<SortOrder>('DESC');
+    const [sortOrder, setSortOrder] = useState<SortOrder>('DESC');
 
-  const handleSort = (field: string, order: SortOrder) => {
-    setSortBy(field);
-    setSortOrder(order);
-    setCurrentPage(1);
-    fetchRecords({ sortBy: field, sortOrder: order });
-  };
+    const handleSort = (field: string, order: SortOrder) => {
+        setSortBy(field);
+        setSortOrder(order);
+        setCurrentPage(1);
+        fetchRecords({ sortBy: field, sortOrder: order });
+    };
 
-  const handleSearch = () => {
+    const handleSearch = () => {
         setCurrentPage(1);
         fetchRecords();
     };
@@ -930,7 +930,7 @@ export default function MealsPage() {
                 const machineType = record.machineType || '';
                 const dateTime = parseArriveTime(record.arriveTimeStr, record.arriveTime);
 
-                
+
 
                 const normalizedMachineType = machineType === 'check in' ? 'arrival' :
                     machineType === 'check out' ? 'departure' : machineType;
@@ -1073,131 +1073,131 @@ export default function MealsPage() {
             {/* Filters Section */}
             <div className="mb-6">
                 <div className="flex flex-wrap items-end gap-3">
-                        {user?.role === 'admin' && (
-                            <div className="min-w-[140px] flex-1">
-                                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                    Facility
-                                </label>
-                                <select
-                                    value={selectedShelterId}
-                                    onChange={(e) => {
-                                        setSelectedShelterId(e.target.value);
-                                        setRooms([]);
-                                    }}
-                                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                                >
-                                    <option value="">All Facilities</option>
-                                    {shelters.map((shelter, i) => (
-                                        <option key={shelter._id || i} value={shelter._id}>
-                                            {shelter.name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                        )}
-
-                        {/* Start Date */}
-                        <div className="min-w-[130px] flex-1">
+                    {user?.role === 'admin' && (
+                        <div className="min-w-[140px] flex-1">
                             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Start Date
-                            </label>
-                            <DatePicker
-                                selected={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : null}
-                                onChange={(date: Date | null) => {
-                                    if (date) {
-                                        const formattedDate = moment(date).format('MM-DD-YYYY');
-                                        handleFilterChange('startdate', formattedDate);
-                                    } else {
-                                        handleFilterChange('startdate', '');
-                                    }
-                                }}
-                                dateFormat="MM-dd-yyyy"
-                                placeholderText="MM-DD-YYYY"
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                                wrapperClassName="w-full"
-                            />
-                        </div>
-
-                        {/* End Date */}
-                        <div className="min-w-[130px] flex-1">
-                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                End Date
-                            </label>
-                            <DatePicker
-                                selected={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : null}
-                                onChange={(date: Date | null) => {
-                                    if (date) {
-                                        const formattedDate = moment(date).format('MM-DD-YYYY');
-                                        handleFilterChange('enddate', formattedDate);
-                                    } else {
-                                        handleFilterChange('enddate', '');
-                                    }
-                                }}
-                                dateFormat="MM-dd-yyyy"
-                                placeholderText="MM-DD-YYYY"
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                                wrapperClassName="w-full"
-                            />
-                        </div>
-
-                        {/* Room Number */}
-                        <div className="min-w-[120px] flex-1">
-                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Room Number
+                                Facility
                             </label>
                             <select
-                                value={filters.roomNumber || ''}
-                                onChange={(e) => handleFilterChange('roomNumber', e.target.value)}
-                                disabled={isLoadingRooms || (user?.role === 'admin' && !selectedShelterId)}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                                value={selectedShelterId}
+                                onChange={(e) => {
+                                    setSelectedShelterId(e.target.value);
+                                    setRooms([]);
+                                }}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                             >
-                                <option value="">All Rooms</option>
-                                {rooms.map((roomNumber) => (
-                                    <option key={roomNumber} value={roomNumber}>
-                                        {roomNumber}
+                                <option value="">All Facilities</option>
+                                {shelters.map((shelter, i) => (
+                                    <option key={shelter._id || i} value={shelter._id}>
+                                        {shelter.name}
                                     </option>
                                 ))}
                             </select>
                         </div>
+                    )}
 
-                        {/* Meal Type */}
-                        <div className="min-w-[120px] flex-1">
-                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Meal Type
-                            </label>
-                            <select
-                                value={filters.remark || ''}
-                                onChange={(e) => handleFilterChange('remark', e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                            >
-                                <option value="">All Meals</option>
-                                <option value="Breakfast">Breakfast</option>
-                                <option value="Lunch">Lunch</option>
-                                <option value="Dinner">Dinner</option>
-                            </select>
-                        </div>
+                    {/* Start Date */}
+                    <div className="min-w-[130px] flex-1">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Start Date
+                        </label>
+                        <DatePicker
+                            selected={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : null}
+                            onChange={(date: Date | null) => {
+                                if (date) {
+                                    const formattedDate = moment(date).format('MM-DD-YYYY');
+                                    handleFilterChange('startdate', formattedDate);
+                                } else {
+                                    handleFilterChange('startdate', '');
+                                }
+                            }}
+                            dateFormat="MM-dd-yyyy"
+                            placeholderText="MM-DD-YYYY"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            wrapperClassName="w-full"
+                        />
+                    </div>
 
-                        {/* Actions */}
-                        <div className="flex items-center gap-3">
-                            <button
-                                onClick={handleSearch}
-                                className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
-                            >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                                </svg>
-                                Search
-                            </button>
-                            <button
-                                onClick={handleResetFilters}
-                                className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer"
-                            >
-                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                                </svg>
-                                Reset
-                            </button>
-                        </div>
+                    {/* End Date */}
+                    <div className="min-w-[130px] flex-1">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            End Date
+                        </label>
+                        <DatePicker
+                            selected={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : null}
+                            onChange={(date: Date | null) => {
+                                if (date) {
+                                    const formattedDate = moment(date).format('MM-DD-YYYY');
+                                    handleFilterChange('enddate', formattedDate);
+                                } else {
+                                    handleFilterChange('enddate', '');
+                                }
+                            }}
+                            dateFormat="MM-dd-yyyy"
+                            placeholderText="MM-DD-YYYY"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            wrapperClassName="w-full"
+                        />
+                    </div>
+
+                    {/* Room Number */}
+                    <div className="min-w-[120px] flex-1">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Room Number
+                        </label>
+                        <select
+                            value={filters.roomNumber || ''}
+                            onChange={(e) => handleFilterChange('roomNumber', e.target.value)}
+                            disabled={isLoadingRooms || (user?.role === 'admin' && !selectedShelterId)}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            <option value="">All Rooms</option>
+                            {rooms.map((roomNumber) => (
+                                <option key={roomNumber} value={roomNumber}>
+                                    {roomNumber}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
+                    {/* Meal Type */}
+                    <div className="min-w-[120px] flex-1">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Meal Type
+                        </label>
+                        <select
+                            value={filters.remark || ''}
+                            onChange={(e) => handleFilterChange('remark', e.target.value)}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                        >
+                            <option value="">All Meals</option>
+                            <option value="Breakfast">Breakfast</option>
+                            <option value="Lunch">Lunch</option>
+                            <option value="Dinner">Dinner</option>
+                        </select>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex items-center gap-3">
+                        <button
+                            onClick={handleSearch}
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
+                        >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                            </svg>
+                            Search
+                        </button>
+                        <button
+                            onClick={handleResetFilters}
+                            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer"
+                        >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                            </svg>
+                            Reset
+                        </button>
+                    </div>
                 </div>
             </div>
 

@@ -136,7 +136,7 @@ export default function RoomsBedsPage() {
 
   // Fetch full shelter details when admin selects a shelter (for PDF header center)
   useEffect(() => {
-    if (!selectedShelterId || user?.role !== 'admin') {
+    if (!selectedShelterId || !(user?.role === 'admin' || user?.role === 'company' || user?.role === 'staff')) {
       setSelectedShelterDetails(null);
       return;
     }
@@ -1076,7 +1076,7 @@ export default function RoomsBedsPage() {
               </svg>
               Room History
             </button>
-            {permissions.canAddRoom && user?.role !== 'admin' && (
+            {(user?.role === 'company' || user?.role === 'staff') && (
               <button
                 onClick={handleOpenModal}
                 className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
@@ -1290,7 +1290,7 @@ export default function RoomsBedsPage() {
                                 {shelterName}
                               </td>
                             )}
-                            {user?.role !== 'admin' && (
+                            {(user?.role === 'company' || user?.role === 'staff') && (
                               <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
                                 {permissions.canManageRooms && (
                                   <div className="flex items-center gap-2">

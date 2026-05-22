@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { signupCompany, requestOTP } from '@/lib/api/auth';
+import { signupCompany, requestOTP, verifyOTP } from '@/lib/api/auth';
+import OTPVerifyScreen from '@/components/OTPVerifyScreen';
 import { routes } from '@/lib/routes';
 
 export default function SignupPageClient() {
@@ -20,6 +21,10 @@ export default function SignupPageClient() {
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
     const [loading, setLoading] = useState(false);
+    const [signupStep, setSignupStep] = useState<'form' | 'verify'>('form');
+    const [otpLoading, setOtpLoading] = useState(false);
+    const [otpError, setOtpError] = useState('');
+    const [otpSuccess, setOtpSuccess] = useState('');
 
     const validate = (): string | null => {
         if (!firstName.trim()) return 'First name is required.';
@@ -63,17 +68,43 @@ export default function SignupPageClient() {
             try {
                 await requestOTP({ email: email.trim() });
             } catch (err) {
-                // non-fatal: still proceed to OTP screen
                 console.warn('Failed to request OTP after signup:', err);
             }
-            setTimeout(() => {
-                router.push(`${routes.signup}/verify?email=${encodeURIComponent(email.trim())}`);
-            }, 700);
+            // Show inline OTP verify screen
+            setSignupStep('verify');
         } catch (err) {
             const message = err instanceof Error ? err.message : 'Signup failed. Please try again.';
             setError(message);
         } finally {
             setLoading(false);
+        }
+    };
+
+    const handleVerifyOTP = async (otpString: string) => {
+        setOtpError('');
+        setOtpSuccess('');
+        setOtpLoading(true);
+        try {
+            await verifyOTP({ email: email.trim(), otp: otpString });
+            setOtpSuccess('OTP verified. Redirecting to login...');
+            setTimeout(() => router.push(routes.login), 800);
+        } catch (err) {
+            const message = err instanceof Error ? err.message : 'Invalid OTP. Please try again.';
+            setOtpError(message);
+        } finally {
+            setOtpLoading(false);
+        }
+    };
+
+    const handleResendOTP = async () => {
+        setOtpError('');
+        setOtpSuccess('');
+        try {
+            const res = await requestOTP({ email: email.trim() });
+            setOtpSuccess(res.message || `OTP sent to ${res.email || email}`);
+        } catch (err) {
+            const message = err instanceof Error ? err.message : 'Failed to resend OTP.';
+            setOtpError(message);
         }
     };
 
@@ -137,12 +168,79 @@ export default function SignupPageClient() {
                             </div>
                         )}
 
-                        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-                            {/* First Name + Last Name */}
-                            <div className="grid grid-cols-2 gap-4">
+                        {signupStep === 'form' ? (
+                            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                                {/* First Name + Last Name */}
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div className="space-y-1">
+                                        <label htmlFor="firstName" className="text-sm font-medium text-foreground">
+                                            First Name
+                                        </label>
+                                        <div className="relative">
+                                            <svg
+                                                className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                viewBox="0 0 24 24"
+                                                aria-hidden="true"
+                                            >
+                                                <path
+                                                    strokeLinecap="round"
+                                                    strokeLinejoin="round"
+                                                    strokeWidth={2}
+                                                    d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
+                                                />
+                                            </svg>
+                                            <input
+                                                id="firstName"
+                                                type="text"
+                                                placeholder="John"
+                                                value={firstName}
+                                                onChange={(e) => setFirstName(e.target.value)}
+                                                className="w-full pl-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all"
+                                                required
+                                                autoComplete="given-name"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div className="space-y-1">
+                                        <label htmlFor="lastName" className="text-sm font-medium text-foreground">
+                                            Last Name
+                                        </label>
+                                        <div className="relative">
+                                            <svg
+                                                className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                viewBox="0 0 24 24"
+                                                aria-hidden="true"
+                                            >
+                                                <path
+                                                    strokeLinecap="round"
+                                                    strokeLinejoin="round"
+                                                    strokeWidth={2}
+                                                    d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
+                                                />
+                                            </svg>
+                                            <input
+                                                id="lastName"
+                                                type="text"
+                                                placeholder="Doe"
+                                                value={lastName}
+                                                onChange={(e) => setLastName(e.target.value)}
+                                                className="w-full pl-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all"
+                                                required
+                                                autoComplete="family-name"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Email */}
                                 <div className="space-y-1">
-                                    <label htmlFor="firstName" className="text-sm font-medium text-foreground">
-                                        First Name
+                                    <label htmlFor="email" className="text-sm font-medium text-foreground">
+                                        Email Address
                                     </label>
                                     <div className="relative">
                                         <svg
@@ -156,25 +254,26 @@ export default function SignupPageClient() {
                                                 strokeLinecap="round"
                                                 strokeLinejoin="round"
                                                 strokeWidth={2}
-                                                d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
+                                                d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
                                             />
                                         </svg>
                                         <input
-                                            id="firstName"
-                                            type="text"
-                                            placeholder="John"
-                                            value={firstName}
-                                            onChange={(e) => setFirstName(e.target.value)}
+                                            id="email"
+                                            type="email"
+                                            placeholder="company@example.com"
+                                            value={email}
+                                            onChange={(e) => setEmail(e.target.value)}
                                             className="w-full pl-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all"
                                             required
-                                            autoComplete="given-name"
+                                            autoComplete="email"
                                         />
                                     </div>
                                 </div>
 
+                                {/* Mobile Number */}
                                 <div className="space-y-1">
-                                    <label htmlFor="lastName" className="text-sm font-medium text-foreground">
-                                        Last Name
+                                    <label htmlFor="mobileNumber" className="text-sm font-medium text-foreground">
+                                        Mobile Number
                                     </label>
                                     <div className="relative">
                                         <svg
@@ -188,208 +287,165 @@ export default function SignupPageClient() {
                                                 strokeLinecap="round"
                                                 strokeLinejoin="round"
                                                 strokeWidth={2}
-                                                d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
+                                                d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"
                                             />
                                         </svg>
                                         <input
-                                            id="lastName"
-                                            type="text"
-                                            placeholder="Doe"
-                                            value={lastName}
-                                            onChange={(e) => setLastName(e.target.value)}
+                                            id="mobileNumber"
+                                            type="tel"
+                                            placeholder="+1234567890"
+                                            value={mobileNumber}
+                                            onChange={(e) => setMobileNumber(e.target.value)}
                                             className="w-full pl-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all"
                                             required
-                                            autoComplete="family-name"
+                                            autoComplete="tel"
                                         />
                                     </div>
                                 </div>
-                            </div>
 
-                            {/* Email */}
-                            <div className="space-y-1">
-                                <label htmlFor="email" className="text-sm font-medium text-foreground">
-                                    Email Address
-                                </label>
-                                <div className="relative">
-                                    <svg
-                                        className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24"
-                                        aria-hidden="true"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth={2}
-                                            d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
+                                {/* Password */}
+                                <div className="space-y-1">
+                                    <label htmlFor="password" className="text-sm font-medium text-foreground">
+                                        Password
+                                    </label>
+                                    <div className="relative">
+                                        <svg
+                                            className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            viewBox="0 0 24 24"
+                                            aria-hidden="true"
+                                        >
+                                            <path
+                                                strokeLinecap="round"
+                                                strokeLinejoin="round"
+                                                strokeWidth={2}
+                                                d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+                                            />
+                                        </svg>
+                                        <input
+                                            id="password"
+                                            type={showPassword ? 'text' : 'password'}
+                                            placeholder="••••••••"
+                                            value={password}
+                                            onChange={(e) => setPassword(e.target.value)}
+                                            className="w-full pl-10 pr-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all"
+                                            required
+                                            autoComplete="new-password"
                                         />
-                                    </svg>
-                                    <input
-                                        id="email"
-                                        type="email"
-                                        placeholder="company@example.com"
-                                        value={email}
-                                        onChange={(e) => setEmail(e.target.value)}
-                                        className="w-full pl-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all"
-                                        required
-                                        autoComplete="email"
-                                    />
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowPassword(!showPassword)}
+                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                            aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                        >
+                                            {showPassword ? (
+                                                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                                                </svg>
+                                            ) : (
+                                                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                                </svg>
+                                            )}
+                                        </button>
+                                    </div>
+                                    <p className="text-xs text-muted-foreground">
+                                        Min. 8 characters with uppercase, number &amp; special character
+                                    </p>
                                 </div>
-                            </div>
 
-                            {/* Mobile Number */}
-                            <div className="space-y-1">
-                                <label htmlFor="mobileNumber" className="text-sm font-medium text-foreground">
-                                    Mobile Number
-                                </label>
-                                <div className="relative">
-                                    <svg
-                                        className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24"
-                                        aria-hidden="true"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth={2}
-                                            d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"
+                                {/* Confirm Password */}
+                                <div className="space-y-1">
+                                    <label htmlFor="confirmPassword" className="text-sm font-medium text-foreground">
+                                        Confirm Password
+                                    </label>
+                                    <div className="relative">
+                                        <svg
+                                            className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            viewBox="0 0 24 24"
+                                            aria-hidden="true"
+                                        >
+                                            <path
+                                                strokeLinecap="round"
+                                                strokeLinejoin="round"
+                                                strokeWidth={2}
+                                                d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+                                            />
+                                        </svg>
+                                        <input
+                                            id="confirmPassword"
+                                            type={showConfirmPassword ? 'text' : 'password'}
+                                            placeholder="••••••••"
+                                            value={confirmPassword}
+                                            onChange={(e) => setConfirmPassword(e.target.value)}
+                                            className="w-full pl-10 pr-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all"
+                                            required
+                                            autoComplete="new-password"
                                         />
-                                    </svg>
-                                    <input
-                                        id="mobileNumber"
-                                        type="tel"
-                                        placeholder="+1234567890"
-                                        value={mobileNumber}
-                                        onChange={(e) => setMobileNumber(e.target.value)}
-                                        className="w-full pl-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all"
-                                        required
-                                        autoComplete="tel"
-                                    />
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                            aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                                        >
+                                            {showConfirmPassword ? (
+                                                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                                                </svg>
+                                            ) : (
+                                                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                                </svg>
+                                            )}
+                                        </button>
+                                    </div>
                                 </div>
-                            </div>
 
-                            {/* Password */}
-                            <div className="space-y-1">
-                                <label htmlFor="password" className="text-sm font-medium text-foreground">
-                                    Password
-                                </label>
-                                <div className="relative">
-                                    <svg
-                                        className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24"
-                                        aria-hidden="true"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth={2}
-                                            d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-                                        />
-                                    </svg>
-                                    <input
-                                        id="password"
-                                        type={showPassword ? 'text' : 'password'}
-                                        placeholder="••••••••"
-                                        value={password}
-                                        onChange={(e) => setPassword(e.target.value)}
-                                        className="w-full pl-10 pr-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all"
-                                        required
-                                        autoComplete="new-password"
-                                    />
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowPassword(!showPassword)}
-                                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                                        aria-label={showPassword ? 'Hide password' : 'Show password'}
-                                    >
-                                        {showPassword ? (
-                                            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
-                                            </svg>
-                                        ) : (
-                                            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                                            </svg>
-                                        )}
-                                    </button>
-                                </div>
-                                <p className="text-xs text-muted-foreground">
-                                    Min. 8 characters with uppercase, number &amp; special character
+                                {/* Submit */}
+                                <button
+                                    type="submit"
+                                    disabled={loading}
+                                    className="w-full h-11 bg-linear-to-r from-primary to-chart-4 hover:from-primary/90 hover:to-chart-4/90 text-primary-foreground font-semibold rounded-md shadow-lg transition-all hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed mt-2"
+                                >
+                                    {loading ? 'Creating Account...' : 'Create Account'}
+                                </button>
+
+                                <p className="text-center text-sm text-muted-foreground pt-1">
+                                    Already have an account?{' '}
+                                    <Link href={routes.login} className="text-primary hover:underline font-medium">
+                                        Sign in
+                                    </Link>
                                 </p>
-                            </div>
-
-                            {/* Confirm Password */}
-                            <div className="space-y-1">
-                                <label htmlFor="confirmPassword" className="text-sm font-medium text-foreground">
-                                    Confirm Password
-                                </label>
-                                <div className="relative">
-                                    <svg
-                                        className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24"
-                                        aria-hidden="true"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth={2}
-                                            d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-                                        />
-                                    </svg>
-                                    <input
-                                        id="confirmPassword"
-                                        type={showConfirmPassword ? 'text' : 'password'}
-                                        placeholder="••••••••"
-                                        value={confirmPassword}
-                                        onChange={(e) => setConfirmPassword(e.target.value)}
-                                        className="w-full pl-10 pr-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all"
-                                        required
-                                        autoComplete="new-password"
-                                    />
+                            </form>
+                        ) : (
+                            <div>
+                                <div className="mb-4">
                                     <button
                                         type="button"
-                                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                                        aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                                        onClick={() => setSignupStep('form')}
+                                        className="text-sm text-primary hover:underline"
                                     >
-                                        {showConfirmPassword ? (
-                                            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
-                                            </svg>
-                                        ) : (
-                                            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                                            </svg>
-                                        )}
+                                        Back to signup
                                     </button>
                                 </div>
+                                <OTPVerifyScreen
+                                    email={email}
+                                    onSubmit={handleVerifyOTP}
+                                    onResend={handleResendOTP}
+                                    onBack={() => setSignupStep('form')}
+                                    loading={otpLoading}
+                                    error={otpError}
+                                    success={otpSuccess}
+                                    submitLabel="Verify OTP"
+                                    inputIdPrefix="signup-otp"
+                                />
                             </div>
-
-                            {/* Submit */}
-                            <button
-                                type="submit"
-                                disabled={loading}
-                                className="w-full h-11 bg-linear-to-r from-primary to-chart-4 hover:from-primary/90 hover:to-chart-4/90 text-primary-foreground font-semibold rounded-md shadow-lg transition-all hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed mt-2"
-                            >
-                                {loading ? 'Creating Account...' : 'Create Account'}
-                            </button>
-
-                            <p className="text-center text-sm text-muted-foreground pt-1">
-                                Already have an account?{' '}
-                                <Link href={routes.login} className="text-primary hover:underline font-medium">
-                                    Sign in
-                                </Link>
-                            </p>
-                        </form>
+                        )}
                     </div>
                 </div>
 

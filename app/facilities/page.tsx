@@ -862,7 +862,7 @@ export default function SheltersPage() {
                         </svg>
                         {isExportingPDF ? 'Generating…' : 'Generate Report'}
                     </button>
-                    {permissions.canAddFacility && user?.role !== 'admin' && (
+                    {permissions.canAddFacility && (user?.role === 'company' || user?.role === 'staff') && (
                         <button
                             onClick={() => handleOpenModal()}
                             className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
@@ -1585,10 +1585,10 @@ export default function SheltersPage() {
                             }}
                             placeholder="Enter or generate a secure password"
                             className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:border-transparent outline-none transition font-mono text-sm ${passwordValidation && !passwordValidation.isValid
-                                    ? 'border-red-400 dark:border-red-500 focus:ring-red-500'
-                                    : passwordValidation?.isValid
-                                        ? 'border-green-400 dark:border-green-500 focus:ring-green-500'
-                                        : 'border-gray-300 dark:border-gray-600 focus:ring-green-500'
+                                ? 'border-red-400 dark:border-red-500 focus:ring-red-500'
+                                : passwordValidation?.isValid
+                                    ? 'border-green-400 dark:border-green-500 focus:ring-green-500'
+                                    : 'border-gray-300 dark:border-gray-600 focus:ring-green-500'
                                 }`}
                         />
                         {/* Password strength bar */}
@@ -1604,11 +1604,11 @@ export default function SheltersPage() {
                                             <div
                                                 key={level}
                                                 className={`flex-1 rounded-full transition-colors ${level <= strength
-                                                        ? strength === 4 ? 'bg-green-500'
-                                                            : strength === 3 ? 'bg-yellow-400'
-                                                                : strength === 2 ? 'bg-orange-400'
-                                                                    : 'bg-red-400'
-                                                        : 'bg-gray-200 dark:bg-gray-700'
+                                                    ? strength === 4 ? 'bg-green-500'
+                                                        : strength === 3 ? 'bg-yellow-400'
+                                                            : strength === 2 ? 'bg-orange-400'
+                                                                : 'bg-red-400'
+                                                    : 'bg-gray-200 dark:bg-gray-700'
                                                     }`}
                                             />
                                         );
