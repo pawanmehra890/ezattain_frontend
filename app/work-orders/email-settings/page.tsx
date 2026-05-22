@@ -52,13 +52,19 @@ export default function WorkOrderEmailSettingsPage() {
     });
     const [selectedShelterId, setSelectedShelterId] = useState<string>('');
 
+    const getShelterIdString = (shelterId: string | null | { _id: string; name: string; code?: string } | undefined): string => {
+        if (!shelterId) return '';
+        if (typeof shelterId === 'string') return shelterId;
+        return shelterId._id;
+    };
+
     useEffect(() => {
         // if (!isAdmin && isShelter) {
         fetchEmails();
         fetchCategories();
         fetchShelters();
         // }
-    }, [isAdmin, isShelter]);
+    }, [isAdmin, isShelter, user?.shelterId]);
 
     const fetchShelters = async () => {
         try {
@@ -75,10 +81,12 @@ export default function WorkOrderEmailSettingsPage() {
     const fetchEmails = async () => {
         setIsLoading(true);
         try {
-            const response = await getWorkOrderEmails();
+            const shelterId = user?.shelterId || undefined;
+            const response = await getWorkOrderEmails(shelterId);
             if (response.error) {
                 toast.error(response.error);
             } else if (response.data) {
+                console.log('response', response)
                 setEmails(response.data);
             }
         } catch (err) {
@@ -87,6 +95,8 @@ export default function WorkOrderEmailSettingsPage() {
             setIsLoading(false);
         }
     };
+
+   
 
     const fetchCategories = async () => {
         setIsLoadingCategories(true);
@@ -146,6 +156,7 @@ export default function WorkOrderEmailSettingsPage() {
             isActive: email.isActive,
             categoryId: categoryId || undefined,
         });
+        setSelectedShelterId(getShelterIdString(email.shelterId) || user?.shelterId || '');
         setIsEditModalOpen(true);
     };
 
@@ -186,11 +197,18 @@ export default function WorkOrderEmailSettingsPage() {
 
             if (selectedEmail) {
                 // Update existing email
+                const shelterId =
+                    selectedShelterId ||
+                    getShelterIdString(selectedEmail.shelterId) ||
+                    user?.shelterId ||
+                    undefined;
+
                 const updateData: UpdateWorkOrderEmailRequest = {
                     email: formData.email.trim(),
                     name: formData.name?.trim() || undefined,
                     isActive: formData.isActive,
                     categoryId: formData.categoryId || undefined,
+                    shelterId,
                 };
 
                 const response = await updateWorkOrderEmail(selectedEmail._id || (selectedEmail as any).id, updateData);
@@ -208,6 +226,7 @@ export default function WorkOrderEmailSettingsPage() {
                     name: formData.name?.trim() || undefined,
                     isActive: formData.isActive,
                     categoryId: formData.categoryId || undefined,
+                    shelterId: selectedShelterId || user?.shelterId || undefined,
                 };
 
                 const response = await createWorkOrderEmail(createData);
@@ -250,6 +269,7 @@ export default function WorkOrderEmailSettingsPage() {
         try {
             const updateData: UpdateWorkOrderEmailRequest = {
                 isActive: !email.isActive,
+                shelterId: getShelterIdString(email.shelterId) || user?.shelterId || undefined,
             };
 
             const response = await updateWorkOrderEmail(email._id || (email as any).id, updateData);
@@ -262,13 +282,6 @@ export default function WorkOrderEmailSettingsPage() {
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Failed to update email status');
         }
-    };
-
-    // Helper to get shelterId as string
-    const getShelterIdString = (shelterId: string | null | { _id: string; name: string; code?: string } | undefined): string | null => {
-        if (!shelterId) return null;
-        if (typeof shelterId === 'string') return shelterId;
-        return shelterId._id;
     };
 
     // Filter emails - shelter sees global emails (shelterId is null) + their own
@@ -341,14 +354,14 @@ export default function WorkOrderEmailSettingsPage() {
                                         Loading emails...
                                     </td>
                                 </tr>
-                            ) : filteredEmails.length === 0 ? (
+                            ) : emails.length === 0 ? (
                                 <tr key="empty">
                                     <td colSpan={6} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         No Vendor. Click "Add Email" to get started.
                                     </td>
                                 </tr>
                             ) : (
-                                filteredEmails.map((email, index) => (
+                                emails.map((email, index) => (
                                     <tr key={email._id || email.id || index} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {index + 1}
