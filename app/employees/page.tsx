@@ -902,7 +902,7 @@ export default function EmployeesPage() {
             </svg>
             {isExportingPDF ? 'Generating…' : 'Generate Report'}
           </button>
-          {permissions.canAddEmployee && ((user?.role === 'company' || user?.role === 'staff') || (!noDepartments && user?.role !== 'admin')) && (
+          {((user?.role === 'company' || user?.role === 'staff') || (!noDepartments && user?.role !== 'admin')) && (
             <button
               onClick={() => handleOpenModal()}
               className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"

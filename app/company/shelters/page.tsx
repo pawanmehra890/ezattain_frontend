@@ -18,7 +18,9 @@ import { getAllBeds, getCompleteRoomsData } from '@/lib/api/rooms';
 import Modal from '@/components/Modal';
 import ImageCropper from '@/components/ImageCropper';
 import { useAuth } from '@/contexts/AuthContext';
-import { Building2, MapPin, Phone, Mail, Pencil, Trash2, Plus, KeyRound } from 'lucide-react';
+import { Building2, MapPin, Phone, Mail, Pencil, Trash2, Plus, KeyRound, Lock } from 'lucide-react';
+import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
+import { updateShelterCredentials } from '@/lib/api/shelters';
 
 interface ShelterWithOccupancy extends Shelter {
     totalBeds?: number;
@@ -49,6 +51,13 @@ export default function CompanySheltersPage() {
     const [isTokenModalOpen, setIsTokenModalOpen] = useState(false);
     const [tokenShelter, setTokenShelter] = useState<Shelter | null>(null);
     const [tokenData, setTokenData] = useState({ token: '', customerId: '' });
+
+    // Credentials modal state
+    const [isCredentialsModalOpen, setIsCredentialsModalOpen] = useState(false);
+    const [selectedShelter, setSelectedShelter] = useState<Shelter | null>(null);
+    const [credentialsData, setCredentialsData] = useState({ email: '', password: '' });
+    const [isUpdatingCredentials, setIsUpdatingCredentials] = useState(false);
+    const [passwordValidation, setPasswordValidation] = useState<any | null>(null);
 
     // Facility ID duplicate check
     const [codeCheckError, setCodeCheckError] = useState<string | null>(null);
@@ -319,6 +328,44 @@ export default function CompanySheltersPage() {
         setTokenData({ token: '', customerId: '' });
     };
 
+    // ── Credentials modal ─────────────────────────────────────────────────
+    const openCredentialsModal = (shelter: Shelter) => {
+        setSelectedShelter(shelter);
+        setCredentialsData({ email: shelter.email || '', password: '' });
+        setPasswordValidation(null);
+        setIsCredentialsModalOpen(true);
+    };
+
+    const closeCredentialsModal = () => {
+        setIsCredentialsModalOpen(false);
+        setSelectedShelter(null);
+        setCredentialsData({ email: '', password: '' });
+        setPasswordValidation(null);
+    };
+
+    const handleUpdateCredentials = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!selectedShelter) return;
+        if (!credentialsData.email || !credentialsData.password) { toast.error('Please fill in both email and password'); return; }
+
+        const validation = validatePasswordStrength(credentialsData.password);
+        setPasswordValidation(validation);
+        if (!validation.isValid) { toast.error(validation.message); return; }
+
+        setIsUpdatingCredentials(true);
+        try {
+            const response = await updateShelterCredentials(selectedShelter._id, credentialsData);
+            if (response.error) { toast.error(response.error); return; }
+            toast.success('Credentials updated successfully!');
+            closeCredentialsModal();
+            await fetchShelters();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to update credentials');
+        } finally {
+            setIsUpdatingCredentials(false);
+        }
+    };
+
     // ── Delete ─────────────────────────────────────────────────────────────
     const handleDelete = async (shelter: Shelter) => {
         if (!window.confirm(`Delete "${shelter.name}"? This cannot be undone.`)) return;
@@ -374,6 +421,7 @@ export default function CompanySheltersPage() {
                             onEdit={() => openEditModal(shelter)}
                             onDelete={() => handleDelete(shelter)}
                             onToken={() => openTokenModal(shelter)}
+                            onCredentials={() => openCredentialsModal(shelter)}
                             isDeleting={deletingShelterId === shelter._id}
                         />
                     ))}
@@ -694,6 +742,125 @@ export default function CompanySheltersPage() {
                 </form>
             </Modal>
 
+            {/* Credentials Modal */}
+            <Modal
+                isOpen={isCredentialsModalOpen}
+                onClose={closeCredentialsModal}
+                title={selectedShelter ? `Credentials — ${selectedShelter.name}` : 'Manage Credentials'}
+                description="Update the login email and password for this shelter account"
+                accent="green"
+                footer={
+                    <div className="flex justify-end gap-3">
+                        <button
+                            type="button"
+                            onClick={closeCredentialsModal}
+                            disabled={isUpdatingCredentials}
+                            className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors cursor-pointer"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            form="credentials-form-company"
+                            disabled={isUpdatingCredentials}
+                            className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+                        >
+                            {isUpdatingCredentials && (
+                                <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                                </svg>
+                            )}
+                            {isUpdatingCredentials ? 'Updating…' : 'Update Credentials'}
+                        </button>
+                    </div>
+                }
+            >
+                <form id="credentials-form-company" onSubmit={handleUpdateCredentials} className="space-y-5">
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Email <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                            type="email"
+                            required
+                            value={credentialsData.email}
+                            onChange={(e) => setCredentialsData({ ...credentialsData, email: e.target.value })}
+                            placeholder="shelter@example.com"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none transition"
+                        />
+                    </div>
+
+                    <div>
+                        <div className="flex items-center justify-between mb-1">
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                Password <span className="text-red-500">*</span>
+                            </label>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const newPassword = generateSecurePassword(16);
+                                    setCredentialsData({ ...credentialsData, password: newPassword });
+                                    const validation = validatePasswordStrength(newPassword);
+                                    setPasswordValidation(validation);
+                                    toast.success('Secure password generated!');
+                                }}
+                                className="text-xs text-green-600 dark:text-green-400 hover:text-green-800 dark:hover:text-green-300 font-medium flex items-center gap-1 transition-colors cursor-pointer"
+                            >
+                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                </svg>
+                                Generate
+                            </button>
+                        </div>
+                        <input
+                            type={user?.role === 'admin' ? 'text' : 'password'}
+                            required
+                            value={credentialsData.password}
+                            onChange={(e) => {
+                                setCredentialsData({ ...credentialsData, password: e.target.value });
+                                if (e.target.value) { setPasswordValidation(validatePasswordStrength(e.target.value)); } else { setPasswordValidation(null); }
+                            }}
+                            placeholder="Enter or generate a secure password"
+                            className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:border-transparent outline-none transition font-mono text-sm ${passwordValidation && !passwordValidation.isValid
+                                ? 'border-red-400 dark:border-red-500 focus:ring-red-500'
+                                : passwordValidation?.isValid
+                                    ? 'border-green-400 dark:border-green-500 focus:ring-green-500'
+                                    : 'border-gray-300 dark:border-gray-600 focus:ring-green-500'
+                                }`}
+                        />
+                        {credentialsData.password && (
+                            <div className="mt-2">
+                                <div className="flex gap-1 h-1.5 rounded-full overflow-hidden">
+                                    {[1, 2, 3, 4].map((level) => {
+                                        const strength = passwordValidation?.isValid ? 4
+                                            : credentialsData.password.length >= 12 ? 3
+                                                : credentialsData.password.length >= 8 ? 2
+                                                    : 1;
+                                        return (
+                                            <div
+                                                key={level}
+                                                className={`flex-1 rounded-full transition-colors ${level <= strength
+                                                    ? strength === 4 ? 'bg-green-500'
+                                                        : strength === 3 ? 'bg-yellow-400'
+                                                            : strength === 2 ? 'bg-orange-400'
+                                                                : 'bg-red-400'
+                                                    : 'bg-gray-200 dark:bg-gray-700'
+                                                    }`}
+                                            />
+                                        );
+                                    })}
+                                </div>
+                                {passwordValidation && !passwordValidation.isValid && passwordValidation.errors.length > 0 && (
+                                    <p className="mt-1 text-xs text-red-500">{passwordValidation.errors[0]}</p>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                </form>
+            </Modal>
+
             {/* Logo Crop Modal */}
             <Modal
                 isOpen={!!logoCropSrc}
@@ -758,12 +925,14 @@ function ShelterCard({
     onEdit,
     onDelete,
     onToken,
+    onCredentials,
     isDeleting,
 }: {
     shelter: ShelterWithOccupancy;
     onEdit: () => void;
     onDelete: () => void;
     onToken: () => void;
+    onCredentials: () => void;
     isDeleting: boolean;
 }) {
     const total = shelter.totalBeds ?? 0;
@@ -781,15 +950,16 @@ function ShelterCard({
                         <Building2 className="w-5 h-5 text-pink-500" />
                     )}
                 </div>
+                {/* Key icon on left side of card header */}
+
                 <div className="min-w-0">
                     <h3 className="font-semibold text-gray-900 dark:text-white text-base leading-tight truncate">{shelter.name}</h3>
-                    <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-xs font-medium ${
-                        !shelter.token
-                            ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'
-                            : shelter.isActive
-                                ? 'bg-[#ff2d78] text-white'
-                                : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'
-                    }`}>
+                    <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-xs font-medium ${!shelter.token
+                        ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'
+                        : shelter.isActive
+                            ? 'bg-[#ff2d78] text-white'
+                            : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'
+                        }`}>
                         {!shelter.token ? 'Pending' : shelter.isActive ? 'Active' : 'Inactive'}
                     </span>
                 </div>
@@ -851,6 +1021,7 @@ function ShelterCard({
                     <Pencil className="w-3.5 h-3.5" />
                     Edit
                 </button>
+
                 <button
                     onClick={onDelete}
                     disabled={isDeleting || !!shelter.token}
@@ -860,16 +1031,23 @@ function ShelterCard({
                     <Trash2 className="w-3.5 h-3.5" />
                     {isDeleting ? 'Deleting...' : 'Delete'}
                 </button>
-                {/* Key icon — only shown when token exists */}
+                <button
+                    onClick={onCredentials}
+                    className="inline-flex items-center justify-center w-5 h-5 text-green-600 dark:text-green-400 hover:text-green-800 dark:hover:text-green-600 cursor-pointer"
+                    title="Create/Update Credentials"
+                >
+                    <Lock className="w-5 h-5" />
+                </button>
                 {shelter.token && (
                     <button
                         onClick={onToken}
                         title="View / update token & customer ID"
-                        className="ml-auto inline-flex items-center justify-center w-8 h-8 rounded-md border border-yellow-300 dark:border-yellow-600 text-yellow-600 dark:text-yellow-400 bg-white dark:bg-gray-700 hover:bg-yellow-50 dark:hover:bg-yellow-900/20 transition-colors"
+                        className="inline-flex items-center justify-center w-8 h-8 rounded-md border border-yellow-300 dark:border-yellow-600 text-yellow-600 dark:text-yellow-400 bg-white dark:bg-gray-700 hover:bg-yellow-50 dark:hover:bg-yellow-900/20 transition-colors"
                     >
                         <KeyRound className="w-4 h-4" />
                     </button>
                 )}
+                {/* Key icon removed from right-side actions (moved to card header) */}
             </div>
         </div>
     );
