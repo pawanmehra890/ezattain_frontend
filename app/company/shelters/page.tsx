@@ -1011,42 +1011,47 @@ function ShelterCard({
             )}
 
             {/* Action buttons */}
-            <div className="flex items-center gap-2 pt-1 border-t border-gray-100 dark:border-gray-700">
-                <button
-                    onClick={onEdit}
-                    disabled={!!shelter.token}
-                    title={shelter.token ? 'Cannot edit — token is set' : 'Edit facility'}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors font-medium disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                    <Pencil className="w-3.5 h-3.5" />
-                    Edit
-                </button>
-
-                <button
-                    onClick={onDelete}
-                    disabled={isDeleting || !!shelter.token}
-                    title={shelter.token ? 'Cannot delete — token is set' : 'Delete facility'}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm border border-red-300 dark:border-red-700 rounded-md text-red-600 dark:text-red-400 bg-white dark:bg-gray-700 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors font-medium disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    {isDeleting ? 'Deleting...' : 'Delete'}
-                </button>
-                <button
-                    onClick={onCredentials}
-                    className="inline-flex items-center justify-center w-5 h-5 text-green-600 dark:text-green-400 hover:text-green-800 dark:hover:text-green-600 cursor-pointer"
-                    title="Create/Update Credentials"
-                >
-                    <Lock className="w-5 h-5" />
-                </button>
-                {shelter.token && (
+            <div className="flex items-center justify-between gap-2 pt-1 border-t border-gray-100 dark:border-gray-700">
+                <div className="flex items-center gap-1.5">
                     <button
-                        onClick={onToken}
-                        title="View / update token & customer ID"
-                        className="inline-flex items-center justify-center w-8 h-8 rounded-md border border-yellow-300 dark:border-yellow-600 text-yellow-600 dark:text-yellow-400 bg-white dark:bg-gray-700 hover:bg-yellow-50 dark:hover:bg-yellow-900/20 transition-colors"
+                        onClick={onEdit}
+                        disabled={!!shelter.token}
+                        title={shelter.token ? 'Cannot edit — token is set' : 'Edit facility'}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors font-medium disabled:opacity-40 disabled:cursor-not-allowed"
                     >
-                        <KeyRound className="w-4 h-4" />
+                        <Pencil className="w-3.5 h-3.5" />
+                        Edit
                     </button>
-                )}
+                    <button
+                        onClick={onDelete}
+                        disabled={isDeleting || !!shelter.token}
+                        title={shelter.token ? 'Cannot delete — token is set' : 'Delete facility'}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm border border-red-300 dark:border-red-700 rounded-md text-red-600 dark:text-red-400 bg-white dark:bg-gray-700 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        {isDeleting ? 'Deleting...' : 'Delete'}
+                    </button>
+                </div>
+
+                <div className="flex justify-self-end items-end gap-2">
+
+                    <button
+                        onClick={onCredentials}
+                        className="inline-flex items-center justify-center w-8 h-8 rounded-md border border-yellow-300 dark:border-yellow-600 text-yellow-600 dark:text-yellow-400 bg-white dark:bg-gray-700 hover:bg-yellow-50 dark:hover:bg-yellow-900/20 transition-colors"
+                        title="Create/Update Credentials"
+                    >
+                        <Lock className="w-5 h-5" />
+                    </button>
+                    {shelter.token && (
+                        <button
+                            onClick={onToken}
+                            title="View / update token & customer ID"
+                            className="inline-flex items-center justify-center w-8 h-8 rounded-md border border-yellow-300 dark:border-yellow-600 text-yellow-600 dark:text-yellow-400 bg-white dark:bg-gray-700 hover:bg-yellow-50 dark:hover:bg-yellow-900/20 transition-colors"
+                        >
+                            <KeyRound className="w-4 h-4" />
+                        </button>
+                    )}
+                </div>
                 {/* Key icon removed from right-side actions (moved to card header) */}
             </div>
         </div>
