@@ -30,10 +30,12 @@ export async function triggerSync(module: SyncModule, formData?: any): Promise<S
   const startedAt = new Date().toISOString();
   try {
     const res = await axiosInstance.post(SYNC_ENDPOINTS[module], formData);
+    const payload = res?.data?.data ?? res?.data;
+    const accepted = payload?.status === 'accepted';
     return {
       module,
       status: 'success',
-      message: res?.data?.data?.message || res?.data?.message || 'Sync completed',
+      message: payload?.message || (accepted ? 'Sync started in the background' : 'Sync completed'),
       startedAt,
       finishedAt: new Date().toISOString(),
     };

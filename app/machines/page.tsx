@@ -85,10 +85,10 @@ export default function MachinesPage() {
     // Fetch departments, shelters and devices on mount (with auto-sync for departments)
     useEffect(() => {
         const initializeData = async () => {
-            // Sync departments from live server to database (admin only)
-            if (user?.role === 'admin') {
+            // Sync departments when a facility is known (admin needs selectedShelterId; shelter uses JWT)
+            if (user?.role === 'shelter' || (user?.role === 'admin' && selectedShelterId)) {
                 try {
-                    syncDepartments();
+                    syncDepartments(user?.role === 'admin' ? selectedShelterId : undefined);
                 } catch (err) {
                     console.error('Failed to sync departments:', err);
                 }

@@ -831,7 +831,7 @@ export default function SheltersPage() {
         setSyncingDeptForShelter(shelter._id);
         toast.loading(`Syncing departments for ${shelter.name}…`, { id: `dept-sync-${shelter._id}` });
         try {
-            const result = await triggerSync('departments');
+            const result = await triggerSync('departments', { shelterId: shelter._id });
             if (result.status === 'success') {
                 toast.success(`Departments sync started for ${shelter.name}`, { id: `dept-sync-${shelter._id}` });
             } else {

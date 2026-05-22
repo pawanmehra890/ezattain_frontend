@@ -98,9 +98,12 @@ function filterDepartments(
 /**
  * Sync departments from live server to database
  */
-export async function syncDepartments(): Promise<ApiResponse<{ success: boolean; message: string }>> {
+export async function syncDepartments(shelterId?: string): Promise<ApiResponse<{ success: boolean; message: string; status?: string }>> {
     try {
-        const response = await axiosInstance.post(API_CONFIG.ENDPOINTS.DEPARTMENTS.SYNC);
+        const response = await axiosInstance.post(
+            API_CONFIG.ENDPOINTS.DEPARTMENTS.SYNC,
+            shelterId ? { shelterId } : undefined,
+        );
 
         // Check for rate limiting in response
         if (response.data?.statusCode === 400 && response.data?.message === 'Too many requests') {

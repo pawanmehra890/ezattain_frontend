@@ -255,8 +255,8 @@ export default function ClientsPage() {
   useEffect(() => {
     // Sync departments first, then fetch clients and departments
     const initializeData = async () => {
-      // Sync departments from live server to database (admin only)
-      if (user?.role === 'admin') {
+      // Shelter users: sync departments on load. Admin must sync per facility from System Settings → Sync.
+      if (user?.role === 'shelter') {
         try {
           syncDepartments();
         } catch (err) {

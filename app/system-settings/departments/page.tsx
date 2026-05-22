@@ -133,16 +133,25 @@ export default function DepartmentsPage() {
     };
 
     const handleSyncDepartments = async () => {
+        const shelterIdForSync =
+            user?.role === 'admin' || user?.role === 'company'
+                ? facilityId || user?.shelterId
+                : user?.shelterId;
+
+        if ((user?.role === 'admin' || user?.role === 'company') && !shelterIdForSync) {
+            toast.error('Select a facility first, then sync departments.');
+            return;
+        }
+
         setIsSyncing(true);
         setError(null);
         try {
-            const response = await syncDepartments();
+            const response = await syncDepartments(shelterIdForSync);
             if (response.error) {
                 toast.error(response.error);
                 setError(response.error);
             } else {
-                // Sync runs in background (fire-and-forget 202) — notify user and refresh after a delay
-                toast.success('Departments sync started! List will refresh shortly.');
+                toast.success(response.data?.message || 'Departments sync started in the background.');
                 setTimeout(() => fetchDepartments(), 5000);
             }
         } catch (err) {

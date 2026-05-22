@@ -272,7 +272,7 @@ export default function SyncPage() {
     applyResult(result, startedMs);
     setAttendanceSyncing(false);
     setAttendanceModalOpen(false);
-    if (result.status === 'success') toast.success('Attendance sync completed');
+    if (result.status === 'success') toast.success(result.message || 'Attendance sync started');
   }, [applyResult, buildBody]);
 
   const handleSyncOne = useCallback(async (mod: SyncModule) => {

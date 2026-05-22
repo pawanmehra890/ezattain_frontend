@@ -164,8 +164,8 @@ export default function EmployeesPage() {
     // Sync departments first, then fetch data
     const initializeData = async () => {
       setIsInitializing(true);
-      // Sync departments from live server to database (admin only)
-      if (user?.role === 'admin') {
+      // Shelter users: sync departments on load. Admin must sync per facility from System Settings → Sync.
+      if (user?.role === 'shelter') {
         try {
           syncDepartments();
         } catch (err) {
