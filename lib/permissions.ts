@@ -38,6 +38,7 @@ export interface Permissions {
   canManageDevices: boolean;
   canUpdateDevice: boolean;
   canDeleteDevice: boolean;
+  canAdminDeleteDevice: boolean;
 
   // Department permissions
   canViewDepartments: boolean;
@@ -135,6 +136,7 @@ function getTeamMemberPermissions(perms: AuthUser['permissions']): Permissions {
     canManageDevices:            tp(perms, 'devices', 'edit') || tp(perms, 'devices', 'add'),
     canUpdateDevice:             tp(perms, 'devices', 'edit'),
     canDeleteDevice:             tp(perms, 'devices', 'delete'),
+    canAdminDeleteDevice:        false,
 
     // Departments
     canViewDepartments:          tp(perms, 'departments', 'view') || tp(perms, 'departments', 'add') || tp(perms, 'departments', 'edit'),
@@ -231,6 +233,7 @@ export function getPermissions(user: AuthUser | null): Permissions {
     canManageDevices:            role === 'shelter' || role === 'company',
     canUpdateDevice:             role === 'admin',
     canDeleteDevice:             role === 'shelter' || role === 'company',
+    canAdminDeleteDevice:        role === 'admin',
 
     // Departments
     canViewDepartments:          role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
