@@ -58,7 +58,7 @@ export default function WorkOrderEmailSettingsPage() {
         fetchCategories();
         fetchShelters();
         // }
-    }, [isAdmin, isShelter]);
+    }, [isAdmin, isShelter, user?.shelterId]);
 
     const fetchShelters = async () => {
         try {
@@ -75,10 +75,12 @@ export default function WorkOrderEmailSettingsPage() {
     const fetchEmails = async () => {
         setIsLoading(true);
         try {
-            const response = await getWorkOrderEmails();
+            const shelterId = user?.shelterId || undefined;
+            const response = await getWorkOrderEmails(shelterId);
             if (response.error) {
                 toast.error(response.error);
             } else if (response.data) {
+                console.log('response', response)
                 setEmails(response.data);
             }
         } catch (err) {
@@ -87,6 +89,8 @@ export default function WorkOrderEmailSettingsPage() {
             setIsLoading(false);
         }
     };
+
+   
 
     const fetchCategories = async () => {
         setIsLoadingCategories(true);
@@ -208,6 +212,7 @@ export default function WorkOrderEmailSettingsPage() {
                     name: formData.name?.trim() || undefined,
                     isActive: formData.isActive,
                     categoryId: formData.categoryId || undefined,
+                    shelterId: selectedShelterId || user?.shelterId || undefined,
                 };
 
                 const response = await createWorkOrderEmail(createData);
@@ -341,14 +346,14 @@ export default function WorkOrderEmailSettingsPage() {
                                         Loading emails...
                                     </td>
                                 </tr>
-                            ) : filteredEmails.length === 0 ? (
+                            ) : emails.length === 0 ? (
                                 <tr key="empty">
                                     <td colSpan={6} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         No Vendor. Click "Add Email" to get started.
                                     </td>
                                 </tr>
                             ) : (
-                                filteredEmails.map((email, index) => (
+                                emails.map((email, index) => (
                                     <tr key={email._id || email.id || index} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {index + 1}

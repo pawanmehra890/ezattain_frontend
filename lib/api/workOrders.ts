@@ -451,6 +451,7 @@ export interface CreateWorkOrderEmailRequest {
   isActive?: boolean;
   name?: string;
   categoryId?: string;
+  shelterId?: string;
 }
 
 export interface UpdateWorkOrderEmailRequest {
@@ -471,10 +472,14 @@ interface WorkOrderEmailApiResponse {
   };
 }
 
-export async function getWorkOrderEmails(): Promise<ApiResponse<WorkOrderEmail[]>> {
+export async function getWorkOrderEmails(shelterId?: string): Promise<ApiResponse<WorkOrderEmail[]>> {
   try {
+    const params: Record<string, string> = {};
+    if (shelterId) params.shelterId = shelterId;
+
     const response = await axiosInstance.get<WorkOrderEmailApiResponse>(
-      getApiUrl(API_CONFIG.ENDPOINTS.WORK_ORDERS.EMAILS.BASE)
+      getApiUrl(API_CONFIG.ENDPOINTS.WORK_ORDERS.EMAILS.BASE),
+      { params }
     );
 
     if (response.data.statusCode === 200 && response.data.data) {
@@ -530,9 +535,14 @@ export async function getWorkOrderEmailById(id: string): Promise<ApiResponse<Wor
 
 export async function createWorkOrderEmail(data: CreateWorkOrderEmailRequest): Promise<ApiResponse<WorkOrderEmail>> {
   try {
+    const { shelterId, ...body } = data;
+    const params: Record<string, string> = {};
+    if (shelterId) params.shelterId = shelterId;
+
     const response = await axiosInstance.post<WorkOrderEmailApiResponse>(
       getApiUrl(API_CONFIG.ENDPOINTS.WORK_ORDERS.EMAILS.BASE),
-      data
+      body,
+      { params }
     );
 
     if (response.data.statusCode === 200 || response.data.statusCode === 201) {
