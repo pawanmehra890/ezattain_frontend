@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { signupCompany, requestOTP, verifyOTP } from '@/lib/api/auth';
 import OTPVerifyScreen from '@/components/OTPVerifyScreen';
 import { routes } from '@/lib/routes';
+import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
+import 'react-phone-number-input/style.css';
 
 export default function SignupPageClient() {
     const router = useRouter();
@@ -13,7 +15,8 @@ export default function SignupPageClient() {
     const [firstName, setFirstName] = useState('');
     const [lastName, setLastName] = useState('');
     const [email, setEmail] = useState('');
-    const [mobileNumber, setMobileNumber] = useState('');
+    // phone input using react-phone-number-input (E.164 format)
+    const [phone, setPhone] = useState<string | undefined>(undefined);
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
@@ -31,9 +34,8 @@ export default function SignupPageClient() {
         if (!lastName.trim()) return 'Last name is required.';
         if (!email.trim()) return 'Email is required.';
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'Please enter a valid email address.';
-        if (!mobileNumber.trim()) return 'Mobile number is required.';
-        if (!/^\+?[0-9\s\-().]{7,20}$/.test(mobileNumber))
-            return 'Please enter a valid mobile number (e.g. +1234567890).';
+        if (!phone) return 'Mobile number is required.';
+        if (!isValidPhoneNumber(phone)) return 'Please enter a valid mobile number.';
         if (!password) return 'Password is required.';
         if (password.length < 8) return 'Password must be at least 8 characters.';
         if (!/[A-Z]/.test(password)) return 'Password must contain at least one uppercase letter.';
@@ -61,7 +63,7 @@ export default function SignupPageClient() {
                 password,
                 firstName: firstName.trim(),
                 lastName: lastName.trim(),
-                mobileNumber: mobileNumber.trim(),
+                mobileNumber: phone!,
             });
 
             setSuccess(response.message || 'Account created successfully! Sending OTP...');
@@ -270,35 +272,47 @@ export default function SignupPageClient() {
                                     </div>
                                 </div>
 
-                                {/* Mobile Number */}
+                                {/* Phone input using react-phone-number-input */}
+                                <style>
+                                    {
+                                        `
+    input#phone {
+      width: 100%;
+      padding-left: 2.5rem;
+      height: 2.75rem;
+      padding-right: 1rem;
+      padding-top: 0.5rem;
+      padding-bottom: 0.5rem;
+      border: 1px solid hsl(var(--input));
+      border-radius: 0.375rem;
+      background: hsl(var(--card));
+      color: hsl(var(--foreground));
+      outline: none;
+      transition: all 0.2s ease;
+    }
+
+    input#phone:focus {
+      border-color: hsl(var(--primary));
+      box-shadow: 0 0 0 2px hsl(var(--primary) / 0.4);
+    }
+  `
+                                    }
+                                </style>
                                 <div className="space-y-1">
-                                    <label htmlFor="mobileNumber" className="text-sm font-medium text-foreground">
+                                    <label htmlFor="phone" className="text-sm font-medium text-foreground">
                                         Mobile Number
                                     </label>
-                                    <div className="relative">
-                                        <svg
-                                            className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            viewBox="0 0 24 24"
-                                            aria-hidden="true"
-                                        >
-                                            <path
-                                                strokeLinecap="round"
-                                                strokeLinejoin="round"
-                                                strokeWidth={2}
-                                                d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"
-                                            />
-                                        </svg>
-                                        <input
-                                            id="mobileNumber"
-                                            type="tel"
-                                            placeholder="+1234567890"
-                                            value={mobileNumber}
-                                            onChange={(e) => setMobileNumber(e.target.value)}
-                                            className="w-full pl-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all"
-                                            required
-                                            autoComplete="tel"
+                                    <div>
+                                        <PhoneInput
+                                            international
+                                            defaultCountry="US"
+                                            id="phone"
+                                            value={phone}
+                                            onChange={setPhone}
+                                            placeholder="Enter phone number"
+                                            className="w-full"
+                                            withCountryCallingCode
+                                            countryCallingCodeEditable={false}
                                         />
                                     </div>
                                 </div>
