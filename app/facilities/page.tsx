@@ -862,16 +862,16 @@ export default function SheltersPage() {
                         </svg>
                         {isExportingPDF ? 'Generating…' : 'Generate Report'}
                     </button>
-                    {permissions.canAddFacility && (
-                    <button
-                        onClick={() => handleOpenModal()}
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
-                    >
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                        </svg>
-                        Add Facility
-                    </button>
+                    {permissions.canAddFacility && user?.role !== 'admin' && (
+                        <button
+                            onClick={() => handleOpenModal()}
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
+                        >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                            </svg>
+                            Add Facility
+                        </button>
                     )}
                 </div>
             </div>
@@ -974,21 +974,21 @@ export default function SheltersPage() {
                 </div>
                 <div className="overflow-x-auto">
                     <table className="w-full min-w-full">
-                  <thead className="bg-gray-50 dark:bg-gray-900">
-                    <tr>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No</th>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Logo</th>
-                      <SortableHeader label="SID" field="code" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                      <SortableHeader label="DHS ID" field="dhsid" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                      <SortableHeader label="Facility Name" field="name" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Phone</th>
-                      <SortableHeader label="City" field="city" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                      <SortableHeader label="State" field="state" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email Login</th>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
-                    </tr>
-                  </thead>
+                        <thead className="bg-gray-50 dark:bg-gray-900">
+                            <tr>
+                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No</th>
+                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Logo</th>
+                                <SortableHeader label="SID" field="code" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                                <SortableHeader label="DHS ID" field="dhsid" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                                <SortableHeader label="Facility Name" field="name" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Phone</th>
+                                <SortableHeader label="City" field="city" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                                <SortableHeader label="State" field="state" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email Login</th>
+                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
+                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
+                            </tr>
+                        </thead>
                         <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                             {isLoading ? (
                                 <tr>
@@ -1584,34 +1584,32 @@ export default function SheltersPage() {
                                 }
                             }}
                             placeholder="Enter or generate a secure password"
-                            className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:border-transparent outline-none transition font-mono text-sm ${
-                                passwordValidation && !passwordValidation.isValid
+                            className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:border-transparent outline-none transition font-mono text-sm ${passwordValidation && !passwordValidation.isValid
                                     ? 'border-red-400 dark:border-red-500 focus:ring-red-500'
                                     : passwordValidation?.isValid
-                                    ? 'border-green-400 dark:border-green-500 focus:ring-green-500'
-                                    : 'border-gray-300 dark:border-gray-600 focus:ring-green-500'
-                            }`}
+                                        ? 'border-green-400 dark:border-green-500 focus:ring-green-500'
+                                        : 'border-gray-300 dark:border-gray-600 focus:ring-green-500'
+                                }`}
                         />
                         {/* Password strength bar */}
                         {credentialsData.password && (
                             <div className="mt-2">
                                 <div className="flex gap-1 h-1.5 rounded-full overflow-hidden">
-                                    {[1,2,3,4].map((level) => {
+                                    {[1, 2, 3, 4].map((level) => {
                                         const strength = passwordValidation?.isValid ? 4
                                             : credentialsData.password.length >= 12 ? 3
-                                            : credentialsData.password.length >= 8 ? 2
-                                            : 1;
+                                                : credentialsData.password.length >= 8 ? 2
+                                                    : 1;
                                         return (
                                             <div
                                                 key={level}
-                                                className={`flex-1 rounded-full transition-colors ${
-                                                    level <= strength
+                                                className={`flex-1 rounded-full transition-colors ${level <= strength
                                                         ? strength === 4 ? 'bg-green-500'
-                                                        : strength === 3 ? 'bg-yellow-400'
-                                                        : strength === 2 ? 'bg-orange-400'
-                                                        : 'bg-red-400'
+                                                            : strength === 3 ? 'bg-yellow-400'
+                                                                : strength === 2 ? 'bg-orange-400'
+                                                                    : 'bg-red-400'
                                                         : 'bg-gray-200 dark:bg-gray-700'
-                                                }`}
+                                                    }`}
                                             />
                                         );
                                     })}

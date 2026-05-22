@@ -902,7 +902,7 @@ export default function EmployeesPage() {
             </svg>
             {isExportingPDF ? 'Generating…' : 'Generate Report'}
           </button>
-          {/* {permissions.canAddEmployee && !noDepartments && ( */}
+          {permissions.canAddEmployee && !noDepartments && user?.role !== 'admin' && (
           <button
             onClick={() => handleOpenModal()}
             className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
@@ -912,7 +912,7 @@ export default function EmployeesPage() {
             </svg>
             Add Employee
           </button>
-          {/* )} */}
+          )}
         </div>
       </div>
 
@@ -1160,7 +1160,7 @@ export default function EmployeesPage() {
                           </button>
                         )}
 
-                        {permissions.canDeleteEmployee && !employee.isDeleted && employee.status !== 'deleted' && (
+                        {permissions.canDeleteEmployee && user?.role !== 'admin' && !employee.isDeleted && employee.status !== 'deleted' && (
                           <button
                             onClick={() => handleDeleteEmployee(employee)}
                             className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600"

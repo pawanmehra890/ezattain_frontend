@@ -1274,15 +1274,15 @@ export default function ClientsPage() {
               Upload Excel
             </button>
           )}
-          {/* {permissions.canAddClient && ( */}
-          <button
-            onClick={() => handleOpenModal()}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
-          >
-            <Plus className="w-5 h-5" />
-            Add Client
-          </button>
-          {/* )} */}
+          {permissions.canAddClient && user?.role !== 'admin' && (
+            <button
+              onClick={() => handleOpenModal()}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
+            >
+              <Plus className="w-5 h-5" />
+              Add Client
+            </button>
+          )}
         </div>
       </div>
 
@@ -1498,7 +1498,7 @@ export default function ClientsPage() {
                               <Pencil className="w-4 h-4" />
                             </button>
                           )}
-                          {permissions.canDeleteClient && (
+                          {permissions.canDeleteClient && user?.role !== 'admin' && (
                             <button
                               onClick={() => handleDeleteClick(client)}
                               disabled={!client.enrollId}

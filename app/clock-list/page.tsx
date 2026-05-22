@@ -35,8 +35,6 @@ export default function ClockListPage() {
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(15);
     const isInitialMount = useRef(true);
-
-    // Filter states
     // NOTE: Do NOT send start/end date by default.
     // They will only be added to the API when the user selects them.
     const [filters, setFilters] = useState<GetAttendanceRecordsParams>({
@@ -1187,17 +1185,17 @@ export default function ClockListPage() {
                         </svg>
                         {isExportingPDF ? 'Generating…' : 'Generate Report'}
                     </button>
-                    {/* {permissions.canManualPunch && ( */}
-                    <button
-                        onClick={handleOpenAddPunchModal}
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
-                    >
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                        </svg>
-                        Add Manual Punch
-                    </button>
-                    {/* )} */}
+                    {permissions.canManualPunch && user?.role !== 'admin' && (
+                        <button
+                            onClick={handleOpenAddPunchModal}
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
+                        >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                            </svg>
+                            Add Manual Punch
+                        </button>
+                    )}
                 </div>
             </div>
 

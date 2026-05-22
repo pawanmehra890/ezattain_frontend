@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { signupCompany } from '@/lib/api/auth';
+import { signupCompany, requestOTP } from '@/lib/api/auth';
 import { routes } from '@/lib/routes';
 
 export default function SignupPageClient() {
@@ -59,10 +59,16 @@ export default function SignupPageClient() {
                 mobileNumber: mobileNumber.trim(),
             });
 
-            setSuccess(response.message || 'Account created successfully! Redirecting to login...');
+            setSuccess(response.message || 'Account created successfully! Sending OTP...');
+            try {
+                await requestOTP({ email: email.trim() });
+            } catch (err) {
+                // non-fatal: still proceed to OTP screen
+                console.warn('Failed to request OTP after signup:', err);
+            }
             setTimeout(() => {
-                router.push(routes.login);
-            }, 2500);
+                router.push(`${routes.signup}/verify?email=${encodeURIComponent(email.trim())}`);
+            }, 700);
         } catch (err) {
             const message = err instanceof Error ? err.message : 'Signup failed. Please try again.';
             setError(message);
