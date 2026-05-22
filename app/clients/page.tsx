@@ -364,7 +364,7 @@ export default function ClientsPage() {
 
   // Fetch full shelter details when admin selects a shelter (for PDF header center)
   useEffect(() => {
-    if (!selectedShelterId || user?.role !== 'admin') {
+    if (!selectedShelterId || !(user?.role === 'admin' || user?.role === 'company' || user?.role === 'staff')) {
       setSelectedShelterDetails(null);
       return;
     }
@@ -1274,7 +1274,7 @@ export default function ClientsPage() {
               Upload Excel
             </button>
           )}
-          {permissions.canAddClient && user?.role !== 'admin' && (
+          {user?.role === 'company' && (
             <button
               onClick={() => handleOpenModal()}
               className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
@@ -1498,7 +1498,7 @@ export default function ClientsPage() {
                               <Pencil className="w-4 h-4" />
                             </button>
                           )}
-                          {permissions.canDeleteClient && user?.role !== 'admin' && (
+                          {permissions.canDeleteClient && (user?.role === 'company' || user?.role === 'staff') && (
                             <button
                               onClick={() => handleDeleteClick(client)}
                               disabled={!client.enrollId}
