@@ -436,7 +436,7 @@ export default function MachinesPage() {
                     setDeviceToDelete(null);
                     await fetchDevices();
                 }
-            } else if (user?.role === 'shelter') {
+            } else if (user?.role === 'company') {
                 // Shelter sends delete request to admin
                 const response = await requestDeviceDeletion(deviceToDelete.series);
                 if (response.error) {
