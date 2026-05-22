@@ -52,6 +52,12 @@ export default function WorkOrderEmailSettingsPage() {
     });
     const [selectedShelterId, setSelectedShelterId] = useState<string>('');
 
+    const getShelterIdString = (shelterId: string | null | { _id: string; name: string; code?: string } | undefined): string => {
+        if (!shelterId) return '';
+        if (typeof shelterId === 'string') return shelterId;
+        return shelterId._id;
+    };
+
     useEffect(() => {
         // if (!isAdmin && isShelter) {
         fetchEmails();
@@ -150,6 +156,7 @@ export default function WorkOrderEmailSettingsPage() {
             isActive: email.isActive,
             categoryId: categoryId || undefined,
         });
+        setSelectedShelterId(getShelterIdString(email.shelterId) || user?.shelterId || '');
         setIsEditModalOpen(true);
     };
 
@@ -190,11 +197,18 @@ export default function WorkOrderEmailSettingsPage() {
 
             if (selectedEmail) {
                 // Update existing email
+                const shelterId =
+                    selectedShelterId ||
+                    getShelterIdString(selectedEmail.shelterId) ||
+                    user?.shelterId ||
+                    undefined;
+
                 const updateData: UpdateWorkOrderEmailRequest = {
                     email: formData.email.trim(),
                     name: formData.name?.trim() || undefined,
                     isActive: formData.isActive,
                     categoryId: formData.categoryId || undefined,
+                    shelterId,
                 };
 
                 const response = await updateWorkOrderEmail(selectedEmail._id || (selectedEmail as any).id, updateData);
@@ -255,6 +269,7 @@ export default function WorkOrderEmailSettingsPage() {
         try {
             const updateData: UpdateWorkOrderEmailRequest = {
                 isActive: !email.isActive,
+                shelterId: getShelterIdString(email.shelterId) || user?.shelterId || undefined,
             };
 
             const response = await updateWorkOrderEmail(email._id || (email as any).id, updateData);
@@ -267,13 +282,6 @@ export default function WorkOrderEmailSettingsPage() {
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Failed to update email status');
         }
-    };
-
-    // Helper to get shelterId as string
-    const getShelterIdString = (shelterId: string | null | { _id: string; name: string; code?: string } | undefined): string | null => {
-        if (!shelterId) return null;
-        if (typeof shelterId === 'string') return shelterId;
-        return shelterId._id;
     };
 
     // Filter emails - shelter sees global emails (shelterId is null) + their own

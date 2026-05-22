@@ -459,6 +459,7 @@ export interface UpdateWorkOrderEmailRequest {
   isActive?: boolean;
   name?: string;
   categoryId?: string;
+  shelterId?: string;
 }
 
 interface WorkOrderEmailApiResponse {
