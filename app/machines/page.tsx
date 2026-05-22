@@ -80,6 +80,7 @@ export default function MachinesPage() {
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [deviceToDelete, setDeviceToDelete] = useState<Device | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
+    const [deleteConfirmText, setDeleteConfirmText] = useState('');
 
     // Fetch departments, shelters and devices on mount (with auto-sync for departments)
     useEffect(() => {
@@ -420,12 +421,24 @@ export default function MachinesPage() {
     // Handle delete device click
     const handleDeleteClick = (device: Device) => {
         setDeviceToDelete(device);
+        setDeleteConfirmText('');
         setIsDeleteModalOpen(true);
+    };
+
+    const handleCloseDeleteModal = () => {
+        setIsDeleteModalOpen(false);
+        setDeviceToDelete(null);
+        setDeleteConfirmText('');
     };
 
     // Handle delete confirmation
     const handleDeleteConfirm = async () => {
         if (!deviceToDelete) return;
+
+        if (user?.role === 'admin' && deleteConfirmText.trim().toLowerCase() !== 'yes') {
+            toast.error('Type "yes" to confirm deletion');
+            return;
+        }
 
         setIsDeleting(true);
         try {
@@ -438,21 +451,18 @@ export default function MachinesPage() {
                     toast.error(response.error);
                 } else {
                     toast.success('Device deleted successfully!');
-                    setIsDeleteModalOpen(false);
-                    setDeviceToDelete(null);
+                    handleCloseDeleteModal();
                     await fetchDevices();
                 }
             } else if (user?.role === 'shelter') {
                 // Shelter sends delete request to admin
-                console.log('handleDeleteConfirm: shelter requesting delete for', deviceToDelete.series);
                 const response = await requestDeviceDeletion(deviceToDelete.series);
                 console.log('requestDeviceDeletion response', response);
                 if (response.error) {
                     toast.error(response.error);
                 } else {
                     toast.success('Delete request sent successfully! An email has been sent to the admin for review.', { duration: 5000 });
-                    setIsDeleteModalOpen(false);
-                    setDeviceToDelete(null);
+                    handleCloseDeleteModal();
                 }
             }
         } catch (err) {
@@ -924,16 +934,28 @@ export default function MachinesPage() {
                                                             Update
                                                         </button>
                                                     )}
-                                                    {permissions.canDeleteDevice && (
+                                                    {permissions.canAdminDeleteDevice && (
                                                         <button
                                                             onClick={() => handleDeleteClick(device)}
                                                             className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-md transition-colors cursor-pointer"
-                                                            title={user?.role === 'admin' ? 'Delete Device' : 'Request Delete'}
+                                                            title="Delete Device"
                                                         >
                                                             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                                                             </svg>
-                                                            {user?.role === 'admin' ? 'Delete' : 'Request Delete'}
+                                                            Delete
+                                                        </button>
+                                                    )}
+                                                    {permissions.canDeleteDevice && !permissions.canAdminDeleteDevice && (
+                                                        <button
+                                                            onClick={() => handleDeleteClick(device)}
+                                                            className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-md transition-colors cursor-pointer"
+                                                            title="Request Delete"
+                                                        >
+                                                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                                            </svg>
+                                                            Request Delete
                                                         </button>
                                                     )}
                                                 </div>
@@ -1180,21 +1202,61 @@ export default function MachinesPage() {
                 </form>
             </Modal>
 
-            {/* Delete Device Confirmation Modal */}
-            <ConfirmationModal
-                isOpen={isDeleteModalOpen}
-                onClose={() => {
-                    setIsDeleteModalOpen(false);
-                    setDeviceToDelete(null);
-                }}
-                onConfirm={handleDeleteConfirm}
-                title={user?.role === 'admin' ? 'Delete Device' : 'Request Device Deletion'}
-                message={getDeleteModalMessage()}
-                confirmText={user?.role === 'admin' ? 'Delete' : 'Send Request'}
-                cancelText="Cancel"
-                confirmButtonColor="red"
-                isLoading={isDeleting}
-            />
+            {/* Admin delete: type "yes" to confirm */}
+            {user?.role === 'admin' ? (
+                <Modal
+                    isOpen={isDeleteModalOpen}
+                    onClose={handleCloseDeleteModal}
+                    title="Delete Device"
+                    maxWidth="md"
+                    accent="yellow"
+                >
+                    <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+                        {getDeleteModalMessage()}
+                    </p>
+                    <p className="text-sm text-gray-700 dark:text-gray-300 mb-2">
+                        Type <strong>yes</strong> below to confirm permanent deletion:
+                    </p>
+                    <input
+                        type="text"
+                        value={deleteConfirmText}
+                        onChange={(e) => setDeleteConfirmText(e.target.value)}
+                        placeholder="yes"
+                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-red-500 focus:border-transparent outline-none mb-6"
+                        autoComplete="off"
+                    />
+                    <div className="flex justify-end gap-3">
+                        <button
+                            type="button"
+                            onClick={handleCloseDeleteModal}
+                            disabled={isDeleting}
+                            className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleDeleteConfirm}
+                            disabled={isDeleting || deleteConfirmText.trim().toLowerCase() !== 'yes'}
+                            className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {isDeleting ? 'Deleting...' : 'Delete'}
+                        </button>
+                    </div>
+                </Modal>
+            ) : (
+                <ConfirmationModal
+                    isOpen={isDeleteModalOpen}
+                    onClose={handleCloseDeleteModal}
+                    onConfirm={handleDeleteConfirm}
+                    title="Request Device Deletion"
+                    message={getDeleteModalMessage()}
+                    confirmText="Send Request"
+                    cancelText="Cancel"
+                    confirmButtonColor="red"
+                    isLoading={isDeleting}
+                />
+            )}
 
             {/* Update Device Modal */}
             <Modal
