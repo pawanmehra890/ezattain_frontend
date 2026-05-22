@@ -29,8 +29,11 @@ export default function SignupVerifyClient() {
         })();
     }, [email]);
 
-    const handleVerify = async (otpString: string) => {
-        if (!email) return toast.error('Missing email');
+    const handleVerify = async (otpString: string): Promise<void> => {
+        if (!email) {
+            toast.error('Missing email');
+            return;
+        }
         setLoading(true);
         try {
             await verifyOTP({ email, otp: otpString });
@@ -44,8 +47,11 @@ export default function SignupVerifyClient() {
         }
     };
 
-    const handleResend = async () => {
-        if (!email) return toast.error('Missing email');
+    const handleResend = async (): Promise<void> => {
+        if (!email) {
+            toast.error('Missing email');
+            return;
+        }
         try {
             const res = await requestOTP({ email });
             toast.success(res.message || `OTP resent to ${res.email || email}`);
