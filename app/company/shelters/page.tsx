@@ -29,7 +29,7 @@ interface ShelterWithOccupancy extends Shelter {
 }
 
 export default function CompanySheltersPage() {
-    const { user } = useAuth();
+    const { user, selectCompanyShelter } = useAuth();
     const { limits: planLimits, canAdd, reload: reloadPlanLimits } = useCompanyPlanLimits(user?.role === 'company');
 
     const [shelters, setShelters] = useState<ShelterWithOccupancy[]>([]);
@@ -137,9 +137,11 @@ export default function CompanySheltersPage() {
 
     // ── Filtered list ──────────────────────────────────────────────────────
     const filtered = shelters.filter((s) =>
-        !searchQuery ||
+        !s.isDeleted &&
+        s.status !== 'deleted' &&
+        (!searchQuery ||
         s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (s.city || '').toLowerCase().includes(searchQuery.toLowerCase())
+        (s.city || '').toLowerCase().includes(searchQuery.toLowerCase()))
     );
 
     // ── Modal helpers ──────────────────────────────────────────────────────
@@ -386,7 +388,11 @@ export default function CompanySheltersPage() {
             const res = await deleteShelter(shelter._id);
             if (res.error) { toast.error(res.error); return; }
             toast.success('Facility deleted');
-            fetchShelters();
+            if (user?.shelterId === shelter._id) {
+                selectCompanyShelter(null);
+            }
+            setShelters((prev) => prev.filter((s) => s._id !== shelter._id));
+            await Promise.all([fetchShelters(), reloadPlanLimits()]);
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Failed to delete facility');
         } finally {
