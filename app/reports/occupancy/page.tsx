@@ -121,19 +121,23 @@ const OccupancyReport = () => {
         }).catch(() => {});
     }, [isAdmin]);
 
-    // Set selectedShelterId from user context for non-admin roles (shelter, staff, company)
+    // Set selectedShelterId from user context for non-admin roles (shelter, staff)
     useEffect(() => {
-        if (!isAdmin && user?.shelterId) {
+        if (!isAdmin && user?.role !== 'company' && user?.shelterId) {
             setSelectedShelterId(user.shelterId);
         }
-    }, [isAdmin, user?.shelterId]);
+    }, [isAdmin, user?.role, user?.shelterId]);
 
     useEffect(() => { fetchOccupancyData(); }, [selectedPeriod, selectedShelterId]);
 
     const fetchOccupancyData = async () => {
         setIsLoading(true);
         try {
-            const shelterId = isAdmin ? (selectedShelterId || undefined) : (selectedShelterId || user?.shelterId);
+            const shelterId = isAdmin
+                ? (selectedShelterId || undefined)
+                : (user?.role === 'company'
+                    ? (selectedShelterId || undefined)
+                    : (selectedShelterId || user?.shelterId));
             const response = await getOccupancyReport(selectedPeriod, shelterId);
             if (response.error) toast.error(response.error);
             else if (response.data) setData(response.data);

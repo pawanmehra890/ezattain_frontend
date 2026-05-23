@@ -102,8 +102,8 @@ export default function MachinesPage() {
             }
             await fetchShelters();
 
-            // For shelter/staff/company users, set their shelter ID
-            if ((user?.role === 'shelter' || user?.role === 'staff' || user?.role === 'company') && user?.shelterId) {
+            // For shelter/staff users, set their shelter ID by default
+            if ((user?.role === 'shelter' || user?.role === 'staff') && user?.shelterId) {
                 setSelectedShelterId(user.shelterId);
             }
         };
@@ -130,7 +130,7 @@ export default function MachinesPage() {
         setIsLoading(true);
         try {
             const shelterIdToUse = selectedShelterId || (
-                (user?.role === 'shelter' || user?.role === 'staff' || user?.role === 'company') && user?.shelterId
+                (user?.role === 'shelter' || user?.role === 'staff') && user?.shelterId
                     ? user.shelterId
                     : undefined
             );

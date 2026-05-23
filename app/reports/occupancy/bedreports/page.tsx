@@ -40,19 +40,21 @@ const BedsReport = () => {
         fetchShelters();
     }, [isAdmin]);
 
-    // Set selectedShelter from user context for non-admin roles (shelter, staff, company)
+    // Set selectedShelter from user context for non-admin roles (shelter, staff)
     useEffect(() => {
-        if (!isAdmin && user?.shelterId) {
+        if (!isAdmin && user?.role !== 'company' && user?.shelterId) {
             setSelectedShelter(user.shelterId);
         }
-    }, [isAdmin, user?.shelterId]);
+    }, [isAdmin, user?.role, user?.shelterId]);
 
     const fetchCompleteData = async () => {
         setIsLoading(true);
         try {
             const shelterId = isAdmin
                 ? (selectedShelter === 'all' ? undefined : selectedShelter)
-                : (selectedShelter !== 'all' ? selectedShelter : user?.shelterId);
+                : (user?.role === 'company'
+                    ? (selectedShelter === 'all' ? undefined : selectedShelter)
+                    : (selectedShelter !== 'all' ? selectedShelter : user?.shelterId));
             const response = await getCompleteRoomsData(shelterId);
             if (response.error) {
                 toast.error(response.error);

@@ -83,7 +83,7 @@ export default function AnnouncementsPage() {
   // Once user loads, set selectedShelterId and mark as ready
   useEffect(() => {
     if (!user) return; // auth context not loaded yet
-    if (!isAdmin && (isShelter || isStaff || isCompany) && user.shelterId) {
+    if (!isAdmin && (isShelter || isStaff) && user.shelterId) {
       setSelectedShelterId(user.shelterId);
     }
     setShelterIdReady(true);
@@ -129,6 +129,7 @@ export default function AnnouncementsPage() {
       const userIsAdmin = user?.role === 'admin';
       const getShelterIdForUser = (): string | undefined => {
         if (userIsAdmin) return selectedShelterId || undefined;
+        if (user?.role === 'company') return selectedShelterId || undefined;
         const sid = user?.shelterId;
         if (typeof sid === 'string') return sid;
         if (sid && typeof sid === 'object' && (sid as { _id?: string })._id) return (sid as { _id: string })._id;
@@ -753,8 +754,8 @@ export default function AnnouncementsPage() {
               onClick={() => {
                 setStartDate('');
                 setEndDate('');
-                // Admin clears facility filter; non-admin users keep their own shelterId
-                setSelectedShelterId(isAdmin ? '' : (user?.shelterId ?? ''));
+                // Admin/company clear facility filter; shelter/staff keep their own shelterId
+                setSelectedShelterId(isAdmin || isCompany ? '' : (user?.shelterId ?? ''));
                 setPagination(prev => ({ ...prev, page: 1 }));
               }}
               className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"

@@ -166,10 +166,10 @@ export default function ClockListPage() {
                                 setShelters(sheltersData);
                             }
                         }
-                    } else if (user?.role === 'company' && user?.shelterId) {
-                        // Company user: show all their managed shelters, auto-select current one
+                    } else if (user?.role === 'company') {
+                        // Company user: show all their managed shelters, do NOT auto-select any
                         setShelters(sheltersData);
-                        setSelectedShelterId(user.shelterId);
+                        setSelectedShelterId('');
                     } else {
                         // Admin or other roles see all shelters
                         setShelters(sheltersData);
@@ -303,17 +303,12 @@ export default function ClockListPage() {
 
     // Fetch records on mount
     useEffect(() => {
-        // Company users: skip initial fetch — records will load once their shelter is auto-selected
-        if (user?.role === 'company') {
-            isInitialMount.current = false;
-            return;
-        }
         fetchRecords();
         isInitialMount.current = false;
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // Re-fetch when company user's selected shelter changes (initial auto-select or dropdown switch)
+    // Re-fetch when company user's selected shelter changes (only when a facility is explicitly selected)
     useEffect(() => {
         if (user?.role === 'company' && selectedShelterId) {
             setCurrentPage(1);

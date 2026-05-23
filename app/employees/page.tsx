@@ -43,6 +43,7 @@ export default function EmployeesPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isExportingPDF, setIsExportingPDF] = useState(false);
   const [shelters, setShelters] = useState<Shelter[]>([]);
+  // For company users, do not select a shelter by default
   const [selectedShelterId, setSelectedShelterId] = useState<string>('');
   const [shelterHasCredentials, setShelterHasCredentials] = useState<boolean>(true);
   const [selectedDepartmentId, setSelectedDepartmentId] = useState<string>('');
@@ -185,12 +186,8 @@ export default function EmployeesPage() {
       // Fetch roles for assign-role modal (shelter and admin)
       await fetchRoles();
       // Fetch employees once after all initialization is complete (active tab by default)
-      // For company role, always scope to the selected shelter from context
-      const initShelterId = user?.role === 'company' ? (user?.shelterId || undefined) : undefined;
-      if (user?.role === 'company' && user?.shelterId) {
-        setSelectedShelterId(user.shelterId);
-      }
-      await fetchEmployees({ shelterId: initShelterId, isDeleted: false });
+      // For company role, do NOT scope to shelter by default
+      await fetchEmployees({ isDeleted: false });
       setIsInitializing(false);
     };
     initializeData();
@@ -220,7 +217,7 @@ export default function EmployeesPage() {
   useEffect(() => {
     if (isInitializing) return;
     fetchEmployees({
-      shelterId: selectedShelterId || undefined,
+      shelterId: selectedShelterId ? selectedShelterId : undefined,
       departmentId: selectedDepartmentId ? Number(selectedDepartmentId) : undefined,
       isDeleted: activeTab === 'deleted',
       page: 1,
@@ -232,10 +229,9 @@ export default function EmployeesPage() {
   // Re-fetch when company user switches shelter from the header dropdown
   useEffect(() => {
     if (!isCompany || isInitializing) return;
-    const newShelterId = user?.shelterId || '';
-    setSelectedShelterId(newShelterId);
+    // For company, only fetch by selectedShelterId if set
     fetchEmployees({
-      shelterId: newShelterId || undefined,
+      shelterId: selectedShelterId ? selectedShelterId : undefined,
       departmentId: selectedDepartmentId ? Number(selectedDepartmentId) : undefined,
       isDeleted: activeTab === 'deleted',
       page: 1,

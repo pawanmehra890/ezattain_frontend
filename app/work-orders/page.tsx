@@ -185,8 +185,9 @@ export default function WorkOrdersPage() {
             fetchShelters();
         }
 
-        // For non-admin users with a shelterId, set it as default
-        if (!isAdmin && (user?.role === 'company' || isShelter || Staff) && user?.shelterId) {
+        // For company users, do NOT auto-select a shelter
+        // For shelter/staff, you may want to keep auto-select, but for company, leave blank
+        if (!isAdmin && (isShelter || Staff) && user?.shelterId) {
             setSelectedShelterId(user.shelterId);
         }
     }, [isAdmin, isShelter, Staff, user?.role, user?.shelterId]);
@@ -375,8 +376,6 @@ export default function WorkOrdersPage() {
             };
             if (selectedShelterId) {
                 params.shelterId = selectedShelterId;
-            } else if (!isAdmin && (isShelter || Staff || user?.role === 'company') && user?.shelterId) {
-                params.shelterId = user.shelterId;
             }
             if (startDate) params.startDate = startDate;
             if (endDate) params.endDate = endDate;

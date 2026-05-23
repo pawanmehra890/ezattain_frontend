@@ -420,9 +420,9 @@ export default function SyncPage() {
 
               {state.message && state.status !== 'idle' && state.status !== 'running' && (
                 <p className={`text-xs rounded-lg px-3 py-2 leading-relaxed ${isModRL ? 'bg-orange-50 text-orange-700 dark:bg-orange-900/20 dark:text-orange-300' :
-                    isConflict ? 'bg-yellow-50 text-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-300' :
-                      state.status === 'error' ? 'bg-red-50 text-red-600 dark:bg-red-900/20 dark:text-red-400' :
-                        'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400'
+                  isConflict ? 'bg-yellow-50 text-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-300' :
+                    state.status === 'error' ? 'bg-red-50 text-red-600 dark:bg-red-900/20 dark:text-red-400' :
+                      'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400'
                   }`}>
                   {isModRL ? '⏱ Rate limited — wait for the countdown, then retry.' : state.message}
                   {state.duration !== undefined && state.status === 'success' && (
