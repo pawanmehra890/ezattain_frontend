@@ -4,6 +4,7 @@ import "./globals.css";
 import { AuthProvider } from "@/contexts/AuthContext";
 import AttendanceSyncProvider from "@/components/AttendanceSyncProvider";
 import InactivityHandler from "@/components/InactivityHandler";
+import CompanyPlanGuard from "@/components/CompanyPlanGuard";
 import { Toaster } from "react-hot-toast";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
 
@@ -39,7 +40,9 @@ export default function RootLayout({
         <AuthProvider>
           <AttendanceSyncProvider />
           <InactivityHandler />
-          {children}
+          <CompanyPlanGuard>
+            {children}
+          </CompanyPlanGuard>
           <Toaster
             position="top-center"
             toastOptions={{

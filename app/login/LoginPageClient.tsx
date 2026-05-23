@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
-import { routes } from '@/lib/routes';
+import { routes, companyNeedsPlanSelection } from '@/lib/routes';
 import { requestLoginOTP, verifyLoginOTP } from '@/lib/api/auth';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
 import OTPVerifyScreen from '@/components/OTPVerifyScreen';
@@ -36,7 +36,7 @@ export default function LoginPage() {
 
     useEffect(() => {
         if (!isLoading && isAuthenticated) {
-            if (user?.role === 'company' && user.hasPlan === false) {
+            if (companyNeedsPlanSelection(user)) {
                 router.replace(routes.companySelectPlan);
             } else {
                 router.replace(routes.dashboard);
@@ -46,7 +46,7 @@ export default function LoginPage() {
 
     // Fetch shelters after company credentials are verified, before completing login
     const fetchAndHandleShelters = async (token: string, apiUser: any) => {
-        if (apiUser?.role === 'company' && apiUser?.hasPlan === false) {
+        if (companyNeedsPlanSelection(apiUser)) {
             const ok = await loginDirect(token, apiUser);
             if (ok) router.replace(routes.companySelectPlan);
             return;

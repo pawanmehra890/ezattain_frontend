@@ -1,33 +1,10 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { routes } from '@/lib/routes';
-
-const checkLocalStorageAuth = (): boolean => {
-    if (typeof window !== 'undefined') {
-        try {
-            const authStatus = localStorage.getItem('isAuthenticated');
-            const token = localStorage.getItem('access_token');
-            return authStatus === 'true' && token !== null;
-        } catch (error) {
-            console.error('Error accessing localStorage:', error);
-            return false;
-        }
-    }
-    return false;
-};
-
-const getStoredUser = () => {
-    if (typeof window === 'undefined') return null;
-    try {
-        const raw = localStorage.getItem('user');
-        return raw ? JSON.parse(raw) : null;
-    } catch {
-        return null;
-    }
-};
+import { routes, companyNeedsPlanSelection } from '@/lib/routes';
+import { checkLocalStorageAuth, getStoredUser } from '@/lib/auth/session';
 
 export default function ProtectedRoute({
     children,
@@ -39,15 +16,12 @@ export default function ProtectedRoute({
     const { isAuthenticated, isLoading, user } = useAuth();
     const router = useRouter();
     const pathname = usePathname();
-    const hasRedirected = useRef(false);
 
     useEffect(() => {
         if (isLoading) return;
-        if (hasRedirected.current) return;
 
         const isAuth = isAuthenticated || checkLocalStorageAuth();
         if (!isAuth) {
-            hasRedirected.current = true;
             router.replace(routes.login);
             return;
         }
@@ -55,11 +29,9 @@ export default function ProtectedRoute({
         const activeUser = user ?? getStoredUser();
         if (
             !skipCompanyPlanCheck &&
-            activeUser?.role === 'company' &&
-            activeUser?.hasPlan === false &&
+            companyNeedsPlanSelection(activeUser) &&
             pathname !== routes.companySelectPlan
         ) {
-            hasRedirected.current = true;
             router.replace(routes.companySelectPlan);
         }
     }, [isAuthenticated, isLoading, router, user, pathname, skipCompanyPlanCheck]);
@@ -77,13 +49,12 @@ export default function ProtectedRoute({
 
     const isAuth = isAuthenticated || checkLocalStorageAuth();
     const activeUser = user ?? getStoredUser();
-    const needsPlan =
+    const blockedByPlan =
         !skipCompanyPlanCheck &&
-        activeUser?.role === 'company' &&
-        activeUser?.hasPlan === false &&
+        companyNeedsPlanSelection(activeUser) &&
         pathname !== routes.companySelectPlan;
 
-    if (!isAuth || needsPlan) {
+    if (!isAuth || blockedByPlan) {
         return (
             <div className="min-h-screen flex items-center justify-center">
                 <div className="text-center">

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { routes } from '@/lib/routes';
+import { routes, companyNeedsPlanSelection } from '@/lib/routes';
 
 export default function LoginAuthGuard({ children }: { children: React.ReactNode }) {
     const { isAuthenticated, isLoading, user } = useAuth();
@@ -15,7 +15,7 @@ export default function LoginAuthGuard({ children }: { children: React.ReactNode
 
         if (isAuthenticated) {
             hasRedirected.current = true;
-            if (user?.role === 'company' && user.hasPlan === false) {
+            if (companyNeedsPlanSelection(user)) {
                 router.replace(routes.companySelectPlan);
             } else {
                 router.replace(routes.dashboard);

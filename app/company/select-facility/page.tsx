@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { routes } from '@/lib/routes';
+import { routes, companyNeedsPlanSelection } from '@/lib/routes';
 
 /**
  * This page is kept as a fallback redirect.
@@ -17,6 +17,7 @@ export default function SelectFacilityPage() {
     useEffect(() => {
         if (isLoading) return;
         if (!user) { router.replace(routes.login); return; }
+        if (companyNeedsPlanSelection(user)) { router.replace(routes.companySelectPlan); return; }
         if (user.role !== 'company') { router.replace(routes.dashboard); return; }
         // Company user with shelter already selected → go to dashboard
         if (user.shelterId) { router.replace(routes.dashboard); return; }

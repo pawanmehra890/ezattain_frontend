@@ -52,6 +52,13 @@ export const routes = {
     companySelectPlan: '/company/select-plan',
 } as const;
 
+type PlanGateUser = { role?: string; hasPlan?: boolean } | null | undefined;
+
+/** Company users must pick a plan before accessing the app. */
+export function companyNeedsPlanSelection(user: PlanGateUser): boolean {
+    return user?.role === 'company' && user.hasPlan !== true;
+}
+
 // Navigation menu structure
 export interface NavItem {
     label: string;
