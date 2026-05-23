@@ -208,54 +208,54 @@ export function getPermissions(user: AuthUser | null): Permissions {
 
   return {
     // Employees
-    canAddEmployee:              role === 'shelter',
-    canViewEmployees:            role === 'admin' || role === 'shelter' || role === 'staff',
-    canUpdateEmployeePassword:   role === 'admin',
-    canUpdateEmployee:           role === 'shelter',
-    canDeleteEmployee:           role === 'admin' || role === 'shelter',
+    canAddEmployee:              role === 'shelter' || role === 'company',
+    canViewEmployees:            role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
+    canUpdateEmployeePassword:   role === 'admin' || role === 'company',
+    canUpdateEmployee:           role === 'shelter' || role === 'company',
+    canDeleteEmployee:           role === 'admin' || role === 'shelter' || role === 'company',
 
     // Clients
-    canAddClient:                role === 'staff' || role === 'shelter',
-    canUploadClientExcel:        role === 'staff',
-    canViewClients:              role === 'admin' || role === 'shelter' || role === 'staff',
-    canEditClient:               role === 'shelter' || role === 'staff',
-    canDeleteClient:             role === 'shelter',
+    canAddClient:                role === 'staff' || role === 'shelter' || role === 'company',
+    canUploadClientExcel:        role === 'staff' || role === 'company',
+    canViewClients:              role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
+    canEditClient:               role === 'shelter' || role === 'staff' || role === 'company',
+    canDeleteClient:             role === 'shelter' || role === 'company',
 
     // Facilities
-    canManageShelters:           role === 'admin',
-    canAddFacility:              role === 'admin',
-    canEditFacility:             role === 'admin',
-    canDeleteFacility:           role === 'admin',
+    canManageShelters:           role === 'admin' || role === 'company',
+    canAddFacility:              role === 'admin' || role === 'company',
+    canEditFacility:             role === 'admin' || role === 'company',
+    canDeleteFacility:           role === 'admin' || role === 'company',
 
     // Devices
     canAddDevice:                role === 'shelter' || role === 'company',
     canViewDevices:              role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
     canManageDevices:            role === 'shelter' || role === 'company',
-    canUpdateDevice:             role === 'admin',
+    canUpdateDevice:             role === 'admin' || role === 'company',
     canDeleteDevice:             role === 'shelter' || role === 'company',
-    canAdminDeleteDevice:        role === 'admin',
+    canAdminDeleteDevice:        role === 'admin' || role === 'company',
 
     // Departments
     canViewDepartments:          role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
-    canManageDepartments:        role === 'admin' || role === 'shelter',
-    canAddDepartment:            role === 'admin',
-    canEditDepartment:           role === 'admin',
-    canDeleteDepartment:         role === 'admin',
+    canManageDepartments:        role === 'admin' || role === 'shelter' || role === 'company',
+    canAddDepartment:            role === 'admin' || role === 'company',
+    canEditDepartment:           role === 'admin' || role === 'company',
+    canDeleteDepartment:         role === 'admin' || role === 'company',
 
     // Check-in/out
-    canCheckInOut:               role === 'staff' || role === 'shelter',
+    canCheckInOut:               role === 'staff' || role === 'shelter' || role === 'company',
     canViewClockList:            role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
 
     // Rooms & Beds
-    canAddRoom:                  role === 'shelter' || role === 'staff',
-    canViewRooms:                role === 'admin' || role === 'shelter' || role === 'staff',
-    canManageRooms:              role === 'shelter' || role === 'staff',
-    canEditRoom:                 role === 'shelter' || role === 'staff',
-    canDeleteRoom:               role === 'shelter' || role === 'staff',
+    canAddRoom:                  role === 'shelter' || role === 'staff' || role === 'company',
+    canViewRooms:                role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
+    canManageRooms:              role === 'shelter' || role === 'staff' || role === 'company',
+    canEditRoom:                 role === 'shelter' || role === 'staff' || role === 'company',
+    canDeleteRoom:               role === 'shelter' || role === 'staff' || role === 'company',
 
     // Attendance
     canViewAttendance:           role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
-    canManualPunch:              role === 'shelter' || role === 'staff',
+    canManualPunch:              role === 'shelter' || role === 'staff' || role === 'company',
 
     // Work Orders
     canViewWorkOrders:           role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
@@ -276,10 +276,10 @@ export function getPermissions(user: AuthUser | null): Permissions {
     canDeleteRole:               role === 'admin' || role === 'shelter' || role === 'company',
 
     // Team Members
-    canViewTeamMembers:          role === 'admin' || role === 'shelter',
+    canViewTeamMembers:          role === 'admin' || role === 'shelter' || role === 'company',
 
     // Logos
-    canManageLogos:              role === 'admin' || role === 'shelter',
+    canManageLogos:              role === 'admin' || role === 'shelter' || role === 'company',
 
     // Reports
     canViewOccupancyReport:      role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
