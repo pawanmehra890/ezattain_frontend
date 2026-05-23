@@ -21,6 +21,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Building2, MapPin, Phone, Mail, Pencil, Trash2, Plus, KeyRound, Lock } from 'lucide-react';
 import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
 import { updateShelterCredentials } from '@/lib/api/shelters';
+import { useCompanyPlanLimits } from '@/lib/hooks/useCompanyPlanLimits';
 
 interface ShelterWithOccupancy extends Shelter {
     totalBeds?: number;
@@ -29,6 +30,7 @@ interface ShelterWithOccupancy extends Shelter {
 
 export default function CompanySheltersPage() {
     const { user } = useAuth();
+    const { limits: planLimits, canAdd, reload: reloadPlanLimits } = useCompanyPlanLimits(user?.role === 'company');
 
     const [shelters, setShelters] = useState<ShelterWithOccupancy[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -142,6 +144,15 @@ export default function CompanySheltersPage() {
 
     // ── Modal helpers ──────────────────────────────────────────────────────
     const openAddModal = () => {
+        if (!canAdd('facilities')) {
+            const max = planLimits?.limits.facilities;
+            toast.error(
+                max != null
+                    ? `Your ${planLimits?.planName || 'current'} plan allows up to ${max} facilities. Upgrade your plan to add more.`
+                    : 'You cannot add more facilities on your current plan.',
+            );
+            return;
+        }
         setEditingShelter(null);
         setFormData({ name: '', code: '', address: '', city: '', state: '', country: '', phone: '', dhsid: '', email: '', capacity: '', zipCode: '', billingEmail: '', organisationId: '', isActive: true });
         setGeoStates([]);
@@ -310,6 +321,7 @@ export default function CompanySheltersPage() {
             toast.success(editingShelter ? 'Facility updated!' : 'Facility created!');
             closeModal();
             fetchShelters();
+            reloadPlanLimits();
         } finally {
             setIsSubmitting(false);
         }
@@ -389,11 +401,24 @@ export default function CompanySheltersPage() {
             <div className="mb-6 flex items-center justify-between">
                 <div>
                     <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-1">My Facilities</h1>
-                    <p className="text-gray-500 dark:text-gray-400 text-sm">Manage your facilities</p>
+                    <p className="text-gray-500 dark:text-gray-400 text-sm">
+                        Manage your facilities
+                        {planLimits?.limits.facilities != null && (
+                            <span className="ml-2">
+                                ({planLimits.usage.facilities}/{planLimits.limits.facilities} used)
+                            </span>
+                        )}
+                    </p>
                 </div>
                 <button
                     onClick={openAddModal}
-                    className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
+                    disabled={!canAdd('facilities')}
+                    title={
+                        !canAdd('facilities') && planLimits?.limits.facilities != null
+                            ? `Plan limit reached (${planLimits.usage.facilities}/${planLimits.limits.facilities})`
+                            : undefined
+                    }
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                     <Plus className="w-4 h-4" />
                     Add Facility
