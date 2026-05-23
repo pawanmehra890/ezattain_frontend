@@ -166,7 +166,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     shelterName: apiUser.shelterName,
                     dhsid: (apiUser as any).dhsid,
                     customRole: apiUser.customRole,
-                    ...(apiUser.role === 'company' && { companyId: (apiUser as any).userId }),
+                    ...(apiUser.role === 'company' && {
+                        companyId: (apiUser as any).userId,
+                        hasPlan: apiUser.hasPlan ?? false,
+                    }),
                 };
 
                 setIsAuthenticated(true);
@@ -300,7 +303,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 shelterName: apiUser.shelterName,
                 dhsid: (apiUser as any).dhsid,
                 customRole: (apiUser as any).customRole,
-                ...(apiUser.role === 'company' && { companyId: (apiUser as any).userId }),
+                ...(apiUser.role === 'company' && {
+                    companyId: (apiUser as any).userId,
+                    hasPlan: apiUser.hasPlan ?? false,
+                }),
             };
 
             setIsAuthenticated(true);
@@ -412,7 +418,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             shelterName: apiUser.shelterName,
             dhsid: apiUser.dhsid,
             customRole: apiUser.customRole,
-            ...(apiUser.role === 'company' && { companyId: apiUser.userId }),
+            ...(apiUser.role === 'company' && {
+                companyId: apiUser.userId,
+                hasPlan: apiUser.hasPlan ?? false,
+            }),
         };
 
         setIsAuthenticated(true);

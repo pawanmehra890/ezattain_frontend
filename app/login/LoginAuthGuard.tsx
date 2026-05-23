@@ -6,7 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { routes } from '@/lib/routes';
 
 export default function LoginAuthGuard({ children }: { children: React.ReactNode }) {
-    const { isAuthenticated, isLoading } = useAuth();
+    const { isAuthenticated, isLoading, user } = useAuth();
     const router = useRouter();
     const hasRedirected = useRef(false);
 
@@ -15,9 +15,13 @@ export default function LoginAuthGuard({ children }: { children: React.ReactNode
 
         if (isAuthenticated) {
             hasRedirected.current = true;
-            router.replace(routes.dashboard);
+            if (user?.role === 'company' && user.hasPlan === false) {
+                router.replace(routes.companySelectPlan);
+            } else {
+                router.replace(routes.dashboard);
+            }
         }
-    }, [isAuthenticated, isLoading, router]);
+    }, [isAuthenticated, isLoading, router, user]);
 
     return <>{children}</>;
 }

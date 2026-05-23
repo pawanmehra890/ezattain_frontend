@@ -36,12 +36,22 @@ export default function LoginPage() {
 
     useEffect(() => {
         if (!isLoading && isAuthenticated) {
-            router.replace(routes.dashboard);
+            if (user?.role === 'company' && user.hasPlan === false) {
+                router.replace(routes.companySelectPlan);
+            } else {
+                router.replace(routes.dashboard);
+            }
         }
-    }, [isAuthenticated, isLoading, router]);
+    }, [isAuthenticated, isLoading, router, user]);
 
     // Fetch shelters after company credentials are verified, before completing login
     const fetchAndHandleShelters = async (token: string, apiUser: any) => {
+        if (apiUser?.role === 'company' && apiUser?.hasPlan === false) {
+            const ok = await loginDirect(token, apiUser);
+            if (ok) router.replace(routes.companySelectPlan);
+            return;
+        }
+
         setIsFetchingShelters(true);
         try {
             // Temporarily store token so axiosInstance can use it for the shelters call

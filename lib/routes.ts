@@ -49,6 +49,7 @@ export const routes = {
     logs: '/logs',
     companyShelters: '/company/shelters',
     companySelectFacility: '/company/select-facility',
+    companySelectPlan: '/company/select-plan',
 } as const;
 
 // Navigation menu structure
@@ -207,6 +208,12 @@ export const navigationItems: NavItem[] = [
         label: 'My Facilities',
         path: routes.companyShelters,
         icon: 'building',
+        roles: ['company'],
+    },
+    {
+        label: 'Subscription Plan',
+        path: routes.companySelectPlan,
+        icon: 'credit-card',
         roles: ['company'],
     },
     {
