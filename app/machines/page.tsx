@@ -367,6 +367,7 @@ export default function MachinesPage() {
 
 
     const handleCheckStatus = async (series: string) => {
+        console.log('handleCheckStatus called for series:', series);
         // Set loading state for this device
         setDeviceStatuses(prev => ({
             ...prev,
@@ -375,6 +376,7 @@ export default function MachinesPage() {
 
         try {
             const response = await getDeviceStatus(series);
+            console.log('getDeviceStatus response for', series, response);
             if (response.error) {
                 toast.error(response.error);
                 setDeviceStatuses(prev => ({
@@ -386,6 +388,7 @@ export default function MachinesPage() {
 
             if (response.data?.data?.data) {
                 const statusData = response.data.data.data;
+                console.log('statusData', statusData);
                 setDeviceStatuses(prev => ({
                     ...prev,
                     [series]: {
@@ -397,6 +400,7 @@ export default function MachinesPage() {
                 }));
             }
         } catch (err) {
+            console.error('handleCheckStatus error', err);
             toast.error(err instanceof Error ? err.message : 'Failed to check device status');
             setDeviceStatuses(prev => ({
                 ...prev,
@@ -440,7 +444,9 @@ export default function MachinesPage() {
         try {
             if (user?.role === 'admin') {
                 // Admin can directly delete
+                console.log('handleDeleteConfirm: admin deleting', deviceToDelete.series);
                 const response = await deleteDevice(deviceToDelete.series);
+                console.log('deleteDevice response', response);
                 if (response.error) {
                     toast.error(response.error);
                 } else {
@@ -451,6 +457,7 @@ export default function MachinesPage() {
             } else if (permissions.canDeleteDevice) {
                 // Shelter/company sends delete request to admin
                 const response = await requestDeviceDeletion(deviceToDelete.series);
+                console.log('requestDeviceDeletion response', response);
                 if (response.error) {
                     toast.error(response.error);
                 } else {
@@ -459,6 +466,7 @@ export default function MachinesPage() {
                 }
             }
         } catch (err) {
+            console.error('handleDeleteConfirm error', err);
             toast.error(err instanceof Error ? err.message : 'Failed to process delete request');
         } finally {
             setIsDeleting(false);
@@ -1466,3 +1474,4 @@ export default function MachinesPage() {
         </div>
     );
 }
+
