@@ -39,7 +39,6 @@ export default function DepartmentRequestsPage() {
         setError(null);
         try {
             const pendingRes = await getPendingFacilities();
-            console.log('pendingRes', pendingRes)
             if (pendingRes.error) {
                 setError(pendingRes.error);
                 setFacilities([]);
@@ -60,16 +59,14 @@ export default function DepartmentRequestsPage() {
     }, [fetchPendingFacilities]);
 
     // ── Open modal and load departments for a facility ────────────────────────
-    const handleViewDepartments = async (shelterId: string, name: string) => {
-        setSelectedFacility({ shelterId, name });
-        setIsModalOpen(true);
+    const loadPendingDepartments = async (shelterId: string) => {
         setDeptError(null);
-        setPendingDepts([]);
         setIsDeptLoading(true);
         try {
             const res = await getPendingDepartmentsByFacility(shelterId);
             if (res.error) {
                 setDeptError(res.error);
+                setPendingDepts([]);
                 toast.error(res.error);
             } else {
                 setPendingDepts(res.data?.data ?? []);
@@ -77,10 +74,18 @@ export default function DepartmentRequestsPage() {
         } catch (err) {
             const msg = err instanceof Error ? err.message : 'Failed to fetch departments';
             setDeptError(msg);
+            setPendingDepts([]);
             toast.error(msg);
         } finally {
             setIsDeptLoading(false);
         }
+    };
+
+    const handleViewDepartments = async (shelterId: string, name: string) => {
+        setSelectedFacility({ shelterId, name });
+        setIsModalOpen(true);
+        setPendingDepts([]);
+        await loadPendingDepartments(shelterId);
     };
 
     const closeModal = () => {
@@ -99,8 +104,10 @@ export default function DepartmentRequestsPage() {
             const result = await triggerSync('departments', { shelterId: selectedFacility.shelterId });
             if (result.status === 'success') {
                 toast.success(result.message || 'Departments synced successfully', { id: toastId });
-                // Reload the pending list so the count updates
                 await fetchPendingFacilities();
+                if (selectedFacility) {
+                    await loadPendingDepartments(selectedFacility.shelterId);
+                }
             } else {
                 toast.error(result.message || 'Sync failed', { id: toastId });
             }
@@ -138,7 +145,7 @@ export default function DepartmentRequestsPage() {
                     Department Requests
                 </h1>
                 <p className="text-gray-600 dark:text-gray-400">
-                    Facilities with pending (unsynced) department requests
+                    Facilities with company-submitted department requests awaiting sync (no device department ID yet)
                 </p>
             </div>
 
@@ -318,7 +325,7 @@ export default function DepartmentRequestsPage() {
                 isOpen={isModalOpen}
                 onClose={closeModal}
                 title={`Pending Departments — ${selectedFacility?.name ?? ''}`}
-                description="Departments submitted by the company user that are awaiting sync."
+                description="Company-submitted departments that have not received a device department ID yet."
                 maxWidth="2xl"
                 accent="purple"
                 footer={
