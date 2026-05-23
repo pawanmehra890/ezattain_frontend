@@ -2635,7 +2635,7 @@ levn@^0.4.1:
     prelude-ls "^1.2.1"
     type-check "~0.4.0"
 
-libphonenumber-js@^1.10.25, libphonenumber-js@^1.12.37:
+libphonenumber-js@^1.12.37, libphonenumber-js@^1.13.3:
   version "1.13.3"
   resolved "https://registry.npmjs.org/libphonenumber-js/-/libphonenumber-js-1.13.3.tgz"
   integrity sha512-xMkdAMqcyG7iN2WZZmGIfWbYxW4orRkny+0/AXIbwL0xll2zkDX0Vzo/BXFa6+7mh2UvJl9MbcTtHk0YXkFtBA==
@@ -3065,7 +3065,7 @@ react-is@^16.13.1, "react-is@^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0":
   resolved "https://registry.npmjs.org/react-is/-/react-is-16.13.1.tgz"
   integrity sha512-24e6ynE2H+OKt4kqsOvNd8kBpV65zoxbA4BVsEOB3ARVWQki/DHzaUoC5KuON/BiccDaCCTZBuOcfZs70kR8bQ==
 
-react-phone-number-input@^3.2.28:
+react-phone-number-input@^3.4.16:
   version "3.4.16"
   resolved "https://registry.npmjs.org/react-phone-number-input/-/react-phone-number-input-3.4.16.tgz"
   integrity sha512-ix1+SIyGuLxnlAeW+XQNhwOmmDd4Zmr6Ng1eQl0E2XS8xIuue3gdZeBG4LGTMjTIFneOTO9pUPL+AEDhV6+r+A==

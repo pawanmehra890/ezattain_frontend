@@ -2,6 +2,7 @@ import axiosInstance from './interceptor';
 import { API_CONFIG, getApiUrl } from '@/lib/config';
 import type { AxiosError } from 'axios';
 import { extractApiErrorMessage } from './errorHandler';
+import type { LoginUser } from '@/types/auth';
 
 export interface RequestOTPRequest {
     email: string;
@@ -59,12 +60,8 @@ export interface RequestLoginOTPResponse {
 
 interface LoginOTPResponseData {
     access_token: string;
-    user: {
-        email: string;
-        role: string;
-        shelterCode?: string;
-        shelterId?: string;
-        shelterName?: string;
+    user: LoginUser & {
+        userId?: string;
         logo?: string;
         profileLogo?: string;
         profilePicture?: string;
