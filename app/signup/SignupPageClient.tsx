@@ -2,13 +2,16 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { registerCompanyRequest } from '@/lib/api/companyRegistrations';
+import { sendCompanyRegistrationOtp, registerCompanyRequest } from '@/lib/api/companyRegistrations';
 import { getCountries, getStatesByCountry, type Country, type State } from '@/lib/api/geo';
 import { routes } from '@/lib/routes';
 import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
 import 'react-phone-number-input/style.css';
+import OTPVerifyScreen from '@/components/OTPVerifyScreen';
 
 const requiredMark = <span className="text-red-500">*</span>;
+
+type Step = 'form' | 'otp';
 
 export default function SignupPageClient() {
     const [firstName, setFirstName] = useState('');
@@ -24,6 +27,7 @@ export default function SignupPageClient() {
     const [success, setSuccess] = useState('');
     const [loading, setLoading] = useState(false);
     const [submitted, setSubmitted] = useState(false);
+    const [step, setStep] = useState<Step>('form');
 
     const [geoCountries, setGeoCountries] = useState<Country[]>([]);
     const [geoStates, setGeoStates] = useState<State[]>([]);
@@ -63,7 +67,19 @@ export default function SignupPageClient() {
         return null;
     };
 
-    const handleSubmit = async (e: React.FormEvent) => {
+    const buildPayload = () => ({
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        email: email.trim(),
+        mobileNumber: phone!,
+        companyName: companyName.trim(),
+        companyAddress: companyAddress.trim(),
+        country: country.trim(),
+        state: state.trim(),
+        city: city.trim(),
+    });
+
+    const handleSendOtp = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
         setSuccess('');
@@ -76,24 +92,50 @@ export default function SignupPageClient() {
 
         setLoading(true);
         try {
-            const response = await registerCompanyRequest({
-                firstName: firstName.trim(),
-                lastName: lastName.trim(),
-                email: email.trim(),
-                mobileNumber: phone!,
-                companyName: companyName.trim(),
-                companyAddress: companyAddress.trim(),
-                country: country.trim(),
-                state: state.trim(),
-                city: city.trim(),
-            });
+            const response = await sendCompanyRegistrationOtp(buildPayload());
+            setSuccess(response.message || 'OTP sent to your mobile number.');
+            setStep('otp');
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to send OTP. Please try again.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleVerifyOtp = async (otpString: string) => {
+        setError('');
+        setSuccess('');
+        setLoading(true);
+        try {
+            const response = await registerCompanyRequest({ ...buildPayload(), otp: otpString });
             setSuccess(response.message);
             setSubmitted(true);
+            setStep('form');
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Registration failed. Please try again.');
         } finally {
             setLoading(false);
         }
+    };
+
+    const handleResendOtp = async () => {
+        setError('');
+        setSuccess('');
+        setLoading(true);
+        try {
+            const response = await sendCompanyRegistrationOtp(buildPayload());
+            setSuccess(response.message || 'OTP resent to your mobile number.');
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to resend OTP.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleBackToForm = () => {
+        setStep('form');
+        setError('');
+        setSuccess('');
     };
 
     const inputClass =
@@ -114,16 +156,30 @@ export default function SignupPageClient() {
                 <div className="absolute inset-0 bg-linear-to-br from-primary/80 via-primary/70 to-chart-4/80" />
 
                 <div className="relative z-10 w-full max-w-2xl shadow-2xl border-0 bg-card/95 backdrop-blur-md rounded-lg animate-fade-in-scale my-6">
-                    <div className="text-center pb-2 pt-8 px-8">
+                    <div className="text-center pb-2 pt-8 px-8 relative">
+                        {step === 'otp' && (
+                            <button
+                                type="button"
+                                onClick={handleBackToForm}
+                                className="absolute left-6 top-6 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                aria-label="Back to registration form"
+                            >
+                                <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                                </svg>
+                            </button>
+                        )}
                         <div className="mx-auto mb-4 flex justify-center">
                             <img src="/logo.png" alt="Ezattain Logo" className="w-[200px]" />
                         </div>
                         <p className="text-xs text-muted-foreground mb-2">Easy Attendance and Time Management</p>
                         <h1 className="text-2xl font-bold bg-linear-to-r from-primary to-chart-4 bg-clip-text text-transparent">
-                            Register Your Company
+                            {step === 'otp' ? 'Verify Mobile OTP' : 'Register Your Company'}
                         </h1>
                         <p className="text-muted-foreground mt-2 text-sm">
-                            Submit your details. An admin will review and approve your request.
+                            {step === 'otp'
+                                ? `Enter the 6-digit code sent to ${phone || 'your mobile number'}.`
+                                : 'Submit your details. An admin will review and approve your request.'}
                         </p>
                     </div>
 
@@ -148,8 +204,21 @@ export default function SignupPageClient() {
                                     Back to Login
                                 </Link>
                             </div>
+                        ) : step === 'otp' ? (
+                            <OTPVerifyScreen
+                                email={email}
+                                destinationLabel={phone}
+                                onSubmit={handleVerifyOtp}
+                                onResend={handleResendOtp}
+                                onBack={handleBackToForm}
+                                loading={loading}
+                                error={error}
+                                success={success}
+                                submitLabel="Verify & Submit"
+                                inputIdPrefix="signup-otp"
+                            />
                         ) : (
-                            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                            <form onSubmit={handleSendOtp} className="space-y-4" noValidate>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div>
                                         <label htmlFor="firstName" className="text-sm font-medium">
@@ -292,7 +361,7 @@ export default function SignupPageClient() {
                                     disabled={loading}
                                     className="w-full h-11 bg-linear-to-r from-primary to-chart-4 hover:from-primary/90 hover:to-chart-4/90 text-primary-foreground font-semibold rounded-md shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed mt-2"
                                 >
-                                    {loading ? 'Submitting...' : 'Submit Registration'}
+                                    {loading ? 'Sending OTP...' : 'Continue'}
                                 </button>
 
                                 <p className="text-center text-sm text-muted-foreground pt-1">

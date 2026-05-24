@@ -34,6 +34,10 @@ export interface CompanyRegisterPayload {
     city: string;
 }
 
+export interface CompanyRegisterVerifyPayload extends CompanyRegisterPayload {
+    otp: string;
+}
+
 export interface CompanyActivationDetails {
     firstName: string;
     lastName: string;
@@ -72,7 +76,21 @@ function extractActivationDetails(payload: any): CompanyActivationDetails {
     return details as CompanyActivationDetails;
 }
 
-export async function registerCompanyRequest(data: CompanyRegisterPayload): Promise<{ message: string }> {
+export async function sendCompanyRegistrationOtp(data: CompanyRegisterPayload): Promise<{ message: string; mobileNumber?: string }> {
+    try {
+        const response = await axiosInstance.post<ApiWrapper<{ message: string; mobileNumber?: string }>>(
+            getApiUrl('/auth/company-register/send-otp'),
+            data,
+            { skipAuth: true },
+        );
+        const body = unwrap<{ message: string; mobileNumber?: string }>(response.data);
+        return { message: body.message || response.data.message || 'OTP sent to your mobile number.' };
+    } catch (error) {
+        throw new Error(extractApiErrorMessage(error, 'Failed to send OTP'));
+    }
+}
+
+export async function registerCompanyRequest(data: CompanyRegisterVerifyPayload): Promise<{ message: string }> {
     try {
         const response = await axiosInstance.post<ApiWrapper<{ message: string }>>(
             getApiUrl('/auth/company-register'),
