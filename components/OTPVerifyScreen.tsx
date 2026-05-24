@@ -6,6 +6,8 @@ import { routes } from '@/lib/routes';
 
 export interface OTPVerifyScreenProps {
     email: string;
+    /** Override display text e.g. masked phone for SMS OTP */
+    destinationLabel?: string;
     onSubmit: (otpString: string) => void | Promise<void>;
     onResend: () => void | Promise<void>;
     onBack?: () => void;
