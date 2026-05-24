@@ -28,7 +28,6 @@ export interface CheckInRequest {
   roomNumber: string;
   bedNumber: string;
   enrollId: number;
-  shelterId?: string;
   attendanceTime?: string;     // ISO 8601 UTC string
   tzOffsetMinutes?: number;    // browser's UTC offset in minutes (e.g. +330 for IST, -300 for EST)
   shelterId?: string;
@@ -38,7 +37,6 @@ export interface CheckOutRequest {
   roomNumber: string;
   bedNumber: string;
   enrollId: number;
-  shelterId?: string;
   attendanceTime?: string;
   tzOffsetMinutes?: number;
   shelterId?: string;
