@@ -47,11 +47,21 @@ export interface RequestLoginOTPRequest {
     email: string;
     password: string;
 }
+
+export interface CompanyLoginRequest {
+    loginMethod: 'email' | 'mobile';
+    email?: string;
+    mobileNumber?: string;
+    password: string;
+}
 export interface RequestLoginOTPResponse {
     message?: string;
     email?: string;
     emailSent?: boolean;
     role?: string;
+    channel?: 'email' | 'sms';
+    mobileNumber?: string;
+    expiresIn?: string;
     // When MFA is disabled, backend returns token directly
     mfaEnabled?: boolean;
     access_token?: string;
@@ -127,6 +137,25 @@ export async function resetPassword(data: ResetPasswordRequest): Promise<ResetPa
         throw new Error(response.data.message || 'Failed to reset password');
     } catch (error) {
         const errorMessage = extractApiErrorMessage(error, 'Failed to reset password');
+        throw new Error(errorMessage);
+    }
+}
+
+export async function requestCompanyLoginOTP(data: CompanyLoginRequest): Promise<RequestLoginOTPResponse> {
+    try {
+        const response = await axiosInstance.post<ApiResponseWrapper<RequestLoginOTPResponse>>(
+            getApiUrl('/auth/company/login'),
+            data,
+            { skipAuth: true },
+        );
+
+        if (response.data.statusCode === 200 && response.data.data) {
+            return response.data.data;
+        }
+
+        throw new Error(response.data.message || 'Failed to send OTP');
+    } catch (error) {
+        const errorMessage = extractApiErrorMessage(error, 'Failed to send OTP');
         throw new Error(errorMessage);
     }
 }

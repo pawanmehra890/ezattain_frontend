@@ -32,8 +32,9 @@ const axiosInstance: AxiosInstance = axios.create({
  */
 axiosInstance.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    // Skip auth if explicitly set
+    // Skip auth if explicitly set (public endpoints e.g. signup, activation)
     if (config.skipAuth) {
+      delete config.headers.Authorization;
       return config;
     }
 
