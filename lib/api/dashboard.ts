@@ -110,8 +110,42 @@ export interface EmployeeDashboardResponse {
   summary: EmployeeDashboardSummary;
 }
 
+export interface CompanyDashboardSummary {
+  shelters: {
+    total: number;
+    active: number;
+    inactive: number;
+  };
+  employees: EmployeeSummary;
+  clients: ClientSummary;
+  devices: DeviceSummary;
+  rooms: RoomSummary;
+  attendance: AttendanceSummary;
+  checkIns: CheckInSummary;
+  workOrders: WorkOrderSummary;
+}
+
+export interface CompanyDashboardResponse {
+  role: 'company';
+  companyId: string;
+  summary: CompanyDashboardSummary;
+  breakdown?: {
+    byShelter: Array<{
+      shelterId: string;
+      name: string;
+      code: string;
+      isActive: boolean;
+      employees: number;
+      clients: number;
+      devices: number;
+      rooms: number;
+      attendance: number;
+    }>;
+  };
+}
+
 // Union type for all dashboard responses
-export type DashboardResponse = AdminDashboardResponse | ShelterDashboardResponse | EmployeeDashboardResponse;
+export type DashboardResponse = AdminDashboardResponse | ShelterDashboardResponse | EmployeeDashboardResponse | CompanyDashboardResponse;
 
 export interface ApiResponse<T> {
   data?: T;

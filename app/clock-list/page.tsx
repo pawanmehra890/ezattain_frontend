@@ -705,7 +705,7 @@ export default function ClockListPage() {
     const fetchPunchBeds = async (roomNumber: string) => {
         setIsLoadingPunchBeds(true);
         try {
-            const response = await getRoomBeds(roomNumber, selectedPunchShelterId || undefined);
+            const response = await getRoomBeds(roomNumber);
             if (response.error) {
                 toast.error(response.error);
                 setPunchBeds([]);

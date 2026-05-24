@@ -30,6 +30,7 @@ import {
     History,
     LogOut,
 } from 'lucide-react';
+import CompanyPortal from '@/components/dashboard/CompanyPortal';
 
 
 export default function DashboardPage() {
@@ -371,6 +372,10 @@ export default function DashboardPage() {
 
         return null;
     };
+
+    if (user?.role === 'company') {
+        return <CompanyPortal />;
+    }
 
     return (
         <div className="space-y-6">
