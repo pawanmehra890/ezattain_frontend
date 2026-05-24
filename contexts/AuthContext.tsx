@@ -8,6 +8,7 @@ import { getShelterLogo } from '@/lib/api/logos';
 import { getShelterProfile, getEmployeeProfile } from '@/lib/api/profile';
 import { verifyLoginOTP } from '@/lib/api/auth';
 import type { LoginRequest, LoginResponse, AuthUser } from '@/types/auth';
+import { beginFacilitySwitch, getFacilitySwitchState, subscribeFacilitySwitch } from '@/lib/facilitySwitch';
 
 interface AuthContextType {
     isAuthenticated: boolean;
@@ -20,6 +21,7 @@ interface AuthContextType {
     logout: () => void;
     updateUser: (patch: Partial<AuthUser>) => void;
     selectCompanyShelter: (shelter: { id: string; name: string; code?: string } | null) => void;
+    isFacilitySwitching: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -45,6 +47,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const [user, setUser] = useState<AuthUser | null>(null);
     const [accessToken, setAccessToken] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [isFacilitySwitching, setIsFacilitySwitching] = useState(false);
+
+    useEffect(() => {
+        return subscribeFacilitySwitch(() => {
+            setIsFacilitySwitching(getFacilitySwitchState().isActive);
+        });
+    }, []);
 
     // Check for existing session on mount
     useEffect(() => {
@@ -540,11 +549,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     /** Company-only: set the active shelter so all pages scope data to it */
     const selectCompanyShelter = (shelter: { id: string; name: string; code?: string } | null) => {
+        let shouldBeginSwitch = false;
+
         setUser((prev) => {
             if (!prev) return prev;
+            const nextShelterId = shelter?.id ?? undefined;
+            shouldBeginSwitch = prev.role === 'company' && prev.shelterId !== nextShelterId;
+
             const updated: AuthUser = {
                 ...prev,
-                shelterId: shelter?.id ?? undefined,
+                shelterId: nextShelterId,
                 shelterName: shelter?.name ?? undefined,
                 shelterCode: shelter?.code ?? undefined,
             };
@@ -560,6 +574,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             }
             return updated;
         });
+
+        if (shouldBeginSwitch) {
+            beginFacilitySwitch();
+        }
     };
 
     const contextValue: AuthContextType = {
@@ -573,6 +591,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         logout,
         updateUser,
         selectCompanyShelter,
+        isFacilitySwitching,
     };
 
     return (

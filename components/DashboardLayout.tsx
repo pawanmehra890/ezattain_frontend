@@ -11,7 +11,7 @@ import { ThemeToggle } from './ThemeToggle';
 import { Building2, ChevronDown, Check } from 'lucide-react';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-    const { user, selectCompanyShelter } = useAuth();
+    const { user, selectCompanyShelter, isFacilitySwitching } = useAuth();
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [userLogo, setUserLogo] = useState<string | null>(null);
     const [isLoadingLogo, setIsLoadingLogo] = useState(false);
@@ -203,8 +203,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 </header>
 
                 {/* Page content */}
-                <main className="p-4 lg:p-6">
-                    {children}
+                <main className="relative p-4 lg:p-6 min-h-[calc(100vh-4.5rem)]">
+                    {isCompany && isFacilitySwitching && (
+                        <div className="absolute inset-0 z-20 flex items-center justify-center bg-background/75 backdrop-blur-[2px]">
+                            <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-card px-8 py-6 shadow-lg">
+                                <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary" />
+                                <p className="text-sm font-medium text-foreground">Loading facility data...</p>
+                            </div>
+                        </div>
+                    )}
+                    <div
+                        key={user?.shelterId ?? 'all-facilities'}
+                        className={isCompany && isFacilitySwitching ? 'pointer-events-none select-none opacity-60' : undefined}
+                    >
+                        {children}
+                    </div>
                 </main>
             </div>
         </div>

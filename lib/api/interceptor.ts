@@ -1,5 +1,6 @@
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { API_BASE_URL } from '../config';
+import { trackFacilitySwitchRequest } from '../facilitySwitch';
 
 /**
  * Get access token from localStorage
@@ -32,7 +33,11 @@ const axiosInstance: AxiosInstance = axios.create({
  */
 axiosInstance.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    // Skip auth if explicitly set (public endpoints e.g. signup, activation)
+    const releaseFacilitySwitch = trackFacilitySwitchRequest();
+    if (releaseFacilitySwitch) {
+      (config as InternalAxiosRequestConfig & { __facilitySwitchRelease?: () => void }).__facilitySwitchRelease =
+        releaseFacilitySwitch;
+    }
     if (config.skipAuth) {
       delete config.headers.Authorization;
       return config;
@@ -59,11 +64,19 @@ axiosInstance.interceptors.request.use(
 /**
  * Response interceptor - handles errors and token expiration
  */
+function releaseFacilitySwitchTracker(config?: InternalAxiosRequestConfig) {
+  const release = (config as InternalAxiosRequestConfig & { __facilitySwitchRelease?: () => void })
+    ?.__facilitySwitchRelease;
+  release?.();
+}
+
 axiosInstance.interceptors.response.use(
   (response) => {
+    releaseFacilitySwitchTracker(response.config);
     return response;
   },
   (error: AxiosError) => {
+    releaseFacilitySwitchTracker(error.config);
     // Handle 401 Unauthorized - token might be expired
     if (error.response?.status === 401) {
       const config = error.config as (InternalAxiosRequestConfig & { skipAuth?: boolean }) | undefined;
