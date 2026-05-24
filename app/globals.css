@@ -223,6 +223,7 @@ body {
 /* Table header styling */
 table thead th {
   white-space: nowrap;
+  text-transform: capitalize !important;
   text-overflow: ellipsis;
   overflow: hidden;
   color: #fff !important;
