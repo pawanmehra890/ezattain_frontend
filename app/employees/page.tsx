@@ -453,8 +453,12 @@ export default function EmployeesPage() {
     }
   };
 
-  const handleOpenUpdateModal = (employee: Employee) => {
+  const handleOpenUpdateModal = async (employee: Employee) => {
     setSelectedEmployee(employee);
+    const employeeShelterId = typeof employee.shelterId === 'object' && employee.shelterId !== null
+      ? (employee.shelterId as any)._id || ''
+      : (employee.shelterId || '');
+
     setUpdateFormData({
       fullName: employee.fullName,
       email: employee.email,
@@ -470,6 +474,11 @@ export default function EmployeesPage() {
     const firstName = names[0] || '';
     const lastName = names.slice(1).join(' ') || '';
     setUpdateName({ first: firstName, last: lastName });
+
+    if (employeeShelterId) {
+      await fetchDepartments(employeeShelterId);
+    }
+
     setIsUpdateModalOpen(true);
   };
 
@@ -1139,13 +1148,13 @@ export default function EmployeesPage() {
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
                       <div className="flex items-center gap-2">
-                        {permissions.canUpdateEmployee && !noDepartments && (
+                        {user?.role === 'admin' && !noDepartments && (
                           <button
                             onClick={() => handleOpenUpdateModal(employee)}
-                            className="text-yellow-600 dark:text-yellow-400 hover:text-yellow-800 dark:hover:text-yellow-600"
-                            title="Update Employee"
+                            className="inline-flex items-center gap-1 px-2 py-1 text-sm font-medium text-yellow-600 dark:text-yellow-400 hover:text-yellow-800 dark:hover:text-yellow-600 border border-yellow-200 dark:border-yellow-700 rounded-md"
+                            title="Edit Employee"
                           >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
@@ -1153,10 +1162,11 @@ export default function EmployeesPage() {
                                 d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
                               />
                             </svg>
+                            <span>Edit</span>
                           </button>
                         )}
 
-                        {permissions.canDeleteEmployee && (user?.role === 'company' || user?.role === 'staff') && !employee.isDeleted && employee.status !== 'deleted' && (
+                        {user?.role === 'admin' && !employee.isDeleted && employee.status !== 'deleted' && (
                           <button
                             onClick={() => handleDeleteEmployee(employee)}
                             className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600"
