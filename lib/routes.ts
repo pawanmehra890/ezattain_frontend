@@ -239,7 +239,7 @@ export const navigationItems: NavItem[] = [
     },
     {
         label: 'Employees',
-        labelByRole: { admin: 'Facility Employees' },
+        labelByRole: { admin: 'Company Employees' },
         path: routes.employees,
         icon: 'users',
         roles: ['admin', 'shelter', 'company', 'team_member'],

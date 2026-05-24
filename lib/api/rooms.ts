@@ -646,15 +646,21 @@ export async function getAllBeds(shelterId?: string): Promise<ApiResponse<BedsRe
 
 /**
  * Get unassigned clients (clients without bed assignments)
+ * Optionally filter by shelterId
  */
-export async function getUnassignedClients(): Promise<ApiResponse<ExtendedClient[]>> {
+export async function getUnassignedClients(shelterId?: string): Promise<ApiResponse<ExtendedClient[]>> {
   try {
+    let endpoint = API_CONFIG.ENDPOINTS.ROOMS.UNASSIGNED_CLIENTS;
+    if (shelterId) {
+      endpoint += `?shelterId=${encodeURIComponent(shelterId)}`;
+    }
+
     const response = await axiosInstance.get<{
       statusCode: number;
       message: string;
       error?: string;
       data?: ExtendedClient[];
-    }>(API_CONFIG.ENDPOINTS.ROOMS.UNASSIGNED_CLIENTS);
+    }>(endpoint);
 
     // Handle success response
     if (response.data.statusCode === 200 || response.data.statusCode === 201) {

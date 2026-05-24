@@ -218,10 +218,10 @@ export default function ClientsPage() {
     endTime: '10:00',
   });
   const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([]);
-  const [shelters, setShelters] = useState<Array<{ _id: string; name: string; customerId?: number }>>([]);
+  const [shelters, setShelters] = useState<ShelterApi[]>([]);
   const [formData, setFormData] = useState({
     enrollId: '',
-    enrollIdManual: '', // Manual 3 digits part (for shelter users)
+    enrollIdManual: '', // Manual 3 digits part (for shelter users and facilities with codes)
     staffNumber: '',
     firstName: '',
     lastName: '',
@@ -353,9 +353,8 @@ export default function ClientsPage() {
       console.log('Shelters API response:', response);
       if (response.data && response.data.data) {
         const sheltersData: ShelterApi[] = Array.isArray(response.data.data) ? response.data.data as ShelterApi[] : [response.data.data as ShelterApi];
-        const mappedShelters = sheltersData.map((s: any) => ({ _id: s._id, name: s.name, customerId: s.customerId }));
-        console.log('Mapped shelters:', mappedShelters);
-        setShelters(mappedShelters);
+        console.log('Fetched shelters:', sheltersData);
+        setShelters(sheltersData);
       }
     } catch (err) {
       console.error('Failed to fetch facilities:', err);
@@ -514,6 +513,28 @@ export default function ClientsPage() {
 
   // Sorting is now server-side via sortBy/sortOrder params
   const filteredClients = clients;
+  const selectedFacility = shelters.find((s) => s._id === formData.shelterId);
+  const facilityCode =
+    selectedFacility?.code?.toString() ||
+    ((user?.role === 'shelter' || user?.role === 'staff') ? user?.shelterCode?.toString() : '');
+
+  const stripFacilityPrefix = (value: string, code?: string) => {
+    const prefix = code || '';
+    if (!prefix) return value;
+    return value.startsWith(prefix) ? value.slice(prefix.length) : value;
+  };
+
+  const displayedStaffNumber = facilityCode && !formData.enrollId
+    ? stripFacilityPrefix(formData.staffNumber, facilityCode)
+    : formData.staffNumber;
+
+  const normalizeStaffNumber = (value: string, code?: string) => {
+    const digits = value.replace(/\D/g, '');
+    const prefix = code || '';
+    if (!prefix) return digits;
+    if (digits.startsWith(prefix)) return digits;
+    return prefix + digits;
+  };
 
   const handleOpenModal = (client?: Client) => {
     if (!client && user?.role === 'shelter' && !shelterHasCredentials) {
@@ -599,15 +620,19 @@ export default function ClientsPage() {
       if (shelterId) fetchDepartments(shelterId);
     } else {
       setEditingClient(null);
-      // For shelter/staff users, auto-select their shelter
+      // For shelter/staff users, auto-select their shelter; company users keep the selected facility if there is one
       let shelterId = '';
+      let staffNumber = '';
       if (user?.role === 'shelter' || user?.role === 'staff') {
         shelterId = user?.shelterId || '';
+      } else if (user?.role === 'company' && selectedShelterId) {
+        shelterId = selectedShelterId;
+        staffNumber = shelters.find((s) => s._id === selectedShelterId)?.code?.toString() || '';
       }
       setFormData({
         enrollId: '',
         enrollIdManual: '',
-        staffNumber: '',
+        staffNumber,
         firstName: '',
         lastName: '',
         name: '',
@@ -785,15 +810,19 @@ export default function ClientsPage() {
     setIsModalOpen(false);
     setEditingClient(null);
     setEnrollIdStatus(null);
-    // For shelter/staff users, auto-select their shelter
+    // For shelter/staff users, auto-select their shelter; company users keep the selected facility if there is one
     let shelterId = '';
+    let staffNumber = '';
     if (user?.role === 'shelter' || user?.role === 'staff') {
       shelterId = user?.shelterId || '';
+    } else if (user?.role === 'company' && selectedShelterId) {
+      shelterId = selectedShelterId;
+      staffNumber = shelters.find((s) => s._id === selectedShelterId)?.code?.toString() || '';
     }
     setFormData({
       enrollId: '',
       enrollIdManual: '',
-      staffNumber: '',
+      staffNumber,
       firstName: '',
       lastName: '',
       name: '',
@@ -891,10 +920,11 @@ export default function ClientsPage() {
       // Add new client
       // Convert sex (0/1) to gender string ("male"/"female")
       const genderValue = formData.sex === '0' ? 'male' : formData.sex === '1' ? 'female' : undefined;
+      const finalStaffNumber = normalizeStaffNumber(formData.staffNumber, facilityCode);
 
       const employeeData: AddEmployeeRequest = {
         enrollId: parseInt(finalEnrollId),
-        staffNumber: formData.staffNumber,
+        staffNumber: finalStaffNumber,
         name: fullName, // Use concatenated name
         departmentId: parseInt(formData.departmentId),
         punchPwd: formData.punchPwd, // Required field
@@ -1659,10 +1689,16 @@ export default function ClientsPage() {
                 value={formData.shelterId || ''}
                 onChange={(e) => {
                   const val = e.target.value;
-                  console.log('Facility changed:', val);
-                  console.log('Available shelters:', shelters);
-                  setFormData({ ...formData, shelterId: val, departmentId: '' });
-                  console.log('Calling fetchDepartments with:', val || undefined);
+                  const selectedShelter = shelters.find((s) => s._id === val);
+                  const oldFacilityCode = facilityCode;
+                  const suffix = stripFacilityPrefix(formData.staffNumber, oldFacilityCode);
+                  const staffNumber = normalizeStaffNumber(suffix, selectedShelter?.code?.toString());
+                  setFormData({
+                    ...formData,
+                    shelterId: val,
+                    departmentId: '',
+                    staffNumber,
+                  });
                   fetchDepartments(val || undefined);
                 }}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
@@ -1722,12 +1758,18 @@ export default function ClientsPage() {
                   Enroll ID <span className="text-red-500">*</span>
                 </label>
                 <input
-                  type="number" required
+                  type="text" required
+                  inputMode="numeric"
+                  pattern="\d*"
+                  maxLength={5}
                   value={formData.enrollId}
                   onChange={(e) => {
-                    const v = e.target.value;
+                    const v = e.target.value.replace(/\D/g, '').slice(0, 5);
                     setEnrollIdStatus(null);
-                    setFormData({ ...formData, enrollId: v, staffNumber: editingClient ? formData.staffNumber : v });
+                    const nextStaffNumber = editingClient
+                      ? formData.staffNumber
+                      : normalizeStaffNumber(v, facilityCode);
+                    setFormData({ ...formData, enrollId: v, staffNumber: nextStaffNumber });
                     setFieldError('enrollId', v);
                   }}
                   onBlur={() => { if (!editingClient && formData.enrollId) handleEnrollIdBlur(formData.enrollId); }}
@@ -1745,15 +1787,35 @@ export default function ClientsPage() {
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Client Number <span className="text-red-500">*</span>
               </label>
-              <input
-                type="text" required
-                value={formData.staffNumber}
-                onChange={(e) => setFormData({ ...formData, staffNumber: e.target.value })}
-                placeholder="Client ID"
-                disabled={!!formData.enrollId} readOnly={!!formData.enrollId}
-                className={`w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg ${formData.enrollId ? 'bg-gray-100 dark:bg-gray-700 text-gray-500 cursor-not-allowed' : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white'} focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition`}
-              />
-              {formData.enrollId && <p className="mt-1 text-xs text-gray-400">Auto-filled from Enroll ID</p>}
+              <div className="flex items-center gap-2 ">
+                {/* {facilityCode ? (
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                    <input
+                      type="text" required
+                      value={facilityCode} disabled readOnly maxLength={3}
+
+                      className={`w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg ${formData.enrollId ? 'bg-gray-100 dark:bg-gray-700 text-gray-500 cursor-not-allowed' : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white'} focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition`}
+                    />
+                  </div>
+                ) : null} */}
+                <input
+                  type="text" required
+                  value={displayedStaffNumber}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    const newStaffNumber = facilityCode && !formData.enrollId
+                      ? normalizeStaffNumber(value, facilityCode)
+                      : normalizeStaffNumber(value, facilityCode);
+                    setFormData({ ...formData, staffNumber: newStaffNumber });
+                  }}
+                  placeholder={facilityCode && !formData.enrollId ? `e.g. ${facilityCode}33` : 'Client ID'}
+                  disabled={!!formData.enrollId} readOnly={!!formData.enrollId}
+                  className={`w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg ${formData.enrollId ? 'bg-gray-100 dark:bg-gray-700 text-gray-500 cursor-not-allowed' : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white'} focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition`}
+                />
+                {/* {formData.enrollId && <p className="mt-1 text-xs text-gray-400">Auto-filled from Enroll ID</p>} */}
+              </div>
+              {!formData.enrollId && formData.shelterId && <p className="mt-1 text-xs text-gray-400">Facility code will prefix the client number</p>}
+
             </div>
 
             {/* CARES ID */}
@@ -1898,7 +1960,16 @@ export default function ClientsPage() {
                   value={formData.shelterId}
                   onChange={(e) => {
                     const val = e.target.value;
-                    setFormData({ ...formData, shelterId: val, departmentId: '' });
+                    const selectedShelter = shelters.find((s) => s._id === val);
+                    const oldFacilityCode = facilityCode;
+                    const suffix = stripFacilityPrefix(formData.staffNumber, oldFacilityCode);
+                    const staffNumber = normalizeStaffNumber(suffix, selectedShelter?.code?.toString());
+                    setFormData({
+                      ...formData,
+                      shelterId: val,
+                      departmentId: '',
+                      staffNumber,
+                    });
                     fetchDepartments(val || undefined);
                   }}
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"

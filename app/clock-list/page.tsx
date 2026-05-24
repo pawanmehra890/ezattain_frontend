@@ -68,6 +68,7 @@ export default function ClockListPage() {
     // State for Add Manual Punch Modal
     const [isAddPunchModalOpen, setIsAddPunchModalOpen] = useState(false);
     const [actionType, setActionType] = useState<'check-in' | 'check-out'>('check-in');
+    const [selectedPunchShelterId, setSelectedPunchShelterId] = useState<string>('');
     const [punchRooms, setPunchRooms] = useState<Room[]>([]);
     const [selectedPunchRoom, setSelectedPunchRoom] = useState<string>('');
     const [selectedPunchBed, setSelectedPunchBed] = useState<string>('');
@@ -619,8 +620,8 @@ export default function ClockListPage() {
     };
 
     // Fetch rooms for punch modal
-    const fetchPunchRooms = async () => {
-        if (!user?.shelterId) {
+    const fetchPunchRooms = async (shelterId: string) => {
+        if (!shelterId) {
             setPunchRooms([]);
             setIsLoadingPunchRooms(false);
             return;
@@ -628,7 +629,7 @@ export default function ClockListPage() {
 
         setIsLoadingPunchRooms(true);
         try {
-            const response = await getAllBeds(user.shelterId);
+            const response = await getAllBeds(shelterId);
             if (response.error) {
                 console.error('Failed to fetch rooms:', response.error);
                 setPunchRooms([]);
@@ -662,7 +663,18 @@ export default function ClockListPage() {
     // Open Add Manual Punch Modal
     const handleOpenAddPunchModal = () => {
         setIsAddPunchModalOpen(true);
-        fetchPunchRooms();
+        let initialShelterId = '';
+        if ((user?.role === 'shelter' || user?.role === 'staff' || user?.role === 'company') && user?.shelterId) {
+            initialShelterId = user.shelterId;
+        } else if (selectedShelterId) {
+            initialShelterId = selectedShelterId;
+        }
+        setSelectedPunchShelterId(initialShelterId);
+        if (initialShelterId) {
+            fetchPunchRooms(initialShelterId);
+        } else {
+            setPunchRooms([]);
+        }
         // Default date/time to "now" in the user's profile timezone, not browser OS time
         const now = new Date();
         const tzParts = new Intl.DateTimeFormat('en-US', {
@@ -680,6 +692,7 @@ export default function ClockListPage() {
     const handleCloseAddPunchModal = () => {
         setIsAddPunchModalOpen(false);
         setActionType('check-in');
+        setSelectedPunchShelterId('');
         setSelectedPunchRoom('');
         setSelectedPunchBed('');
         setPunchBeds([]);
@@ -692,7 +705,7 @@ export default function ClockListPage() {
     const fetchPunchBeds = async (roomNumber: string) => {
         setIsLoadingPunchBeds(true);
         try {
-            const response = await getRoomBeds(roomNumber);
+            const response = await getRoomBeds(roomNumber, selectedPunchShelterId || undefined);
             if (response.error) {
                 toast.error(response.error);
                 setPunchBeds([]);
@@ -818,6 +831,7 @@ export default function ClockListPage() {
                     roomNumber: selectedPunchRoom,
                     bedNumber: selectedPunchBed,
                     enrollId: enrollId,
+                    shelterId: selectedPunchShelterId || undefined,
                     attendanceTime: attendanceDateTime,
                     tzOffsetMinutes,
                 })
@@ -825,6 +839,7 @@ export default function ClockListPage() {
                     roomNumber: selectedPunchRoom,
                     bedNumber: selectedPunchBed,
                     enrollId: enrollId,
+                    shelterId: selectedPunchShelterId || undefined,
                     attendanceTime: attendanceDateTime,
                     tzOffsetMinutes,
                 });
@@ -1204,7 +1219,7 @@ export default function ClockListPage() {
             <div className="mb-6">
                 <div className="flex flex-wrap items-end gap-3">
                     {/* Facility filter — admin only */}
-                    {(user?.role === 'admin' || user?.role === 'company') && (
+                    {(user?.role === 'admin') && (
                         <div className="flex-1 min-w-[140px]">
                             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 Facility
@@ -1510,6 +1525,35 @@ export default function ClockListPage() {
                     className="space-y-4"
                 >
                     {/* Action Type Selection */}
+                    {/* Facility Selection (for admin/company) */}
+                    {(user?.role === 'admin' || user?.role === 'company') && (
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                Facility <span className="text-red-500">*</span>
+                            </label>
+                            <select
+                                value={selectedPunchShelterId}
+                                onChange={(e) => {
+                                    const newShelterId = e.target.value;
+                                    setSelectedPunchShelterId(newShelterId);
+                                    setSelectedPunchRoom('');
+                                    setSelectedPunchBed('');
+                                    setPunchRoomSearch('');
+                                    setPunchBedSearch('');
+                                    setPunchBeds([]);
+                                    setPunchBedUserDetails(null);
+                                    fetchPunchRooms(newShelterId);
+                                }}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            >
+                                <option value="" disabled>Select a facility</option>
+                                {shelters.map((s) => (
+                                    <option key={s._id} value={s._id}>{s.name}</option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
+
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                             Action Type <span className="text-red-500">*</span>
@@ -1528,6 +1572,7 @@ export default function ClockListPage() {
                             <option value="check-out">Departure</option>
                         </select>
                     </div>
+
 
                     {/* Room and Bed Selection */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1554,8 +1599,8 @@ export default function ClockListPage() {
                                         setShowPunchRoomDropdown(true);
                                     }}
                                     onBlur={() => setTimeout(() => setShowPunchRoomDropdown(false), 200)}
-                                    placeholder="Search or select a room"
-                                    disabled={isLoadingPunchRooms}
+                                    placeholder={selectedPunchShelterId ? "Search or select a room" : "Select a facility first"}
+                                    disabled={isLoadingPunchRooms || !selectedPunchShelterId}
                                     className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50"
                                 />
                                 {showPunchRoomDropdown && (

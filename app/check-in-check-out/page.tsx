@@ -4,21 +4,27 @@ import { useState, useEffect } from 'react';
 import { useTimezone } from '@/hooks/useTimezone';
 import { toLocaleStringInTimezone } from '@/lib/utils/timezone';
 import toast from 'react-hot-toast';
+import { useAuth } from '@/contexts/AuthContext';
 import { getRooms, type Room } from '@/lib/api/rooms';
 import { getAllClients, type ExtendedClient } from '@/lib/api/clients';
+import { getShelters, type Shelter } from '@/lib/api/shelters';
 import { getRoomBeds, getBedUser, checkIn, checkOut, getCheckInOutHistory, type BedUser, type CheckInOutHistory } from '@/lib/api/checkInOut';
 
 export default function CheckInCheckOutPage() {
   const timezone = useTimezone();
   const [actionType, setActionType] = useState<'check-in' | 'check-out'>('check-in');
+  const { user } = useAuth();
   const [rooms, setRooms] = useState<Room[]>([]);
   const [clients, setClients] = useState<ExtendedClient[]>([]);
+  const [shelters, setShelters] = useState<Shelter[]>([]);
+  const [selectedShelterId, setSelectedShelterId] = useState<string>('');
   const [selectedRoom, setSelectedRoom] = useState<string>('');
   const [selectedBed, setSelectedBed] = useState<string>('');
   const [selectedUserId, setSelectedUserId] = useState<string>('');
   const [beds, setBeds] = useState<BedUser[]>([]);
   const [bedUserDetails, setBedUserDetails] = useState<BedUser | null>(null);
   const [history, setHistory] = useState<CheckInOutHistory[]>([]);
+  const [isLoadingShelters, setIsLoadingShelters] = useState(false);
   const [isLoadingRooms, setIsLoadingRooms] = useState(false);
   const [isLoadingBeds, setIsLoadingBeds] = useState(false);
   const [isLoadingBedUser, setIsLoadingBedUser] = useState(false);
@@ -26,17 +32,28 @@ export default function CheckInCheckOutPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
 
-  // Fetch rooms on mount
+  // Fetch rooms and shelters on mount
   useEffect(() => {
-    fetchRooms();
     fetchClients();
     fetchHistory();
   }, []);
 
+  useEffect(() => {
+    if (user?.role === 'shelter' || user?.role === 'staff') {
+      if (user.shelterId) {
+        setSelectedShelterId(user.shelterId);
+      }
+    } else if (user?.role === 'admin' || user?.role === 'company') {
+      fetchShelters();
+    }
+  }, [user?.role, user?.shelterId]);
+
+  const effectiveShelterId = selectedShelterId || user?.shelterId;
+
   // Fetch beds when room is selected
   useEffect(() => {
     if (selectedRoom) {
-      fetchBeds(selectedRoom);
+      fetchBeds(selectedRoom, effectiveShelterId);
       setSelectedBed('');
       setBedUserDetails(null);
     } else {
@@ -44,7 +61,24 @@ export default function CheckInCheckOutPage() {
       setSelectedBed('');
       setBedUserDetails(null);
     }
-  }, [selectedRoom]);
+  }, [selectedRoom, effectiveShelterId]);
+
+  // Refresh rooms when selected shelter changes
+  useEffect(() => {
+    if (effectiveShelterId) {
+      fetchRooms(effectiveShelterId);
+      setSelectedRoom('');
+      setSelectedBed('');
+      setBeds([]);
+      setBedUserDetails(null);
+    } else {
+      setRooms([]);
+      setSelectedRoom('');
+      setSelectedBed('');
+      setBeds([]);
+      setBedUserDetails(null);
+    }
+  }, [effectiveShelterId]);
 
   // Fetch bed user details when bed is selected
   useEffect(() => {
@@ -55,10 +89,31 @@ export default function CheckInCheckOutPage() {
     }
   }, [selectedRoom, selectedBed]);
 
-  const fetchRooms = async () => {
+  const fetchShelters = async () => {
+    setIsLoadingShelters(true);
+    try {
+      const response = await getShelters({ noPagination: true });
+      if (response.error) {
+        toast.error(response.error);
+      } else if (response.data?.data) {
+        const rawShelters = Array.isArray(response.data.data)
+          ? response.data.data
+          : Array.isArray((response.data.data as any).data)
+            ? (response.data.data as any).data
+            : [];
+        setShelters(rawShelters);
+      }
+    } catch (error) {
+      toast.error('Failed to fetch facilities');
+    } finally {
+      setIsLoadingShelters(false);
+    }
+  };
+
+  const fetchRooms = async (shelterId?: string) => {
     setIsLoadingRooms(true);
     try {
-      const response = await getRooms({ noPagination: true });
+      const response = await getRooms({ shelterId, noPagination: true });
       if (response.error) {
         toast.error(response.error);
       } else if (response.data) {
@@ -87,10 +142,10 @@ export default function CheckInCheckOutPage() {
     }
   };
 
-  const fetchBeds = async (roomNumber: string) => {
+  const fetchBeds = async (roomNumber: string, shelterId?: string) => {
     setIsLoadingBeds(true);
     try {
-      const response = await getRoomBeds(roomNumber);
+      const response = await getRoomBeds(roomNumber, shelterId);
       if (response.error) {
         toast.error(response.error);
         setBeds([]);
@@ -138,6 +193,30 @@ export default function CheckInCheckOutPage() {
     }
   };
 
+  const getProfileTzOffsetMinutes = (tz: string): number => {
+    try {
+      const now = new Date();
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: tz,
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit',
+        hour12: false,
+      }).formatToParts(now);
+      const g = (type: string) => parts.find((p) => p.type === type)?.value ?? '0';
+      const localMs = Date.UTC(
+        parseInt(g('year')),
+        parseInt(g('month')) - 1,
+        parseInt(g('day')),
+        parseInt(g('hour') === '24' ? '0' : g('hour')),
+        parseInt(g('minute')),
+        parseInt(g('second'))
+      );
+      return Math.round((localMs - now.getTime()) / 60000);
+    } catch {
+      return -new Date().getTimezoneOffset();
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -172,14 +251,17 @@ export default function CheckInCheckOutPage() {
 
       setIsSubmitting(true);
       try {
-        // Generate attendance time in ISO 8601 format
+        // Generate attendance time in ISO 8601 format for the user profile timezone.
         const attendanceTime = new Date().toISOString();
+        const tzOffsetMinutes = getProfileTzOffsetMinutes(timezone);
 
         const response = await checkIn({
           roomNumber: selectedRoom,
           bedNumber: selectedBed,
           enrollId: enrollId,
+          shelterId: effectiveShelterId,
           attendanceTime: attendanceTime,
+          tzOffsetMinutes,
         });
 
         if (response.error) {
@@ -217,14 +299,17 @@ export default function CheckInCheckOutPage() {
 
       setIsSubmitting(true);
       try {
-        // Generate attendance time in ISO 8601 format
+        // Generate attendance time in ISO 8601 format for the user profile timezone.
         const attendanceTime = new Date().toISOString();
+        const tzOffsetMinutes = getProfileTzOffsetMinutes(timezone);
 
         const response = await checkOut({
           roomNumber: selectedRoom,
           bedNumber: selectedBed,
           enrollId: enrollId,
+          shelterId: effectiveShelterId,
           attendanceTime: attendanceTime,
+          tzOffsetMinutes,
         });
 
         if (response.error) {
@@ -284,6 +369,34 @@ export default function CheckInCheckOutPage() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Room Selection */}
+          {(user?.role === 'admin' || user?.role === 'company') && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Facility <span className="text-red-500">*</span>
+              </label>
+              <select
+                value={selectedShelterId}
+                onChange={(e) => {
+                  setSelectedShelterId(e.target.value);
+                  setSelectedRoom('');
+                  setSelectedBed('');
+                  setBeds([]);
+                  setBedUserDetails(null);
+                }}
+                required
+                disabled={isLoadingShelters}
+                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50"
+              >
+                <option value="">Select a facility</option>
+                {shelters.map((shelter) => (
+                  <option key={shelter._id} value={shelter._id}>
+                    {shelter.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
               Room Number <span className="text-red-500">*</span>
