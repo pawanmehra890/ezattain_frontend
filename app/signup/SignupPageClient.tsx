@@ -1,33 +1,56 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { signupCompany, requestOTP, verifyOTP } from '@/lib/api/auth';
-import OTPVerifyScreen from '@/components/OTPVerifyScreen';
+import { sendCompanyRegistrationOtp, registerCompanyRequest } from '@/lib/api/companyRegistrations';
+import { getCountries, getStatesByCountry, type Country, type State } from '@/lib/api/geo';
 import { routes } from '@/lib/routes';
 import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
 import 'react-phone-number-input/style.css';
+import OTPVerifyScreen from '@/components/OTPVerifyScreen';
+
+const requiredMark = <span className="text-red-500">*</span>;
+
+type Step = 'form' | 'otp';
 
 export default function SignupPageClient() {
-    const router = useRouter();
-
     const [firstName, setFirstName] = useState('');
     const [lastName, setLastName] = useState('');
     const [email, setEmail] = useState('');
-    // phone input using react-phone-number-input (E.164 format)
     const [phone, setPhone] = useState<string | undefined>(undefined);
-    const [password, setPassword] = useState('');
-    const [confirmPassword, setConfirmPassword] = useState('');
-    const [showPassword, setShowPassword] = useState(false);
-    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+    const [companyName, setCompanyName] = useState('');
+    const [companyAddress, setCompanyAddress] = useState('');
+    const [country, setCountry] = useState('');
+    const [state, setState] = useState('');
+    const [city, setCity] = useState('');
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
     const [loading, setLoading] = useState(false);
-    const [signupStep, setSignupStep] = useState<'form' | 'verify'>('form');
-    const [otpLoading, setOtpLoading] = useState(false);
-    const [otpError, setOtpError] = useState('');
-    const [otpSuccess, setOtpSuccess] = useState('');
+    const [submitted, setSubmitted] = useState(false);
+    const [step, setStep] = useState<Step>('form');
+
+    const [geoCountries, setGeoCountries] = useState<Country[]>([]);
+    const [geoStates, setGeoStates] = useState<State[]>([]);
+    const [isLoadingGeoStates, setIsLoadingGeoStates] = useState(false);
+
+    useEffect(() => {
+        getCountries().then((res) => {
+            if (res.data) setGeoCountries(res.data);
+        });
+    }, []);
+
+    const handleCountryChange = (selectedName: string) => {
+        setCountry(selectedName);
+        setState('');
+        setGeoStates([]);
+        const matched = geoCountries.find((c) => c.name === selectedName);
+        if (!matched) return;
+        setIsLoadingGeoStates(true);
+        getStatesByCountry(matched.id).then((res) => {
+            if (res.data) setGeoStates(res.data);
+            setIsLoadingGeoStates(false);
+        });
+    };
 
     const validate = (): string | null => {
         if (!firstName.trim()) return 'First name is required.';
@@ -36,16 +59,27 @@ export default function SignupPageClient() {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'Please enter a valid email address.';
         if (!phone) return 'Mobile number is required.';
         if (!isValidPhoneNumber(phone)) return 'Please enter a valid mobile number.';
-        if (!password) return 'Password is required.';
-        if (password.length < 8) return 'Password must be at least 8 characters.';
-        if (!/[A-Z]/.test(password)) return 'Password must contain at least one uppercase letter.';
-        if (!/[0-9]/.test(password)) return 'Password must contain at least one number.';
-        if (!/[^A-Za-z0-9]/.test(password)) return 'Password must contain at least one special character.';
-        if (password !== confirmPassword) return 'Passwords do not match.';
+        if (!companyName.trim()) return 'Company name is required.';
+        if (!companyAddress.trim()) return 'Company address is required.';
+        if (!country.trim()) return 'Country is required.';
+        if (!state.trim()) return 'State is required.';
+        if (!city.trim()) return 'City is required.';
         return null;
     };
 
-    const handleSubmit = async (e: React.FormEvent) => {
+    const buildPayload = () => ({
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        email: email.trim(),
+        mobileNumber: phone!,
+        companyName: companyName.trim(),
+        companyAddress: companyAddress.trim(),
+        country: country.trim(),
+        state: state.trim(),
+        city: city.trim(),
+    });
+
+    const handleSendOtp = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
         setSuccess('');
@@ -58,57 +92,56 @@ export default function SignupPageClient() {
 
         setLoading(true);
         try {
-            const response = await signupCompany({
-                email: email.trim(),
-                password,
-                firstName: firstName.trim(),
-                lastName: lastName.trim(),
-                mobileNumber: phone!,
-            });
-
-            setSuccess(response.message || 'Account created successfully! Sending OTP...');
-            try {
-                await requestOTP({ email: email.trim() });
-            } catch (err) {
-                console.warn('Failed to request OTP after signup:', err);
-            }
-            // Show inline OTP verify screen
-            setSignupStep('verify');
+            const response = await sendCompanyRegistrationOtp(buildPayload());
+            setSuccess(response.message || 'OTP sent to your mobile number.');
+            setStep('otp');
         } catch (err) {
-            const message = err instanceof Error ? err.message : 'Signup failed. Please try again.';
-            setError(message);
+            setError(err instanceof Error ? err.message : 'Failed to send OTP. Please try again.');
         } finally {
             setLoading(false);
         }
     };
 
-    const handleVerifyOTP = async (otpString: string) => {
-        setOtpError('');
-        setOtpSuccess('');
-        setOtpLoading(true);
+    const handleVerifyOtp = async (otpString: string) => {
+        setError('');
+        setSuccess('');
+        setLoading(true);
         try {
-            await verifyOTP({ email: email.trim(), otp: otpString });
-            setOtpSuccess('OTP verified. Redirecting to login...');
-            setTimeout(() => router.push(routes.login), 800);
+            const response = await registerCompanyRequest({ ...buildPayload(), otp: otpString });
+            setSuccess(response.message);
+            setSubmitted(true);
+            setStep('form');
         } catch (err) {
-            const message = err instanceof Error ? err.message : 'Invalid OTP. Please try again.';
-            setOtpError(message);
+            setError(err instanceof Error ? err.message : 'Registration failed. Please try again.');
         } finally {
-            setOtpLoading(false);
+            setLoading(false);
         }
     };
 
-    const handleResendOTP = async () => {
-        setOtpError('');
-        setOtpSuccess('');
+    const handleResendOtp = async () => {
+        setError('');
+        setSuccess('');
+        setLoading(true);
         try {
-            const res = await requestOTP({ email: email.trim() });
-            setOtpSuccess(res.message || `OTP sent to ${res.email || email}`);
+            const response = await sendCompanyRegistrationOtp(buildPayload());
+            setSuccess(response.message || 'OTP resent to your mobile number.');
         } catch (err) {
-            const message = err instanceof Error ? err.message : 'Failed to resend OTP.';
-            setOtpError(message);
+            setError(err instanceof Error ? err.message : 'Failed to resend OTP.');
+        } finally {
+            setLoading(false);
         }
     };
+
+    const handleBackToForm = () => {
+        setStep('form');
+        setError('');
+        setSuccess('');
+    };
+
+    const inputClass =
+        'w-full px-3 py-2.5 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all';
+
+    const selectClass = inputClass;
 
     return (
         <div className="light">
@@ -120,350 +153,228 @@ export default function SignupPageClient() {
                     backgroundPosition: 'center',
                 }}
             >
-                {/* Gradient overlay */}
                 <div className="absolute inset-0 bg-linear-to-br from-primary/80 via-primary/70 to-chart-4/80" />
 
-                {/* Card */}
-                <div className="relative z-10 w-full max-w-lg shadow-2xl border-0 bg-card/95 backdrop-blur-md rounded-lg animate-fade-in-scale my-6">
-                    {/* Header */}
-                    <div className="text-center pb-2 pt-8 px-8">
+                <div className="relative z-10 w-full max-w-2xl shadow-2xl border-0 bg-card/95 backdrop-blur-md rounded-lg animate-fade-in-scale my-6">
+                    <div className="text-center pb-2 pt-8 px-8 relative">
+                        {step === 'otp' && (
+                            <button
+                                type="button"
+                                onClick={handleBackToForm}
+                                className="absolute left-6 top-6 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                aria-label="Back to registration form"
+                            >
+                                <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                                </svg>
+                            </button>
+                        )}
                         <div className="mx-auto mb-4 flex justify-center">
                             <img src="/logo.png" alt="Ezattain Logo" className="w-[200px]" />
                         </div>
-                        <div className="flex items-center justify-center gap-2 mb-2">
-                            <svg
-                                className="h-4 w-4 text-primary"
-                                fill="none"
-                                stroke="currentColor"
-                                viewBox="0 0 24 24"
-                                aria-hidden="true"
-                            >
-                                <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    strokeWidth={2}
-                                    d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
-                                />
-                            </svg>
-                            <span className="text-xs font-semibold tracking-widest uppercase text-primary">
-                                Company Portal
-                            </span>
-                        </div>
+                        <p className="text-xs text-muted-foreground mb-2">Easy Attendance and Time Management</p>
                         <h1 className="text-2xl font-bold bg-linear-to-r from-primary to-chart-4 bg-clip-text text-transparent">
-                            Create Your Account
+                            {step === 'otp' ? 'Verify Mobile OTP' : 'Register Your Company'}
                         </h1>
-                        <p className="text-muted-foreground mt-1 text-sm">
-                            Sign up to manage your organization with Ezattain
+                        <p className="text-muted-foreground mt-2 text-sm">
+                            {step === 'otp'
+                                ? `Enter the 6-digit code sent to ${phone || 'your mobile number'}.`
+                                : 'Submit your details. An admin will review and approve your request.'}
                         </p>
                     </div>
 
-                    {/* Form */}
-                    <div className="pt-4 px-8 pb-8">
+                    <div className="pt-2 px-8 pb-8">
                         {error && (
-                            <div className="mb-4 p-3 bg-destructive/10 border border-destructive/50 rounded-md text-destructive text-sm animate-slide-in-bottom">
+                            <div className="mb-4 p-3 bg-destructive/10 border border-destructive/50 rounded-md text-destructive text-sm">
                                 {error}
                             </div>
                         )}
                         {success && (
-                            <div className="mb-4 p-3 bg-success/10 border border-success/50 rounded-md text-success text-sm animate-slide-in-bottom">
+                            <div className="mb-4 p-3 bg-success/10 border border-success/50 rounded-md text-success text-sm">
                                 {success}
                             </div>
                         )}
 
-                        {signupStep === 'form' ? (
-                            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-                                {/* First Name + Last Name */}
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div className="space-y-1">
-                                        <label htmlFor="firstName" className="text-sm font-medium text-foreground">
-                                            First Name
-                                        </label>
-                                        <div className="relative">
-                                            <svg
-                                                className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
-                                                fill="none"
-                                                stroke="currentColor"
-                                                viewBox="0 0 24 24"
-                                                aria-hidden="true"
-                                            >
-                                                <path
-                                                    strokeLinecap="round"
-                                                    strokeLinejoin="round"
-                                                    strokeWidth={2}
-                                                    d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-                                                />
-                                            </svg>
-                                            <input
-                                                id="firstName"
-                                                type="text"
-                                                placeholder="John"
-                                                value={firstName}
-                                                onChange={(e) => setFirstName(e.target.value)}
-                                                className="w-full pl-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all"
-                                                required
-                                                autoComplete="given-name"
-                                            />
-                                        </div>
-                                    </div>
-
-                                    <div className="space-y-1">
-                                        <label htmlFor="lastName" className="text-sm font-medium text-foreground">
-                                            Last Name
-                                        </label>
-                                        <div className="relative">
-                                            <svg
-                                                className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
-                                                fill="none"
-                                                stroke="currentColor"
-                                                viewBox="0 0 24 24"
-                                                aria-hidden="true"
-                                            >
-                                                <path
-                                                    strokeLinecap="round"
-                                                    strokeLinejoin="round"
-                                                    strokeWidth={2}
-                                                    d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-                                                />
-                                            </svg>
-                                            <input
-                                                id="lastName"
-                                                type="text"
-                                                placeholder="Doe"
-                                                value={lastName}
-                                                onChange={(e) => setLastName(e.target.value)}
-                                                className="w-full pl-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all"
-                                                required
-                                                autoComplete="family-name"
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {/* Email */}
-                                <div className="space-y-1">
-                                    <label htmlFor="email" className="text-sm font-medium text-foreground">
-                                        Email Address
-                                    </label>
-                                    <div className="relative">
-                                        <svg
-                                            className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            viewBox="0 0 24 24"
-                                            aria-hidden="true"
-                                        >
-                                            <path
-                                                strokeLinecap="round"
-                                                strokeLinejoin="round"
-                                                strokeWidth={2}
-                                                d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
-                                            />
-                                        </svg>
-                                        <input
-                                            id="email"
-                                            type="email"
-                                            placeholder="company@example.com"
-                                            value={email}
-                                            onChange={(e) => setEmail(e.target.value)}
-                                            className="w-full pl-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all"
-                                            required
-                                            autoComplete="email"
-                                        />
-                                    </div>
-                                </div>
-
-                                {/* Phone input using react-phone-number-input */}
-                                <style>
-                                    {
-                                        `
-    input#phone {
-      width: 100%;
-      padding-left: 2.5rem;
-      height: 2.75rem;
-      padding-right: 1rem;
-      padding-top: 0.5rem;
-      padding-bottom: 0.5rem;
-      border: 1px solid hsl(var(--input));
-      border-radius: 0.375rem;
-      background: hsl(var(--card));
-      color: hsl(var(--foreground));
-      outline: none;
-      transition: all 0.2s ease;
-    }
-
-    input#phone:focus {
-      border-color: hsl(var(--primary));
-      box-shadow: 0 0 0 2px hsl(var(--primary) / 0.4);
-    }
-  `
-                                    }
-                                </style>
-                                <div className="space-y-1">
-                                    <label htmlFor="phone" className="text-sm font-medium text-foreground">
-                                        Mobile Number
-                                    </label>
+                        {submitted ? (
+                            <div className="text-center py-8 space-y-4">
+                                <p className="text-foreground">
+                                    Thank you for registering. You will receive an email with an activation link once an admin approves your request.
+                                </p>
+                                <Link href={routes.login} className="inline-block text-primary hover:underline font-medium">
+                                    Back to Login
+                                </Link>
+                            </div>
+                        ) : step === 'otp' ? (
+                            <OTPVerifyScreen
+                                email={email}
+                                destinationLabel={phone}
+                                onSubmit={handleVerifyOtp}
+                                onResend={handleResendOtp}
+                                onBack={handleBackToForm}
+                                loading={loading}
+                                error={error}
+                                success={success}
+                                submitLabel="Verify & Submit"
+                                inputIdPrefix="signup-otp"
+                            />
+                        ) : (
+                            <form onSubmit={handleSendOtp} className="space-y-4" noValidate>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div>
-                                        <PhoneInput
-                                            international
-                                            defaultCountry="US"
-                                            id="phone"
-                                            value={phone}
-                                            onChange={setPhone}
-                                            placeholder="Enter phone number"
-                                            className="w-full"
-                                            withCountryCallingCode
-                                            countryCallingCodeEditable={false}
-                                        />
+                                        <label htmlFor="firstName" className="text-sm font-medium">
+                                            First Name {requiredMark}
+                                        </label>
+                                        <input id="firstName" type="text" value={firstName} onChange={(e) => setFirstName(e.target.value)} className={inputClass} required />
+                                    </div>
+                                    <div>
+                                        <label htmlFor="lastName" className="text-sm font-medium">
+                                            Last Name {requiredMark}
+                                        </label>
+                                        <input id="lastName" type="text" value={lastName} onChange={(e) => setLastName(e.target.value)} className={inputClass} required />
                                     </div>
                                 </div>
 
-                                {/* Password */}
-                                <div className="space-y-1">
-                                    <label htmlFor="password" className="text-sm font-medium text-foreground">
-                                        Password
+                                <div>
+                                    <label htmlFor="email" className="text-sm font-medium">
+                                        Email {requiredMark}
                                     </label>
-                                    <div className="relative">
-                                        <svg
-                                            className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            viewBox="0 0 24 24"
-                                            aria-hidden="true"
-                                        >
-                                            <path
-                                                strokeLinecap="round"
-                                                strokeLinejoin="round"
-                                                strokeWidth={2}
-                                                d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-                                            />
-                                        </svg>
-                                        <input
-                                            id="password"
-                                            type={showPassword ? 'text' : 'password'}
-                                            placeholder="••••••••"
-                                            value={password}
-                                            onChange={(e) => setPassword(e.target.value)}
-                                            className="w-full pl-10 pr-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all"
-                                            required
-                                            autoComplete="new-password"
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowPassword(!showPassword)}
-                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                                            aria-label={showPassword ? 'Hide password' : 'Show password'}
-                                        >
-                                            {showPassword ? (
-                                                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
-                                                </svg>
-                                            ) : (
-                                                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                                                </svg>
-                                            )}
-                                        </button>
-                                    </div>
-                                    <p className="text-xs text-muted-foreground">
-                                        Min. 8 characters with uppercase, number &amp; special character
-                                    </p>
+                                    <input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} required />
                                 </div>
 
-                                {/* Confirm Password */}
-                                <div className="space-y-1">
-                                    <label htmlFor="confirmPassword" className="text-sm font-medium text-foreground">
-                                        Confirm Password
+                                <style>{`
+                                    input#phone {
+                                        width: 100%;
+                                        padding-left: 2.5rem;
+                                        height: 2.75rem;
+                                        border: 1px solid hsl(var(--input));
+                                        border-radius: 0.375rem;
+                                        background: hsl(var(--card));
+                                        color: hsl(var(--foreground));
+                                        outline: none;
+                                    }
+                                    input#phone:focus {
+                                        border-color: hsl(var(--primary));
+                                        box-shadow: 0 0 0 2px hsl(var(--primary) / 0.4);
+                                    }
+                                `}</style>
+                                <div>
+                                    <label htmlFor="phone" className="text-sm font-medium">
+                                        Mobile Number {requiredMark}
                                     </label>
-                                    <div className="relative">
-                                        <svg
-                                            className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            viewBox="0 0 24 24"
-                                            aria-hidden="true"
-                                        >
-                                            <path
-                                                strokeLinecap="round"
-                                                strokeLinejoin="round"
-                                                strokeWidth={2}
-                                                d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-                                            />
-                                        </svg>
-                                        <input
-                                            id="confirmPassword"
-                                            type={showConfirmPassword ? 'text' : 'password'}
-                                            placeholder="••••••••"
-                                            value={confirmPassword}
-                                            onChange={(e) => setConfirmPassword(e.target.value)}
-                                            className="w-full pl-10 pr-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all"
+                                    <PhoneInput
+                                        international
+                                        defaultCountry="US"
+                                        id="phone"
+                                        value={phone}
+                                        onChange={setPhone}
+                                        placeholder="Enter phone number"
+                                        className="w-full"
+                                        withCountryCallingCode
+                                        countryCallingCodeEditable={false}
+                                    />
+                                </div>
+
+                                <div>
+                                    <label htmlFor="companyName" className="text-sm font-medium">
+                                        Company Name {requiredMark}
+                                    </label>
+                                    <input id="companyName" type="text" value={companyName} onChange={(e) => setCompanyName(e.target.value)} className={inputClass} required />
+                                </div>
+
+                                <div>
+                                    <label htmlFor="companyAddress" className="text-sm font-medium">
+                                        Company Address {requiredMark}
+                                    </label>
+                                    <textarea
+                                        id="companyAddress"
+                                        value={companyAddress}
+                                        onChange={(e) => setCompanyAddress(e.target.value)}
+                                        rows={3}
+                                        className={inputClass}
+                                        required
+                                    />
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                    <div>
+                                        <label htmlFor="country" className="text-sm font-medium">
+                                            Country {requiredMark}
+                                        </label>
+                                        <select
+                                            id="country"
+                                            value={country}
+                                            onChange={(e) => handleCountryChange(e.target.value)}
+                                            className={selectClass}
                                             required
-                                            autoComplete="new-password"
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                                            aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
                                         >
-                                            {showConfirmPassword ? (
-                                                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
-                                                </svg>
-                                            ) : (
-                                                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                                                </svg>
-                                            )}
-                                        </button>
+                                            <option value="">— Select Country —</option>
+                                            {geoCountries.map((c) => (
+                                                <option key={c.id} value={c.name}>{c.name}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label htmlFor="state" className="text-sm font-medium">
+                                            State {requiredMark}
+                                        </label>
+                                        {isLoadingGeoStates ? (
+                                            <div className={`${selectClass} text-muted-foreground flex items-center gap-2`}>
+                                                <span className="w-3 h-3 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                                                Loading states...
+                                            </div>
+                                        ) : geoStates.length > 0 ? (
+                                            <select
+                                                id="state"
+                                                value={state}
+                                                onChange={(e) => setState(e.target.value)}
+                                                className={selectClass}
+                                                required
+                                            >
+                                                <option value="">— Select State —</option>
+                                                {geoStates.map((s) => (
+                                                    <option key={s.id} value={s.name}>{s.name}</option>
+                                                ))}
+                                            </select>
+                                        ) : (
+                                            <input
+                                                id="state"
+                                                type="text"
+                                                value={state}
+                                                onChange={(e) => setState(e.target.value)}
+                                                className={inputClass}
+                                                placeholder={country ? 'Enter state' : 'Select country first'}
+                                                disabled={!country}
+                                                required
+                                            />
+                                        )}
+                                    </div>
+                                    <div>
+                                        <label htmlFor="city" className="text-sm font-medium">
+                                            City {requiredMark}
+                                        </label>
+                                        <input id="city" type="text" value={city} onChange={(e) => setCity(e.target.value)} className={inputClass} required />
                                     </div>
                                 </div>
 
-                                {/* Submit */}
                                 <button
                                     type="submit"
                                     disabled={loading}
-                                    className="w-full h-11 bg-linear-to-r from-primary to-chart-4 hover:from-primary/90 hover:to-chart-4/90 text-primary-foreground font-semibold rounded-md shadow-lg transition-all hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed mt-2"
+                                    className="w-full h-11 bg-linear-to-r from-primary to-chart-4 hover:from-primary/90 hover:to-chart-4/90 text-primary-foreground font-semibold rounded-md shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed mt-2"
                                 >
-                                    {loading ? 'Creating Account...' : 'Create Account'}
+                                    {loading ? 'Sending OTP...' : 'Continue'}
                                 </button>
 
                                 <p className="text-center text-sm text-muted-foreground pt-1">
-                                    Already have an account?{' '}
+                                    Already registered?{' '}
                                     <Link href={routes.login} className="text-primary hover:underline font-medium">
-                                        Sign in
+                                        Login
                                     </Link>
                                 </p>
                             </form>
-                        ) : (
-                            <div>
-                                <div className="mb-4">
-                                    <button
-                                        type="button"
-                                        onClick={() => setSignupStep('form')}
-                                        className="text-sm text-primary hover:underline"
-                                    >
-                                        Back to signup
-                                    </button>
-                                </div>
-                                <OTPVerifyScreen
-                                    email={email}
-                                    onSubmit={handleVerifyOTP}
-                                    onResend={handleResendOTP}
-                                    onBack={() => setSignupStep('form')}
-                                    loading={otpLoading}
-                                    error={otpError}
-                                    success={otpSuccess}
-                                    submitLabel="Verify OTP"
-                                    inputIdPrefix="signup-otp"
-                                />
-                            </div>
                         )}
                     </div>
                 </div>
 
-                {/* Footer */}
                 <div className="absolute bottom-4 left-4 right-4 text-center text-primary-foreground/80 text-sm z-10">
                     © {new Date().getFullYear()} Ezattain Management System. All rights reserved.
                 </div>

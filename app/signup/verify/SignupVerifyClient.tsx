@@ -77,6 +77,7 @@ export default function SignupVerifyClient() {
                     success={''}
                     submitLabel="Verify OTP"
                     inputIdPrefix="signup-otp"
+                    otpExpiresInSeconds={600}
                 />
             </div>
         </div>

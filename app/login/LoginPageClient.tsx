@@ -5,20 +5,26 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { routes, companyNeedsPlanSelection } from '@/lib/routes';
-import { requestLoginOTP, verifyLoginOTP } from '@/lib/api/auth';
+import { requestCompanyLoginOTP, verifyLoginOTP } from '@/lib/api/auth';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
 import OTPVerifyScreen from '@/components/OTPVerifyScreen';
-import { Building2, MapPin, Phone, ChevronRight, Search, X } from 'lucide-react';
+import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
+import 'react-phone-number-input/style.css';
+import { Building2, MapPin, Phone, Mail, ChevronRight, Search } from 'lucide-react';
 
 type Step = 'credentials' | 'otp' | 'select-facility';
+type LoginMethod = 'email' | 'mobile';
 
 export default function LoginPage() {
     const [step, setStep] = useState<Step>('credentials');
+    const [loginMethod, setLoginMethod] = useState<LoginMethod>('email');
     const [email, setEmail] = useState('');
+    const [phone, setPhone] = useState<string | undefined>(undefined);
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
-    const [rememberMe, setRememberMe] = useState(false);
-    const [role, setRole] = useState('admin');
+    const [role, setRole] = useState('company');
+    const [otpChannel, setOtpChannel] = useState<'email' | 'sms'>('email');
+    const [otpDestination, setOtpDestination] = useState('');
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
     const [loading, setLoading] = useState(false);
@@ -31,7 +37,7 @@ export default function LoginPage() {
     const [pendingToken, setPendingToken] = useState<string | null>(null);
     const [pendingUser, setPendingUser] = useState<any>(null);
 
-    const { loginWithOTP, loginDirect, selectCompanyShelter, isAuthenticated, isLoading, user } = useAuth();
+    const { loginDirect, selectCompanyShelter, isAuthenticated, isLoading, user } = useAuth();
     const router = useRouter();
 
     useEffect(() => {
@@ -90,30 +96,62 @@ export default function LoginPage() {
         }
     };
 
-    // Step 1: Email + Password
-    const handleSignIn = async (e: React.FormEvent) => {
+    // Step 1: Email/Mobile + Password → send OTP
+    const handleContinue = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
         setSuccess('');
+
+        if (loginMethod === 'email' && !email.trim()) {
+            setError('Email address is required.');
+            return;
+        }
+        if (loginMethod === 'mobile') {
+            if (!phone) {
+                setError('Mobile number is required.');
+                return;
+            }
+            if (!isValidPhoneNumber(phone)) {
+                setError('Please enter a valid mobile number.');
+                return;
+            }
+        }
+        if (!password) {
+            setError('Password is required.');
+            return;
+        }
+
         setLoading(true);
         try {
-            const res = await requestLoginOTP({ email, password });
+            const payload =
+                loginMethod === 'email'
+                    ? { loginMethod: 'email' as const, email: email.trim(), password }
+                    : { loginMethod: 'mobile' as const, mobileNumber: phone!, password };
+
+            const res = await requestCompanyLoginOTP(payload);
             if ((res as any).mfaEnabled === false && (res as any).access_token) {
                 const token = (res as any).access_token;
                 const apiUser = (res as any).user;
-                if (apiUser?.role === 'company') {
-                    await fetchAndHandleShelters(token, apiUser);
-                } else {
-                    const ok = await loginDirect(token, apiUser);
-                    if (ok) router.replace(routes.dashboard);
-                }
+                await fetchAndHandleShelters(token, apiUser);
             } else {
-                setSuccess('OTP sent to your email. Enter it below.');
-                setRole(res.role || 'admin');
+                const channel = res.channel || (loginMethod === 'mobile' ? 'sms' : 'email');
+                setOtpChannel(channel);
+                setOtpDestination(
+                    channel === 'sms'
+                        ? (res.mobileNumber || phone || '')
+                        : (res.email || email.trim()),
+                );
+                setEmail(res.email || email.trim());
+                setRole(res.role || 'company');
+                setSuccess(
+                    channel === 'sms'
+                        ? 'OTP sent to your mobile. Enter it below.'
+                        : 'OTP sent to your email. Enter it below.',
+                );
                 setStep('otp');
             }
         } catch (err) {
-            const message = err instanceof Error ? err.message : 'Invalid email or password.';
+            const message = err instanceof Error ? err.message : 'Invalid credentials.';
             setError(message);
         } finally {
             setLoading(false);
@@ -126,14 +164,8 @@ export default function LoginPage() {
         setSuccess('');
         setLoading(true);
         try {
-            if (role === 'company') {
-                // For company OTP flow: verify OTP to get token, then show shelter picker
-                const data = await verifyLoginOTP({ email, otp: otpString, role });
-                await fetchAndHandleShelters(data.access_token, data.user);
-            } else {
-                const ok = await loginWithOTP(email, otpString, role);
-                if (ok) router.replace(routes.dashboard);
-            }
+            const data = await verifyLoginOTP({ email, otp: otpString, role: 'company' });
+            await fetchAndHandleShelters(data.access_token, data.user);
         } catch (err) {
             const message = err instanceof Error ? err.message : 'Invalid OTP. Please try again.';
             setError(message);
@@ -173,8 +205,16 @@ export default function LoginPage() {
         setSuccess('');
         setLoading(true);
         try {
-            await requestLoginOTP({ email, password });
-            setSuccess('OTP resent to your email.');
+            const payload =
+                loginMethod === 'email'
+                    ? { loginMethod: 'email' as const, email: email.trim(), password }
+                    : { loginMethod: 'mobile' as const, mobileNumber: phone!, password };
+            const res = await requestCompanyLoginOTP(payload);
+            setSuccess(
+                (res.channel || loginMethod) === 'sms'
+                    ? 'OTP resent to your mobile.'
+                    : 'OTP resent to your email.',
+            );
         } catch (err) {
             const message = err instanceof Error ? err.message : 'Failed to resend OTP.';
             setError(message);
@@ -312,7 +352,9 @@ export default function LoginPage() {
                                     </svg>
                                 </div>
                                 <h1 className="text-2xl font-bold bg-linear-to-r from-primary to-chart-4 bg-clip-text text-transparent">Verify OTP</h1>
-                                <p className="text-muted-foreground mt-1 text-sm">We&apos;ve sent a 6-digit code to {email}</p>
+                                <p className="text-muted-foreground mt-1 text-sm">
+                                    We&apos;ve sent a 6-digit code to {otpDestination || email}
+                                </p>
                             </>
                         ) : (
                             <>
@@ -323,7 +365,7 @@ export default function LoginPage() {
                                     <span className="text-xs font-semibold tracking-widest uppercase text-primary">Company Portal</span>
                                 </div>
                                 <h1 className="text-2xl font-bold bg-linear-to-r from-primary to-chart-4 bg-clip-text text-transparent">Company Login</h1>
-                                <p className="text-muted-foreground mt-1 text-sm">Sign in to manage your organization</p>
+                                <p className="text-muted-foreground mt-1 text-sm">Sign in with email or mobile.</p>
                             </>
                         )}
                     </div>
@@ -341,43 +383,104 @@ export default function LoginPage() {
                         )}
 
                         {step === 'credentials' && (
-                            <form onSubmit={handleSignIn} className="space-y-5">
-                                <div className="space-y-2">
-                                    <label htmlFor="email" className="text-sm font-medium text-foreground">Email</label>
-                                    <div className="relative">
-                                        <svg className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                                        </svg>
-                                        <input
-                                            id="email"
-                                            type="email"
-                                            placeholder="admin@gmail.com"
-                                            value={email}
-                                            onChange={(e) => setEmail(e.target.value)}
-                                            className="w-full pl-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary outline-none transition-all"
-                                            required
+                            <form onSubmit={handleContinue} className="space-y-5">
+                                {/* Email / Mobile tabs */}
+                                <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-muted/60">
+                                    <button
+                                        type="button"
+                                        onClick={() => setLoginMethod('email')}
+                                        className={`flex items-center justify-center gap-2 py-2.5 rounded-md text-sm font-medium transition-all ${
+                                            loginMethod === 'email'
+                                                ? 'bg-white text-gray-900 shadow-sm'
+                                                : 'text-muted-foreground hover:text-foreground'
+                                        }`}
+                                    >
+                                        <Mail className="w-4 h-4" />
+                                        Email
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setLoginMethod('mobile')}
+                                        className={`flex items-center justify-center gap-2 py-2.5 rounded-md text-sm font-medium transition-all ${
+                                            loginMethod === 'mobile'
+                                                ? 'bg-white text-gray-900 shadow-sm'
+                                                : 'text-muted-foreground hover:text-foreground'
+                                        }`}
+                                    >
+                                        <Phone className="w-4 h-4" />
+                                        Mobile
+                                    </button>
+                                </div>
+
+                                {loginMethod === 'email' ? (
+                                    <div className="space-y-2">
+                                        <label htmlFor="email" className="text-sm font-medium text-gray-700">Email Address</label>
+                                        <div className="relative">
+                                            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                            <input
+                                                id="email"
+                                                type="email"
+                                                placeholder="company@example.com"
+                                                value={email}
+                                                onChange={(e) => setEmail(e.target.value)}
+                                                className="w-full pl-10 h-11 px-4 py-2 border border-input rounded-md bg-white text-gray-900 focus:ring-2 focus:ring-primary outline-none transition-all"
+                                                required
+                                            />
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-2">
+                                        <label htmlFor="phone" className="text-sm font-medium text-gray-700">Mobile Number</label>
+                                        <style>{`
+                                            input#login-phone {
+                                                width: 100%;
+                                                padding-left: 2.5rem;
+                                                height: 2.75rem;
+                                                border: 1px solid hsl(var(--input));
+                                                border-radius: 0.375rem;
+                                                background: white;
+                                                color: #111827;
+                                                outline: none;
+                                            }
+                                            input#login-phone:focus {
+                                                border-color: hsl(var(--primary));
+                                                box-shadow: 0 0 0 2px hsl(var(--primary) / 0.4);
+                                            }
+                                        `}</style>
+                                        <PhoneInput
+                                            international
+                                            defaultCountry="US"
+                                            id="login-phone"
+                                            value={phone}
+                                            onChange={setPhone}
+                                            placeholder="Mobile"
+                                            className="w-full"
+                                            withCountryCallingCode
+                                            countryCallingCodeEditable={false}
                                         />
                                     </div>
-                                </div>
+                                )}
+
                                 <div className="space-y-2">
-                                    <label htmlFor="password" className="text-sm font-medium text-foreground">Password</label>
+                                    <label htmlFor="password" className="text-sm font-medium text-gray-700">Password</label>
                                     <div className="relative">
                                         <svg className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                                         </svg>
                                         <input
                                             id="password"
-                                            type={showPassword ? "text" : "password"}
+                                            type={showPassword ? 'text' : 'password'}
                                             placeholder="••••••••"
                                             value={password}
                                             onChange={(e) => setPassword(e.target.value)}
-                                            className="w-full pl-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary outline-none transition-all"
+                                            className="w-full pl-10 pr-10 h-11 px-4 py-2 border border-input rounded-md bg-white text-gray-900 focus:ring-2 focus:ring-primary outline-none transition-all"
                                             required
                                         />
                                         <button
                                             type="button"
                                             onClick={() => setShowPassword(!showPassword)}
                                             className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                            aria-label={showPassword ? 'Hide password' : 'Show password'}
                                         >
                                             {showPassword ? (
                                                 <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -392,29 +495,22 @@ export default function LoginPage() {
                                         </button>
                                     </div>
                                 </div>
-                                <div className="flex items-center justify-between text-sm">
-                                    <label className="flex items-center gap-2 cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={rememberMe}
-                                            onChange={(e) => setRememberMe(e.target.checked)}
-                                            className="rounded border-border text-primary focus:ring-primary"
-                                        />
-                                        <span className="text-muted-foreground">Remember me</span>
-                                    </label>
+
+                                <div className="flex justify-end text-sm">
                                     <Link href={routes.forgotPassword} className="text-primary hover:underline font-medium">
                                         Forgot password?
                                     </Link>
                                 </div>
+
                                 <button
                                     type="submit"
                                     disabled={loading || isFetchingShelters}
                                     className="w-full h-11 bg-linear-to-r from-primary to-chart-4 hover:from-primary/90 hover:to-chart-4/90 text-primary-foreground font-semibold rounded-md shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
-                                    {loading || isFetchingShelters ? 'Please wait...' : 'Sign In'}
+                                    {loading || isFetchingShelters ? 'Please wait...' : 'Continue'}
                                 </button>
                                 <div className="mt-6 text-center text-sm text-muted-foreground space-y-2">
-                                    <p>Don&apos;t have an account? <Link href="/signup" className="text-primary hover:underline font-medium">Sign up</Link></p>
+                                    <p>Don&apos;t have an account? <Link href="/signup" className="text-primary hover:underline font-medium">Register Company</Link></p>
                                     <p>Admin? <Link href={routes.adminLogin} className="text-primary hover:underline font-medium">Login as Admin</Link></p>
                                 </div>
                             </form>
@@ -423,13 +519,14 @@ export default function LoginPage() {
                         {step === 'otp' && (
                             <OTPVerifyScreen
                                 email={email}
+                                destinationLabel={otpDestination}
                                 onSubmit={handleVerifyOTP}
                                 onResend={handleResendOTP}
                                 onBack={handleBack}
                                 loading={loading}
                                 error={error}
                                 success={success}
-                                submitLabel="Sign In"
+                                submitLabel="Continue"
                                 inputIdPrefix="login-otp"
                             />
                         )}

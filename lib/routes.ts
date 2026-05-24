@@ -50,6 +50,8 @@ export const routes = {
     companyShelters: '/company/shelters',
     companySelectFacility: '/company/select-facility',
     companySelectPlan: '/company/select-plan',
+    companyRegistrations: '/company-registrations',
+    signupActivate: '/signup/activate',
 } as const;
 
 type PlanGateUser = { role?: string; hasPlan?: boolean } | null | undefined;
@@ -202,6 +204,12 @@ export const navigationItems: NavItem[] = [
     {
         label: 'Department Requests',
         path: routes.departmentRequests,
+        icon: 'building',
+        roles: ['admin'],
+    },
+    {
+        label: 'Company Requests',
+        path: routes.companyRegistrations,
         icon: 'building',
         roles: ['admin'],
     },
