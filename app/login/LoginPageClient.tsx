@@ -528,6 +528,7 @@ export default function LoginPage() {
                                 success={success}
                                 submitLabel="Continue"
                                 inputIdPrefix="login-otp"
+                                otpExpiresInSeconds={120}
                             />
                         )}
                     </div>

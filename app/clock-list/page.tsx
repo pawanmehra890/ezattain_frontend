@@ -834,6 +834,7 @@ export default function ClockListPage() {
                     shelterId: selectedPunchShelterId || undefined,
                     attendanceTime: attendanceDateTime,
                     tzOffsetMinutes,
+                    ...(selectedShelterId ? { shelterId: selectedShelterId } : {}),
                 })
                 : await checkOut({
                     roomNumber: selectedPunchRoom,
@@ -842,6 +843,7 @@ export default function ClockListPage() {
                     shelterId: selectedPunchShelterId || undefined,
                     attendanceTime: attendanceDateTime,
                     tzOffsetMinutes,
+                    ...(selectedShelterId ? { shelterId: selectedShelterId } : {}),
                 });
 
             if (response.error) {

@@ -41,7 +41,7 @@ export async function updateAdminPassword(
 /**
  * Get admin profile (firstName, lastName, mobileNumber, timezone)
  */
-export async function getAdminProfile(): Promise<{ firstName?: string; lastName?: string; mobileNumber?: string; email?: string; timezone?: string }> {
+export async function getAdminProfile(): Promise<{ firstName?: string; lastName?: string; mobileNumber?: string; email?: string; timezone?: string; profilePicture?: string }> {
   try {
     const response = await axiosInstance.get(`${API_BASE_URL}/auth/admin`);
     return response.data?.data || response.data || {};
@@ -54,7 +54,7 @@ export async function getAdminProfile(): Promise<{ firstName?: string; lastName?
 /**
  * Update admin personal profile (firstName, lastName, mobileNumber)
  */
-export async function updateAdminProfile(data: { firstName?: string; lastName?: string; mobileNumber?: string; timezone?: string }): Promise<AdminProfileResponse> {
+export async function updateAdminProfile(data: { firstName?: string; lastName?: string; mobileNumber?: string; timezone?: string; profilePicture?: string }): Promise<AdminProfileResponse> {
   try {
     const response = await axiosInstance.patch<AdminProfileResponse>(
       `${API_BASE_URL}/auth/admin/profile`,

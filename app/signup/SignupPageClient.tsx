@@ -216,6 +216,7 @@ export default function SignupPageClient() {
                                 success={success}
                                 submitLabel="Verify & Submit"
                                 inputIdPrefix="signup-otp"
+                                otpExpiresInSeconds={120}
                             />
                         ) : (
                             <form onSubmit={handleSendOtp} className="space-y-4" noValidate>

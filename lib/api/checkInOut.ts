@@ -28,18 +28,18 @@ export interface CheckInRequest {
   roomNumber: string;
   bedNumber: string;
   enrollId: number;
-  shelterId?: string;
   attendanceTime?: string;     // ISO 8601 UTC string
   tzOffsetMinutes?: number;    // browser's UTC offset in minutes (e.g. +330 for IST, -300 for EST)
+  shelterId?: string;
 }
 
 export interface CheckOutRequest {
   roomNumber: string;
   bedNumber: string;
   enrollId: number;
-  shelterId?: string;
   attendanceTime?: string;
   tzOffsetMinutes?: number;
+  shelterId?: string;
 }
 
 export interface CheckInOutHistory {
@@ -105,14 +105,16 @@ export async function getRoomBeds(roomNumber: string, shelterId?: string): Promi
 /**
  * Get user details for a specific bed
  */
-export async function getBedUser(roomNumber: string, bedNumber: string): Promise<ApiResponse<BedUser>> {
+export async function getBedUser(roomNumber: string, bedNumber: string, shelterId?: string): Promise<ApiResponse<BedUser>> {
   try {
+    const url = API_CONFIG.ENDPOINTS.CHECK_IN_OUT.GET_BED_USER(roomNumber, bedNumber);
+    const fullUrl = shelterId ? `${url}?shelterId=${encodeURIComponent(shelterId)}` : url;
     const response = await axiosInstance.get<{
       statusCode: number;
       message: string;
       data?: BedUser;
       error?: string;
-    }>(API_CONFIG.ENDPOINTS.CHECK_IN_OUT.GET_BED_USER(roomNumber, bedNumber));
+    }>(fullUrl);
 
     if (response.data.statusCode === 200 && response.data.data) {
       return {
