@@ -15,7 +15,7 @@ export interface OTPVerifyScreenProps {
     error: string;
     success: string;
     submitLabel?: string;
-    /** OTP validity in seconds (default 5 minutes) */
+    /** OTP validity in seconds (default 2 minutes) */
     otpExpiresInSeconds?: number;
     /** Seconds before resend is allowed (default 30) */
     resendCooldownSeconds?: number;
@@ -40,7 +40,7 @@ export default function OTPVerifyScreen({
     error,
     success,
     submitLabel = 'Verify OTP',
-    otpExpiresInSeconds = 300,
+    otpExpiresInSeconds = 120,
     resendCooldownSeconds = 30,
     inputIdPrefix = 'otp',
     showBackToLogin = false,
