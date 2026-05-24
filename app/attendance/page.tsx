@@ -236,9 +236,9 @@ export default function AttendancePage() {
     fetchShelterDetails();
   }, [selectedShelterId, user?.role, shelters]);
 
-  // Auto-sync on mount REMOVED — sync is manual only (via Sync button)
+  // Auto-sync attendance from backend on first render, then fetch records
   useEffect(() => {
-    fetchRecords();
+    syncAndFetchRecords({ silent: true });
     isInitialMount.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -405,9 +405,9 @@ export default function AttendancePage() {
   // Sync is now manual only (user clicks the Sync button).
 
   /**
-   * Manual sync and fetch records (for button click)
+   * Manual sync and fetch records (for button click or auto-sync on mount)
    */
-  const syncAndFetchRecords = async () => {
+  const syncAndFetchRecords = async (options?: { silent?: boolean }) => {
     setIsSyncing(true);
     setError(null);
 
@@ -437,7 +437,9 @@ export default function AttendancePage() {
         return;
       }
 
-      toast.success('Attendance synced successfully!');
+      if (!options?.silent) {
+        toast.success('Attendance synced successfully!');
+      }
       console.log('[Attendance Page] Sync successful, fetching records...');
 
       // Fetch immediately after sync

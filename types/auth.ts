@@ -14,6 +14,7 @@ export interface LoginUser {
   dhsid?: string;
   customRole?: string;
   hasPlan?: boolean;
+  companyName?: string;
 }
 
 export interface LoginResponseData {
@@ -45,6 +46,7 @@ export interface AuthUser {
   timezone?: string;            // IANA timezone e.g. "America/New_York"
   // company specific
   companyId?: string;           // The company's own userId (from JWT)
+  companyName?: string;
   hasPlan?: boolean;            // Whether company has selected a subscription plan
 }
 

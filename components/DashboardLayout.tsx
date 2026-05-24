@@ -1,25 +1,19 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { getAdminLogo, getShelterLogo } from '@/lib/api/logos';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
-import { routes } from '@/lib/routes';
 import Sidebar from './Sidebar';
 import ProfileButton from './ProfileButton';
 import { ThemeToggle } from './ThemeToggle';
 import { Building2, ChevronDown, Check } from 'lucide-react';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+    const { user, selectCompanyShelter } = useAuth();
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [userLogo, setUserLogo] = useState<string | null>(null);
     const [isLoadingLogo, setIsLoadingLogo] = useState(false);
-    const { user, selectCompanyShelter } = useAuth();
-    const router = useRouter();
-    const pathname = usePathname();
-
-    // Shelter dropdown state (company role only)
     const [shelterList, setShelterList] = useState<Shelter[]>([]);
     const [dropdownOpen, setDropdownOpen] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
@@ -108,11 +102,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         if (shelter) {
             selectCompanyShelter({ id: shelter._id, name: shelter.name, code: shelter.code });
         } else {
-            // "All Facilities" — redirect back to select page
             selectCompanyShelter(null);
-            router.push(routes.companySelectFacility);
         }
     };
+
+    const isAllFacilities = isCompany && !user?.shelterId;
 
     return (
         <div className="min-h-screen bg-background text-foreground">
@@ -150,7 +144,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                     </span>
                                     {/* Label */}
                                     <span className="text-sm text-gray-200 font-medium max-w-[140px] truncate">
-                                        {selectedShelter ? selectedShelter.name : 'Select Facility'}
+                                        {selectedShelter ? selectedShelter.name : 'All Facilities'}
                                     </span>
                                     <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${dropdownOpen ? 'rotate-180' : ''}`} />
                                 </button>
@@ -158,8 +152,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                 {/* Dropdown list */}
                                 {dropdownOpen && (
                                     <div className="absolute left-0 top-full mt-2 w-64 rounded-xl border border-gray-700 bg-gray-900 shadow-xl z-50 overflow-hidden">
-                                        {/* Change facility option */}
-                                        
+                                        <button
+                                            type="button"
+                                            onClick={() => handleShelterSelect(null)}
+                                            className="w-full flex items-center justify-between px-4 py-2.5 text-sm text-gray-300 hover:bg-gray-800 transition-colors border-b border-gray-800"
+                                        >
+                                            <span className="truncate">All Facilities</span>
+                                            {isAllFacilities && <Check className="w-4 h-4 text-[#ff2d78] flex-shrink-0 ml-2" />}
+                                        </button>
+
                                         {shelterList.length === 0 ? (
                                             <p className="px-4 py-3 text-xs text-gray-500">No facilities found</p>
                                         ) : (
