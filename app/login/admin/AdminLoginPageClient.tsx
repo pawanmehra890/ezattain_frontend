@@ -241,6 +241,7 @@ export default function AdminLoginPage() {
                                 success={success}
                                 submitLabel="Sign In as Admin"
                                 inputIdPrefix="admin-login-otp"
+                                otpExpiresInSeconds={600}
                             />
                         )}
                     </div>
