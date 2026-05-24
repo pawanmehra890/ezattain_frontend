@@ -63,6 +63,24 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
     return 'U';
   };
 
+  // Primary label in header trigger and dropdown
+  const getDisplayName = () => {
+    if (!user) return 'User';
+    if (user.role === 'company') {
+      return user.companyName || user.name || user.email;
+    }
+    return user.shelterName || user.name || 'Admin User';
+  };
+
+  // Secondary label under the name
+  const getDisplaySubtitle = () => {
+    if (!user) return '';
+    if (user.role === 'company') {
+      return user.email;
+    }
+    return getRoleDisplay();
+  };
+
   // Get user role display text
   const getRoleDisplay = () => {
     if (!user?.role) return '';
@@ -74,6 +92,7 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
       shelter: 'Facility Admin',
       staff: 'Staff Member',
       employee: 'Employee',
+      company: 'Company',
     };
     return roleMap[user.role] || user.role;
   };
@@ -99,7 +118,7 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
         aria-label="Profile menu"
         aria-expanded={isOpen}
       >
-        <div className="flex items-center justify-center w-10 h-10 rounded-full text-primary-foreground shadow-sm">
+        <div className="flex items-center justify-center w-10 h-10 rounded-full bg-primary text-primary-foreground shadow-sm">
           {isLoadingLogo ? (
             <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary-foreground"></div>
           ) : userLogo ? (
@@ -115,12 +134,12 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
           )}
         </div>
 
-        <div className="hidden md:block">
-          <p className="text-sm font-medium text-gray-700 dark:text-gray-200">
-            {user?.shelterName || user?.name || 'Admin User'}
+        <div className="hidden md:block min-w-0">
+          <p className="text-sm font-medium text-gray-700 dark:text-gray-200 truncate max-w-[180px]">
+            {getDisplayName()}
           </p>
-          <p className="text-xs text-gray-400">
-            {getRoleDisplay()}
+          <p className="text-xs text-gray-400 truncate max-w-[180px]">
+            {getDisplaySubtitle()}
           </p>
         </div>
       </button>
@@ -149,10 +168,10 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold text-card-foreground truncate">
-                  {user?.shelterName || user?.name || 'Admin User'}
+                  {getDisplayName()}
                 </p>
-                <p className="text-xs text-muted-foreground">
-                  {getRoleDisplay()}
+                <p className="text-xs text-muted-foreground truncate">
+                  {getDisplaySubtitle()}
                 </p>
                 {user?.role === 'shelter' && (
                   <div className="mt-1 space-y-0.5">

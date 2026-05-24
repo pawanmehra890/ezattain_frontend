@@ -272,6 +272,22 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
         setExpandedItems(prev => ({ ...prev, [label]: !prev[label] }));
     };
 
+    const getDisplayName = () => {
+        if (!user) return 'User';
+        if (user.role === 'company') {
+            return user.companyName || user.name || user.email;
+        }
+        return user.shelterName || user.name || 'Admin User';
+    };
+
+    const getDisplaySubtitle = () => {
+        if (!user) return '';
+        if (user.role === 'company') {
+            return user.email;
+        }
+        return getRoleDisplay();
+    };
+
     // Get user role display text
     const getRoleDisplay = () => {
         if (!user?.role) return '';
@@ -283,6 +299,7 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
             shelter: 'Facility Admin',
             staff: 'Staff Member',
             employee: 'Employee',
+            company: 'Company',
         };
         return roleMap[user.role] || user.role;
     };
@@ -295,12 +312,7 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
             hasRedirected.current = true;
 
             if (isAuthenticated) {
-                // Company users without a selected shelter go to the facility selector first
-                if (user?.role === 'company' && !user?.shelterId) {
-                    router.replace(routes.companySelectFacility);
-                } else {
-                    router.replace(routes.dashboard);
-                }
+                router.replace(routes.dashboard);
             } else {
                 router.replace('/');
             }
@@ -352,9 +364,9 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
                             <div className="w-10 h-10 bg-sidebar-accent rounded-full flex items-center justify-center text-sm font-medium text-sidebar-accent-foreground">
                                 {user?.initials || 'AD'}
                             </div>
-                            <div>
-                                <p className="text-sm font-medium text-sidebar-foreground">{user?.shelterName || user?.name || 'Admin User'}</p>
-                                <p className="text-xs text-sidebar-foreground/60">{getRoleDisplay()}</p>
+                            <div className="min-w-0">
+                                <p className="text-sm font-medium text-sidebar-foreground truncate max-w-[140px]">{getDisplayName()}</p>
+                                <p className="text-xs text-sidebar-foreground/60 truncate max-w-[140px]">{getDisplaySubtitle()}</p>
                             </div>
                         </div>
                         <button
