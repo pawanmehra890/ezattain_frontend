@@ -1147,7 +1147,7 @@ export default function EmployeesPage() {
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
                       <div className="flex items-center gap-2">
-                        {user?.role === 'admin' && !noDepartments && (
+                        {permissions.canUpdateEmployee && !noDepartments && (
                           <button
                             onClick={() => handleOpenUpdateModal(employee)}
                             className="inline-flex items-center gap-1 px-2 py-1 text-sm font-medium text-yellow-600 dark:text-yellow-400 hover:text-yellow-800 dark:hover:text-yellow-600 border border-yellow-200 dark:border-yellow-700 rounded-md"
@@ -1165,7 +1165,7 @@ export default function EmployeesPage() {
                           </button>
                         )}
 
-                        {user?.role === 'admin' && !employee.isDeleted && employee.status !== 'deleted' && (
+                        {permissions.canDeleteEmployee && !employee.isDeleted && employee.status !== 'deleted' && (
                           <button
                             onClick={() => handleDeleteEmployee(employee)}
                             className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600"
