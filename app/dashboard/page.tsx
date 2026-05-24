@@ -34,7 +34,7 @@ import {
 
 export default function DashboardPage() {
     const { user } = useAuth();
-  const timezone = useTimezone();
+    const timezone = useTimezone();
     const [lastUpdated, setLastUpdated] = useState('');
     const [dashboardData, setDashboardData] = useState<DashboardResponse | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -74,9 +74,9 @@ export default function DashboardPage() {
                                     setWeatherData({ temp: Math.round(w.current.temperature_2m), condition, location: [name, admin1].filter(Boolean).join(', ') });
                                 });
                         })
-                        .catch(() => {});
+                        .catch(() => { });
                 }
-            }).catch(() => {});
+            }).catch(() => { });
         }
     }, []);
 
@@ -105,7 +105,7 @@ export default function DashboardPage() {
             fetchDashboardData();
             fetchWorkOrdersData();
         }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user?.shelterId]);
 
     useEffect(() => {
@@ -198,7 +198,7 @@ export default function DashboardPage() {
                 <StatCard
                     title="Work Orders"
                     value={wo?.total ?? (workOrdersData.pending + workOrdersData.inProgress + workOrdersData.completed)}
-                    change={`${wo?.pending ?? workOrdersData.pending} Pending · ${wo?.inProgress ?? workOrdersData.inProgress} In Progress · ${wo?.completed ?? workOrdersData.completed} Done`}
+                    change={`${wo?.pending ?? workOrdersData.pending} Pending · ${wo?.inProgress ?? workOrdersData.inProgress} In Progress · ${wo?.completed ?? workOrdersData.completed} completed`}
                     changeType="neutral"
                     icon={Wrench}
                     gradient="bg-linear-to-br from-amber-500 to-yellow-600"

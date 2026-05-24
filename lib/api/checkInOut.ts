@@ -28,6 +28,7 @@ export interface CheckInRequest {
   roomNumber: string;
   bedNumber: string;
   enrollId: number;
+  shelterId?: string;
   attendanceTime?: string;     // ISO 8601 UTC string
   tzOffsetMinutes?: number;    // browser's UTC offset in minutes (e.g. +330 for IST, -300 for EST)
   shelterId?: string;
@@ -37,6 +38,7 @@ export interface CheckOutRequest {
   roomNumber: string;
   bedNumber: string;
   enrollId: number;
+  shelterId?: string;
   attendanceTime?: string;
   tzOffsetMinutes?: number;
   shelterId?: string;
@@ -82,10 +84,10 @@ export async function getRoomBeds(roomNumber: string, shelterId?: string): Promi
 
     if (response.data.statusCode === 200 && response.data.data) {
       // Handle nested structure: data.beds or direct array
-      const bedsData = 'beds' in response.data.data 
-        ? (response.data.data as RoomBedsResponse).beds 
+      const bedsData = 'beds' in response.data.data
+        ? (response.data.data as RoomBedsResponse).beds
         : (response.data.data as BedUser[]);
-      
+
       return {
         data: Array.isArray(bedsData) ? bedsData : [bedsData],
         message: response.data.message || 'Beds fetched successfully',

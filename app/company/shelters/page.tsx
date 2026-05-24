@@ -140,8 +140,8 @@ export default function CompanySheltersPage() {
         !s.isDeleted &&
         s.status !== 'deleted' &&
         (!searchQuery ||
-        s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (s.city || '').toLowerCase().includes(searchQuery.toLowerCase()))
+            s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            (s.city || '').toLowerCase().includes(searchQuery.toLowerCase()))
     );
 
     // ── Modal helpers ──────────────────────────────────────────────────────
@@ -1046,8 +1046,7 @@ function ShelterCard({
                 <div className="flex items-center gap-1.5">
                     <button
                         onClick={onEdit}
-                        disabled={!!shelter.token}
-                        title={shelter.token ? 'Cannot edit — token is set' : 'Edit facility'}
+                        title="Edit facility"
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors font-medium disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                         <Pencil className="w-3.5 h-3.5" />
@@ -1065,14 +1064,6 @@ function ShelterCard({
                 </div>
 
                 <div className="flex justify-self-end items-end gap-2">
-
-                    <button
-                        onClick={onCredentials}
-                        className="inline-flex items-center justify-center w-8 h-8 rounded-md border border-yellow-300 dark:border-yellow-600 text-yellow-600 dark:text-yellow-400 bg-white dark:bg-gray-700 hover:bg-yellow-50 dark:hover:bg-yellow-900/20 transition-colors"
-                        title="Create/Update Credentials"
-                    >
-                        <Lock className="w-5 h-5" />
-                    </button>
                     {shelter.token && (
                         <button
                             onClick={onToken}

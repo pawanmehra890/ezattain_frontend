@@ -62,6 +62,7 @@ export default function RoomsBedsPage() {
   const [isLoadingClients, setIsLoadingClients] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState<string>('');
   const [isAssigning, setIsAssigning] = useState(false);
+  const [assignModalFacilityId, setAssignModalFacilityId] = useState<string>('');
   const [isUnassignModalOpen, setIsUnassignModalOpen] = useState(false);
   const [bedToUnassign, setBedToUnassign] = useState<{ room: Room; bed: Bed } | null>(null);
   const [isUnassigning, setIsUnassigning] = useState(false);
@@ -505,21 +506,16 @@ export default function RoomsBedsPage() {
   const handleOpenAssignModal = async (room: Room, bed: Bed) => {
     setBedToAssign({ room, bed });
     setSelectedClientId('');
+    const defaultFacilityId = selectedShelterId || user?.shelterId || '';
+    setAssignModalFacilityId(defaultFacilityId);
     setIsAssignModalOpen(true);
 
-    // Fetch unassigned clients when modal opens
-    setIsLoadingClients(true);
-    try {
-      const response = await getUnassignedClients();
-      if (response.error) {
-        toast.error(response.error);
-      } else if (response.data) {
-        setClients(response.data);
-      }
-    } catch (error) {
-      toast.error('Failed to fetch unassigned clients');
-    } finally {
-      setIsLoadingClients(false);
+    // Don't fetch clients automatically anymore - wait for facility selection or default facility
+    setClients([]);
+    setIsLoadingClients(false);
+
+    if (defaultFacilityId) {
+      await handleAssignModalFacilityChange(defaultFacilityId);
     }
   };
 
@@ -527,6 +523,35 @@ export default function RoomsBedsPage() {
     setIsAssignModalOpen(false);
     setBedToAssign(null);
     setSelectedClientId('');
+    setAssignModalFacilityId('');
+  };
+
+  // Handle facility change in assign modal
+  const handleAssignModalFacilityChange = async (facilityId: string) => {
+    setAssignModalFacilityId(facilityId);
+    setSelectedClientId('');
+
+    if (!facilityId) {
+      setClients([]);
+      return;
+    }
+
+    // Fetch unassigned clients for the selected facility
+    setIsLoadingClients(true);
+    try {
+      const response = await getUnassignedClients(facilityId);
+      if (response.error) {
+        toast.error(response.error);
+        setClients([]);
+      } else if (response.data) {
+        setClients(response.data);
+      }
+    } catch (error) {
+      toast.error('Failed to fetch clients for selected facility');
+      setClients([]);
+    } finally {
+      setIsLoadingClients(false);
+    }
   };
 
   const handleAssignBed = async (e: React.FormEvent) => {
@@ -1084,8 +1109,8 @@ export default function RoomsBedsPage() {
       {/* Filters Section */}
       <div className="mb-6">
         <div className="flex flex-wrap items-end gap-4">
-          {/* Shelter Filter (Admin only) */}
-          {user?.role === 'admin' && (
+          {/* Facility Filter */}
+          {(user?.role === 'admin') && (
             <div className="flex-1 min-w-[160px]">
               <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Facility
@@ -1866,11 +1891,36 @@ export default function RoomsBedsPage() {
         maxWidth="md"
       >
         <form onSubmit={handleAssignBed} className="space-y-4">
+          {/* Facility Dropdown */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Select Facility <span className="text-red-500">*</span>
+            </label>
+            <select
+              value={assignModalFacilityId}
+              onChange={(e) => handleAssignModalFacilityChange(e.target.value)}
+              required
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+            >
+              <option value="">-- Select a facility --</option>
+              {shelters.map((shelter) => (
+                <option key={shelter._id} value={shelter._id}>
+                  {shelter.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Client Dropdown */}
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
               Select Client <span className="text-red-500">*</span>
             </label>
-            {isLoadingClients ? (
+            {!assignModalFacilityId ? (
+              <div className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-800 text-center text-gray-500 dark:text-gray-400">
+                Please select a facility first
+              </div>
+            ) : isLoadingClients ? (
               <div className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-800 text-center text-gray-500 dark:text-gray-400">
                 Loading clients...
               </div>
@@ -1896,8 +1946,8 @@ export default function RoomsBedsPage() {
                 })}
               </select>
             )}
-            {clients.length === 0 && !isLoadingClients && (
-              <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">No clients available</p>
+            {clients.length === 0 && !isLoadingClients && assignModalFacilityId && (
+              <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">No unassigned clients available for this facility</p>
             )}
           </div>
 
@@ -1912,7 +1962,7 @@ export default function RoomsBedsPage() {
             </button>
             <button
               type="submit"
-              disabled={isAssigning || !selectedClientId || isLoadingClients}
+              disabled={isAssigning || !selectedClientId || !assignModalFacilityId || isLoadingClients}
               className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isAssigning ? (

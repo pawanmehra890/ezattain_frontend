@@ -27,21 +27,18 @@ export function StatCard({
   };
 
   return (
-    <div 
-      className={`rounded-xl p-6 shadow-sm border animate-fade-in transition-all hover:shadow-md hover:-translate-y-0.5 ${
-        gradient ? `${gradient} border-transparent text-white` : "bg-card border-border"
-      }`}
+    <div
+      className={`rounded-xl p-6 shadow-sm border animate-fade-in transition-all hover:shadow-md hover:-translate-y-0.5 ${gradient ? `${gradient} border-transparent text-white` : "bg-card border-border"
+        }`}
     >
       <div className="flex items-start justify-between">
         <div>
-          <p className={`text-sm font-medium ${
-            gradient ? "text-white/80" : "text-muted-foreground"
-          }`}>
+          <p className={`text-sm font-medium ${gradient ? "text-white/80" : "text-muted-foreground"
+            }`}>
             {title}
           </p>
-          <p className={`text-3xl font-bold mt-2 ${
-            gradient ? "text-white" : "text-card-foreground"
-          }`}>
+          <p className={`text-3xl font-bold mt-2 ${gradient ? "text-white" : "text-card-foreground"
+            }`}>
             {value}
           </p>
           {change && (
@@ -50,9 +47,8 @@ export function StatCard({
             </p>
           )}
         </div>
-        <div className={`p-3 rounded-lg ${
-          gradient ? "bg-white/20" : iconColor
-        }`}>
+        <div className={`p-3 rounded-lg ${gradient ? "bg-white/20" : iconColor
+          }`}>
           <Icon className={`w-6 h-6 ${gradient ? "text-white" : ""}`} />
         </div>
       </div>
