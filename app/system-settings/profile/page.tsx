@@ -34,6 +34,7 @@ export default function ProfilePage() {
     const [adminPassword, setAdminPassword] = useState('');
     const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
     const [adminProfilePicture, setAdminProfilePicture] = useState<string | null>(null);
+    const [companyProfilePicture, setCompanyProfilePicture] = useState<string | null>(null);
     const [isUploadingAdminPicture, setIsUploadingAdminPicture] = useState(false);
     const [isUpdatingAdminPassword, setIsUpdatingAdminPassword] = useState(false);
     const [adminFirstName, setAdminFirstName] = useState('');
@@ -102,7 +103,7 @@ export default function ProfilePage() {
     const [shelterTimezone, setShelterTimezone] = useState(DEFAULT_TIMEZONE);
 
     // Crop state
-    type CropTarget = 'adminPicture' | 'shelterProfileLogo' | 'shelterLogo' | 'employeePicture';
+    type CropTarget = 'adminPicture' | 'companyPicture' | 'shelterProfileLogo' | 'shelterLogo' | 'employeePicture';
     const [cropSrc, setCropSrc] = useState<string | null>(null);
     const [cropTarget, setCropTarget] = useState<CropTarget | null>(null);
 
@@ -128,8 +129,7 @@ export default function ProfilePage() {
 
             setIsLoading(true);
             try {
-                if (user.role === 'admin' || user.role === 'company') {
-                    // Fetch profile picture
+                if (user.role === 'admin') {
                     try {
                         const logoResponse = await getAdminLogo();
                         if (logoResponse.data) {
@@ -144,7 +144,6 @@ export default function ProfilePage() {
                     } catch (error) {
                         console.error('Failed to fetch admin logo:', error);
                     }
-                    // Fetch personal profile
                     try {
                         const adminProfile = await getAdminProfile();
                         setAdminFirstName(adminProfile.firstName || '');
@@ -153,6 +152,22 @@ export default function ProfilePage() {
                         setAdminTimezone(adminProfile.timezone || DEFAULT_TIMEZONE);
                     } catch (error) {
                         console.error('Failed to fetch profile:', error);
+                    }
+                } else if (user.role === 'company') {
+                    try {
+                        const companyProfile = await getAdminProfile();
+                        setAdminFirstName(companyProfile.firstName || '');
+                        setAdminLastName(companyProfile.lastName || '');
+                        setAdminMobileNumber(companyProfile.mobileNumber || '');
+                        setAdminTimezone(companyProfile.timezone || DEFAULT_TIMEZONE);
+                        if (companyProfile.profilePicture) {
+                            const pictureData = companyProfile.profilePicture.startsWith('data:') || companyProfile.profilePicture.startsWith('http')
+                                ? companyProfile.profilePicture
+                                : `data:image/png;base64,${companyProfile.profilePicture}`;
+                            setCompanyProfilePicture(pictureData);
+                        }
+                    } catch (error) {
+                        console.error('Failed to fetch company profile:', error);
                     }
                 } else if (user.role === 'shelter') {
                     const profile = await getShelterProfile();
@@ -522,6 +537,21 @@ export default function ProfilePage() {
         reader.readAsDataURL(file);
     };
 
+    const handleCompanyProfileImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        e.target.value = '';
+        if (file.size > 5 * 1024 * 1024) { toast.error('File size exceeds 5MB limit.'); return; }
+        if (!file.type.startsWith('image/')) { toast.error('Please upload a valid image file'); return; }
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            const base64 = ev.target?.result as string;
+            if (base64) { setCropSrc(base64); setCropTarget('companyPicture'); }
+        };
+        reader.onerror = () => toast.error('Failed to read image file');
+        reader.readAsDataURL(file);
+    };
+
     // Handle shelter logo upload
     const handleShelterLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -555,6 +585,21 @@ export default function ProfilePage() {
                     if (typeof window !== 'undefined') localStorage.setItem('admin_profile_picture', cropped);
                     toast.success('Profile image updated successfully!');
                 }
+            } catch (error: any) {
+                toast.error(error.message || 'Failed to upload profile image');
+            } finally {
+                setIsUploadingAdminPicture(false);
+            }
+
+        } else if (cropTarget === 'companyPicture') {
+            setCropTarget(null);
+            setIsUploadingAdminPicture(true);
+            try {
+                await updateAdminProfile({ profilePicture: base64Data });
+                setCompanyProfilePicture(cropped);
+                if (typeof window !== 'undefined') localStorage.setItem('company_profile_picture', cropped);
+                window.dispatchEvent(new CustomEvent('logo-updated', { detail: { url: cropped } }));
+                toast.success('Profile image updated successfully!');
             } catch (error: any) {
                 toast.error(error.message || 'Failed to upload profile image');
             } finally {
@@ -662,7 +707,7 @@ export default function ProfilePage() {
                 </div>
 
                 {/* Admin Profile */}
-                {(user.role === 'admin' || user.role === 'company') && (
+                {user.role === 'admin' && (
                     <>
                         <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
                             <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">Admin Profile</h2>
@@ -775,6 +820,207 @@ export default function ProfilePage() {
                                         <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                                             All dates and times in the app will be displayed in this timezone.
                                         </p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={handleAdminProfileUpdate}
+                                    disabled={isSaving}
+                                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    {isSaving ? 'Saving...' : 'Update Profile'}
+                                </button>
+
+                                <div className="pt-4 border-t border-gray-200 dark:border-gray-700">
+                                    <h3 className="text-base font-semibold text-gray-900 dark:text-white mb-4">Change Password</h3>
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                        Current Password
+                                    </label>
+                                    <input
+                                        type="password"
+                                        value={adminCurrentPassword}
+                                        onChange={(e) => setAdminCurrentPassword(e.target.value)}
+                                        className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        required
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                        New Password
+                                    </label>
+                                    <input
+                                        type="password"
+                                        value={adminPassword}
+                                        onChange={(e) => {
+                                            setAdminPassword(e.target.value);
+                                            if (e.target.value) {
+                                                setAdminPasswordValidation(validatePasswordStrength(e.target.value));
+                                            } else {
+                                                setAdminPasswordValidation(null);
+                                            }
+                                        }}
+                                        className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        required
+                                    />
+                                    {adminPasswordValidation && (
+                                        <div className={`mt-2 text-sm ${adminPasswordValidation.isValid ? 'text-green-600' : 'text-red-600'}`}>
+                                            {adminPasswordValidation.message}
+                                            {adminPasswordValidation.errors.length > 0 && (
+                                                <ul className="list-disc list-inside mt-1">
+                                                    {adminPasswordValidation.errors.map((error, idx) => (
+                                                        <li key={idx}>{error}</li>
+                                                    ))}
+                                                </ul>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                        Confirm Password
+                                    </label>
+                                    <input
+                                        type="password"
+                                        value={adminConfirmPassword}
+                                        onChange={(e) => setAdminConfirmPassword(e.target.value)}
+                                        className={`w-full px-4 py-2 border rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent ${adminConfirmPassword && adminPassword !== adminConfirmPassword
+                                                ? 'border-red-400 dark:border-red-500'
+                                                : adminConfirmPassword && adminPassword === adminConfirmPassword
+                                                    ? 'border-green-400 dark:border-green-500'
+                                                    : 'border-gray-300 dark:border-gray-600'
+                                            }`}
+                                        required
+                                    />
+                                    {adminConfirmPassword && adminPassword !== adminConfirmPassword && (
+                                        <p className="mt-1 text-sm text-red-600 dark:text-red-400">Passwords do not match</p>
+                                    )}
+                                    {adminConfirmPassword && adminPassword === adminConfirmPassword && (
+                                        <p className="mt-1 text-sm text-green-600 dark:text-green-400">Passwords match</p>
+                                    )}
+                                </div>
+                                <button
+                                    type="submit"
+                                    disabled={isUpdatingAdminPassword}
+                                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    {isUpdatingAdminPassword ? 'Updating...' : 'Update Password'}
+                                </button>
+                            </form>
+                        </div>
+                    </>
+                )}
+
+                {/* Company Profile */}
+                {user.role === 'company' && (
+                    <>
+                        <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+                            <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">Company Profile</h2>
+
+                            <div className="mb-6 pb-6 border-b border-gray-200 dark:border-gray-700">
+                                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                    Profile Picture
+                                </label>
+                                <div className="flex items-center gap-4">
+                                    {companyProfilePicture ? (
+                                        <div className="relative w-[250px] h-[250px] shrink-0">
+                                            <img
+                                                src={companyProfilePicture}
+                                                alt="Company Profile"
+                                                className="w-full h-full rounded-lg object-cover border-2 border-gray-300 dark:border-gray-600"
+                                            />
+                                        </div>
+                                    ) : (
+                                        <div className="w-[250px] h-[250px] rounded-lg bg-gray-200 dark:bg-gray-700 flex items-center justify-center border-2 border-gray-300 dark:border-gray-600 shrink-0">
+                                            <svg className="w-16 h-16 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                                            </svg>
+                                        </div>
+                                    )}
+                                    <div className="flex-1">
+                                        <input
+                                            type="file"
+                                            accept="image/*"
+                                            onChange={handleCompanyProfileImageUpload}
+                                            disabled={isUploadingAdminPicture}
+                                            className="block w-full text-sm text-gray-500 dark:text-gray-400
+                                            file:mr-4 file:py-2 file:px-4
+                                            file:rounded-md file:border-0
+                                            file:text-sm file:font-semibold
+                                            file:bg-blue-50 file:text-blue-700
+                                            hover:file:bg-blue-100
+                                            dark:file:bg-blue-900/20 dark:file:text-blue-400
+                                            dark:hover:file:bg-blue-900/30
+                                            disabled:opacity-50 disabled:cursor-not-allowed"
+                                        />
+                                        <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                                            Upload your company profile picture (Max 5MB). Supported formats: JPG, PNG, GIF
+                                        </p>
+                                        {isUploadingAdminPicture && (
+                                            <p className="mt-2 text-sm text-blue-600 dark:text-blue-400">
+                                                Uploading image...
+                                            </p>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <form onSubmit={handleAdminPasswordUpdate} className="space-y-4">
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                        Email
+                                    </label>
+                                    <input
+                                        type="email"
+                                        value={user.email || ''}
+                                        disabled={true}
+                                        className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+                                    />
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 pb-2 border-t border-gray-100 dark:border-gray-700">
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">First Name</label>
+                                        <input
+                                            type="text"
+                                            value={adminFirstName}
+                                            onChange={(e) => setAdminFirstName(filterNumbersFromName(e.target.value))}
+                                            placeholder="Enter first name"
+                                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Last Name</label>
+                                        <input
+                                            type="text"
+                                            value={adminLastName}
+                                            onChange={(e) => setAdminLastName(filterNumbersFromName(e.target.value))}
+                                            placeholder="Enter last name"
+                                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Mobile Number</label>
+                                        <input
+                                            type="text"
+                                            value={adminMobileNumber}
+                                            onChange={(e) => setAdminMobileNumber(formatPhoneNumber(e.target.value))}
+                                            placeholder="Enter mobile number"
+                                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Timezone</label>
+                                        <select
+                                            value={adminTimezone}
+                                            onChange={(e) => setAdminTimezone(e.target.value)}
+                                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        >
+                                            {TIMEZONE_LIST.map((tz) => (
+                                                <option key={tz.value} value={tz.value}>{tz.label}</option>
+                                            ))}
+                                        </select>
                                     </div>
                                 </div>
                                 <button

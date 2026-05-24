@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { getAdminLogo, getShelterLogo } from '@/lib/api/logos';
+import { getAdminProfile } from '@/lib/api/profile';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
 import Sidebar from './Sidebar';
 import ProfileButton from './ProfileButton';
@@ -39,6 +40,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             } else if (user.role === 'staff' || user.role === 'employee') {
                 const employeePicture = localStorage.getItem('employee_profile_picture');
                 setUserLogo(employeePicture || null);
+            } else if (user.role === 'company') {
+                const storedPicture = localStorage.getItem('company_profile_picture');
+                if (storedPicture) {
+                    setUserLogo(storedPicture);
+                } else {
+                    const profile = await getAdminProfile();
+                    if (profile.profilePicture) {
+                        const pictureData = profile.profilePicture.startsWith('data:') || profile.profilePicture.startsWith('http')
+                            ? profile.profilePicture
+                            : `data:image/png;base64,${profile.profilePicture}`;
+                        setUserLogo(pictureData);
+                    }
+                }
             }
         } catch (error) {
             console.error('Failed to fetch user logo:', error);

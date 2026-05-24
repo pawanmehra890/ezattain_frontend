@@ -258,6 +258,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                                 localStorage.setItem('user', JSON.stringify(updated));
                             }
                         }).catch(() => { /* non-critical */ });
+                    } else if (apiUser.role === 'company') {
+                        if ((apiUser as any).profilePicture) {
+                            const profilePicture = (apiUser as any).profilePicture;
+                            const pictureData = typeof profilePicture === 'string' && (profilePicture.startsWith('data:') || profilePicture.startsWith('http'))
+                                ? profilePicture
+                                : `data:image/png;base64,${profilePicture}`;
+                            localStorage.setItem('company_profile_picture', pictureData);
+                        }
                     }
                 }
 
@@ -384,6 +392,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                             localStorage.setItem('user', JSON.stringify(updated));
                         }
                     }).catch(() => { /* non-critical */ });
+                } else if (apiUser.role === 'company') {
+                    if ((apiUser as any).profilePicture) {
+                        const picture = (apiUser as any).profilePicture;
+                        const pictureData = typeof picture === 'string' && (picture.startsWith('data:') || picture.startsWith('http'))
+                            ? picture
+                            : `data:image/png;base64,${picture}`;
+                        localStorage.setItem('company_profile_picture', pictureData);
+                    }
                 }
             }
 
@@ -479,6 +495,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                         localStorage.setItem('user', JSON.stringify(updated));
                     }
                 }).catch(() => { /* non-critical */ });
+            } else if (apiUser.role === 'company') {
+                if (apiUser.profilePicture) {
+                    const picData = typeof apiUser.profilePicture === 'string' && (apiUser.profilePicture.startsWith('data:') || apiUser.profilePicture.startsWith('http'))
+                        ? apiUser.profilePicture
+                        : `data:image/png;base64,${apiUser.profilePicture}`;
+                    localStorage.setItem('company_profile_picture', picData);
+                }
             }
         }
         return true;
@@ -497,6 +520,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             localStorage.removeItem('shelter_profile_logo');
             localStorage.removeItem('shelter_name');
             localStorage.removeItem('employee_profile_picture');
+            localStorage.removeItem('company_profile_picture');
             localStorage.removeItem('team_member_permissions');
             localStorage.removeItem('company_selected_shelter_id');
             localStorage.removeItem('company_selected_shelter_name');
