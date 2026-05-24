@@ -29,6 +29,31 @@ export async function getAvailablePlans(): Promise<ApiResponse<MemberPlanOption[
   }
 }
 
+export interface CompanySubscriptionHistoryItem {
+  id: string;
+  planId: string;
+  planName: string | null;
+  price: number | null;
+  billingInterval: string | null;
+  status: string;
+  startDate: string | null;
+  endDate: string | null;
+  shelterName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export async function getCompanySubscriptionHistory(): Promise<ApiResponse<CompanySubscriptionHistoryItem[]>> {
+  try {
+    const response = await axiosInstance.get(getApiUrl('/member-plans/company/subscription/history'));
+    const payload = response.data?.data ?? response.data;
+    const history = Array.isArray(payload) ? payload : [];
+    return { data: history };
+  } catch (error) {
+    return { error: extractApiErrorMessage(error, 'Failed to load subscription history') };
+  }
+}
+
 export async function getCompanySubscription(): Promise<ApiResponse<{
   hasPlan: boolean;
   planId: string | null;

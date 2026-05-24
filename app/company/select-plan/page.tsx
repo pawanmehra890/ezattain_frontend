@@ -3,10 +3,17 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Check, Star, Zap, Building2, ArrowRight } from 'lucide-react';
+import { Check, Star, Zap, Building2, ArrowRight, Calendar, Clock, History } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { routes } from '@/lib/routes';
-import { getAvailablePlans, getCompanySubscription, subscribeToPlan, type MemberPlanOption } from '@/lib/api/memberPlans';
+import {
+  getAvailablePlans,
+  getCompanySubscription,
+  getCompanySubscriptionHistory,
+  subscribeToPlan,
+  type MemberPlanOption,
+  type CompanySubscriptionHistoryItem,
+} from '@/lib/api/memberPlans';
 import { getShelters } from '@/lib/api/shelters';
 
 const INTERVAL_LABELS: Record<string, string> = {
@@ -16,6 +23,30 @@ const INTERVAL_LABELS: Record<string, string> = {
   semi_annual: '6 months',
   yearly: 'year',
 };
+
+const STATUS_STYLES: Record<string, string> = {
+  active: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30',
+  trial: 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/30',
+  past_due: 'bg-orange-500/10 text-orange-700 dark:text-orange-400 border border-orange-500/30',
+  expired: 'bg-muted text-muted-foreground border border-border',
+  cancelled: 'bg-destructive/10 text-destructive border border-destructive/30',
+};
+
+function formatDate(value: string | null | undefined) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+function SubscriptionStatusBadge({ status }: { status: string }) {
+  const label = status.replace(/_/g, ' ');
+  return (
+    <span className={`inline-flex px-2.5 py-1 rounded-full text-xs font-medium capitalize ${STATUS_STYLES[status] ?? STATUS_STYLES.expired}`}>
+      {label}
+    </span>
+  );
+}
 
 function getPlanIcon(name: string) {
   const normalized = name.toLowerCase();
@@ -42,8 +73,46 @@ export default function CompanySelectPlanPage() {
   const router = useRouter();
   const [plans, setPlans] = useState<MemberPlanOption[]>([]);
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
+  const [subscriptionHistory, setSubscriptionHistory] = useState<CompanySubscriptionHistoryItem[]>([]);
   const [loadingPlans, setLoadingPlans] = useState(true);
   const [subscribingId, setSubscribingId] = useState<string | null>(null);
+
+  const loadPlanData = async () => {
+    setLoadingPlans(true);
+    const [plansRes, subscriptionRes, historyRes] = await Promise.all([
+      getAvailablePlans(),
+      getCompanySubscription(),
+      getCompanySubscriptionHistory(),
+    ]);
+
+    if (plansRes.error) {
+      toast.error(plansRes.error);
+      setPlans([]);
+    } else {
+      setPlans(plansRes.data ?? []);
+    }
+
+    if (subscriptionRes.error) {
+      toast.error(subscriptionRes.error);
+      setSelectedPlanId(null);
+    } else {
+      setSelectedPlanId(subscriptionRes.data?.planId ?? null);
+    }
+
+    if (historyRes.error) {
+      toast.error(historyRes.error);
+      setSubscriptionHistory([]);
+    } else {
+      setSubscriptionHistory(historyRes.data ?? []);
+    }
+
+    setLoadingPlans(false);
+  };
+
+  useEffect(() => {
+    if (isLoading || !user || user.role !== 'company') return;
+    void loadPlanData();
+  }, [isLoading, user]);
 
   useEffect(() => {
     if (isLoading) return;
@@ -51,34 +120,6 @@ export default function CompanySelectPlanPage() {
       router.replace(routes.login);
     }
   }, [user, isLoading, router]);
-
-  useEffect(() => {
-    if (isLoading || !user || user.role !== 'company') return;
-
-    (async () => {
-      setLoadingPlans(true);
-      const [plansRes, subscriptionRes] = await Promise.all([
-        getAvailablePlans(),
-        getCompanySubscription(),
-      ]);
-
-      if (plansRes.error) {
-        toast.error(plansRes.error);
-        setPlans([]);
-      } else {
-        setPlans(plansRes.data ?? []);
-      }
-
-      if (subscriptionRes.error) {
-        toast.error(subscriptionRes.error);
-        setSelectedPlanId(null);
-      } else {
-        setSelectedPlanId(subscriptionRes.data?.planId ?? null);
-      }
-
-      setLoadingPlans(false);
-    })();
-  }, [isLoading, user]);
 
   const completeCompanyLogin = async () => {
     try {
@@ -126,6 +167,7 @@ export default function CompanySelectPlanPage() {
       }
 
       toast.success(res.data?.message || `Subscribed to ${plan.name}`);
+      await loadPlanData();
       await completeCompanyLogin();
     } finally {
       setSubscribingId(null);
@@ -307,6 +349,80 @@ export default function CompanySelectPlanPage() {
             <p className="text-center text-muted-foreground mt-12">
               All plans include SSL security, automatic backups, and 99.9% uptime guarantee.
             </p>
+
+            <div className="mt-16 bg-card border border-border rounded-2xl overflow-hidden">
+              <div className="px-6 py-5 border-b border-border flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
+                  <History className="w-5 h-5 text-primary" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold text-foreground">Subscription History</h2>
+                  <p className="text-sm text-muted-foreground">Your past and current plan subscriptions</p>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border bg-muted/40">
+                      {['Plan', 'Status', 'Start Date', 'End Date', 'Amount', 'Subscribed On'].map((heading) => (
+                        <th key={heading} className="text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground px-6 py-3">
+                          {heading}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {subscriptionHistory.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-6 py-10 text-center text-muted-foreground">
+                          No subscription history yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      subscriptionHistory.map((item) => {
+                        const interval = INTERVAL_LABELS[item.billingInterval ?? ''] || item.billingInterval || 'month';
+                        return (
+                          <tr key={item.id} className="border-b border-border/60 last:border-b-0 hover:bg-muted/20 transition-colors">
+                            <td className="px-6 py-4">
+                              <div className="font-medium text-foreground">{item.planName || '—'}</div>
+                              {item.shelterName && (
+                                <div className="text-xs text-muted-foreground mt-0.5">{item.shelterName}</div>
+                              )}
+                            </td>
+                            <td className="px-6 py-4">
+                              <SubscriptionStatusBadge status={item.status} />
+                            </td>
+                            <td className="px-6 py-4 text-muted-foreground">
+                              <span className="inline-flex items-center gap-1.5">
+                                <Calendar className="w-4 h-4 shrink-0" />
+                                {formatDate(item.startDate)}
+                              </span>
+                            </td>
+                            <td className="px-6 py-4 text-muted-foreground">
+                              {item.endDate ? (
+                                <span className="inline-flex items-center gap-1.5">
+                                  <Clock className="w-4 h-4 shrink-0" />
+                                  {formatDate(item.endDate)}
+                                </span>
+                              ) : (
+                                <span className="text-xs">No expiry</span>
+                              )}
+                            </td>
+                            <td className="px-6 py-4 font-medium text-foreground">
+                              {item.price != null
+                                ? `$${Number(item.price).toLocaleString(undefined, { maximumFractionDigits: 0 })}/${interval}`
+                                : '—'}
+                            </td>
+                            <td className="px-6 py-4 text-muted-foreground">{formatDate(item.createdAt)}</td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </>
         )}
       </div>
