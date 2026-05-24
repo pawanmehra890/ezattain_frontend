@@ -705,7 +705,7 @@ export default function ClockListPage() {
     const fetchPunchBeds = async (roomNumber: string) => {
         setIsLoadingPunchBeds(true);
         try {
-            const response = await getRoomBeds(roomNumber);
+            const response = await getRoomBeds(roomNumber, selectedPunchShelterId || undefined);
             if (response.error) {
                 toast.error(response.error);
                 setPunchBeds([]);
@@ -831,6 +831,7 @@ export default function ClockListPage() {
                     roomNumber: selectedPunchRoom,
                     bedNumber: selectedPunchBed,
                     enrollId: enrollId,
+                    shelterId: selectedPunchShelterId || undefined,
                     attendanceTime: attendanceDateTime,
                     tzOffsetMinutes,
                 })
@@ -838,6 +839,7 @@ export default function ClockListPage() {
                     roomNumber: selectedPunchRoom,
                     bedNumber: selectedPunchBed,
                     enrollId: enrollId,
+                    shelterId: selectedPunchShelterId || undefined,
                     attendanceTime: attendanceDateTime,
                     tzOffsetMinutes,
                 });
