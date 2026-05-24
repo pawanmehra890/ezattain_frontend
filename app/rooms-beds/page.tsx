@@ -1110,7 +1110,7 @@ export default function RoomsBedsPage() {
       <div className="mb-6">
         <div className="flex flex-wrap items-end gap-4">
           {/* Facility Filter */}
-          {(user?.role === 'admin' || user?.role === 'company') && (
+          {(user?.role === 'admin') && (
             <div className="flex-1 min-w-[160px]">
               <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Facility

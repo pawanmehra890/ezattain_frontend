@@ -939,31 +939,30 @@ export default function EmployeesPage() {
           </div>
 
           {/* Facilities filter - admin only */}
-          {/* {user?.role === 'admin' && ( */}
-          <div className="flex-1 min-w-[160px]">
-            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Facility
-            </label>
-            <select
-              value={selectedShelterId}
-              onChange={async (e) => {
-                const value = e.target.value;
-                setSelectedDepartmentId('');
-                await fetchDepartments(value || undefined);
-                setSelectedShelterId(value);
-              }}
-              className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-            >
-              <option value="">All Facilities</option>
-              {shelters.map((shelter) => (
-                <option key={shelter._id} value={shelter._id}>
-                  {shelter.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          {/* )} */}
-
+          {user?.role === 'admin' && (
+            <div className="flex-1 min-w-[160px]">
+              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Facility
+              </label>
+              <select
+                value={selectedShelterId}
+                onChange={async (e) => {
+                  const value = e.target.value;
+                  setSelectedDepartmentId('');
+                  await fetchDepartments(value || undefined);
+                  setSelectedShelterId(value);
+                }}
+                className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              >
+                <option value="">All Facilities</option>
+                {shelters.map((shelter) => (
+                  <option key={shelter._id} value={shelter._id}>
+                    {shelter.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           {/* Departments - single dropdown for all roles */}
           <div className="flex-1 min-w-[160px]">
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">

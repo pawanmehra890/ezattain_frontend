@@ -1788,7 +1788,7 @@ export default function ClientsPage() {
                 Client Number <span className="text-red-500">*</span>
               </label>
               <div className="flex items-center gap-2 ">
-                {facilityCode ? (
+                {/* {facilityCode ? (
                   <div className="flex flex-wrap items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
                     <input
                       type="text" required
@@ -1797,7 +1797,7 @@ export default function ClientsPage() {
                       className={`w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg ${formData.enrollId ? 'bg-gray-100 dark:bg-gray-700 text-gray-500 cursor-not-allowed' : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white'} focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition`}
                     />
                   </div>
-                ) : null}
+                ) : null} */}
                 <input
                   type="text" required
                   value={displayedStaffNumber}

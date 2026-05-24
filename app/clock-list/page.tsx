@@ -1217,7 +1217,7 @@ export default function ClockListPage() {
             <div className="mb-6">
                 <div className="flex flex-wrap items-end gap-3">
                     {/* Facility filter — admin only */}
-                    {(user?.role === 'admin' || user?.role === 'company') && (
+                    {(user?.role === 'admin') && (
                         <div className="flex-1 min-w-[140px]">
                             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 Facility
