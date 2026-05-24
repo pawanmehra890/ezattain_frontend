@@ -1,339 +1,353 @@
-'use client';
+"use client";
 
-import { useEffect, useState } from 'react';
-import Link from 'next/link';
-import toast from 'react-hot-toast';
-import { useAuth } from '@/contexts/AuthContext';
-import { useTimezone } from '@/hooks/useTimezone';
-import {
-    getDashboard,
-    type CompanyDashboardResponse,
-} from '@/lib/api/dashboard';
-import { getWorkOrders } from '@/lib/api/workOrders';
-import { StatCard } from '@/components/dashboard/StatCard';
-import { OccupancyChart } from '@/components/dashboard/OccupancyChart';
-import { WorkOrdersChart } from '@/components/dashboard/WorkOrdersChart';
-import { routes } from '@/lib/routes';
+import React from 'react';
+import { useAuth } from "@/contexts/AuthContext";
+import { useRouter } from 'next/navigation';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { format } from "date-fns";
 import {
     Building2,
     Users,
-    UserCheck,
-    UserPlus,
-    Smartphone,
+    BedDouble,
     Wrench,
+    Crown,
+    CreditCard,
     CalendarDays,
     Clock,
-    LogIn,
-    Megaphone,
-    History,
+    DoorOpen,
+    UserCheck,
     AlertTriangle,
-    BedDouble,
-} from 'lucide-react';
+    Smartphone,
+    ClipboardList,
+    CheckCircle2,
+    Loader2,
+    CalendarCheck,
+} from "lucide-react";
+import { ShelterWeatherCard } from "@/components/dashboard/ShelterWeatherCard";
+import { getDashboard, type CompanyDashboardResponse } from '@/lib/api/dashboard';
+import { useEffect, useState } from 'react';
 
-export default function CompanyPortal() {
+// Local lightweight Badge and Button to keep this file self-contained
+const Badge = ({ children, className = '' }: { children: React.ReactNode; className?: string }) => (
+    <span className={`inline-flex px-2.5 py-1 rounded-full text-xs font-medium ${className}`}>{children}</span>
+);
+const Button = ({ children, className = '', ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+    <button {...props} className={`inline-flex items-center justify-center rounded-md px-4 py-2 text-sm ${className}`}>
+        {children}
+    </button>
+);
+
+const CompanyPortal: React.FC = () => {
     const { user } = useAuth();
-    const timezone = useTimezone();
-    const [lastUpdated, setLastUpdated] = useState('');
-    const [dashboardData, setDashboardData] = useState<CompanyDashboardResponse | null>(null);
+    const router = useRouter();
+    const [companyDashboardData, setCompanyDashboardData] = useState<CompanyDashboardResponse | null>(null);
     const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    const [workOrdersData, setWorkOrdersData] = useState({
-        pending: 0,
-        inProgress: 0,
-        completed: 0,
-        cancelled: 0,
-    });
+    const [dashboardError, setDashboardError] = useState<string | null>(null);
 
-    const fetchWorkOrdersData = async () => {
-        try {
-            const response = await getWorkOrders({ page: 1, limit: 1000 });
-            if (response.data?.data) {
-                const orders = response.data.data;
-                setWorkOrdersData({
-                    pending: orders.filter((o) => o.status === 'pending' || !o.status).length,
-                    inProgress: orders.filter((o) => o.status === 'in_progress').length,
-                    completed: orders.filter((o) => o.status === 'completed').length,
-                    cancelled: orders.filter((o) => o.status === 'cancelled').length,
-                });
-            }
-        } catch {
-            setWorkOrdersData({ pending: 0, inProgress: 0, completed: 0, cancelled: 0 });
-        }
-    };
-
-    const fetchDashboardData = async () => {
-        setIsLoading(true);
-        setError(null);
-        try {
-            const response = await getDashboard();
-            if (response.error) {
-                setError(response.error);
-                toast.error(response.error);
-            } else if (response.data?.role === 'company') {
-                setDashboardData(response.data as CompanyDashboardResponse);
-            }
-        } catch (err) {
-            const errorMessage = err instanceof Error ? err.message : 'Failed to fetch dashboard data';
-            setError(errorMessage);
-            toast.error(errorMessage);
-        } finally {
-            setIsLoading(false);
-        }
-    };
+    // Derive a simple subscription placeholder from auth state
+    const activeSubscription = user?.hasPlan ? { amount: null as any, expires_at: null as any } : null;
+    const plan = { name: user?.hasPlan ? 'Active Plan' : 'None', interval: 'month' } as any;
 
     useEffect(() => {
-        fetchDashboardData();
-        fetchWorkOrdersData();
+        const loadDashboard = async () => {
+            setIsLoading(true);
+            setDashboardError(null);
+            try {
+                const response = await getDashboard();
+                if (response.data && response.data.role === 'company') {
+                    setCompanyDashboardData(response.data);
+                } else if (response.error) {
+                    setDashboardError(response.error);
+                }
+            } catch (error) {
+                setDashboardError(error instanceof Error ? error.message : 'Failed to load company dashboard');
+            } finally {
+                setIsLoading(false);
+            }
+        };
+
+        loadDashboard();
     }, []);
 
-    useEffect(() => {
-        fetchDashboardData();
-        fetchWorkOrdersData();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user?.shelterId]);
-
-    useEffect(() => {
-        const updateTime = () => {
-            const now = new Date();
-            setLastUpdated(
-                now.toLocaleTimeString('en-US', {
-                    timeZone: timezone,
-                    hour: 'numeric',
-                    minute: '2-digit',
-                    second: '2-digit',
-                    hour12: true,
-                }),
-            );
-        };
-        updateTime();
-        const interval = setInterval(updateTime, 1000);
-        return () => clearInterval(interval);
-    }, [timezone]);
-
-    const summary = dashboardData?.summary;
-    const facilities = dashboardData?.breakdown?.byShelter ?? [];
-    const wo = summary?.workOrders;
-    const selectedFacility = user?.shelterName;
+    const getNumber = (value?: number | null) => (value != null ? value : '—');
+    const summary = companyDashboardData?.summary;
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 p-6 -m-4 lg:-m-8 mb-2 bg-linear-to-r from-primary via-chart-4 to-primary rounded-b-3xl">
-                <div>
-                    <p className="text-xs font-semibold tracking-widest uppercase text-white/70">Company Portal</p>
-                    <h1 className="text-2xl lg:text-3xl font-bold text-white mt-1">Dashboard</h1>
-                    <p className="text-white/80 mt-1">
-                        {selectedFacility
-                            ? `Overview for ${selectedFacility} and all facilities`
-                            : 'Overview across all your facilities'}
-                    </p>
-                </div>
-                <div className="flex items-center gap-2 text-sm text-white/80 bg-white/10 px-4 py-2 rounded-full backdrop-blur-sm">
-                    <Clock className="w-4 h-4" />
-                    <span>Last updated: {lastUpdated}</span>
+            {/* Welcome Banner */}
+            <div className="p-6 sm:p-8 rounded-2xl bg-linear-to-r from-primary via-chart-4 to-primary">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div>
+                        <h2 className="text-2xl lg:text-3xl font-bold text-white">
+                            Welcome, {user?.email?.split("@")[0] || "User"}!
+                        </h2>
+                        <p className="text-white/80 mt-1">Manage your organization's shelter operations</p>
+                    </div>
+                    <div className="flex items-center gap-2 text-sm text-white/80 bg-white/10 px-4 py-2 rounded-full backdrop-blur-sm">
+                        <Clock className="w-4 h-4" />
+                        <span>{new Date().toLocaleDateString()}</span>
+                    </div>
                 </div>
             </div>
 
-            {error && (
-                <div className="p-4 bg-destructive/10 border border-destructive/50 rounded-md">
-                    <p className="text-sm text-destructive">{error}</p>
-                </div>
+            {/* Active Subscription Banner */}
+            {activeSubscription ? (
+                <Card className="border-primary/20 bg-primary/5">
+                    <CardContent className="p-5">
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                            <div className="flex items-center gap-4">
+                                <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center">
+                                    <Crown className="w-6 h-6 text-primary" />
+                                </div>
+                                <div>
+                                    <div className="flex items-center gap-2">
+                                        <h3 className="text-lg font-bold text-foreground">{plan?.name || "Active Plan"}</h3>
+                                        <Badge className="bg-primary text-primary-foreground">Active</Badge>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-3 mt-1 text-sm text-muted-foreground">
+                                        <span className="flex items-center gap-1">
+                                            <CreditCard className="w-3.5 h-3.5" />
+                                            — / {plan?.interval || "month"}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                            <Button className="border border-border bg-transparent" onClick={() => router.push('/company/subscription')}>Manage Plan</Button>
+                        </div>
+                    </CardContent>
+                </Card>
+            ) : (
+                <Card className="border-dashed border-2 border-muted-foreground/20">
+                    <CardContent className="p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+                        <div className="flex items-center gap-3">
+                            <Crown className="w-6 h-6 text-muted-foreground" />
+                            <p className="text-muted-foreground">No active subscription. Subscribe to a plan to unlock features.</p>
+                        </div>
+                        <Button onClick={() => router.push('/company/subscription')}>Browse Plans</Button>
+                    </CardContent>
+                </Card>
             )}
 
-            {isLoading ? (
-                <div className="flex items-center justify-center py-12">
-                    <div className="text-center">
-                        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto" />
-                        <p className="mt-4 text-muted-foreground">Loading dashboard data...</p>
-                    </div>
-                </div>
-            ) : summary ? (
-                <>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6 pt-4 mt-[50px]">
-                        <StatCard
-                            title="Facilities"
-                            value={summary.shelters.total}
-                            change={`${summary.shelters.active} active · ${summary.shelters.inactive} inactive`}
-                            changeType="positive"
-                            icon={Building2}
-                            gradient="bg-linear-to-br from-cyan-500 to-blue-500"
-                        />
-                        <StatCard
-                            title="Total Employees"
-                            value={summary.employees.total}
-                            change={`${summary.employees.active} active`}
-                            changeType="positive"
-                            icon={Users}
-                            gradient="bg-linear-to-br from-emerald-500 to-teal-600"
-                        />
-                        <StatCard
-                            title="Total Beds"
-                            value={summary.rooms.totalBeds}
-                            change={`${summary.rooms.occupied ?? 0} occupied`}
-                            changeType="neutral"
-                            icon={UserCheck}
-                            gradient="bg-linear-to-br from-purple-500 to-pink-500"
-                        />
-                        <StatCard
-                            title="Vacant Beds"
-                            value={summary.rooms.available ?? 0}
-                            change={`${summary.rooms.outOfOrder ?? 0} out of order`}
-                            changeType="neutral"
-                            icon={AlertTriangle}
-                            gradient="bg-linear-to-br from-orange-500 to-red-500"
-                        />
-                        <StatCard
-                            title="Total Devices"
-                            value={summary.devices.total}
-                            change="Across all facilities"
-                            icon={Smartphone}
-                            gradient="bg-linear-to-br from-violet-500 to-fuchsia-500"
-                        />
-                        <StatCard
-                            title="Total Clients"
-                            value={summary.clients.total}
-                            change="Registered clients"
-                            changeType="positive"
-                            icon={UserPlus}
-                            gradient="bg-linear-to-br from-blue-500 to-indigo-600"
-                        />
-                        <StatCard
-                            title="Work Orders"
-                            value={wo?.total ?? workOrdersData.pending + workOrdersData.inProgress + workOrdersData.completed}
-                            change={`${workOrdersData.pending} pending · ${workOrdersData.inProgress} in progress`}
-                            changeType="neutral"
-                            icon={Wrench}
-                            gradient="bg-linear-to-br from-amber-500 to-yellow-600"
-                        />
-                        <StatCard
-                            title="Total Attendance"
-                            value={summary.attendance.total.toLocaleString()}
-                            change={`${summary.attendance.today} today`}
-                            changeType="positive"
-                            icon={CalendarDays}
-                            gradient="bg-linear-to-br from-rose-500 to-orange-400"
-                        />
-                    </div>
-
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                        <div className="bg-green-300 rounded-xl p-6 shadow-sm border border-border">
-                            <OccupancyChart
-                                occupied={summary.rooms.occupied ?? 0}
-                                available={summary.rooms.available ?? 0}
-                                outOfOrder={summary.rooms.outOfOrder ?? 0}
-                            />
-                        </div>
-                        <div className="rounded-xl p-6 shadow-sm border border-border bg-blue-300">
-                            <WorkOrdersChart
-                                pending={workOrdersData.pending}
-                                inProgress={workOrdersData.inProgress}
-                                completed={workOrdersData.completed}
-                                cancelled={workOrdersData.cancelled}
-                            />
-                        </div>
-                    </div>
-
-                    {facilities.length > 0 && (
-                        <div className="bg-card rounded-xl p-6 shadow-sm border border-border">
-                            <h3 className="text-lg font-semibold text-card-foreground mb-4 flex items-center gap-2">
-                                <span className="w-1.5 h-5 bg-primary rounded-full inline-block" />
-                                Facility Breakdown
-                            </h3>
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-sm">
-                                    <thead>
-                                        <tr className="border-b border-border text-left text-muted-foreground">
-                                            <th className="pb-3 pr-4 font-medium">Facility</th>
-                                            <th className="pb-3 pr-4 font-medium">Code</th>
-                                            <th className="pb-3 pr-4 font-medium">Status</th>
-                                            <th className="pb-3 pr-4 font-medium">Employees</th>
-                                            <th className="pb-3 pr-4 font-medium">Clients</th>
-                                            <th className="pb-3 pr-4 font-medium">Rooms</th>
-                                            <th className="pb-3 font-medium">Attendance</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {facilities.map((facility) => (
-                                            <tr key={facility.shelterId} className="border-b border-border/60 last:border-0">
-                                                <td className="py-3 pr-4 font-medium text-card-foreground">{facility.name}</td>
-                                                <td className="py-3 pr-4 text-muted-foreground">{facility.code}</td>
-                                                <td className="py-3 pr-4">
-                                                    <span
-                                                        className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${
-                                                            facility.isActive
-                                                                ? 'bg-emerald-500/10 text-emerald-600'
-                                                                : 'bg-muted text-muted-foreground'
-                                                        }`}
-                                                    >
-                                                        {facility.isActive ? 'Active' : 'Inactive'}
-                                                    </span>
-                                                </td>
-                                                <td className="py-3 pr-4">{facility.employees}</td>
-                                                <td className="py-3 pr-4">{facility.clients}</td>
-                                                <td className="py-3 pr-4">{facility.rooms}</td>
-                                                <td className="py-3">{facility.attendance.toLocaleString()}</td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
+            {/* Top Row: Rooms / Employees / Devices / Clients + Weather */}
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
+                <div className="lg:col-span-3 grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    {/* Total Rooms with Total Beds breakdown */}
+                    <Card className="border border-border">
+                        <CardContent className="p-4">
+                            <div className="flex items-center gap-3">
+                                <div className="p-2 rounded-lg bg-primary/10">
+                                    <DoorOpen className="w-5 h-5 text-primary" />
+                                </div>
+                                <div>
+                                    <p className="text-2xl font-bold text-foreground">{getNumber(summary?.rooms?.total)}</p>
+                                    <p className="text-xs text-muted-foreground">Total Rooms</p>
+                                </div>
                             </div>
-                        </div>
-                    )}
+                            <div className="mt-3 pt-3 border-t border-border flex items-center justify-between text-xs">
+                                <span className="text-muted-foreground flex items-center gap-1">
+                                    <BedDouble className="w-3.5 h-3.5" /> Total Beds
+                                </span>
+                                <span className="font-semibold text-foreground">{getNumber(summary?.rooms?.totalBeds)}</span>
+                            </div>
+                        </CardContent>
+                    </Card>
 
-                    <div className="bg-linear-to-br from-card to-secondary rounded-xl p-6 shadow-sm border border-border">
-                        <h3 className="text-lg font-semibold text-card-foreground mb-4 flex items-center gap-2">
-                            <span className="w-1.5 h-5 bg-primary rounded-full inline-block" />
-                            Quick Actions
-                        </h3>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                            <Link
-                                href={routes.clientList}
-                                className="group flex flex-col items-center gap-2.5 p-4 rounded-xl bg-primary/5 hover:bg-primary/15 border border-primary/20 hover:border-primary/40 text-primary transition-all duration-200 hover:shadow-md hover:-translate-y-0.5"
-                            >
-                                <span className="w-10 h-10 flex items-center justify-center rounded-full bg-primary/10 group-hover:bg-primary/20 transition-colors">
-                                    <LogIn className="w-5 h-5" />
+                    {/* Total Employees */}
+                    <Card className="border border-border">
+                        <CardContent className="p-4 flex items-center gap-3">
+                            <div className="p-2 rounded-lg bg-emerald-500/10">
+                                <Users className="w-5 h-5 text-emerald-500" />
+                            </div>
+                            <div>
+                                <p className="text-2xl font-bold text-foreground">{getNumber(summary?.employees?.total)}</p>
+                                <p className="text-xs text-muted-foreground">Total Employees</p>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    {/* Total Devices */}
+                    <Card className="border border-border">
+                        <CardContent className="p-4 flex items-center gap-3">
+                            <div className="p-2 rounded-lg bg-cyan-500/10">
+                                <Smartphone className="w-5 h-5 text-cyan-500" />
+                            </div>
+                            <div>
+                                <p className="text-2xl font-bold text-foreground">{getNumber(summary?.devices?.total)}</p>
+                                <p className="text-xs text-muted-foreground">Total Devices</p>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    {/* Total Clients */}
+                    <Card className="border border-border">
+                        <CardContent className="p-4 flex items-center gap-3">
+                            <div className="p-2 rounded-lg bg-chart-4/10">
+                                <Users className="w-5 h-5 text-chart-4" />
+                            </div>
+                            <div>
+                                <p className="text-2xl font-bold text-foreground">{getNumber(summary?.clients?.total)}</p>
+                                <p className="text-xs text-muted-foreground">Total Clients</p>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    {/* Total Beds with breakdowns */}
+                    <Card className="border border-border sm:col-span-2 lg:col-span-2">
+                        <CardContent className="p-4">
+                            <div className="flex items-center gap-3">
+                                <div className="p-2 rounded-lg bg-primary/10">
+                                    <BedDouble className="w-5 h-5 text-primary" />
+                                </div>
+                                <div>
+                                    <p className="text-2xl font-bold text-foreground">{getNumber(summary?.rooms?.totalBeds)}</p>
+                                    <p className="text-xs text-muted-foreground">Total Beds</p>
+                                </div>
+                            </div>
+                            <div className="mt-3 pt-3 border-t border-border grid grid-cols-3 gap-2 text-center">
+                                <div>
+                                    <div className="flex items-center justify-center gap-1 text-success">
+                                        <UserCheck className="w-3.5 h-3.5" />
+                                        <span className="text-base font-bold">{getNumber(summary?.rooms?.occupied)}</span>
+                                    </div>
+                                    <p className="text-[10px] text-muted-foreground mt-0.5">Occupied</p>
+                                </div>
+                                <div>
+                                    <div className="flex items-center justify-center gap-1 text-primary">
+                                        <BedDouble className="w-3.5 h-3.5" />
+                                        <span className="text-base font-bold">{getNumber(summary?.rooms?.available)}</span>
+                                    </div>
+                                    <p className="text-[10px] text-muted-foreground mt-0.5">Vacant</p>
+                                </div>
+                                <div>
+                                    <div className="flex items-center justify-center gap-1 text-destructive">
+                                        <AlertTriangle className="w-3.5 h-3.5" />
+                                        <span className="text-base font-bold">{getNumber(summary?.rooms?.outOfOrder)}</span>
+                                    </div>
+                                    <p className="text-[10px] text-muted-foreground mt-0.5">Out of Order</p>
+                                </div>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    {/* Work Orders with breakdowns */}
+                    <Card className="border border-border sm:col-span-2 lg:col-span-2">
+                        <CardContent className="p-4">
+                            <div className="flex items-center gap-3">
+                                <div className="p-2 rounded-lg bg-warning/10">
+                                    <Wrench className="w-5 h-5 text-warning" />
+                                </div>
+                                <div>
+                                    <p className="text-2xl font-bold text-foreground">{getNumber(summary?.workOrders?.total)}</p>
+                                    <p className="text-xs text-muted-foreground">Total Work Orders</p>
+                                </div>
+                            </div>
+                            <div className="mt-3 pt-3 border-t border-border grid grid-cols-3 gap-2 text-center">
+                                <div>
+                                    <div className="flex items-center justify-center gap-1 text-warning">
+                                        <ClipboardList className="w-3.5 h-3.5" />
+                                        <span className="text-base font-bold">{getNumber(summary?.workOrders?.pending)}</span>
+                                    </div>
+                                    <p className="text-[10px] text-muted-foreground mt-0.5">Pending</p>
+                                </div>
+                                <div>
+                                    <div className="flex items-center justify-center gap-1 text-primary">
+                                        <Loader2 className="w-3.5 h-3.5" />
+                                        <span className="text-base font-bold">{getNumber(summary?.workOrders?.inProgress)}</span>
+                                    </div>
+                                    <p className="text-[10px] text-muted-foreground mt-0.5">In Progress</p>
+                                </div>
+                                <div>
+                                    <div className="flex items-center justify-center gap-1 text-success">
+                                        <CheckCircle2 className="w-3.5 h-3.5" />
+                                        <span className="text-base font-bold">{getNumber(summary?.workOrders?.completed)}</span>
+                                    </div>
+                                    <p className="text-[10px] text-muted-foreground mt-0.5">Completed</p>
+                                </div>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    {/* Total Attendance with Today */}
+                    <Card className="border border-border sm:col-span-2 lg:col-span-2">
+                        <CardContent className="p-4">
+                            <div className="flex items-center gap-3">
+                                <div className="p-2 rounded-lg bg-chart-4/10">
+                                    <CalendarCheck className="w-5 h-5 text-chart-4" />
+                                </div>
+                                <div>
+                                    <p className="text-2xl font-bold text-foreground">{getNumber(summary?.attendance?.total)}</p>
+                                    <p className="text-xs text-muted-foreground">Total Attendance</p>
+                                </div>
+                            </div>
+                            <div className="mt-3 pt-3 border-t border-border flex items-center justify-between text-xs">
+                                <span className="text-muted-foreground flex items-center gap-1">
+                                    <Clock className="w-3.5 h-3.5" /> Today's Attendance
                                 </span>
-                                <span className="text-xs font-semibold text-center leading-tight">Manual Punch In/Out</span>
-                            </Link>
-                            <Link
-                                href={routes.workOrders}
-                                className="group flex flex-col items-center gap-2.5 p-4 rounded-xl bg-amber-500/5 hover:bg-amber-500/15 border border-amber-500/20 hover:border-amber-500/40 text-amber-600 dark:text-amber-400 transition-all duration-200 hover:shadow-md hover:-translate-y-0.5"
-                            >
-                                <span className="w-10 h-10 flex items-center justify-center rounded-full bg-amber-500/10 group-hover:bg-amber-500/20 transition-colors">
-                                    <Wrench className="w-5 h-5" />
-                                </span>
-                                <span className="text-xs font-semibold text-center leading-tight">Create Work Order</span>
-                            </Link>
-                            <Link
-                                href={routes.companyShelters}
-                                className="group flex flex-col items-center gap-2.5 p-4 rounded-xl bg-cyan-500/5 hover:bg-cyan-500/15 border border-cyan-500/20 hover:border-cyan-500/40 text-cyan-600 dark:text-cyan-400 transition-all duration-200 hover:shadow-md hover:-translate-y-0.5"
-                            >
-                                <span className="w-10 h-10 flex items-center justify-center rounded-full bg-cyan-500/10 group-hover:bg-cyan-500/20 transition-colors">
-                                    <BedDouble className="w-5 h-5" />
-                                </span>
-                                <span className="text-xs font-semibold text-center leading-tight">Manage Facilities</span>
-                            </Link>
-                            <Link
-                                href={routes.attendance}
-                                className="group flex flex-col items-center gap-2.5 p-4 rounded-xl bg-emerald-500/5 hover:bg-emerald-500/15 border border-emerald-500/20 hover:border-emerald-500/40 text-emerald-600 dark:text-emerald-400 transition-all duration-200 hover:shadow-md hover:-translate-y-0.5"
-                            >
-                                <span className="w-10 h-10 flex items-center justify-center rounded-full bg-emerald-500/10 group-hover:bg-emerald-500/20 transition-colors">
-                                    <History className="w-5 h-5" />
-                                </span>
-                                <span className="text-xs font-semibold text-center leading-tight">Attendance History</span>
-                            </Link>
-                            <Link
-                                href={`${routes.announcements}?create=true`}
-                                className="group flex flex-col items-center gap-2.5 p-4 rounded-xl bg-violet-500/5 hover:bg-violet-500/15 border border-violet-500/20 hover:border-violet-500/40 text-violet-600 dark:text-violet-400 transition-all duration-200 hover:shadow-md hover:-translate-y-0.5"
-                            >
-                                <span className="w-10 h-10 flex items-center justify-center rounded-full bg-violet-500/10 group-hover:bg-violet-500/20 transition-colors">
-                                    <Megaphone className="w-5 h-5" />
-                                </span>
-                                <span className="text-xs font-semibold text-center leading-tight">Create Announcement</span>
-                            </Link>
-                        </div>
-                    </div>
-                </>
-            ) : null}
+                                <span className="font-semibold text-foreground">{getNumber(summary?.attendance?.today)}</span>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    {/* Current Plan */}
+                    <Card className="border border-border sm:col-span-2 lg:col-span-2">
+                        <CardContent className="p-4 flex items-center gap-3">
+                            <div className="p-2 rounded-lg bg-primary/10">
+                                <Crown className="w-5 h-5 text-primary" />
+                            </div>
+                            <div>
+                                <p className="text-lg font-bold text-foreground">{plan?.name || "None"}</p>
+                                <p className="text-xs text-muted-foreground">Current Plan</p>
+                            </div>
+                        </CardContent>
+                    </Card>
+                </div>
+
+                {/* Weather Widget */}
+                <div className="lg:col-span-1">
+                    <ShelterWeatherCard city="New York" shelterName="Primary Shelter" />
+                </div>
+            </div>
+
+            {/* Quick Actions Grid */}
+            <div>
+                <h3 className="text-lg font-semibold text-foreground mb-4">Quick Actions</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    {[
+                        { title: "My Shelters", description: "Manage shelter facilities", icon: Building2, color: "from-primary to-blue-600", route: "/company/shelters" },
+                        { title: "Rooms & Beds", description: "Room & bed availability", icon: BedDouble, color: "from-amber-500 to-orange-500", route: "/rooms-beds" },
+                        { title: "Clients", description: "Manage client records", icon: Users, color: "from-emerald-500 to-green-600", route: "/clients" },
+                        { title: "Work Orders", description: "Maintenance requests", icon: Wrench, color: "from-cyan-500 to-blue-500", route: "/work-orders" },
+                    ].map((action) => (
+                        <Card
+                            key={action.title}
+                            role="button"
+                            tabIndex={0}
+                            className="border border-border hover:shadow-md transition-all cursor-pointer group"
+                            onClick={() => router.push(action.route)}
+                            onKeyDown={(event) => {
+                                if (event.key === 'Enter' || event.key === ' ') {
+                                    event.preventDefault();
+                                    router.push(action.route);
+                                }
+                            }}
+                        >
+                            <CardHeader className="pb-2">
+                                <div className={`w-12 h-12 rounded-xl bg-linear-to-br ${action.color} flex items-center justify-center mb-2 group-hover:scale-110 transition-transform`}>
+                                    <action.icon className="w-6 h-6 text-white" />
+                                </div>
+                                <CardTitle className="text-lg">{action.title}</CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <p className="text-sm text-muted-foreground">{action.description}</p>
+                            </CardContent>
+                        </Card>
+                    ))}
+                </div>
+            </div>
+
+            {/* Subscription History */}
         </div>
     );
-}
+};
+
+export default CompanyPortal;
