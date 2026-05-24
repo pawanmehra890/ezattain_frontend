@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { getCompanyActivationDetails, activateCompanyAccount, type CompanyActivationDetails } from '@/lib/api/companyRegistrations';
 import { routes } from '@/lib/routes';
-import { validatePasswordStrength } from '@/lib/utils/password';
+import { validateActivationPassword, ACTIVATION_PASSWORD_REQUIREMENTS } from '@/lib/utils/password';
 
 function ActivateForm() {
     const router = useRouter();
@@ -21,6 +21,7 @@ function ActivateForm() {
     const [success, setSuccess] = useState('');
     const [loading, setLoading] = useState(false);
     const [loadingDetails, setLoadingDetails] = useState(true);
+    const [passwordValidation, setPasswordValidation] = useState<ReturnType<typeof validateActivationPassword> | null>(null);
 
     useEffect(() => {
         if (!token) {
@@ -57,9 +58,10 @@ function ActivateForm() {
         setError('');
         setSuccess('');
 
-        const validation = validatePasswordStrength(password);
+        const validation = validateActivationPassword(password);
         if (!validation.isValid) {
             setError(validation.message);
+            setPasswordValidation(validation);
             return;
         }
         if (password !== confirmPassword) {
@@ -173,12 +175,37 @@ function ActivateForm() {
                                     <label htmlFor="password" className={labelClass}>
                                         Password <span className="text-red-500">*</span>
                                     </label>
+                                    <ul className="mt-1 mb-2 space-y-1 text-xs text-muted-foreground">
+                                        {ACTIVATION_PASSWORD_REQUIREMENTS.map((rule) => {
+                                            const met =
+                                                rule.startsWith('Password must be at least 8')
+                                                    ? password.length >= 8
+                                                    : rule.includes('uppercase')
+                                                        ? /[A-Z]/.test(password)
+                                                        : rule.includes('lowercase')
+                                                            ? /[a-z]/.test(password)
+                                                            : /[!@#$%^&*()_+\-=\[\]{}|;:,.<>?]/.test(password);
+                                            return (
+                                                <li
+                                                    key={rule}
+                                                    className={password ? (met ? 'text-green-600' : 'text-red-600') : ''}
+                                                >
+                                                    {password ? (met ? '✓' : '•') : '•'} {rule}
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
                                     <div className="relative">
                                         <input
                                             id="password"
                                             type={showPassword ? 'text' : 'password'}
                                             value={password}
-                                            onChange={(e) => setPassword(e.target.value)}
+                                            onChange={(e) => {
+                                                setPassword(e.target.value);
+                                                setPasswordValidation(
+                                                    e.target.value ? validateActivationPassword(e.target.value) : null,
+                                                );
+                                            }}
                                             className={inputClass}
                                             required
                                         />
@@ -190,6 +217,13 @@ function ActivateForm() {
                                             {showPassword ? 'Hide' : 'Show'}
                                         </button>
                                     </div>
+                                    {passwordValidation && !passwordValidation.isValid && (
+                                        <ul className="mt-2 text-sm text-red-600 list-disc list-inside">
+                                            {passwordValidation.errors.map((item) => (
+                                                <li key={item}>{item}</li>
+                                            ))}
+                                        </ul>
+                                    )}
                                 </div>
 
                                 <div>

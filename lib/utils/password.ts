@@ -58,6 +58,64 @@ export function generateSecurePassword(
     .join('');
 }
 
+export const ACTIVATION_PASSWORD_SPECIAL_CHARS = '!@#$%^&*()_+-=[]{}|;:,.<>?';
+
+export const ACTIVATION_PASSWORD_REQUIREMENTS = [
+  'Password must be at least 8 characters long',
+  'Password must contain at least one uppercase letter (A-Z)',
+  'Password must contain at least one lowercase letter (a-z)',
+  `Password must contain at least one special character (${ACTIVATION_PASSWORD_SPECIAL_CHARS})`,
+] as const;
+
+/**
+ * Password policy for company signup activation.
+ */
+export function validateActivationPassword(password: string): {
+  isValid: boolean;
+  message: string;
+  errors: string[];
+} {
+  const errors: string[] = [];
+
+  if (!password) {
+    return {
+      isValid: false,
+      message: 'Password is required',
+      errors: ['Password is required'],
+    };
+  }
+
+  if (password.length < 8) {
+    errors.push('Password must be at least 8 characters long');
+  }
+
+  if (!/[A-Z]/.test(password)) {
+    errors.push('Password must contain at least one uppercase letter (A-Z)');
+  }
+
+  if (!/[a-z]/.test(password)) {
+    errors.push('Password must contain at least one lowercase letter (a-z)');
+  }
+
+  if (!/[!@#$%^&*()_+\-=\[\]{}|;:,.<>?]/.test(password)) {
+    errors.push(`Password must contain at least one special character (${ACTIVATION_PASSWORD_SPECIAL_CHARS})`);
+  }
+
+  if (errors.length > 0) {
+    return {
+      isValid: false,
+      message: errors.join('. '),
+      errors,
+    };
+  }
+
+  return {
+    isValid: true,
+    message: 'Password meets all requirements.',
+    errors: [],
+  };
+}
+
 /**
  * Validates password strength - requires complex password
  * @param password - Password to validate
