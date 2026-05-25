@@ -12,6 +12,8 @@ import { formatFullDateTimeInTimezone, formatFilenameTimestamp, getTodayISOInTim
 import { getPermissions } from '@/lib/permissions';
 import { getShelterProfile } from '@/lib/api/profile';
 import { Upload, Plus, Search, X, RefreshCw, FileDown, Loader2, ClipboardList, Ticket, Pencil, Trash2, Download, FileText, Check } from 'lucide-react';
+import PhoneInput from 'react-phone-number-input';
+import 'react-phone-number-input/style.css';
 import {
   getAllClients,
   addEmployee,
@@ -1905,12 +1907,20 @@ export default function ClientsPage() {
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Phone <span className="text-red-500">*</span>
               </label>
-              <input
-                type="text" required
+              <PhoneInput
+                international
+                defaultCountry="US"
+                id="phone"
                 value={formData.phone}
-                onChange={(e) => { const v = formatPhoneNumber(e.target.value); setFormData({ ...formData, phone: v }); setFieldError('phone', v); }}
-                placeholder="XXX-XXX-XXXX" maxLength={12}
-                className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition ${fieldErrors.phone ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
+                onChange={(value) => {
+                  const formatted = value ? formatPhoneNumber(value) : '';
+                  setFormData({ ...formData, phone: formatted });
+                  setFieldError('phone', formatted);
+                }}
+                placeholder="Enter phone number"
+                className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition ${fieldErrors.email ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
+                withCountryCallingCode
+                countryCallingCodeEditable={false}
               />
               {fieldErrors.phone && <p className="mt-1 text-xs text-red-500">{fieldErrors.phone}</p>}
             </div>

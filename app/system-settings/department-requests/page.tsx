@@ -11,6 +11,8 @@ import { triggerSync } from '@/lib/api/sync';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
 import Modal from '@/components/Modal';
+import CompanyDropdown from '@/components/CompanyDropdown';
+import { type Company } from '@/lib/api/companies';
 import toast from 'react-hot-toast';
 
 export default function DepartmentRequestsPage() {
@@ -32,6 +34,7 @@ export default function DepartmentRequestsPage() {
 
     // ── Search / filter ───────────────────────────────────────────────────────
     const [search, setSearch] = useState('');
+    const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
 
     // ── Load pending facilities on mount ──────────────────────────────────────
     const fetchPendingFacilities = useCallback(async () => {
@@ -119,12 +122,15 @@ export default function DepartmentRequestsPage() {
     };
 
     // ── Filtered facilities ───────────────────────────────────────────────────
-    const filteredFacilities = facilities.filter((f) =>
-        f.facilityName.toLowerCase().includes(search.toLowerCase()) ||
-        f.shelterId.toLowerCase().includes(search.toLowerCase())
-    );
+    const filteredFacilities = facilities.filter((f) => {
+        const matchesSearch =
+            f.facilityName.toLowerCase().includes(search.toLowerCase()) ||
+            f.shelterId.toLowerCase().includes(search.toLowerCase());
+        const matchesCompany = !selectedCompany || f.companyId === selectedCompany.id;
+        return matchesSearch && matchesCompany;
+    });
 
-    
+
 
     // ── Permission guard ──────────────────────────────────────────────────────
     if (user?.role !== 'admin') {
@@ -156,7 +162,7 @@ export default function DepartmentRequestsPage() {
                 </div>
             )}
 
-            {/* ── Search + refresh ─────────────────────────────────────────── */}
+            {/* ── Search + company filter + refresh ───────────────────────────── */}
             <div className="mb-6 flex flex-wrap items-center gap-3">
                 <div className="flex-1 min-w-[220px]">
                     <input
@@ -165,6 +171,13 @@ export default function DepartmentRequestsPage() {
                         onChange={(e) => setSearch(e.target.value)}
                         placeholder="Search by facility name…"
                         className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                    />
+                </div>
+                <div className="flex-1 min-w-[220px]">
+                    <CompanyDropdown
+                        value={selectedCompany?.id}
+                        onChange={setSelectedCompany}
+                        placeholder="All Companies"
                     />
                 </div>
                 <button
@@ -439,10 +452,10 @@ export default function DepartmentRequestsPage() {
                                         <td className="px-4 py-3 text-gray-500 dark:text-gray-400 whitespace-nowrap">
                                             {dept.createdAt
                                                 ? new Date(dept.createdAt).toLocaleDateString('en-US', {
-                                                      year: 'numeric',
-                                                      month: 'short',
-                                                      day: 'numeric',
-                                                  })
+                                                    year: 'numeric',
+                                                    month: 'short',
+                                                    day: 'numeric',
+                                                })
                                                 : <span className="text-gray-400 italic text-xs">N/A</span>}
                                         </td>
                                     </tr>

@@ -20,6 +20,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateTimeInTimezone, formatDateInTimezone, getTodayInTimezone, parseArriveTimeInTimezone } from '@/lib/utils/timezone';
 import { formatPhoneNumber } from '@/lib/utils/phone';
+import CompanyDropdown from '@/components/CompanyDropdown';
+import { type Company } from '@/lib/api/companies';
 
 export default function AttendancePage() {
   const { user } = useAuth();
@@ -75,6 +77,9 @@ export default function AttendancePage() {
   // State for rooms dropdown
   const [rooms, setRooms] = useState<string[]>([]);
   const [isLoadingRooms, setIsLoadingRooms] = useState(false);
+
+  // State for company filter
+  const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
 
   // Control when export is allowed (after a successful search with results)
   const [canExport, setCanExport] = useState(false);
@@ -1021,6 +1026,17 @@ export default function AttendancePage() {
       {/* Filters Section */}
       <div className="mb-6">
         <div className="flex flex-wrap items-end gap-3">
+            {/* Company filter — admin only */}
+            {user?.role === 'admin' && (
+              <div className="min-w-[140px] flex-1">
+                <CompanyDropdown
+                  value={selectedCompany?.id}
+                  onChange={setSelectedCompany}
+                  placeholder="All Companies"
+                />
+              </div>
+            )}
+
             {/* Facility filter — admin only */}
             {user?.role === 'admin' && (
               <div className="min-w-[140px] flex-1">
@@ -1039,7 +1055,7 @@ export default function AttendancePage() {
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                 >
                   <option value="">All Facilities</option>
-                  {shelters.map((shelter) => (
+                  {shelters.filter((s) => !selectedCompany || s.companyId === selectedCompany.id).map((shelter) => (
                     <option key={shelter._id} value={shelter._id}>
                       {shelter.name}
                     </option>

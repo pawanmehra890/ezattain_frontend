@@ -16,7 +16,6 @@ import {
     BedDouble,
     Users,
     UserCheck,
-    Building2,
     Clock,
     CloudSun,
     AlertTriangle,
@@ -25,13 +24,10 @@ import {
     LogIn,
     Smartphone,
     Wrench,
-    ClipboardList,
     Megaphone,
     History,
-    LogOut,
 } from 'lucide-react';
 import CompanyPortal from '@/components/dashboard/CompanyPortal';
-
 
 export default function DashboardPage() {
     const { user } = useAuth();
