@@ -26,7 +26,7 @@ import {
 import { ShelterWeatherCard } from "@/components/dashboard/ShelterWeatherCard";
 import { getDashboard, type CompanyDashboardResponse } from '@/lib/api/dashboard';
 import { useEffect, useState } from 'react';
-
+import { getCompanySubscription } from '@/lib/api/memberPlans';
 // Local lightweight Badge and Button to keep this file self-contained
 const Badge = ({ children, className = '' }: { children: React.ReactNode; className?: string }) => (
     <span className={`inline-flex px-2.5 py-1 rounded-full text-xs font-medium ${className}`}>{children}</span>
@@ -44,9 +44,33 @@ const CompanyPortal: React.FC = () => {
     const [isLoading, setIsLoading] = useState(true);
     const [dashboardError, setDashboardError] = useState<string | null>(null);
 
-    // Derive a simple subscription placeholder from auth state
-    const activeSubscription = user?.hasPlan ? { amount: null as any, expires_at: null as any } : null;
-    const plan = { name: user?.hasPlan ? 'Active Plan' : 'None', interval: 'month' } as any;
+
+    const [subscription, setSubscription] = useState<null | {
+        hasPlan: boolean;
+        planId: string | null;
+        planName?: string | null;
+        status?: string | null;
+        startDate?: string | null;
+    }>(null);
+
+    useEffect(() => {
+        const load = async () => {
+            const resp = await getCompanySubscription();
+            if (resp.data) setSubscription(resp.data);
+            else console.error('Failed to load subscription', resp.error);
+        };
+        load();
+    }, []);
+
+    const plan = {
+        name: subscription?.planName ?? (subscription?.hasPlan ? 'Active Plan' : 'None'),
+        interval: subscription?.status ?? 'month',
+        startDate: subscription?.startDate ?? null,
+    } as any;
+
+
+
+    const activeSubscription = subscription?.hasPlan ? {} : null;
 
     useEffect(() => {
         const loadDashboard = async () => {
@@ -68,7 +92,6 @@ const CompanyPortal: React.FC = () => {
 
         loadDashboard();
     }, []);
-
     const getNumber = (value?: number | null) => (value != null ? value : '—');
     const summary = companyDashboardData?.summary;
 
@@ -109,10 +132,16 @@ const CompanyPortal: React.FC = () => {
                                             <CreditCard className="w-3.5 h-3.5" />
                                             — / {plan?.interval || "month"}
                                         </span>
+                                        {plan?.startDate && (
+                                            <span className="flex items-center gap-1 text-muted-foreground">
+                                                <CalendarDays className="w-3.5 h-3.5" />
+                                                Started {format(new Date(plan.startDate), 'MMM dd, yyyy')}
+                                            </span>
+                                        )}
                                     </div>
                                 </div>
                             </div>
-                            <Button className="border border-border bg-transparent" onClick={() => router.push('/company/subscription')}>Manage Plan</Button>
+                            <Button className="border border-border bg-transparent" onClick={() => router.push('/company/select-plan')}>Manage Plan</Button>
                         </div>
                     </CardContent>
                 </Card>

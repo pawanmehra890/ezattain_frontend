@@ -18,6 +18,8 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import moment from 'moment';
 import Modal from '@/components/Modal';
+import CompanyDropdown from '@/components/CompanyDropdown';
+import type { Company } from '@/lib/api/companies';
 
 interface Recipient {
   id: string;
@@ -70,6 +72,7 @@ export default function AnnouncementsPage() {
   const [endDate, setEndDate] = useState<string>('');
   // Shelter filter state — initialised empty; synced from user once auth context loads
   const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+  const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
   const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
 
   const isAdmin = user?.role === 'admin';
@@ -728,6 +731,17 @@ export default function AnnouncementsPage() {
             />
           </div>
 
+          <div className="flex-1 min-w-[160px]">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Company
+            </label>
+            <CompanyDropdown
+              value={selectedCompany?.id}
+              onChange={setSelectedCompany}
+              placeholder="Select a company"
+              className="w-full"
+            />
+          </div>
           <div className="flex-1 min-w-[160px]">
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
               Facility

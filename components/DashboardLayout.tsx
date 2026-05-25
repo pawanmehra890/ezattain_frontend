@@ -91,7 +91,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     ? raw.data
                     : raw ? [raw] : [];
             setShelterList(list.filter((s) => s.isActive !== false));
-        }).catch(() => {});
+        }).catch(() => { });
     }, [isCompany]);
 
     // Close dropdown on outside click

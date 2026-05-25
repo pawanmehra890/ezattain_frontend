@@ -23,6 +23,8 @@ import { formatDateMDY } from '@/lib/utils/date';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp } from '@/lib/utils/timezone';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
+import PhoneInput from 'react-phone-number-input';
+import 'react-phone-number-input/style.css';
 import { filterNumbersFromName } from '@/lib/utils/nameValidation';
 import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
@@ -33,7 +35,6 @@ import { getShelterProfile } from '@/lib/api/profile';
 import Pagination from '@/components/Pagination';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import moment from 'moment';
 
 export default function EmployeesPage() {
   const { user } = useAuth();
@@ -1358,15 +1359,17 @@ export default function EmployeesPage() {
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Phone <span className="text-red-500">*</span>
               </label>
-              <input
-                type="tel"
-                required
+              <PhoneInput
+                international
+                defaultCountry="US"
                 value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: formatPhoneNumber(e.target.value) })}
-                placeholder="333-333-3333"
-                maxLength={12}
+                onChange={(value) => setFormData({ ...formData, phone: value ?? '' })}
+                placeholder="Enter phone number"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                withCountryCallingCode
+                countryCallingCodeEditable={false}
               />
+
               {formData.phone && removePhoneFormatting(formData.phone).length < 10 && (
                 <p className="mt-1 text-xs text-red-500">Must be exactly 10 digits</p>
               )}
