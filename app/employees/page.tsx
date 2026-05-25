@@ -35,6 +35,8 @@ import { getShelterProfile } from '@/lib/api/profile';
 import Pagination from '@/components/Pagination';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import CompanyDropdown from '@/components/CompanyDropdown';
+import { type Company } from '@/lib/api/companies';
 
 export default function EmployeesPage() {
   const { user } = useAuth();
@@ -46,6 +48,7 @@ export default function EmployeesPage() {
   const [shelters, setShelters] = useState<Shelter[]>([]);
   // For company users, do not select a shelter by default
   const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+  const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
   const [shelterHasCredentials, setShelterHasCredentials] = useState<boolean>(true);
   const [selectedDepartmentId, setSelectedDepartmentId] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -941,28 +944,49 @@ export default function EmployeesPage() {
 
           {/* Facilities filter - admin only */}
           {user?.role === 'admin' && (
-            <div className="flex-1 min-w-[160px]">
-              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Facility
-              </label>
-              <select
-                value={selectedShelterId}
-                onChange={async (e) => {
-                  const value = e.target.value;
-                  setSelectedDepartmentId('');
-                  await fetchDepartments(value || undefined);
-                  setSelectedShelterId(value);
-                }}
-                className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              >
-                <option value="">All Facilities</option>
-                {shelters.map((shelter) => (
-                  <option key={shelter._id} value={shelter._id}>
-                    {shelter.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <>
+              <div className="flex-1 min-w-[160px]">
+                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  Company
+                </label>
+                <CompanyDropdown
+                  value={selectedCompany?.id}
+                  onChange={async (company) => {
+                    setSelectedCompany(company);
+                    setSelectedShelterId('');
+                    setSelectedDepartmentId('');
+                    await fetchDepartments(undefined);
+                    setCurrentPage(1);
+                  }}
+                  placeholder="All Companies"
+                />
+              </div>
+
+              <div className="flex-1 min-w-[160px]">
+                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  Facility
+                </label>
+                <select
+                  value={selectedShelterId}
+                  onChange={async (e) => {
+                    const value = e.target.value;
+                    setSelectedDepartmentId('');
+                    await fetchDepartments(value || undefined);
+                    setSelectedShelterId(value);
+                  }}
+                  className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                >
+                  <option value="">All Facilities</option>
+                  {shelters
+                    .filter((s) => !selectedCompany || s.organisationId === selectedCompany.id)
+                    .map((shelter) => (
+                      <option key={shelter._id} value={shelter._id}>
+                        {shelter.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            </>
           )}
           {/* Departments - single dropdown for all roles */}
           <div className="flex-1 min-w-[160px]">
@@ -990,6 +1014,7 @@ export default function EmployeesPage() {
               onClick={() => {
                 setSearchQuery('');
                 if (!isCompany) setSelectedShelterId('');
+                setSelectedCompany(null);
                 setSelectedDepartmentId('');
                 setCurrentPage(1);
                 fetchEmployees({

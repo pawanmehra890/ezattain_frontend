@@ -18,6 +18,8 @@ import { formatFullDateTimeInTimezone, formatFilenameTimestamp } from '@/lib/uti
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import CompanyDropdown from '@/components/CompanyDropdown';
+import { type Company } from '@/lib/api/companies';
 import moment from 'moment';
 
 interface DeviceStatus {
@@ -52,8 +54,9 @@ export default function MachinesPage() {
     }, [error]);
     const [selectedDevice, setSelectedDevice] = useState<Device | null>(null);
     const [departments, setDepartments] = useState<Array<{ id: number; name: string; parentId?: number | string }>>([]);
-    const [shelters, setShelters] = useState<Array<{ _id: string; name: string; customerId?: number }>>([]);
+    const [shelters, setShelters] = useState<Array<{ _id: string; name: string; customerId?: number; organisationId?: string }>>([]);
     const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+    const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
     // Facility selected inside the Add Device modal (company role only)
     const [addModalFacilityId, setAddModalFacilityId] = useState<string>('');
     const [addModalFacilityError, setAddModalFacilityError] = useState<string>('');
@@ -198,7 +201,7 @@ export default function MachinesPage() {
             const response = await getShelters({ noPagination: true });
             if (response.data?.data) {
                 const sheltersData = Array.isArray(response.data.data) ? response.data.data : [];
-                setShelters(sheltersData.map(s => ({ _id: s._id, name: s.name, customerId: s.customerId })));
+                setShelters(sheltersData.map(s => ({ _id: s._id, name: s.name, customerId: s.customerId, organisationId: s.organisationId })));
             }
         } catch (err) {
             console.error('Failed to fetch facilities:', err);
@@ -712,32 +715,50 @@ export default function MachinesPage() {
                 )}
             </div>
 
-            {/* Shelter Filter / Actions — shown to all for Generate Report; facility dropdown + Reset only for admin */}
+            {/* Shelter Filter / Actions — shown to all for Generate Report; company + facility dropdowns + Reset only for admin */}
             <div className="mb-6">
-                <div className="flex flex-row gap-4 items-end justify-between">
+                <div className="flex flex-col sm:flex-row gap-4 items-end justify-between">
                     {user?.role === 'admin' && (
-                        <div className="w-full sm:w-60">
-                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Shelter
-                            </label>
-                            <select
-                                value={selectedShelterId}
-                                onChange={(e) => { setSelectedShelterId(e.target.value); setCurrentPage(1); }}
-                                className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                            >
-                                <option value="">All Facilities</option>
-                                {shelters.map((shelter) => (
-                                    <option key={shelter._id} value={shelter._id}>
-                                        {shelter.name}
-                                    </option>
-                                ))}
-                            </select>
+                        <div className="flex flex-wrap gap-4 items-end flex-1">
+                            <div className="w-full sm:w-60">
+                                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                    Company
+                                </label>
+                                <CompanyDropdown
+                                    value={selectedCompany?.id}
+                                    onChange={(company) => {
+                                        setSelectedCompany(company);
+                                        setSelectedShelterId('');
+                                        setCurrentPage(1);
+                                    }}
+                                    placeholder="All Companies"
+                                />
+                            </div>
+                            <div className="w-full sm:w-60">
+                                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                    Facility
+                                </label>
+                                <select
+                                    value={selectedShelterId}
+                                    onChange={(e) => { setSelectedShelterId(e.target.value); setCurrentPage(1); }}
+                                    className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                                >
+                                    <option value="">All Facilities</option>
+                                    {shelters
+                                        .filter((s) => !selectedCompany || s.organisationId === selectedCompany.id)
+                                        .map((shelter) => (
+                                            <option key={shelter._id} value={shelter._id}>
+                                                {shelter.name}
+                                            </option>
+                                        ))}
+                                </select>
+                            </div>
                         </div>
                     )}
                     <div className="flex gap-3 items-center justify-end">
                         {user?.role === 'admin' && (
                             <button
-                                onClick={() => { setSelectedShelterId(''); setCurrentPage(1); }}
+                                onClick={() => { setSelectedShelterId(''); setSelectedCompany(null); setCurrentPage(1); }}
                                 className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
                             >
                                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

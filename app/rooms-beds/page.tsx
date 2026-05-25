@@ -19,6 +19,8 @@ import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import { getMe } from '@/lib/api/employees';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import CompanyDropdown from '@/components/CompanyDropdown';
+import { type Company } from '@/lib/api/companies';
 import moment from 'moment';
 
 export default function RoomsBedsPage() {
@@ -77,6 +79,7 @@ export default function RoomsBedsPage() {
   const [shelters, setShelters] = useState<Shelter[]>([]);
   const [selectedShelterId, setSelectedShelterId] = useState<string>('');
   const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
+  const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
   const [filterRoomNumber, setFilterRoomNumber] = useState<string>('');
   const [filterStatus, setFilterStatus] = useState<string>('');
 
@@ -784,6 +787,7 @@ export default function RoomsBedsPage() {
 
   const handleReset = async () => {
     setSelectedShelterId('');
+    setSelectedCompany(null);
     setFilterRoomNumber('');
     setFilterStatus('');
     setCurrentPage(1);
@@ -1109,6 +1113,24 @@ export default function RoomsBedsPage() {
       {/* Filters Section */}
       <div className="mb-6">
         <div className="flex flex-wrap items-end gap-4">
+          {/* Company Filter — admin only */}
+          {user?.role === 'admin' && (
+            <div className="flex-1 min-w-[160px]">
+              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Company
+              </label>
+              <CompanyDropdown
+                value={selectedCompany?.id}
+                onChange={(company) => {
+                  setSelectedCompany(company);
+                  setSelectedShelterId('');
+                  setCurrentPage(1);
+                }}
+                placeholder="All Companies"
+              />
+            </div>
+          )}
+
           {/* Facility Filter */}
           {(user?.role === 'admin') && (
             <div className="flex-1 min-w-[160px]">
@@ -1121,11 +1143,13 @@ export default function RoomsBedsPage() {
                 className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               >
                 <option value="">All Facilities</option>
-                {shelters.map((shelter) => (
-                  <option key={shelter._id} value={shelter._id}>
-                    {shelter.name}
-                  </option>
-                ))}
+                {shelters
+                  .filter((s) => !selectedCompany || s.organisationId === selectedCompany.id)
+                  .map((shelter) => (
+                    <option key={shelter._id} value={shelter._id}>
+                      {shelter.name}
+                    </option>
+                  ))}
               </select>
             </div>
           )}

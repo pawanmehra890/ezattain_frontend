@@ -19,6 +19,8 @@ import autoTable from 'jspdf-autotable';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateInTimezone, parseArriveTimeInTimezone } from '@/lib/utils/timezone';
+import CompanyDropdown from '@/components/CompanyDropdown';
+import { type Company } from '@/lib/api/companies';
 
 export default function MealsPage() {
     const { user } = useAuth();
@@ -157,6 +159,7 @@ export default function MealsPage() {
         } catch { /* ignore */ }
         return '';
     });
+    const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
     const [selectedShelterLogo, setSelectedShelterLogo] = useState<string | null>(null);
     const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
 
@@ -620,6 +623,7 @@ export default function MealsPage() {
         const resetShelterId = (user?.role !== 'shelter' && user?.role !== 'employee') ? '' : selectedShelterId;
         if (user?.role !== 'shelter' && user?.role !== 'employee') {
             setSelectedShelterId('');
+            setSelectedCompany(null);
             setRooms([]);
         }
         setCanExport(false);
@@ -1074,26 +1078,44 @@ export default function MealsPage() {
             <div className="mb-6">
                 <div className="flex flex-wrap items-end gap-3">
                     {user?.role === 'admin' && (
-                        <div className="min-w-[140px] flex-1">
-                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Facility
-                            </label>
-                            <select
-                                value={selectedShelterId}
-                                onChange={(e) => {
-                                    setSelectedShelterId(e.target.value);
-                                    setRooms([]);
-                                }}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                            >
-                                <option value="">All Facilities</option>
-                                {shelters.map((shelter, i) => (
-                                    <option key={shelter._id || i} value={shelter._id}>
-                                        {shelter.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
+                        <>
+                            <div className="min-w-[140px] flex-1">
+                                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                    Company
+                                </label>
+                                <CompanyDropdown
+                                    value={selectedCompany?.id}
+                                    onChange={(company) => {
+                                        setSelectedCompany(company);
+                                        setSelectedShelterId('');
+                                        setRooms([]);
+                                    }}
+                                    placeholder="All Companies"
+                                />
+                            </div>
+                            <div className="min-w-[140px] flex-1">
+                                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                    Facility
+                                </label>
+                                <select
+                                    value={selectedShelterId}
+                                    onChange={(e) => {
+                                        setSelectedShelterId(e.target.value);
+                                        setRooms([]);
+                                    }}
+                                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                                >
+                                    <option value="">All Facilities</option>
+                                    {shelters
+                                        .filter((s) => !selectedCompany || s.organisationId === selectedCompany.id)
+                                        .map((shelter, i) => (
+                                            <option key={shelter._id || i} value={shelter._id}>
+                                                {shelter.name}
+                                            </option>
+                                        ))}
+                                </select>
+                            </div>
+                        </>
                     )}
 
                     {/* Start Date */}

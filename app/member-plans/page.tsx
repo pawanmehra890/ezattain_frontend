@@ -24,14 +24,14 @@ interface Plan {
 
 interface Subscription {
   id: string; shelterId: string; shelterName?: string; planId: string;
-  plan: Plan; status: 'active'|'trial'|'past_due'|'expired'|'cancelled';
+  plan: Plan; status: 'active' | 'trial' | 'past_due' | 'expired' | 'cancelled';
   startDate?: string; endDate?: string;
 }
 
 interface Shelter { id: string; name: string; }
 
-const INTERVALS = ['weekly','monthly','quarterly','semi_annual','yearly'];
-const INTERVAL_LABELS: Record<string,string> = {
+const INTERVALS = ['weekly', 'monthly', 'quarterly', 'semi_annual', 'yearly'];
+const INTERVAL_LABELS: Record<string, string> = {
   weekly: 'Weekly', monthly: 'Monthly', quarterly: 'Quarterly (3 months)',
   semi_annual: 'Semi-Annual (6 months)', yearly: 'Yearly',
 };
@@ -61,13 +61,13 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: () => void 
 // ─── Status badge ─────────────────────────────────────────────────────────────
 function StatusBadge({ status }: { status: Subscription['status'] }) {
   const map: Record<string, string> = {
-    active:    'bg-[#ff2d78]/20 text-[#ff2d78] border border-[#ff2d78]/30',
-    trial:     'bg-blue-500/20 text-blue-400 border border-blue-500/30',
-    past_due:  'bg-orange-500/20 text-orange-400 border border-orange-500/30',
-    expired:   'bg-gray-600/20 text-gray-400 border border-gray-600/30',
+    active: 'bg-[#ff2d78]/20 text-[#ff2d78] border border-[#ff2d78]/30',
+    trial: 'bg-blue-500/20 text-blue-400 border border-blue-500/30',
+    past_due: 'bg-orange-500/20 text-orange-400 border border-orange-500/30',
+    expired: 'bg-gray-600/20 text-gray-400 border border-gray-600/30',
     cancelled: 'bg-red-500/20 text-red-400 border border-red-500/30',
   };
-  return <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${map[status] ?? map.expired}`}>{status.replace('_',' ')}</span>;
+  return <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${map[status] ?? map.expired}`}>{status.replace('_', ' ')}</span>;
 }
 
 // ─── Dots menu ────────────────────────────────────────────────────────────────
@@ -304,11 +304,11 @@ function FeatureEditor({ features, masterFeatures, onChange }: {
               {available.length === 0
                 ? <p className="text-xs text-gray-500 px-3 py-2">All features added</p>
                 : available.map(m => (
-                    <button key={m.id} type="button" onClick={() => addFeature(m)}
-                      className="flex items-center gap-2 w-full px-3 py-2 text-sm text-gray-200 hover:bg-gray-700/50 transition-colors text-left">
-                      <Plus className="w-3.5 h-3.5 text-[#ff2d78]" />{m.name}
-                    </button>
-                  ))}
+                  <button key={m.id} type="button" onClick={() => addFeature(m)}
+                    className="flex items-center gap-2 w-full px-3 py-2 text-sm text-gray-200 hover:bg-gray-700/50 transition-colors text-left">
+                    <Plus className="w-3.5 h-3.5 text-[#ff2d78]" />{m.name}
+                  </button>
+                ))}
             </div>
           )}
         </div>
@@ -569,10 +569,10 @@ export default function MemberPlansPage() {
   const loadAll = async () => {
     try {
       const [p, s, st, mf] = await Promise.all([
-        apiFetch('/api/member-plans/plans'),
-        apiFetch('/api/member-plans/subscriptions'),
-        apiFetch('/api/member-plans/stats'),
-        apiFetch('/api/member-plans/features'),
+        apiFetch('api/member-plans/plans'),
+        apiFetch('api/member-plans/subscriptions'),
+        apiFetch('api/member-plans/stats'),
+        apiFetch('api/member-plans/features'),
       ]);
       setPlans(Array.isArray(p) ? p : []);
       setSubs(Array.isArray(s) ? s : []);
@@ -600,7 +600,7 @@ export default function MemberPlansPage() {
       loadAll();
     } catch (e: any) {
       let msg = 'Failed to create plan';
-      try { const parsed = JSON.parse(e.message); msg = parsed.message || msg; } catch {}
+      try { const parsed = JSON.parse(e.message); msg = parsed.message || msg; } catch { }
       toast.error(msg);
       throw new Error(msg);
     }
@@ -614,7 +614,7 @@ export default function MemberPlansPage() {
       loadAll();
     } catch (e: any) {
       let msg = 'Failed to update plan';
-      try { const parsed = JSON.parse(e.message); msg = parsed.message || msg; } catch {}
+      try { const parsed = JSON.parse(e.message); msg = parsed.message || msg; } catch { }
       toast.error(msg);
       throw new Error(msg);
     }
