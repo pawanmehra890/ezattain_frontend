@@ -35,6 +35,8 @@ import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import { getMe } from '@/lib/api/employees';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import CompanyDropdown from '@/components/CompanyDropdown';
+import { type Company } from '@/lib/api/companies';
 import moment from 'moment';
 
 export default function WorkOrdersPage() {
@@ -73,6 +75,7 @@ export default function WorkOrdersPage() {
     const [shelters, setShelters] = useState<Shelter[]>([]);
     const [selectedShelterId, setSelectedShelterId] = useState<string>('');
     const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
+    const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
 
     // Date filter states
     const [startDate, setStartDate] = useState<string>('');
@@ -734,6 +737,7 @@ export default function WorkOrdersPage() {
         // Admin clears facility filter; non-admin users keep their own shelterId
         const resetShelterId = isAdmin ? '' : (user?.shelterId ?? '');
         setSelectedShelterId(resetShelterId);
+        setSelectedCompany(null);
         setStatusFilter('');
         setPriorityFilter('');
         setStartDate('');
@@ -1110,6 +1114,21 @@ export default function WorkOrdersPage() {
                         />
                     </div>
 
+                    {isAdmin && (
+                        <div className="flex-1 min-w-[140px]">
+                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Company</label>
+                            <CompanyDropdown
+                                value={selectedCompany?.id}
+                                onChange={(company) => {
+                                    setSelectedCompany(company);
+                                    setSelectedShelterId('');
+                                    setCurrentPage(1);
+                                }}
+                                placeholder="All Companies"
+                            />
+                        </div>
+                    )}
+
                     <div className="flex-1 min-w-[130px]">
                         <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Facility</label>
                         <select
@@ -1118,11 +1137,13 @@ export default function WorkOrdersPage() {
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         >
                             <option value="">All Facilities</option>
-                            {shelters.map((shelter) => (
-                                <option key={shelter._id} value={shelter._id}>
-                                    {shelter.name}
-                                </option>
-                            ))}
+                            {shelters
+                                .filter((s) => !selectedCompany || s.organisationId === selectedCompany.id)
+                                .map((shelter) => (
+                                    <option key={shelter._id} value={shelter._id}>
+                                        {shelter.name}
+                                    </option>
+                                ))}
                         </select>
                     </div>
 

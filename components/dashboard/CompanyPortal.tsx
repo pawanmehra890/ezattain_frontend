@@ -317,7 +317,7 @@ const CompanyPortal: React.FC = () => {
                     </Card>
 
                     {/* Current Plan */}
-                    <Card className="border border-border sm:col-span-2 lg:col-span-2">
+                    {/* <Card className="border border-border sm:col-span-2 lg:col-span-2">
                         <CardContent className="p-4 flex items-center gap-3">
                             <div className="p-2 rounded-lg bg-primary/10">
                                 <Crown className="w-5 h-5 text-primary" />
@@ -327,7 +327,7 @@ const CompanyPortal: React.FC = () => {
                                 <p className="text-xs text-muted-foreground">Current Plan</p>
                             </div>
                         </CardContent>
-                    </Card>
+                    </Card> */}
                 </div>
 
                 {/* Weather Widget */}

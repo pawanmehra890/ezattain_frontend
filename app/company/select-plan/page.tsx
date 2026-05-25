@@ -256,21 +256,19 @@ export default function CompanySelectPlanPage() {
                     )}
 
                     <div
-                      className={`h-full flex flex-col rounded-2xl border transition-all duration-300 ${
-                        selected
+                      className={`h-full flex flex-col rounded-2xl border transition-all duration-300 ${selected
                           ? 'border-2 border-emerald-500 shadow-2xl shadow-emerald-500/20 bg-gradient-to-b from-card to-emerald-500/5'
                           : popular
                             ? 'border-2 border-primary shadow-2xl shadow-primary/20 bg-gradient-to-b from-card to-primary/5'
                             : 'border border-border hover:border-primary/30 hover:shadow-xl bg-card'
-                      }`}
+                        }`}
                     >
                       <div className="p-6 text-center border-b border-border">
                         <div
-                          className={`w-14 h-14 mx-auto rounded-2xl flex items-center justify-center mb-4 ${
-                            popular
+                          className={`w-14 h-14 mx-auto rounded-2xl flex items-center justify-center mb-4 ${popular
                               ? 'bg-gradient-to-br from-[hsl(var(--coral))] to-[hsl(var(--magenta))]'
                               : 'bg-gradient-to-br from-muted to-muted/50'
-                          }`}
+                            }`}
                         >
                           <Icon className={`w-7 h-7 ${popular ? 'text-white' : 'text-foreground'}`} />
                         </div>
@@ -298,11 +296,10 @@ export default function CompanySelectPlanPage() {
                             {features.map((feature) => (
                               <li key={feature} className="flex items-center gap-3">
                                 <div
-                                  className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
-                                    popular
+                                  className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${popular
                                       ? 'bg-gradient-to-br from-[hsl(var(--coral))] to-[hsl(var(--magenta))]'
                                       : 'bg-primary/20'
-                                  }`}
+                                    }`}
                                 >
                                   <Check className={`w-3 h-3 ${popular ? 'text-white' : 'text-primary'}`} />
                                 </div>
@@ -318,7 +315,7 @@ export default function CompanySelectPlanPage() {
                       </div>
 
                       <div className="p-6 pt-0">
-                        <button
+                        {/* <button
                           type="button"
                           onClick={() => handleSelectPlan(plan)}
                           disabled={isDisabled}
@@ -338,7 +335,7 @@ export default function CompanySelectPlanPage() {
                                 ? 'Request Demo'
                                 : 'Start Free Trial'}
                           {!isSubmitting && !selected && <ArrowRight className="w-4 h-4" />}
-                        </button>
+                        </button> */}
                       </div>
                     </div>
                   </div>

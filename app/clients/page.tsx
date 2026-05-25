@@ -38,6 +38,8 @@ import { getMe } from '@/lib/api/employees';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import moment from 'moment';
+import CompanyDropdown from '@/components/CompanyDropdown';
+import { type Company } from '@/lib/api/companies';
 
 interface Pass {
   id: string;
@@ -194,6 +196,7 @@ export default function ClientsPage() {
     } catch { /* ignore */ }
     return '';
   });
+  const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
   const [selectedShelterDetails, setSelectedShelterDetails] = useState<ShelterApi | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
@@ -489,6 +492,7 @@ export default function ClientsPage() {
   const handleResetSearch = () => {
     setSearchQuery('');
     setSelectedShelterId('');
+    setSelectedCompany(null);
     setFilters({ pageNum: 1, limit: 10, shelterId: undefined });
     fetchClients({ shelterId: '', search: '', page: 1 });
   };
@@ -1357,30 +1361,52 @@ export default function ClientsPage() {
 
           {/* Shelter filter for admin users */}
           {user?.role === 'admin' && (
-            <div>
-              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Facility
-              </label>
-              <select
-                value={selectedShelterId}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setSelectedShelterId(val);
-                  // Fetch departments for the selected facility (include customerId when available)
-                  fetchDepartments(val || undefined);
-                  // Refresh clients for the selected facility
-                  fetchClients({ shelterId: val || undefined, page: 1 });
-                }}
-                className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              >
-                <option value="">All Facilities</option>
-                {shelters.map((shelter) => (
-                  <option key={shelter._id} value={shelter._id}>
-                    {shelter.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <>
+              <div className="w-full sm:w-60">
+                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  Company
+                </label>
+                <CompanyDropdown
+                  value={selectedCompany?.id}
+                  onChange={(company) => {
+                    setSelectedCompany(company);
+                    setSelectedShelterId('');
+                    // Clear departments or fetch for empty shelter
+                    fetchDepartments(undefined);
+                    // Refresh clients with reset shelter filter
+                    fetchClients({ shelterId: undefined, page: 1 });
+                  }}
+                  placeholder="All Companies"
+                />
+              </div>
+
+              <div className="w-full sm:w-60">
+                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  Facility
+                </label>
+                <select
+                  value={selectedShelterId}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSelectedShelterId(val);
+                    // Fetch departments for the selected facility (include customerId when available)
+                    fetchDepartments(val || undefined);
+                    // Refresh clients for the selected facility
+                    fetchClients({ shelterId: val || undefined, page: 1 });
+                  }}
+                  className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                >
+                  <option value="">All Facilities</option>
+                  {shelters
+                    .filter((s) => !selectedCompany || s.organisationId === selectedCompany.id)
+                    .map((shelter) => (
+                      <option key={shelter._id} value={shelter._id}>
+                        {shelter.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            </>
           )}
 
           {/* Filter Actions */}

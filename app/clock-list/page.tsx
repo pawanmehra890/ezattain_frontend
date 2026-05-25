@@ -18,6 +18,8 @@ import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import CompanyDropdown from '@/components/CompanyDropdown';
+import { type Company } from '@/lib/api/companies';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateInTimezone } from '@/lib/utils/timezone';
@@ -64,6 +66,7 @@ export default function ClockListPage() {
     const [selectedShelterId, setSelectedShelterId] = useState<string>('');
     const [selectedShelterLogo, setSelectedShelterLogo] = useState<string | null>(null);
     const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
+    const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
 
     // State for Add Manual Punch Modal
     const [isAddPunchModalOpen, setIsAddPunchModalOpen] = useState(false);
@@ -467,6 +470,7 @@ export default function ClockListPage() {
     };
 
     const handleResetFilters = () => {
+        setSelectedCompany(null);
         const defaultFilters: GetAttendanceRecordsParams = {
             startdate: undefined,
             enddate: undefined,
@@ -1220,6 +1224,25 @@ export default function ClockListPage() {
             {/* Filters Section */}
             <div className="mb-6">
                 <div className="flex flex-wrap items-end gap-3">
+                    {/* Company filter — admin only */}
+                    {user?.role === 'admin' && (
+                        <div className="flex-1 min-w-[140px]">
+                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Company
+                            </label>
+                            <CompanyDropdown
+                                value={selectedCompany?.id}
+                                onChange={(company) => {
+                                    setSelectedCompany(company);
+                                    setSelectedShelterId('');
+                                    setRooms([]);
+                                    setCurrentPage(1);
+                                }}
+                                placeholder="All Companies"
+                            />
+                        </div>
+                    )}
+
                     {/* Facility filter — admin only */}
                     {(user?.role === 'admin') && (
                         <div className="flex-1 min-w-[140px]">
@@ -1236,11 +1259,13 @@ export default function ClockListPage() {
                                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                             >
                                 <option value="">All Facilities</option>
-                                {shelters.map((shelter) => (
-                                    <option key={shelter._id} value={shelter._id}>
-                                        {shelter.name}
-                                    </option>
-                                ))}
+                                {shelters
+                                    .filter((s) => !selectedCompany || s.organisationId === selectedCompany.id)
+                                    .map((shelter) => (
+                                        <option key={shelter._id} value={shelter._id}>
+                                            {shelter.name}
+                                        </option>
+                                    ))}
                             </select>
                         </div>
                     )}

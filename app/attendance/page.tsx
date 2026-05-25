@@ -1026,145 +1026,145 @@ export default function AttendancePage() {
       {/* Filters Section */}
       <div className="mb-6">
         <div className="flex flex-wrap items-end gap-3">
-            {/* Company filter — admin only */}
-            {user?.role === 'admin' && (
-              <div className="min-w-[140px] flex-1">
-                <CompanyDropdown
-                  value={selectedCompany?.id}
-                  onChange={setSelectedCompany}
-                  placeholder="All Companies"
-                />
-              </div>
-            )}
-
-            {/* Facility filter — admin only */}
-            {user?.role === 'admin' && (
-              <div className="min-w-[140px] flex-1">
-                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Facility
-                </label>
-                <select
-                  value={selectedShelterId}
-                  onChange={(e) => {
-                    setSelectedShelterId(e.target.value);
-                    setRooms([]);
-                    if (e.target.value !== '') {
-                      setHasSearched(true);
-                    }
-                  }}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                >
-                  <option value="">All Facilities</option>
-                  {shelters.filter((s) => !selectedCompany || s.organisationId === selectedCompany.id).map((shelter) => (
-                    <option key={shelter._id} value={shelter._id}>
-                      {shelter.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {/* Start Date */}
-            <div className="min-w-[130px] flex-1">
-              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Start Date
-              </label>
-              <DatePicker
-                selected={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : null}
-                onChange={(date: Date | null) => {
-                  if (date) {
-                    const formattedDate = moment(date).format('MM-DD-YYYY');
-                    handleFilterChange('startdate', formattedDate);
-                  } else {
-                    handleFilterChange('startdate', '');
-                  }
-                }}
-                dateFormat="MM-dd-yyyy"
-                placeholderText="MM-DD-YYYY"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                wrapperClassName="w-full"
+          {/* Company filter — admin only */}
+          {user?.role === 'admin' && (
+            <div className="min-w-[140px] flex-1">
+              <CompanyDropdown
+                value={selectedCompany?.id}
+                onChange={setSelectedCompany}
+                placeholder="All Companies"
               />
             </div>
+          )}
 
-            {/* End Date */}
-            <div className="min-w-[130px] flex-1">
+          {/* Facility filter — admin only */}
+          {user?.role === 'admin' && (
+            <div className="min-w-[140px] flex-1">
               <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                End Date
-              </label>
-              <DatePicker
-                selected={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : null}
-                onChange={(date: Date | null) => {
-                  if (date) {
-                    const formattedDate = moment(date).format('MM-DD-YYYY');
-                    handleFilterChange('enddate', formattedDate);
-                  } else {
-                    handleFilterChange('enddate', '');
-                  }
-                }}
-                dateFormat="MM-dd-yyyy"
-                placeholderText="MM-DD-YYYY"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                wrapperClassName="w-full"
-              />
-            </div>
-
-            {/* Room Number */}
-            <div className="min-w-[120px] flex-1">
-              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Room Number
+                Facility
               </label>
               <select
-                value={filters.roomNumber || ''}
-                onChange={(e) => handleFilterChange('roomNumber', e.target.value)}
-                disabled={isLoadingRooms || !selectedShelterId}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                value={selectedShelterId}
+                onChange={(e) => {
+                  setSelectedShelterId(e.target.value);
+                  setRooms([]);
+                  if (e.target.value !== '') {
+                    setHasSearched(true);
+                  }
+                }}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               >
-                <option value="">All Rooms</option>
-                {rooms.map((roomNumber) => (
-                  <option key={roomNumber} value={roomNumber}>
-                    {roomNumber}
+                <option value="">All Facilities</option>
+                {shelters.filter((s) => !selectedCompany || s.organisationId === selectedCompany.id).map((shelter) => (
+                  <option key={shelter._id} value={shelter._id}>
+                    {shelter.name}
                   </option>
                 ))}
               </select>
             </div>
+          )}
 
-            {/* Device Type */}
-            <div className="min-w-[120px] flex-1">
-              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Device Type
-              </label>
-              <select
-                value={filters.checkIn === true ? 'true' : filters.checkIn === false ? 'false' : ''}
-                onChange={(e) => handleFilterChange('checkIn', e.target.value === '' ? undefined : e.target.value === 'true')}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              >
-                <option value="">All Types</option>
-                <option value="true">Arrival</option>
-                <option value="false">Departure</option>
-              </select>
-            </div>
+          {/* Start Date */}
+          <div className="min-w-[130px] flex-1">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Start Date
+            </label>
+            <DatePicker
+              selected={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : null}
+              onChange={(date: Date | null) => {
+                if (date) {
+                  const formattedDate = moment(date).format('MM-DD-YYYY');
+                  handleFilterChange('startdate', formattedDate);
+                } else {
+                  handleFilterChange('startdate', '');
+                }
+              }}
+              dateFormat="MM-dd-yyyy"
+              placeholderText="MM-DD-YYYY"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              wrapperClassName="w-full"
+            />
+          </div>
 
-            {/* Actions */}
-            <div className="flex items-center gap-3">
-              <button
-                onClick={handleSearch}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                </svg>
-                Search
-              </button>
-              <button
-                onClick={handleResetFilters}
-                className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                </svg>
-                Reset
-              </button>
-            </div>
+          {/* End Date */}
+          <div className="min-w-[130px] flex-1">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              End Date
+            </label>
+            <DatePicker
+              selected={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : null}
+              onChange={(date: Date | null) => {
+                if (date) {
+                  const formattedDate = moment(date).format('MM-DD-YYYY');
+                  handleFilterChange('enddate', formattedDate);
+                } else {
+                  handleFilterChange('enddate', '');
+                }
+              }}
+              dateFormat="MM-dd-yyyy"
+              placeholderText="MM-DD-YYYY"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              wrapperClassName="w-full"
+            />
+          </div>
+
+          {/* Room Number */}
+          <div className="min-w-[120px] flex-1">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Room Number
+            </label>
+            <select
+              value={filters.roomNumber || ''}
+              onChange={(e) => handleFilterChange('roomNumber', e.target.value)}
+              disabled={isLoadingRooms || !selectedShelterId}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <option value="">All Rooms</option>
+              {rooms.map((roomNumber) => (
+                <option key={roomNumber} value={roomNumber}>
+                  {roomNumber}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Device Type */}
+          <div className="min-w-[120px] flex-1">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Device Type
+            </label>
+            <select
+              value={filters.checkIn === true ? 'true' : filters.checkIn === false ? 'false' : ''}
+              onChange={(e) => handleFilterChange('checkIn', e.target.value === '' ? undefined : e.target.value === 'true')}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+            >
+              <option value="">All Types</option>
+              <option value="true">Arrival</option>
+              <option value="false">Departure</option>
+            </select>
+          </div>
+
+          {/* Actions */}
+          <div className="flex items-center gap-3">
+            <button
+              onClick={handleSearch}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              Search
+            </button>
+            <button
+              onClick={handleResetFilters}
+              className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              Reset
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1236,7 +1236,7 @@ export default function AttendancePage() {
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Bed no.</th>
                     <SortableHeader label="Client Name" field="staffName" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                     {user?.role === 'admin' && (
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
                     )}
                     <SortableHeader label="Arrive Date" field="arriveTime" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                     <SortableHeader label="Arrive Time" field="arriveTime" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
@@ -1294,9 +1294,9 @@ export default function AttendancePage() {
                           {record.staffName}
                         </td>
                         {user?.role === 'admin' && (
-                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                          {record.shelterName || '-'}
-                        </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                            {record.shelterName || '-'}
+                          </td>
                         )}
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {arriveDate}
