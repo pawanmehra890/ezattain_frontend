@@ -126,7 +126,7 @@ export default function DepartmentRequestsPage() {
         const matchesSearch =
             f.facilityName.toLowerCase().includes(search.toLowerCase()) ||
             f.shelterId.toLowerCase().includes(search.toLowerCase());
-        const matchesCompany = !selectedCompany || f.companyId === selectedCompany.id;
+        const matchesCompany = !selectedCompany || f.companyName === selectedCompany.companyName;
         return matchesSearch && matchesCompany;
     });
 

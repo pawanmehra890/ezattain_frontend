@@ -36,7 +36,6 @@ const Button = ({ children, className = '', ...props }: React.ButtonHTMLAttribut
         {children}
     </button>
 );
-
 const CompanyPortal: React.FC = () => {
     const { user } = useAuth();
     const router = useRouter();
