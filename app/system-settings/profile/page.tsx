@@ -40,6 +40,8 @@ export default function ProfilePage() {
     const [adminFirstName, setAdminFirstName] = useState('');
     const [adminLastName, setAdminLastName] = useState('');
     const [adminMobileNumber, setAdminMobileNumber] = useState('');
+    const [companyName, setCompanyName] = useState('');
+    const [companyAddress, setCompanyAddress] = useState('');
     const [isSavingAdminProfile, setIsSavingAdminProfile] = useState(false);
 
     // Shelter state
@@ -160,6 +162,8 @@ export default function ProfilePage() {
                         setAdminLastName(companyProfile.lastName || '');
                         setAdminMobileNumber(companyProfile.mobileNumber || '');
                         setAdminTimezone(companyProfile.timezone || DEFAULT_TIMEZONE);
+                        setCompanyName(companyProfile.companyName || '');
+                        setCompanyAddress(companyProfile.companyAddress || '');
                         if (companyProfile.profilePicture) {
                             const pictureData = companyProfile.profilePicture.startsWith('data:') || companyProfile.profilePicture.startsWith('http')
                                 ? companyProfile.profilePicture
@@ -279,15 +283,33 @@ export default function ProfilePage() {
 
     const handleAdminProfileUpdate = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (user?.role === 'company') {
+            if (!companyName.trim()) {
+                toast.error('Company name is required');
+                return;
+            }
+            if (!companyAddress.trim()) {
+                toast.error('Company address is required');
+                return;
+            }
+        }
         setIsSaving(true);
         try {
-            await updateAdminProfile({
+            const payload: Parameters<typeof updateAdminProfile>[0] = {
                 firstName: adminFirstName,
                 lastName: adminLastName,
                 mobileNumber: removePhoneFormatting(adminMobileNumber),
                 timezone: adminTimezone,
+            };
+            if (user?.role === 'company') {
+                payload.companyName = companyName.trim();
+                payload.companyAddress = companyAddress.trim();
+            }
+            await updateAdminProfile(payload);
+            updateUser({
+                timezone: adminTimezone,
+                ...(user?.role === 'company' ? { companyName: companyName.trim() } : {}),
             });
-            updateUser({ timezone: adminTimezone });
             toast.success('Profile updated successfully');
         } catch (error: any) {
             toast.error(error.message || 'Failed to update profile');
@@ -980,6 +1002,26 @@ export default function ProfilePage() {
                                 </div>
 
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 pb-2 border-t border-gray-100 dark:border-gray-700">
+                                    <div className="md:col-span-2">
+                                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Company Name</label>
+                                        <input
+                                            type="text"
+                                            value={companyName}
+                                            onChange={(e) => setCompanyName(e.target.value)}
+                                            placeholder="Enter company name"
+                                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        />
+                                    </div>
+                                    <div className="md:col-span-2">
+                                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Company Address</label>
+                                        <textarea
+                                            value={companyAddress}
+                                            onChange={(e) => setCompanyAddress(e.target.value)}
+                                            placeholder="Enter company address"
+                                            rows={3}
+                                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        />
+                                    </div>
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">First Name</label>
                                         <input
