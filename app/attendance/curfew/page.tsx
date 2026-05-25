@@ -1117,7 +1117,7 @@ export default function MealsPage() {
                             >
                                 <option value="">All Facilities</option>
                                 {shelters
-                                    .filter((s) => !selectedCompany || s.companyId === selectedCompany.id)
+                                                                        .filter((s) => !selectedCompany || s.organisationId === selectedCompany.id)
                                     .map((shelter, i) => (
                                         <option key={shelter._id || i} value={shelter._id}>
                                             {shelter.name}
