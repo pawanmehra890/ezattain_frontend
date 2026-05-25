@@ -100,6 +100,7 @@ export interface AssignEmployeeRoleRequest {
 export interface ActiveEmployeeEmail {
     email: string;
     fullName: string;
+    phone?: string;
 }
 
 export interface ActiveEmployeeEmailsResponse {

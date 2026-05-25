@@ -19,6 +19,10 @@ export interface CreateAnnouncementRequest {
     subject: string;
     message: string;
     emails: string[];
+    shelterId?: string;
+    sendEmail?: boolean;
+    sendSms?: boolean;
+    phones?: string[];
 }
 
 export interface UpdateAnnouncementRequest {
