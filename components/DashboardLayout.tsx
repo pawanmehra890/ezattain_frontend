@@ -9,9 +9,11 @@ import Sidebar from './Sidebar';
 import ProfileButton from './ProfileButton';
 import { ThemeToggle } from './ThemeToggle';
 import { Building2, ChevronDown, Check } from 'lucide-react';
+import { usePathname } from 'next/navigation';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     const { user, selectCompanyShelter, isFacilitySwitching } = useAuth();
+    const pathname = usePathname();
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [userLogo, setUserLogo] = useState<string | null>(null);
     const [isLoadingLogo, setIsLoadingLogo] = useState(false);
@@ -21,6 +23,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     // Show shelter dropdown on every page for company role
     const isCompany = user?.role === 'company';
+
+    // Reset to "All Facilities" on page navigation for company users
+    useEffect(() => {
+        if (isCompany && user?.shelterId) {
+            selectCompanyShelter(null);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const fetchLogo = useCallback(async () => {
         if (!user) return;

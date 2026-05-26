@@ -164,10 +164,11 @@ interface DashboardApiResponse {
 /**
  * Get dashboard statistics based on user role
  */
-export async function getDashboard(): Promise<ApiResponse<DashboardResponse>> {
+export async function getDashboard(shelterId?: string): Promise<ApiResponse<DashboardResponse>> {
   try {
     const response = await axiosInstance.get<DashboardApiResponse>(
-      getApiUrl(API_CONFIG.ENDPOINTS.DASHBOARD.BASE)
+      getApiUrl(API_CONFIG.ENDPOINTS.DASHBOARD.BASE),
+      { params: shelterId ? { shelterId } : undefined }
     );
 
     if (response.data.statusCode === 200 && response.data.data) {

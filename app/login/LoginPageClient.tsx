@@ -78,12 +78,10 @@ export default function LoginPage() {
                 const ok = await loginDirect(token, apiUser);
                 if (ok) router.replace(routes.companyShelters);
             } else {
-                // One or more shelters — auto-select the first, go straight to dashboard
-                // User can switch facility at any time via the header dropdown
-                const s = active[0];
-                const ok = await loginDirect(token, { ...apiUser, shelterId: s._id, shelterName: s.name, shelterCode: s.code });
+                // One or more shelters — do not pre-select the first, default to "All Facilities" instead
+                const ok = await loginDirect(token, apiUser);
                 if (ok) {
-                    selectCompanyShelter({ id: s._id, name: s.name, code: s.code });
+                    selectCompanyShelter(null);
                     router.replace(routes.dashboard);
                 }
             }

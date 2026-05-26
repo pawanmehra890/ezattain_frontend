@@ -66,9 +66,10 @@ export default function DepartmentsPage() {
 
     // Fetch departments on mount and when company user switches facility
     useEffect(() => {
+        if (!user) return;
         fetchDepartments();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user?.shelterId]);
+    }, [user?.shelterId, user]);
 
     // Fetch facilities for the dropdown when modal opens
     useEffect(() => {
@@ -99,9 +100,10 @@ export default function DepartmentsPage() {
         setError(null);
 
         try {
-            const effectiveFilters = user?.shelterId
-            ? { ...filters, shelterId: user?.role=='company'?'':user.shelterId }
-            : filters;
+            const effectiveFilters = {
+                ...filters,
+                shelterId: user?.shelterId || undefined,
+            };
         const response = await getDepartments(effectiveFilters);
 
             if (response.error) {

@@ -77,12 +77,12 @@ export default function CompanySelectPlanPage() {
   const [loadingPlans, setLoadingPlans] = useState(true);
   const [subscribingId, setSubscribingId] = useState<string | null>(null);
 
-  const loadPlanData = async () => {
+  const loadPlanData = async (shelterId?: string) => {
     setLoadingPlans(true);
     const [plansRes, subscriptionRes, historyRes] = await Promise.all([
       getAvailablePlans(),
-      getCompanySubscription(),
-      getCompanySubscriptionHistory(),
+      getCompanySubscription(shelterId),
+      getCompanySubscriptionHistory(shelterId),
     ]);
 
     if (plansRes.error) {
@@ -111,7 +111,7 @@ export default function CompanySelectPlanPage() {
 
   useEffect(() => {
     if (isLoading || !user || user.role !== 'company') return;
-    void loadPlanData();
+    void loadPlanData(user.shelterId);
   }, [isLoading, user]);
 
   useEffect(() => {
@@ -151,7 +151,7 @@ export default function CompanySelectPlanPage() {
 
     setSubscribingId(plan.id);
     try {
-      const res = await subscribeToPlan(plan.id);
+      const res = await subscribeToPlan(plan.id, user?.shelterId);
       if (res.error) {
         toast.error(res.error);
         return;
@@ -167,7 +167,7 @@ export default function CompanySelectPlanPage() {
       }
 
       toast.success(res.data?.message || `Subscribed to ${plan.name}`);
-      await loadPlanData();
+      await loadPlanData(user?.shelterId);
       await completeCompanyLogin();
     } finally {
       setSubscribingId(null);

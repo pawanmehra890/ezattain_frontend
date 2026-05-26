@@ -75,9 +75,19 @@ export default function RoomsPage() {
 
   // Fetch rooms on mount and shelter changes
   useEffect(() => {
+    if (!user) return;
     fetchRooms();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedShelterId]);
+  }, [selectedShelterId, user]);
+
+  // Synchronize selectedShelterId with the globally active facility (user.shelterId)
+  useEffect(() => {
+    if (user?.role === 'company') {
+      setSelectedShelterId(user.shelterId || '');
+    } else if (user?.shelterId) {
+      setSelectedShelterId(user.shelterId);
+    }
+  }, [user?.shelterId, user?.role]);
 
   const fetchRooms = async (sortByOverride?: string, sortOrderOverride?: 'ASC' | 'DESC') => {
     setIsLoading(true);
@@ -360,14 +370,18 @@ export default function RoomsPage() {
   };
 
   const handleReset = async () => {
-    setSelectedShelterId('');
+    const shelterId = user?.role === 'company' ? (user?.shelterId ?? '') : '';
+    setSelectedShelterId(shelterId);
     setSelectedCompany(null);
     setFilterRoomNumber('');
     setFilterStatus('');
     setCurrentPage(1);
     setIsLoading(true);
     try {
-      const response = await getRooms({ noPagination: true });
+      const response = await getRooms({
+        noPagination: true,
+        shelterId: shelterId || undefined,
+      });
       if (response.data) {
         const fetched = response.data.data || [];
         setRooms(fetched);

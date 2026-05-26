@@ -54,12 +54,12 @@ const CompanyPortal: React.FC = () => {
 
     useEffect(() => {
         const load = async () => {
-            const resp = await getCompanySubscription();
+            const resp = await getCompanySubscription(user?.shelterId);
             if (resp.data) setSubscription(resp.data);
             else console.error('Failed to load subscription', resp.error);
         };
         load();
-    }, []);
+    }, [user?.shelterId]);
 
     const plan = {
         name: subscription?.planName ?? (subscription?.hasPlan ? 'Active Plan' : 'None'),
@@ -76,7 +76,7 @@ const CompanyPortal: React.FC = () => {
             setIsLoading(true);
             setDashboardError(null);
             try {
-                const response = await getDashboard();
+                const response = await getDashboard(user?.shelterId);
                 if (response.data && response.data.role === 'company') {
                     setCompanyDashboardData(response.data);
                 } else if (response.error) {
@@ -90,7 +90,7 @@ const CompanyPortal: React.FC = () => {
         };
 
         loadDashboard();
-    }, []);
+    }, [user?.shelterId]);
     const getNumber = (value?: number | null) => (value != null ? value : '—');
     const summary = companyDashboardData?.summary;
 

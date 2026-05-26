@@ -43,9 +43,11 @@ export interface CompanySubscriptionHistoryItem {
   updatedAt: string;
 }
 
-export async function getCompanySubscriptionHistory(): Promise<ApiResponse<CompanySubscriptionHistoryItem[]>> {
+export async function getCompanySubscriptionHistory(shelterId?: string): Promise<ApiResponse<CompanySubscriptionHistoryItem[]>> {
   try {
-    const response = await axiosInstance.get(getApiUrl('/member-plans/company/subscription/history'));
+    const response = await axiosInstance.get(getApiUrl('/member-plans/company/subscription/history'), {
+      params: shelterId ? { shelterId } : undefined
+    });
     const payload = response.data?.data ?? response.data;
     const history = Array.isArray(payload) ? payload : [];
     return { data: history };
@@ -54,7 +56,7 @@ export async function getCompanySubscriptionHistory(): Promise<ApiResponse<Compa
   }
 }
 
-export async function getCompanySubscription(): Promise<ApiResponse<{
+export async function getCompanySubscription(shelterId?: string): Promise<ApiResponse<{
   hasPlan: boolean;
   planId: string | null;
   planName?: string | null;
@@ -62,7 +64,9 @@ export async function getCompanySubscription(): Promise<ApiResponse<{
   startDate?: string | null;
 }>> {
   try {
-    const response = await axiosInstance.get(getApiUrl('/member-plans/company/subscription'));
+    const response = await axiosInstance.get(getApiUrl('/member-plans/company/subscription'), {
+      params: shelterId ? { shelterId } : undefined
+    });
     const payload = response.data?.data ?? response.data;
     return { data: payload };
   } catch (error) {
@@ -80,9 +84,11 @@ export interface CompanyPlanLimits {
   remaining: Record<PlanResourceKey, number | null>;
 }
 
-export async function getCompanyPlanLimits(): Promise<ApiResponse<CompanyPlanLimits>> {
+export async function getCompanyPlanLimits(shelterId?: string): Promise<ApiResponse<CompanyPlanLimits>> {
   try {
-    const response = await axiosInstance.get(getApiUrl('/member-plans/company/limits'));
+    const response = await axiosInstance.get(getApiUrl('/member-plans/company/limits'), {
+      params: shelterId ? { shelterId } : undefined
+    });
     const payload = response.data?.data ?? response.data;
     return { data: payload };
   } catch (error) {
@@ -100,9 +106,9 @@ export function canAddPlanResource(
   return limits.usage[resource] < max;
 }
 
-export async function subscribeToPlan(planId: string): Promise<ApiResponse<{ hasPlan: boolean; planId?: string; planName?: string; message?: string }>> {
+export async function subscribeToPlan(planId: string, shelterId?: string): Promise<ApiResponse<{ hasPlan: boolean; planId?: string; planName?: string; message?: string }>> {
   try {
-    const response = await axiosInstance.post(getApiUrl('/member-plans/company/subscribe'), { planId });
+    const response = await axiosInstance.post(getApiUrl('/member-plans/company/subscribe'), { planId, shelterId });
     const payload = response.data?.data ?? response.data;
     return { data: payload };
   } catch (error) {
