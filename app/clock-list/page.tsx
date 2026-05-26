@@ -242,7 +242,7 @@ export default function ClockListPage() {
 
             setIsLoadingRooms(true);
             try {
-                const response = await getRooms({ shelterId: selectedShelterId, noPagination: true });
+                const response = await getRooms({ shelterId: selectedShelterId, noPagination: true, sortBy: 'roomNumber', sortOrder: 'ASC' });
                 if (response.error) {
                     console.error('Failed to fetch rooms:', response.error);
                     setRooms([]);
@@ -305,21 +305,25 @@ export default function ClockListPage() {
         })();
     }, [selectedShelterId, user?.role]);
 
-    // Fetch records on mount
+    // Fetch records on mount and when selected shelter changes
     useEffect(() => {
-        fetchRecords();
-        isInitialMount.current = false;
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+        if (!user) return;
+        if (user.role === 'company' && user.shelterId && !selectedShelterId) return;
+        if ((user.role === 'shelter' || user.role === 'staff') && user.shelterId && !selectedShelterId) return;
 
-    // Re-fetch when company user's selected shelter changes (only when a facility is explicitly selected)
-    useEffect(() => {
-        if (user?.role === 'company' && selectedShelterId) {
-            setCurrentPage(1);
-            fetchRecordsWithParams(filters, 1, selectedShelterId);
-        }
+        setCurrentPage(1);
+        fetchRecordsWithParams(filters, 1, selectedShelterId);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [selectedShelterId]);
+    }, [selectedShelterId, user]);
+
+    // Synchronize selectedShelterId with the globally active facility (user.shelterId)
+    useEffect(() => {
+        if (user?.role === 'company') {
+            setSelectedShelterId(user.shelterId || '');
+        } else if (user?.shelterId) {
+            setSelectedShelterId(user.shelterId);
+        }
+    }, [user?.shelterId, user?.role]);
 
     const handlePageChange = (page: number) => {
         setCurrentPage(page);
@@ -1244,7 +1248,7 @@ export default function ClockListPage() {
                     )}
 
                     {/* Facility filter — admin only */}
-                    {(user?.role === 'admin') && (
+                    {(user?.role === 'admin' || user?.role === 'company') && (
                         <div className="flex-1 min-w-[140px]">
                             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 Facility

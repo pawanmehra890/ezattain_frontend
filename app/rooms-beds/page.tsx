@@ -138,11 +138,20 @@ export default function RoomsBedsPage() {
 
   // Fetch rooms on mount and when filters change
   // Filter useEffect removed — use Search button instead
-
   useEffect(() => {
+    if (!user) return;
     fetchRooms();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedShelterId]);  // Filters (room number, status) via Search button
+  }, [selectedShelterId, user]);  // Filters (room number, status) via Search button
+
+  // Synchronize selectedShelterId with the globally active facility (user.shelterId)
+  useEffect(() => {
+    if (user?.role === 'company') {
+      setSelectedShelterId(user.shelterId || '');
+    } else if (user?.shelterId) {
+      setSelectedShelterId(user.shelterId);
+    }
+  }, [user?.shelterId, user?.role]);
 
   // Recompute pages when pageSize changes (data already loaded)
   useEffect(() => {
@@ -786,7 +795,8 @@ export default function RoomsBedsPage() {
   };
 
   const handleReset = async () => {
-    setSelectedShelterId('');
+    const shelterId = user?.role === 'company' ? (user?.shelterId ?? '') : '';
+    setSelectedShelterId(shelterId);
     setSelectedCompany(null);
     setFilterRoomNumber('');
     setFilterStatus('');
@@ -794,6 +804,9 @@ export default function RoomsBedsPage() {
     setIsLoading(true);
     try {
       const resetFilters: GetRoomsFilters = { noPagination: true };
+      if (shelterId) {
+        resetFilters.shelterId = shelterId;
+      }
 
       const response = await getRooms(resetFilters);
       if (response.data) {

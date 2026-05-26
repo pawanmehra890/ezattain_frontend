@@ -195,9 +195,19 @@ export default function WorkOrdersPage() {
         }
     }, [isAdmin, isShelter, Staff, user?.role, user?.shelterId]);
 
+    // Synchronize selectedShelterId with the globally active facility (user.shelterId)
     useEffect(() => {
+        if (user?.role === 'company') {
+            setSelectedShelterId(user.shelterId || '');
+        } else if (user?.shelterId) {
+            setSelectedShelterId(user.shelterId);
+        }
+    }, [user?.shelterId, user?.role]);
+
+    useEffect(() => {
+        if (!user) return;
         fetchWorkOrders();
-    }, [currentPage, limit, selectedShelterId]);  // Only pagination/shelter — filters via Search button
+    }, [currentPage, limit, selectedShelterId, user]);
 
     // Debounce removed — search triggered via Search button only
 

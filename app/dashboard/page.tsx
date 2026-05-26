@@ -121,7 +121,7 @@ export default function DashboardPage() {
         setIsLoading(true);
         setError(null);
         try {
-            const response = await getDashboard();
+            const response = await getDashboard(user?.shelterId);
             if (response.error) {
                 setError(response.error);
                 toast.error(response.error);

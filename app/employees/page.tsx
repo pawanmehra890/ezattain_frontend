@@ -454,19 +454,15 @@ export default function EmployeesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedShelterId, activeTab, pageSize]);  // filters (searchQuery, dept) via Search button
 
-  // Re-fetch when company user switches shelter from the header dropdown
+  // Synchronize selectedShelterId with the globally active facility (user.shelterId) for company users
   useEffect(() => {
-    if (!isCompany || isInitializing) return;
-    // For company, only fetch by selectedShelterId if set
-    fetchEmployees({
-      shelterId: selectedShelterId ? selectedShelterId : undefined,
-      departmentId: selectedDepartmentId ? Number(selectedDepartmentId) : undefined,
-      isDeleted: activeTab === 'deleted',
-      page: 1,
-    });
-    setCurrentPage(1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.shelterId]);
+    if (user?.role === 'company') {
+      const newShelterId = user.shelterId || '';
+      setSelectedDepartmentId('');
+      void fetchDepartments(newShelterId || undefined);
+      setSelectedShelterId(newShelterId);
+    }
+  }, [user?.shelterId, user?.role]);
 
   const fetchShelters = async () => {
     try {
