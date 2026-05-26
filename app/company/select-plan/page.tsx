@@ -315,7 +315,7 @@ export default function CompanySelectPlanPage() {
                       </div>
 
                       <div className="p-6 pt-0">
-                        {/* <button
+                        <button
                           type="button"
                           onClick={() => handleSelectPlan(plan)}
                           disabled={isDisabled}
@@ -335,7 +335,7 @@ export default function CompanySelectPlanPage() {
                                 ? 'Request Demo'
                                 : 'Start Free Trial'}
                           {!isSubmitting && !selected && <ArrowRight className="w-4 h-4" />}
-                        </button> */}
+                        </button>
                       </div>
                     </div>
                   </div>
