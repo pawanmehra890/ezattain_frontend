@@ -23,8 +23,6 @@ import { formatDateMDY } from '@/lib/utils/date';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp } from '@/lib/utils/timezone';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
-import PhoneInput from 'react-phone-number-input';
-import 'react-phone-number-input/style.css';
 import { filterNumbersFromName } from '@/lib/utils/nameValidation';
 import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
@@ -37,6 +35,229 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import CompanyDropdown from '@/components/CompanyDropdown';
 import { type Company } from '@/lib/api/companies';
+
+const COUNTRY_CODES = [
+  { code: '+1', flag: '🇺🇸', name: 'United States' },
+  { code: '+1', flag: '🇨🇦', name: 'Canada' },
+  { code: '+91', flag: '🇮🇳', name: 'India' },
+  { code: '+44', flag: '🇬🇧', name: 'United Kingdom' },
+  { code: '+61', flag: '🇦🇺', name: 'Australia' },
+  { code: '+971', flag: '🇦🇪', name: 'United Arab Emirates' },
+  { code: '+55', flag: '🇧🇷', name: 'Brazil' },
+  { code: '+86', flag: '🇨🇳', name: 'China' },
+  { code: '+33', flag: '🇫🇷', name: 'France' },
+  { code: '+49', flag: '🇩🇪', name: 'Germany' },
+  { code: '+39', flag: '🇮🇹', name: 'Italy' },
+  { code: '+81', flag: '🇯🇵', name: 'Japan' },
+  { code: '+52', flag: '🇲🇽', name: 'Mexico' },
+  { code: '+7', flag: '🇷🇺', name: 'Russia' },
+  { code: '+27', flag: '🇿🇦', name: 'South Africa' },
+  { code: '+34', flag: '🇪🇸', name: 'Spain' },
+  { code: '+41', flag: '🇨🇭', name: 'Switzerland' },
+  { code: '+90', flag: '🇹🇷', name: 'Turkey' },
+  { code: '+54', flag: '🇦🇷', name: 'Argentina' },
+  { code: '+43', flag: '🇦🇹', name: 'Austria' },
+  { code: '+32', flag: '🇧🇪', name: 'Belgium' },
+  { code: '+56', flag: '🇨🇱', name: 'Chile' },
+  { code: '+57', flag: '🇨🇴', name: 'Colombia' },
+  { code: '+385', flag: '🇭🇷', name: 'Croatia' },
+  { code: '+420', flag: '🇨🇿', name: 'Czech Republic' },
+  { code: '+45', flag: '🇩🇰', name: 'Denmark' },
+  { code: '+20', flag: '🇪🇬', name: 'Egypt' },
+  { code: '+358', flag: '🇫🇮', name: 'Finland' },
+  { code: '+30', flag: '🇬🇷', name: 'Greece' },
+  { code: '+852', flag: '🇭🇰', name: 'Hong Kong' },
+  { code: '+36', flag: '🇭🇺', name: 'Hungary' },
+  { code: '+62', flag: '🇮🇩', name: 'Indonesia' },
+  { code: '+353', flag: '🇮🇪', name: 'Ireland' },
+  { code: '+972', flag: '🇮🇱', name: 'Israel' },
+  { code: '+60', flag: '🇲🇾', name: 'Malaysia' },
+  { code: '+31', flag: '🇳🇱', name: 'Netherlands' },
+  { code: '+64', flag: '🇳🇿', name: 'New Zealand' },
+  { code: '+47', flag: '🇳🇴', name: 'Norway' },
+  { code: '+63', flag: '🇵🇭', name: 'Philippines' },
+  { code: '+48', flag: '🇵🇱', name: 'Poland' },
+  { code: '+351', flag: '🇵🇹', name: 'Portugal' },
+  { code: '+65', flag: '🇸🇬', name: 'Singapore' },
+  { code: '+82', flag: '🇰🇷', name: 'South Korea' },
+  { code: '+46', flag: '🇸🇪', name: 'Sweden' },
+  { code: '+66', flag: '🇹🇭', name: 'Thailand' },
+  { code: '+380', flag: '🇺🇦', name: 'Ukraine' },
+  { code: '+58', flag: '🇻🇪', name: 'Venezuela' },
+  { code: '+84', flag: '🇻🇳', name: 'Vietnam' },
+  { code: '+93', flag: '🇦🇫', name: 'Afghanistan' },
+  { code: '+355', flag: '🇦🇱', name: 'Albania' },
+  { code: '+213', flag: '🇩🇿', name: 'Algeria' },
+  { code: '+376', flag: '🇦🇩', name: 'Andorra' },
+  { code: '+244', flag: '🇦🇴', name: 'Angola' },
+  { code: '+1-264', flag: '🇦🇮', name: 'Anguilla' },
+  { code: '+1-268', flag: '🇦🇬', name: 'Antigua and Barbuda' },
+  { code: '+374', flag: '🇦🇲', name: 'Armenia' },
+  { code: '+297', flag: '🇦🇼', name: 'Aruba' },
+  { code: '+994', flag: '🇦🇿', name: 'Azerbaijan' },
+  { code: '+1-242', flag: '🇧🇸', name: 'Bahamas' },
+  { code: '+973', flag: '🇧🇭', name: 'Bahrain' },
+  { code: '+880', flag: '🇧🇩', name: 'Bangladesh' },
+  { code: '+1-246', flag: '🇧🇧', name: 'Barbados' },
+  { code: '+375', flag: '🇧🇾', name: 'Belarus' },
+  { code: '+501', flag: '🇧🇿', name: 'Belize' },
+  { code: '+229', flag: '🇧🇯', name: 'Benin' },
+  { code: '+1-441', flag: '🇧🇲', name: 'Bermuda' },
+  { code: '+975', flag: '🇧🇹', name: 'Bhutan' },
+  { code: '+591', flag: '🇧🇴', name: 'Bolivia' },
+  { code: '+387', flag: '🇧🇦', name: 'Bosnia and Herzegovina' },
+  { code: '+267', flag: '🇧🇼', name: 'Botswana' },
+  { code: '+1-284', flag: '🇻🇬', name: 'British Virgin Islands' },
+  { code: '+673', flag: '🇧🇳', name: 'Brunei' },
+  { code: '+359', flag: '🇧🇬', name: 'Bulgaria' },
+  { code: '+226', flag: '🇧🇫', name: 'Burkina Faso' },
+  { code: '+257', flag: '🇧🇮', name: 'Burundi' },
+  { code: '+855', flag: '🇰🇭', name: 'Cambodia' },
+  { code: '+237', flag: '🇨🇲', name: 'Cameroon' },
+  { code: '+238', flag: '🇨🇻', name: 'Cape Verde' },
+  { code: '+1-345', flag: '🇰🇾', name: 'Cayman Islands' },
+  { code: '+236', flag: '🇨🇫', name: 'Central African Republic' },
+  { code: '+235', flag: '🇹🇩', name: 'Chad' },
+  { code: '+243', flag: '🇨🇩', name: 'DR Congo' },
+  { code: '+242', flag: '🇨🇬', name: 'Republic of the Congo' },
+  { code: '+506', flag: '🇨🇷', name: 'Costa Rica' },
+  { code: '+225', flag: '🇨🇮', name: 'Ivory Coast' },
+  { code: '+53', flag: '🇨🇺', name: 'Cuba' },
+  { code: '+357', flag: '🇨🇾', name: 'Cyprus' },
+  { code: '+253', flag: '🇩🇯', name: 'Djibouti' },
+  { code: '+1-767', flag: '🇩🇲', name: 'Dominica' },
+  { code: '+1-809', flag: '🇩🇴', name: 'Dominican Republic' },
+  { code: '+593', flag: '🇪🇨', name: 'Ecuador' },
+  { code: '+503', flag: '🇸🇻', name: 'El Salvador' },
+  { code: '+240', flag: '🇬🇶', name: 'Equatorial Guinea' },
+  { code: '+291', flag: '🇪🇷', name: 'Eritrea' },
+  { code: '+372', flag: '🇪🇪', name: 'Estonia' },
+  { code: '+251', flag: '🇪🇹', name: 'Ethiopia' },
+  { code: '+679', flag: '🇫🇯', name: 'Fiji' },
+  { code: '+594', flag: '🇬🇫', name: 'French Guiana' },
+  { code: '+241', flag: '🇬🇦', name: 'Gabon' },
+  { code: '+220', flag: '🇬🇲', name: 'Gambia' },
+  { code: '+995', flag: '🇬🇪', name: 'Georgia' },
+  { code: '+233', flag: '🇬🇭', name: 'Ghana' },
+  { code: '+350', flag: '🇬🇮', name: 'Gibraltar' },
+  { code: '+1-473', flag: '🇬🇩', name: 'Grenada' },
+  { code: '+590', flag: '🇬🇵', name: 'Guadeloupe' },
+  { code: '+502', flag: '🇬🇹', name: 'Guatemala' },
+  { code: '+224', flag: '🇬🇳', name: 'Guinea' },
+  { code: '+245', flag: '🇬🇼', name: 'Guinea-Bissau' },
+  { code: '+592', flag: '🇬🇾', name: 'Guyana' },
+  { code: '+509', flag: '🇭🇹', name: 'Haiti' },
+  { code: '+504', flag: '🇭🇳', name: 'Honduras' },
+  { code: '+354', flag: '🇮🇸', name: 'Iceland' },
+  { code: '+964', flag: '🇮🇶', name: 'Iraq' },
+  { code: '+98', flag: '🇮🇷', name: 'Iran' },
+  { code: '+1-876', flag: '🇯🇲', name: 'Jamaica' },
+  { code: '+962', flag: '🇯🇴', name: 'Jordan' },
+  { code: '+7', flag: '🇰🇿', name: 'Kazakhstan' },
+  { code: '+254', flag: '🇰🇪', name: 'Kenya' },
+  { code: '+965', flag: '🇰🇼', name: 'Kuwait' },
+  { code: '+996', flag: '🇰🇬', name: 'Kyrgyzstan' },
+  { code: '+856', flag: '🇱🇦', name: 'Laos' },
+  { code: '+371', flag: '🇱🇻', name: 'Latvia' },
+  { code: '+961', flag: '🇱🇧', name: 'Lebanon' },
+  { code: '+266', flag: '🇱🇸', name: 'Lesotho' },
+  { code: '+231', flag: '🇱🇷', name: 'Liberia' },
+  { code: '+218', flag: '🇱🇾', name: 'Libya' },
+  { code: '+370', flag: '🇱🇹', name: 'Lithuania' },
+  { code: '+352', flag: '🇱🇺', name: 'Luxembourg' },
+  { code: '+853', flag: '🇲🇴', name: 'Macau' },
+  { code: '+389', flag: '🇲🇰', name: 'North Macedonia' },
+  { code: '+261', flag: '🇲🇬', name: 'Madagascar' },
+  { code: '+265', flag: '🇲🇼', name: 'Malawi' },
+  { code: '+960', flag: '🇲🇻', name: 'Maldives' },
+  { code: '+223', flag: '🇲🇱', name: 'Mali' },
+  { code: '+356', flag: '🇲🇹', name: 'Malta' },
+  { code: '+596', flag: '🇲🇶', name: 'Martinique' },
+  { code: '+222', flag: '🇲🇷', name: 'Mauritania' },
+  { code: '+230', flag: '🇲🇺', name: 'Mauritius' },
+  { code: '+373', flag: '🇲🇩', name: 'Moldova' },
+  { code: '+377', flag: '🇲🇨', name: 'Monaco' },
+  { code: '+976', flag: '🇲🇳', name: 'Mongolia' },
+  { code: '+382', flag: '🇲🇪', name: 'Montenegro' },
+  { code: '+1-664', flag: '🇲🇸', name: 'Montserrat' },
+  { code: '+212', flag: '🇲🇦', name: 'Morocco' },
+  { code: '+258', flag: '🇲🇿', name: 'Mozambique' },
+  { code: '+95', flag: '🇲🇲', name: 'Myanmar' },
+  { code: '+264', flag: '🇳🇦', name: 'Namibia' },
+  { code: '+977', flag: '🇳🇵', name: 'Nepal' },
+  { code: '+505', flag: '🇳🇮', name: 'Nicaragua' },
+  { code: '+227', flag: '🇳🇪', name: 'Niger' },
+  { code: '+234', flag: '🇳🇬', name: 'Nigeria' },
+  { code: '+968', flag: '🇴🇲', name: 'Oman' },
+  { code: '+92', flag: '🇵🇰', name: 'Pakistan' },
+  { code: '+970', flag: '🇵🇸', name: 'Palestine' },
+  { code: '+507', flag: '🇵🇦', name: 'Panama' },
+  { code: '+675', flag: '🇵🇬', name: 'Papua New Guinea' },
+  { code: '+595', flag: '🇵🇾', name: 'Paraguay' },
+  { code: '+51', flag: '🇵🇪', name: 'Peru' },
+  { code: '+974', flag: '🇶🇦', name: 'Qatar' },
+  { code: '+262', flag: '🇷🇪', name: 'Reunion' },
+  { code: '+40', flag: '🇷🇴', name: 'Romania' },
+  { code: '+250', flag: '🇷🇼', name: 'Rwanda' },
+  { code: '+1-869', flag: '🇰🇳', name: 'Saint Kitts and Nevis' },
+  { code: '+1-758', flag: '🇱🇨', name: 'Saint Lucia' },
+  { code: '+1-784', flag: '🇻🇨', name: 'Saint Vincent' },
+  { code: '+685', flag: '🇼🇸', name: 'Samoa' },
+  { code: '+378', flag: '🇸🇲', name: 'San Marino' },
+  { code: '+966', flag: '🇸🇦', name: 'Saudi Arabia' },
+  { code: '+221', flag: '🇸🇳', name: 'Senegal' },
+  { code: '+381', flag: '🇷🇸', name: 'Serbia' },
+  { code: '+248', flag: '🇸🇨', name: 'Seychelles' },
+  { code: '+232', flag: '🇸🇱', name: 'Sierra Leone' },
+  { code: '+421', flag: '🇸🇰', name: 'Slovakia' },
+  { code: '+386', flag: '🇸🇮', name: 'Slovenia' },
+  { code: '+252', flag: '🇸🇴', name: 'Somalia' },
+  { code: '+94', flag: '🇱🇰', name: 'Sri Lanka' },
+  { code: '+249', flag: '🇸🇩', name: 'Sudan' },
+  { code: '+597', flag: '🇸🇷', name: 'Suriname' },
+  { code: '+268', flag: '🇸🇿', name: 'Eswatini' },
+  { code: '+963', flag: '🇸🇾', name: 'Syria' },
+  { code: '+886', flag: '🇹🇼', name: 'Taiwan' },
+  { code: '+992', flag: '🇹🇯', name: 'Tajikistan' },
+  { code: '+255', flag: '🇹🇿', name: 'Tanzania' },
+  { code: '+228', flag: '🇹🇬', name: 'Togo' },
+  { code: '+1-868', flag: '🇹🇹', name: 'Trinidad and Tobago' },
+  { code: '+216', flag: '🇹🇳', name: 'Tunisia' },
+  { code: '+993', flag: '🇹🇲', name: 'Turkmenistan' },
+  { code: '+1-649', flag: '🇹🇨', name: 'Turks and Caicos' },
+  { code: '+256', flag: '🇺🇬', name: 'Uganda' },
+  { code: '+598', flag: '🇺🇾', name: 'Uruguay' },
+  { code: '+998', flag: '🇺🇿', name: 'Uzbekistan' },
+  { code: '+967', flag: '🇾🇪', name: 'Yemen' },
+  { code: '+260', flag: '🇿🇲', name: 'Zambia' },
+  { code: '+263', flag: '🇿🇼', name: 'Zimbabwe' },
+];
+
+const parsePhone = (fullPhone: string) => {
+  const clean = fullPhone.trim();
+  if (clean.startsWith('+')) {
+    const commonCodes = ['+1', '+91', '+44', '+61', '+971'];
+    for (const code of commonCodes) {
+      if (clean.startsWith(code)) {
+        return {
+          code,
+          number: clean.slice(code.length).replace(/\D/g, '')
+        };
+      }
+    }
+    const match = clean.match(/^\+(\d{1,3})/);
+    if (match) {
+      return {
+        code: `+${match[1]}`,
+        number: clean.slice(match[0].length).replace(/\D/g, '')
+      };
+    }
+  }
+  return {
+    code: '+1',
+    number: clean.replace(/\D/g, '')
+  };
+};
 
 export default function EmployeesPage() {
   const { user } = useAuth();
@@ -114,6 +335,9 @@ export default function EmployeesPage() {
   const [assignRoleValue, setAssignRoleValue] = useState<string>('');
   const [isAssigningRole, setIsAssigningRole] = useState(false);
   const [roles, setRoles] = useState<Role[]>([]);
+
+  const [addPhoneCode, setAddPhoneCode] = useState('+1');
+  const [editPhoneCode, setEditPhoneCode] = useState('+1');
 
   const [formData, setFormData] = useState<CreateEmployeeRequest>({
     fullName: '',
@@ -358,6 +582,7 @@ export default function EmployeesPage() {
     });
     setAddName({ first: '', last: '' });
     setAddPasswordValidation(null);
+    setAddPhoneCode('+1');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -365,14 +590,14 @@ export default function EmployeesPage() {
     setIsSubmitting(true);
 
     try {
-      // Remove dashes and validate: must be exactly 10 digits
-      const phoneDigits = removePhoneFormatting(formData.phone);
-      console.log(phoneDigits, 'phoneDigits')
+      const phoneDigits = formData.phone.replace(/\D/g, '');
       if (phoneDigits.length !== 10) {
         toast.error('Phone number must be exactly 10 digits');
         setIsSubmitting(false);
         return;
       }
+
+      const fullPhone = addPhoneCode + phoneDigits;
 
       // Validate password strength
       const passwordValidation = validatePasswordStrength(formData.password);
@@ -386,7 +611,7 @@ export default function EmployeesPage() {
 
       const response = await createEmployee({
         ...formData,
-        phone: formData.phone,
+        phone: fullPhone,
         customRole: formData.customRole || undefined,
         shelterId: modalShelterId || ((user?.role === 'shelter' || user?.role === 'staff') ? user?.shelterId : undefined),
       });
@@ -463,16 +688,20 @@ export default function EmployeesPage() {
       ? (employee.shelterId as any)._id || ''
       : (employee.shelterId || '');
 
+    const parsedPhone = parsePhone(employee.phone || '');
+
     setUpdateFormData({
       fullName: employee.fullName,
       email: employee.email,
-      phone: formatPhoneNumber(employee.phone), // Format phone with dashes
+      phone: parsedPhone.number, // Local phone body digits only
       department: employee.department,
       sex: employee.sex ?? 0,
       status: (employee.status === 'deleted' || employee.isDeleted) ? 'active' : employee.status,
       isActive: employee.isActive ?? true,
       password: '', // Don't pre-fill password
     });
+
+    setEditPhoneCode(parsedPhone.code);
 
     const names = employee.fullName.split(' ');
     const firstName = names[0] || '';
@@ -501,6 +730,7 @@ export default function EmployeesPage() {
     });
     setUpdateEmployeePasswordValidation(null);
     setUpdateName({ first: '', last: '' });
+    setEditPhoneCode('+1');
   };
 
   const handleUpdateEmployee = async (e: React.FormEvent) => {
@@ -510,19 +740,20 @@ export default function EmployeesPage() {
     setIsUpdatingEmployee(true);
 
     try {
-      // Remove dashes and validate: must be exactly 10 digits
-      const phoneDigits = removePhoneFormatting(updateFormData.phone);
+      const phoneDigits = updateFormData.phone.replace(/\D/g, '');
       if (phoneDigits.length !== 10) {
         toast.error('Phone number must be exactly 10 digits');
         setIsUpdatingEmployee(false);
         return;
       }
 
+      const fullPhone = editPhoneCode + phoneDigits;
+
       // If password is empty, don't include it in the request
       const payload: UpdateEmployeeRequest = {
         fullName: updateFormData.fullName,
         email: updateFormData.email,
-        phone: updateFormData.phone, // Send without dashes
+        phone: fullPhone,
         department: updateFormData.department,
         sex: updateFormData.sex,
         status: updateFormData.status,
@@ -1384,19 +1615,32 @@ export default function EmployeesPage() {
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Phone <span className="text-red-500">*</span>
               </label>
-              <PhoneInput
-                international
-                defaultCountry="US"
-                value={formData.phone}
-                onChange={(value) => setFormData({ ...formData, phone: value ?? '' })}
-                placeholder="Enter phone number"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
-                withCountryCallingCode
-                countryCallingCodeEditable={false}
-              />
-
-              {formData.phone && removePhoneFormatting(formData.phone).length < 10 && (
-                <p className="mt-1 text-xs text-red-500">Must be exactly 10 digits</p>
+              <div className="flex gap-2">
+                <select
+                  value={addPhoneCode}
+                  onChange={(e) => setAddPhoneCode(e.target.value)}
+                  className="w-40 sm:w-48 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition cursor-pointer"
+                >
+                  {COUNTRY_CODES.map((c) => (
+                    <option key={`add-${c.flag}-${c.code}-${c.name}`} value={c.code}>
+                      {c.flag} {c.code} ({c.name})
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  required
+                  value={formData.phone}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                    setFormData({ ...formData, phone: digits });
+                  }}
+                  placeholder="Enter phone number"
+                  className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                />
+              </div>
+              {formData.phone && formData.phone.length !== 10 && (
+                <p className="mt-1 text-xs text-red-500 font-medium font-sans">Phone number must be exactly 10 digits</p>
               )}
             </div>
           </div>
@@ -1706,21 +1950,32 @@ export default function EmployeesPage() {
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
               Phone <span className="text-red-500">*</span>
             </label>
-            <input
-              type="tel"
-              required
-              value={updateFormData.phone}
-              onChange={(e) => {
-                // Format phone number as XXX-XXX-XXXX
-                const formatted = formatPhoneNumber(e.target.value);
-                setUpdateFormData({ ...updateFormData, phone: formatted });
-              }}
-              placeholder="333-333-3333"
-              maxLength={12}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-            />
-            {updateFormData.phone && removePhoneFormatting(updateFormData.phone).length < 10 && (
-              <p className="mt-1 text-xs text-red-500">Phone number must be exactly 10 digits</p>
+            <div className="flex gap-2">
+              <select
+                value={editPhoneCode}
+                onChange={(e) => setEditPhoneCode(e.target.value)}
+                className="w-40 sm:w-48 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition cursor-pointer"
+              >
+                {COUNTRY_CODES.map((c) => (
+                  <option key={`edit-${c.flag}-${c.code}-${c.name}`} value={c.code}>
+                    {c.flag} {c.code} ({c.name})
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                required
+                value={updateFormData.phone}
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                  setUpdateFormData({ ...updateFormData, phone: digits });
+                }}
+                placeholder="Enter phone number"
+                className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+              />
+            </div>
+            {updateFormData.phone && updateFormData.phone.length !== 10 && (
+              <p className="mt-1 text-xs text-red-500 font-medium font-sans">Phone number must be exactly 10 digits</p>
             )}
           </div>
 
