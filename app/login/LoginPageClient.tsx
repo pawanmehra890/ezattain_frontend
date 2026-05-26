@@ -8,8 +8,8 @@ import { routes, companyNeedsPlanSelection } from '@/lib/routes';
 import { requestCompanyLoginOTP, verifyLoginOTP } from '@/lib/api/auth';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
 import OTPVerifyScreen from '@/components/OTPVerifyScreen';
-import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
-import 'react-phone-number-input/style.css';
+import PhoneCountryInput from '@/components/PhoneCountryInput';
+import { formatPhoneNumber } from '@/lib/utils/phone';
 import { Building2, MapPin, Phone, Mail, ChevronRight, Search } from 'lucide-react';
 
 type Step = 'credentials' | 'otp' | 'select-facility';
@@ -19,7 +19,8 @@ export default function LoginPage() {
     const [step, setStep] = useState<Step>('credentials');
     const [loginMethod, setLoginMethod] = useState<LoginMethod>('email');
     const [email, setEmail] = useState('');
-    const [phone, setPhone] = useState<string | undefined>(undefined);
+    const [phoneCode, setPhoneCode] = useState('+1');
+    const [phone, setPhone] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [role, setRole] = useState('company');
@@ -107,12 +108,13 @@ export default function LoginPage() {
             return;
         }
         if (loginMethod === 'mobile') {
-            if (!phone) {
+            const digits = phone.replace(/\D/g, '');
+            if (!digits) {
                 setError('Mobile number is required.');
                 return;
             }
-            if (!isValidPhoneNumber(phone)) {
-                setError('Please enter a valid mobile number.');
+            if (digits.length !== 10) {
+                setError('Please enter a valid 10-digit mobile number.');
                 return;
             }
         }
@@ -126,7 +128,12 @@ export default function LoginPage() {
             const payload =
                 loginMethod === 'email'
                     ? { loginMethod: 'email' as const, email: email.trim(), password }
-                    : { loginMethod: 'mobile' as const, mobileNumber: phone!, password };
+                    : {
+                        loginMethod: 'mobile' as const,
+                        mobileNumber: phone.replace(/\D/g, ''),
+                        countryCode: phoneCode,
+                        password,
+                    };
 
             const res = await requestCompanyLoginOTP(payload);
             if ((res as any).mfaEnabled === false && (res as any).access_token) {
@@ -138,7 +145,9 @@ export default function LoginPage() {
                 setOtpChannel(channel);
                 setOtpDestination(
                     channel === 'sms'
-                        ? (res.mobileNumber || phone || '')
+                        ? (res.countryCode && res.mobileNumber
+                            ? `${res.countryCode} ${formatPhoneNumber(res.mobileNumber)}`
+                            : `${phoneCode} ${formatPhoneNumber(phone)}`)
                         : (res.email || email.trim()),
                 );
                 setEmail(res.email || email.trim());
@@ -208,7 +217,12 @@ export default function LoginPage() {
             const payload =
                 loginMethod === 'email'
                     ? { loginMethod: 'email' as const, email: email.trim(), password }
-                    : { loginMethod: 'mobile' as const, mobileNumber: phone!, password };
+                    : {
+                        loginMethod: 'mobile' as const,
+                        mobileNumber: phone.replace(/\D/g, ''),
+                        countryCode: phoneCode,
+                        password,
+                    };
             const res = await requestCompanyLoginOTP(payload);
             setSuccess(
                 (res.channel || loginMethod) === 'sms'
@@ -431,32 +445,14 @@ export default function LoginPage() {
                                 ) : (
                                     <div className="space-y-2">
                                         <label htmlFor="phone" className="text-sm font-medium text-gray-700">Mobile Number</label>
-                                        <style>{`
-                                            input#login-phone {
-                                                width: 100%;
-                                                padding-left: 2.5rem;
-                                                height: 2.75rem;
-                                                border: 1px solid hsl(var(--input));
-                                                border-radius: 0.375rem;
-                                                background: white;
-                                                color: #111827;
-                                                outline: none;
-                                            }
-                                            input#login-phone:focus {
-                                                border-color: hsl(var(--primary));
-                                                box-shadow: 0 0 0 2px hsl(var(--primary) / 0.4);
-                                            }
-                                        `}</style>
-                                        <PhoneInput
-                                            international
-                                            defaultCountry="US"
-                                            id="login-phone"
-                                            value={phone}
-                                            onChange={setPhone}
-                                            placeholder="Mobile"
-                                            className="w-full"
-                                            withCountryCallingCode
-                                            countryCallingCodeEditable={false}
+                                        <PhoneCountryInput
+                                            countryCode={phoneCode}
+                                            phone={phone}
+                                            onCountryCodeChange={setPhoneCode}
+                                            onPhoneChange={setPhone}
+                                            placeholder="Enter mobile number"
+                                            selectClassName="w-28 px-2 py-2 h-11 border border-input rounded-md bg-white text-gray-900 focus:ring-2 focus:ring-primary outline-none"
+                                            inputClassName="flex-1 h-11 px-4 py-2 border border-input rounded-md bg-white text-gray-900 focus:ring-2 focus:ring-primary outline-none"
                                         />
                                     </div>
                                 )}

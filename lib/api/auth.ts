@@ -52,6 +52,7 @@ export interface CompanyLoginRequest {
     loginMethod: 'email' | 'mobile';
     email?: string;
     mobileNumber?: string;
+    countryCode?: string;
     password: string;
 }
 export interface RequestLoginOTPResponse {
@@ -61,6 +62,7 @@ export interface RequestLoginOTPResponse {
     role?: string;
     channel?: 'email' | 'sms';
     mobileNumber?: string;
+    countryCode?: string;
     expiresIn?: string;
     // When MFA is disabled, backend returns token directly
     mfaEnabled?: boolean;
