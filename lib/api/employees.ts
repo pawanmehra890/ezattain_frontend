@@ -8,6 +8,7 @@ export interface Employee {
     fullName: string;
     email: string;
     phone: string;
+    countryCode?: string;
     department: string;
     shelterId: {
         id: string;
@@ -39,6 +40,7 @@ export interface CreateEmployeeRequest {
     fullName: string;
     email: string;
     phone: string;
+    countryCode: string;
     department: string;
     shelterId?: string; // Optional - will be set by backend based on logged-in user
     status: string;
@@ -86,6 +88,7 @@ export interface UpdateEmployeeRequest {
     fullName: string;
     email: string;
     phone: string;
+    countryCode?: string;
     department: string;
     sex?: number; // 0 or 1
     status: string;
@@ -101,6 +104,7 @@ export interface ActiveEmployeeEmail {
     email: string;
     fullName: string;
     phone?: string;
+    countryCode?: string;
 }
 
 export interface ActiveEmployeeEmailsResponse {

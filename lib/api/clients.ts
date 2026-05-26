@@ -44,7 +44,8 @@ export interface AddEmployeeRequest {
     gender?: 'male' | 'female'; // Gender as string: "male" or "female"
     shelterId?: string; // Shelter ID for the client
     email: string; // Email address (required)
-    phone: string; // Phone number (required, digits only)
+    phone: string; // Phone number (required, local digits only)
+    countryCode?: string; // Phone country code (e.g. +1)
     caresId?: string; // CARES ID
 }
 
@@ -79,6 +80,7 @@ export interface UpdateUserRequest {
     punchPwd?: string;
     email: string;
     phone: string;
+    countryCode?: string;
     gender?: 'male' | 'female'; // Gender as string: "male" or "female"
     shelterId?: string;
     caresId?: string; // CARES ID
@@ -283,6 +285,7 @@ export interface ExtendedClient extends Client {
     remark?: string;
     shelterId?: string;
     shelterName?: string;
+    countryCode?: string;
 }
 
 /**
@@ -392,6 +395,7 @@ export async function addEmployee(employeeData: AddEmployeeRequest): Promise<Api
             ...(employeeData.shelterId && { shelterId: employeeData.shelterId }),
             email: employeeData.email,
             phone: employeeData.phone,
+            countryCode: employeeData.countryCode || '+1',
         };
 
         // Always include gender if provided (as "male" or "female" string)
@@ -488,6 +492,7 @@ export async function updateUser(userData: UpdateUserRequest): Promise<ApiRespon
             ...(userData.shelterId && { shelterId: userData.shelterId }),
             email: userData.email,
             phone: userData.phone,
+            countryCode: userData.countryCode || '+1',
         };
 
         // Always include gender if provided (as "male" or "female" string)
@@ -906,6 +911,7 @@ export async function getAllClients(params: GetEmployeesParams & { clientId?: st
                 firstName,
                 lastName,
                 phone: user.mobile || user.phone || '',
+                countryCode: user.countryCode,
                 email: user.email,
                 caresId: user.caresId || '',
                 language: '',

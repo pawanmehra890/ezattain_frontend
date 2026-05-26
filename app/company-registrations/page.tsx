@@ -127,7 +127,7 @@ export default function CompanyRegistrationsPage() {
                                         </td>
                                         <td className="px-4 py-3 text-sm text-gray-700 dark:text-gray-300">{row.email}</td>
                                         <td className="px-4 py-3 text-sm text-gray-700 dark:text-gray-300">{row.companyName}</td>
-                                        <td className="px-4 py-3 text-sm text-gray-700 dark:text-gray-300">{row.mobileNumber}</td>
+                                        <td className="px-4 py-3 text-sm text-gray-700 dark:text-gray-300">{row.countryCode ? `${row.countryCode} ${row.mobileNumber}` : row.mobileNumber}</td>
                                         <td className="px-4 py-3 text-sm">{statusBadge(row.status)}</td>
                                         <td className="px-4 py-3 text-sm text-gray-700 dark:text-gray-300">{formatDate(row.createdAt)}</td>
                                         <td className="px-4 py-3 text-sm">
@@ -170,7 +170,7 @@ export default function CompanyRegistrationsPage() {
                     <div className="space-y-3 text-sm">
                         <div><span className="font-medium text-gray-500">Name:</span> {selected.firstName} {selected.lastName}</div>
                         <div><span className="font-medium text-gray-500">Email:</span> {selected.email}</div>
-                        <div><span className="font-medium text-gray-500">Mobile:</span> {selected.mobileNumber}</div>
+                        <div><span className="font-medium text-gray-500">Mobile:</span> {selected.countryCode ? `${selected.countryCode} ${selected.mobileNumber}` : selected.mobileNumber}</div>
                         <div><span className="font-medium text-gray-500">Company:</span> {selected.companyName}</div>
                         <div><span className="font-medium text-gray-500">Address:</span> {selected.companyAddress}</div>
                         <div><span className="font-medium text-gray-500">Location:</span> {selected.city}, {selected.state}, {selected.country}</div>

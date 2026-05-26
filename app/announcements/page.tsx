@@ -20,16 +20,34 @@ import moment from 'moment';
 import Modal from '@/components/Modal';
 import CompanyDropdown from '@/components/CompanyDropdown';
 import type { Company } from '@/lib/api/companies';
+import { formatPhoneNumber } from '@/lib/utils/phone';
 
 interface Recipient {
   id: string;
   name: string;
   email: string;
   phone?: string;
+  countryCode?: string;
   type: 'client' | 'employee';
 }
 
 const ANNOUNCEMENT_MESSAGE_MAX_LENGTH = 120;
+
+const formatRecipientPhone = (phone?: string, countryCode?: string) => {
+  if (!phone?.trim()) return '';
+  if (countryCode) {
+    return `${countryCode} ${formatPhoneNumber(phone)}`;
+  }
+  return formatPhoneNumber(phone);
+};
+
+const buildSmsPhone = (phone?: string, countryCode?: string): string | null => {
+  const digits = phone?.replace(/\D/g, '');
+  if (!digits) return null;
+  const rawCode = (countryCode || '+1').trim();
+  const normalizedCode = rawCode.startsWith('+') ? rawCode : `+${rawCode.replace(/\D/g, '')}`;
+  return `${normalizedCode}${digits}`;
+};
 
 export default function AnnouncementsPage() {
   const { user } = useAuth();
@@ -151,6 +169,7 @@ export default function AnnouncementsPage() {
                 name: emp.fullName || emp.email,
                 email: emp.email,
                 phone: emp.phone?.trim() || undefined,
+                countryCode: emp.countryCode || '+1',
                 type: 'employee',
               });
             }
@@ -166,6 +185,7 @@ export default function AnnouncementsPage() {
                 name: `${client.firstName} ${client.lastName}`.trim() || client.email,
                 email: client.email,
                 phone: client.phone?.trim() || undefined,
+                countryCode: client.countryCode || '+1',
                 type: 'client',
               });
             }
@@ -399,7 +419,10 @@ export default function AnnouncementsPage() {
 
     const phones = [...new Set(
       finalRecipients
-        .map((email) => recipientDirectory[email]?.phone?.trim())
+        .map((email) => {
+          const recipient = recipientDirectory[email];
+          return recipient ? buildSmsPhone(recipient.phone, recipient.countryCode) : null;
+        })
         .filter((phone): phone is string => !!phone),
     )];
 
@@ -1204,7 +1227,9 @@ export default function AnnouncementsPage() {
                       <div className="flex flex-col items-end text-right ml-auto shrink-0">
                         <span className="text-xs text-gray-500 dark:text-gray-300 font-medium">{recipient.email}</span>
                         {recipient.phone ? (
-                          <span className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5">{recipient.phone}</span>
+                          <span className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5">
+                            {formatRecipientPhone(recipient.phone, recipient.countryCode)}
+                          </span>
                         ) : (
                           <span className="text-[10px] text-yellow-600 dark:text-yellow-500/80 mt-0.5 italic">No phone number</span>
                         )}
