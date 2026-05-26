@@ -1201,7 +1201,14 @@ export default function AnnouncementsPage() {
                         className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500 shrink-0"
                       />
                       <span className="text-sm font-medium text-gray-900 dark:text-white">{recipient.name}</span>
-                      <span className="text-xs text-gray-400 dark:text-gray-500 ml-auto">{recipient.email}</span>
+                      <div className="flex flex-col items-end text-right ml-auto shrink-0">
+                        <span className="text-xs text-gray-500 dark:text-gray-300 font-medium">{recipient.email}</span>
+                        {recipient.phone ? (
+                          <span className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5">{recipient.phone}</span>
+                        ) : (
+                          <span className="text-[10px] text-yellow-600 dark:text-yellow-500/80 mt-0.5 italic">No phone number</span>
+                        )}
+                      </div>
                     </label>
                   ))}
                 </div>

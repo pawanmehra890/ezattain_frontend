@@ -5,19 +5,215 @@ import Link from 'next/link';
 import { sendCompanyRegistrationOtp, registerCompanyRequest } from '@/lib/api/companyRegistrations';
 import { getCountries, getStatesByCountry, type Country, type State } from '@/lib/api/geo';
 import { routes } from '@/lib/routes';
-import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
-import 'react-phone-number-input/style.css';
 import OTPVerifyScreen from '@/components/OTPVerifyScreen';
 
 const requiredMark = <span className="text-red-500">*</span>;
 
 type Step = 'form' | 'otp';
 
+const COUNTRY_CODES = [
+  { code: '+1', flag: '🇺🇸', name: 'United States' },
+  { code: '+1', flag: '🇨🇦', name: 'Canada' },
+  { code: '+91', flag: '🇮🇳', name: 'India' },
+  { code: '+44', flag: '🇬🇧', name: 'United Kingdom' },
+  { code: '+61', flag: '🇦🇺', name: 'Australia' },
+  { code: '+971', flag: '🇦🇪', name: 'United Arab Emirates' },
+  { code: '+55', flag: '🇧🇷', name: 'Brazil' },
+  { code: '+86', flag: '🇨🇳', name: 'China' },
+  { code: '+33', flag: '🇫🇷', name: 'France' },
+  { code: '+49', flag: '🇩🇪', name: 'Germany' },
+  { code: '+39', flag: '🇮🇹', name: 'Italy' },
+  { code: '+81', flag: '🇯🇵', name: 'Japan' },
+  { code: '+52', flag: '🇲🇽', name: 'Mexico' },
+  { code: '+7', flag: '🇷🇺', name: 'Russia' },
+  { code: '+27', flag: '🇿🇦', name: 'South Africa' },
+  { code: '+34', flag: '🇪🇸', name: 'Spain' },
+  { code: '+41', flag: '🇨🇭', name: 'Switzerland' },
+  { code: '+90', flag: '🇹🇷', name: 'Turkey' },
+  { code: '+54', flag: '🇦🇷', name: 'Argentina' },
+  { code: '+43', flag: '🇦🇹', name: 'Austria' },
+  { code: '+32', flag: '🇧🇪', name: 'Belgium' },
+  { code: '+56', flag: '🇨🇱', name: 'Chile' },
+  { code: '+57', flag: '🇨🇴', name: 'Colombia' },
+  { code: '+385', flag: '🇭🇷', name: 'Croatia' },
+  { code: '+420', flag: '🇨🇿', name: 'Czech Republic' },
+  { code: '+45', flag: '🇩🇰', name: 'Denmark' },
+  { code: '+20', flag: '🇪🇬', name: 'Egypt' },
+  { code: '+358', flag: '🇫🇮', name: 'Finland' },
+  { code: '+30', flag: '🇬🇷', name: 'Greece' },
+  { code: '+852', flag: '🇭🇰', name: 'Hong Kong' },
+  { code: '+36', flag: '🇭🇺', name: 'Hungary' },
+  { code: '+62', flag: '🇮🇩', name: 'Indonesia' },
+  { code: '+353', flag: '🇮🇪', name: 'Ireland' },
+  { code: '+972', flag: '🇮🇱', name: 'Israel' },
+  { code: '+60', flag: '🇲🇾', name: 'Malaysia' },
+  { code: '+31', flag: '🇳🇱', name: 'Netherlands' },
+  { code: '+64', flag: '🇳🇿', name: 'New Zealand' },
+  { code: '+47', flag: '🇳🇴', name: 'Norway' },
+  { code: '+63', flag: '🇵🇭', name: 'Philippines' },
+  { code: '+48', flag: '🇵🇱', name: 'Poland' },
+  { code: '+351', flag: '🇵🇹', name: 'Portugal' },
+  { code: '+65', flag: '🇸🇬', name: 'Singapore' },
+  { code: '+82', flag: '🇰🇷', name: 'South Korea' },
+  { code: '+46', flag: '🇸🇪', name: 'Sweden' },
+  { code: '+66', flag: '🇹🇭', name: 'Thailand' },
+  { code: '+380', flag: '🇺🇦', name: 'Ukraine' },
+  { code: '+58', flag: '🇻🇪', name: 'Venezuela' },
+  { code: '+84', flag: '🇻🇳', name: 'Vietnam' },
+  { code: '+93', flag: '🇦🇫', name: 'Afghanistan' },
+  { code: '+355', flag: '🇦🇱', name: 'Albania' },
+  { code: '+213', flag: '🇩🇿', name: 'Algeria' },
+  { code: '+376', flag: '🇦🇩', name: 'Andorra' },
+  { code: '+244', flag: '🇦🇴', name: 'Angola' },
+  { code: '+1-264', flag: '🇦🇮', name: 'Anguilla' },
+  { code: '+1-268', flag: '🇦🇬', name: 'Antigua and Barbuda' },
+  { code: '+374', flag: '🇦🇲', name: 'Armenia' },
+  { code: '+297', flag: '🇦🇼', name: 'Aruba' },
+  { code: '+994', flag: '🇦🇿', name: 'Azerbaijan' },
+  { code: '+1-242', flag: '🇧🇸', name: 'Bahamas' },
+  { code: '+973', flag: '🇧🇭', name: 'Bahrain' },
+  { code: '+880', flag: '🇧🇩', name: 'Bangladesh' },
+  { code: '+1-246', flag: '🇧🇧', name: 'Barbados' },
+  { code: '+375', flag: '🇧🇾', name: 'Belarus' },
+  { code: '+501', flag: '🇧🇿', name: 'Belize' },
+  { code: '+229', flag: '🇧🇯', name: 'Benin' },
+  { code: '+1-441', flag: '🇧🇲', name: 'Bermuda' },
+  { code: '+975', flag: '🇧🇹', name: 'Bhutan' },
+  { code: '+591', flag: '🇧🇴', name: 'Bolivia' },
+  { code: '+387', flag: '🇧🇦', name: 'Bosnia and Herzegovina' },
+  { code: '+267', flag: '🇧🇼', name: 'Botswana' },
+  { code: '+1-284', flag: '🇻🇬', name: 'British Virgin Islands' },
+  { code: '+673', flag: '🇧🇳', name: 'Brunei' },
+  { code: '+359', flag: '🇧🇬', name: 'Bulgaria' },
+  { code: '+226', flag: '🇧🇫', name: 'Burkina Faso' },
+  { code: '+257', flag: '🇧🇮', name: 'Burundi' },
+  { code: '+855', flag: '🇰🇭', name: 'Cambodia' },
+  { code: '+237', flag: '🇨🇲', name: 'Cameroon' },
+  { code: '+238', flag: '🇨🇻', name: 'Cape Verde' },
+  { code: '+1-345', flag: '🇰🇾', name: 'Cayman Islands' },
+  { code: '+236', flag: '🇨🇫', name: 'Central African Republic' },
+  { code: '+235', flag: '🇹🇩', name: 'Chad' },
+  { code: '+243', flag: '🇨🇩', name: 'DR Congo' },
+  { code: '+242', flag: '🇨🇬', name: 'Republic of the Congo' },
+  { code: '+506', flag: '🇨🇷', name: 'Costa Rica' },
+  { code: '+225', flag: '🇨🇮', name: 'Ivory Coast' },
+  { code: '+53', flag: '🇨🇺', name: 'Cuba' },
+  { code: '+357', flag: '🇨🇾', name: 'Cyprus' },
+  { code: '+253', flag: '🇩🇯', name: 'Djibouti' },
+  { code: '+1-767', flag: '🇩🇲', name: 'Dominica' },
+  { code: '+1-809', flag: '🇩🇴', name: 'Dominican Republic' },
+  { code: '+593', flag: '🇪🇨', name: 'Ecuador' },
+  { code: '+503', flag: '🇸🇻', name: 'El Salvador' },
+  { code: '+240', flag: '🇬🇶', name: 'Equatorial Guinea' },
+  { code: '+291', flag: '🇪🇷', name: 'Eritrea' },
+  { code: '+372', flag: '🇪🇪', name: 'Estonia' },
+  { code: '+251', flag: '🇪🇹', name: 'Ethiopia' },
+  { code: '+679', flag: '🇫🇯', name: 'Fiji' },
+  { code: '+594', flag: '🇬🇫', name: 'French Guiana' },
+  { code: '+241', flag: '🇬🇦', name: 'Gabon' },
+  { code: '+220', flag: '🇬🇲', name: 'Gambia' },
+  { code: '+995', flag: '🇬🇪', name: 'Georgia' },
+  { code: '+233', flag: '🇬🇭', name: 'Ghana' },
+  { code: '+350', flag: '🇬🇮', name: 'Gibraltar' },
+  { code: '+1-473', flag: '🇬🇩', name: 'Grenada' },
+  { code: '+590', flag: '🇬🇵', name: 'Guadeloupe' },
+  { code: '+502', flag: '🇬🇹', name: 'Guatemala' },
+  { code: '+224', flag: '🇬🇳', name: 'Guinea' },
+  { code: '+245', flag: '🇬🇼', name: 'Guinea-Bissau' },
+  { code: '+592', flag: '🇬🇾', name: 'Guyana' },
+  { code: '+509', flag: '🇭🇹', name: 'Haiti' },
+  { code: '+504', flag: '🇭🇳', name: 'Honduras' },
+  { code: '+354', flag: '🇮🇸', name: 'Iceland' },
+  { code: '+964', flag: '🇮🇶', name: 'Iraq' },
+  { code: '+98', flag: '🇮🇷', name: 'Iran' },
+  { code: '+1-876', flag: '🇯🇲', name: 'Jamaica' },
+  { code: '+962', flag: '🇯🇴', name: 'Jordan' },
+  { code: '+7', flag: '🇰🇿', name: 'Kazakhstan' },
+  { code: '+254', flag: '🇰🇪', name: 'Kenya' },
+  { code: '+965', flag: '🇰🇼', name: 'Kuwait' },
+  { code: '+996', flag: '🇰🇬', name: 'Kyrgyzstan' },
+  { code: '+856', flag: '🇱🇦', name: 'Laos' },
+  { code: '+371', flag: '🇱🇻', name: 'Latvia' },
+  { code: '+961', flag: '🇱🇧', name: 'Lebanon' },
+  { code: '+266', flag: '🇱🇸', name: 'Lesotho' },
+  { code: '+231', flag: '🇱🇷', name: 'Liberia' },
+  { code: '+218', flag: '🇱🇾', name: 'Libya' },
+  { code: '+370', flag: '🇱🇹', name: 'Lithuania' },
+  { code: '+352', flag: '🇱🇺', name: 'Luxembourg' },
+  { code: '+853', flag: '🇲🇴', name: 'Macau' },
+  { code: '+389', flag: '🇲🇰', name: 'North Macedonia' },
+  { code: '+261', flag: '🇲🇬', name: 'Madagascar' },
+  { code: '+265', flag: '🇲🇼', name: 'Malawi' },
+  { code: '+960', flag: '🇲🇻', name: 'Maldives' },
+  { code: '+223', flag: '🇲🇱', name: 'Mali' },
+  { code: '+356', flag: '🇲🇹', name: 'Malta' },
+  { code: '+596', flag: '🇲🇶', name: 'Martinique' },
+  { code: '+222', flag: '🇲🇷', name: 'Mauritania' },
+  { code: '+230', flag: '🇲🇺', name: 'Mauritius' },
+  { code: '+373', flag: '🇲🇩', name: 'Moldova' },
+  { code: '+377', flag: '🇲🇨', name: 'Monaco' },
+  { code: '+976', flag: '🇲🇳', name: 'Mongolia' },
+  { code: '+382', flag: '🇲🇪', name: 'Montenegro' },
+  { code: '+1-664', flag: '🇲🇸', name: 'Montserrat' },
+  { code: '+212', flag: '🇲🇦', name: 'Morocco' },
+  { code: '+258', flag: '🇲🇿', name: 'Mozambique' },
+  { code: '+95', flag: '🇲🇲', name: 'Myanmar' },
+  { code: '+264', flag: '🇳🇦', name: 'Namibia' },
+  { code: '+977', flag: '🇳🇵', name: 'Nepal' },
+  { code: '+505', flag: '🇳🇮', name: 'Nicaragua' },
+  { code: '+227', flag: '🇳🇪', name: 'Niger' },
+  { code: '+234', flag: '🇳🇬', name: 'Nigeria' },
+  { code: '+968', flag: '🇴🇲', name: 'Oman' },
+  { code: '+92', flag: '🇵🇰', name: 'Pakistan' },
+  { code: '+970', flag: '🇵🇸', name: 'Palestine' },
+  { code: '+507', flag: '🇵🇦', name: 'Panama' },
+  { code: '+675', flag: '🇵🇬', name: 'Papua New Guinea' },
+  { code: '+595', flag: '🇵🇾', name: 'Paraguay' },
+  { code: '+51', flag: '🇵🇪', name: 'Peru' },
+  { code: '+974', flag: '🇶🇦', name: 'Qatar' },
+  { code: '+262', flag: '🇷🇪', name: 'Reunion' },
+  { code: '+40', flag: '🇷🇴', name: 'Romania' },
+  { code: '+250', flag: '🇷🇼', name: 'Rwanda' },
+  { code: '+1-869', flag: '🇰🇳', name: 'Saint Kitts and Nevis' },
+  { code: '+1-758', flag: '🇱🇨', name: 'Saint Lucia' },
+  { code: '+1-784', flag: '🇻🇨', name: 'Saint Vincent' },
+  { code: '+685', flag: '🇼🇸', name: 'Samoa' },
+  { code: '+378', flag: '🇸🇲', name: 'San Marino' },
+  { code: '+966', flag: '🇸🇦', name: 'Saudi Arabia' },
+  { code: '+221', flag: '🇸🇳', name: 'Senegal' },
+  { code: '+381', flag: '🇷🇸', name: 'Serbia' },
+  { code: '+248', flag: '🇸🇨', name: 'Seychelles' },
+  { code: '+232', flag: '🇸🇱', name: 'Sierra Leone' },
+  { code: '+421', flag: '🇸🇰', name: 'Slovakia' },
+  { code: '+386', flag: '🇸🇮', name: 'Slovenia' },
+  { code: '+252', flag: '🇸🇴', name: 'Somalia' },
+  { code: '+94', flag: '🇱🇰', name: 'Sri Lanka' },
+  { code: '+249', flag: '🇸🇩', name: 'Sudan' },
+  { code: '+597', flag: '🇸🇷', name: 'Suriname' },
+  { code: '+268', flag: '🇸🇿', name: 'Eswatini' },
+  { code: '+963', flag: '🇸🇾', name: 'Syria' },
+  { code: '+886', flag: '🇹🇼', name: 'Taiwan' },
+  { code: '+992', flag: '🇹🇯', name: 'Tajikistan' },
+  { code: '+255', flag: '🇹🇿', name: 'Tanzania' },
+  { code: '+228', flag: '🇹🇬', name: 'Togo' },
+  { code: '+1-868', flag: '🇹🇹', name: 'Trinidad and Tobago' },
+  { code: '+216', flag: '🇹🇳', name: 'Tunisia' },
+  { code: '+993', flag: '🇹🇲', name: 'Turkmenistan' },
+  { code: '+1-649', flag: '🇹🇨', name: 'Turks and Caicos' },
+  { code: '+256', flag: '🇺🇬', name: 'Uganda' },
+  { code: '+598', flag: '🇺🇾', name: 'Uruguay' },
+  { code: '+998', flag: '🇺🇿', name: 'Uzbekistan' },
+  { code: '+967', flag: '🇾🇪', name: 'Yemen' },
+  { code: '+260', flag: '🇿🇲', name: 'Zambia' },
+  { code: '+263', flag: '🇿🇼', name: 'Zimbabwe' },
+];
+
 export default function SignupPageClient() {
     const [firstName, setFirstName] = useState('');
     const [lastName, setLastName] = useState('');
     const [email, setEmail] = useState('');
-    const [phone, setPhone] = useState<string | undefined>(undefined);
+    const [phoneCode, setPhoneCode] = useState('+1');
+    const [phone, setPhone] = useState('');
     const [companyName, setCompanyName] = useState('');
     const [companyAddress, setCompanyAddress] = useState('');
     const [country, setCountry] = useState('');
@@ -57,8 +253,9 @@ export default function SignupPageClient() {
         if (!lastName.trim()) return 'Last name is required.';
         if (!email.trim()) return 'Email is required.';
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'Please enter a valid email address.';
-        if (!phone) return 'Mobile number is required.';
-        if (!isValidPhoneNumber(phone)) return 'Please enter a valid mobile number.';
+        if (!phone.trim()) return 'Mobile number is required.';
+        const digits = phone.replace(/\D/g, '');
+        if (digits.length !== 10) return 'Please enter a valid 10-digit mobile number.';
         if (!companyName.trim()) return 'Company name is required.';
         if (!companyAddress.trim()) return 'Company address is required.';
         if (!country.trim()) return 'Country is required.';
@@ -71,7 +268,7 @@ export default function SignupPageClient() {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         email: email.trim(),
-        mobileNumber: phone!,
+        mobileNumber: phoneCode + phone.replace(/\D/g, ''),
         companyName: companyName.trim(),
         companyAddress: companyAddress.trim(),
         country: country.trim(),
@@ -178,7 +375,7 @@ export default function SignupPageClient() {
                         </h1>
                         <p className="text-muted-foreground mt-2 text-sm">
                             {step === 'otp'
-                                ? `Enter the 6-digit code sent to ${phone || 'your mobile number'}.`
+                                ? `Enter the 6-digit code sent to ${phoneCode}${phone || 'your mobile number'}.`
                                 : 'Submit your details. An admin will review and approve your request.'}
                         </p>
                     </div>
@@ -207,7 +404,7 @@ export default function SignupPageClient() {
                         ) : step === 'otp' ? (
                             <OTPVerifyScreen
                                 email={email}
-                                destinationLabel={phone}
+                                destinationLabel={phoneCode + phone}
                                 onSubmit={handleVerifyOtp}
                                 onResend={handleResendOtp}
                                 onBack={handleBackToForm}
@@ -262,17 +459,28 @@ export default function SignupPageClient() {
                                     <label htmlFor="phone" className="text-sm font-medium">
                                         Mobile Number {requiredMark}
                                     </label>
-                                    <PhoneInput
-                                        international
-                                        defaultCountry="US"
-                                        id="phone"
-                                        value={phone}
-                                        onChange={setPhone}
-                                        placeholder="Enter phone number"
-                                        className="w-full"
-                                        withCountryCallingCode
-                                        countryCallingCodeEditable={false}
-                                    />
+                                    <div className="flex gap-2">
+                                        <select
+                                            value={phoneCode}
+                                            onChange={(e) => setPhoneCode(e.target.value)}
+                                            className="w-32 px-3 py-2.5 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all cursor-pointer"
+                                        >
+                                            {COUNTRY_CODES.map((c) => (
+                                                <option key={`${c.flag}-${c.code}-${c.name}`} value={c.code}>
+                                                    {c.flag} {c.code} ({c.name})
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <input
+                                            id="phone"
+                                            type="text"
+                                            value={phone}
+                                            onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                                            placeholder="Enter mobile number"
+                                            className={`${inputClass} flex-1`}
+                                            required
+                                        />
+                                    </div>
                                 </div>
 
                                 <div>
