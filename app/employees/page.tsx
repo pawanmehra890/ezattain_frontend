@@ -259,6 +259,14 @@ const parsePhone = (fullPhone: string) => {
   };
 };
 
+const formatEmployeePhone = (phone: string, countryCode?: string) => {
+  if (!phone) return '-';
+  if (countryCode) {
+    return `${countryCode} ${formatPhoneNumber(phone)}`;
+  }
+  return formatPhoneNumber(phone);
+};
+
 export default function EmployeesPage() {
   const { user } = useAuth();
   const timezone = useTimezone();
@@ -343,6 +351,7 @@ export default function EmployeesPage() {
     fullName: '',
     email: '',
     phone: '',
+    countryCode: '+1',
     department: '',
     status: 'active', // Keep for API but not shown in form
     sex: 0,
@@ -553,6 +562,7 @@ export default function EmployeesPage() {
       fullName: '',
       email: '',
       phone: '',
+      countryCode: '+1',
       department: '',
       status: 'active', // Keep for API but not shown in form
       sex: 0,
@@ -576,6 +586,7 @@ export default function EmployeesPage() {
       fullName: '',
       email: '',
       phone: '',
+      countryCode: '+1',
       department: '',
       status: 'active',
       sex: 0,
@@ -599,8 +610,6 @@ export default function EmployeesPage() {
         return;
       }
 
-      const fullPhone = addPhoneCode + phoneDigits;
-
       // Validate password strength
       const passwordValidation = validatePasswordStrength(formData.password);
       setAddPasswordValidation(passwordValidation);
@@ -613,7 +622,8 @@ export default function EmployeesPage() {
 
       const response = await createEmployee({
         ...formData,
-        phone: fullPhone,
+        phone: phoneDigits,
+        countryCode: addPhoneCode,
         customRole: formData.customRole || undefined,
         shelterId: modalShelterId || ((user?.role === 'shelter' || user?.role === 'staff') ? user?.shelterId : undefined),
       });
@@ -690,12 +700,15 @@ export default function EmployeesPage() {
       ? (employee.shelterId as any)._id || ''
       : (employee.shelterId || '');
 
-    const parsedPhone = parsePhone(employee.phone || '');
+    const parsedPhone = employee.countryCode
+      ? { code: employee.countryCode, number: employee.phone.replace(/\D/g, '') }
+      : parsePhone(employee.phone || '');
 
     setUpdateFormData({
       fullName: employee.fullName,
       email: employee.email,
-      phone: parsedPhone.number, // Local phone body digits only
+      phone: parsedPhone.number,
+      countryCode: parsedPhone.code,
       department: employee.department,
       sex: employee.sex ?? 0,
       status: (employee.status === 'deleted' || employee.isDeleted) ? 'active' : employee.status,
@@ -749,13 +762,12 @@ export default function EmployeesPage() {
         return;
       }
 
-      const fullPhone = editPhoneCode + phoneDigits;
-
       // If password is empty, don't include it in the request
       const payload: UpdateEmployeeRequest = {
         fullName: updateFormData.fullName,
         email: updateFormData.email,
-        phone: fullPhone,
+        phone: phoneDigits,
+        countryCode: editPhoneCode,
         department: updateFormData.department,
         sex: updateFormData.sex,
         status: updateFormData.status,
@@ -1020,7 +1032,7 @@ export default function EmployeesPage() {
         const baseRow = [
           index + 1, // S. No
           employee.fullName || '-', // Employee Name
-          formatPhoneNumber(employee.phone) || '-', // Phone
+          formatEmployeePhone(employee.phone, employee.countryCode) || '-', // Phone
           employee.email || '-', // Login Email
           employee.departmentName || '-', // Department
         ];
@@ -1365,7 +1377,7 @@ export default function EmployeesPage() {
                     </td>
 
                     <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                      {formatPhoneNumber(employee.phone)}
+                      {formatEmployeePhone(employee.phone, employee.countryCode)}
                     </td>
 
                     <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">

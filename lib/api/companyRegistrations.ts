@@ -11,6 +11,7 @@ export interface CompanyRegistrationRequest {
     lastName: string;
     email: string;
     mobileNumber: string;
+    countryCode?: string;
     companyName: string;
     companyAddress: string;
     country: string;
@@ -27,6 +28,7 @@ export interface CompanyRegisterPayload {
     lastName: string;
     email: string;
     mobileNumber: string;
+    countryCode?: string;
     companyName: string;
     companyAddress: string;
     country: string;
@@ -43,6 +45,7 @@ export interface CompanyActivationDetails {
     lastName: string;
     email: string;
     mobileNumber: string;
+    countryCode?: string;
     companyName: string;
     companyAddress: string;
     country: string;

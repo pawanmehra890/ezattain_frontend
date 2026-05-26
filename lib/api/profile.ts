@@ -41,7 +41,7 @@ export async function updateAdminPassword(
 /**
  * Get admin profile (firstName, lastName, mobileNumber, timezone)
  */
-export async function getAdminProfile(): Promise<{ firstName?: string; lastName?: string; mobileNumber?: string; email?: string; timezone?: string; profilePicture?: string; companyName?: string; companyAddress?: string }> {
+export async function getAdminProfile(): Promise<{ firstName?: string; lastName?: string; mobileNumber?: string; countryCode?: string; email?: string; timezone?: string; profilePicture?: string; companyName?: string; companyAddress?: string }> {
   try {
     const response = await axiosInstance.get(`${API_BASE_URL}/auth/admin`);
     return response.data?.data || response.data || {};
@@ -54,7 +54,7 @@ export async function getAdminProfile(): Promise<{ firstName?: string; lastName?
 /**
  * Update admin personal profile (firstName, lastName, mobileNumber)
  */
-export async function updateAdminProfile(data: { firstName?: string; lastName?: string; mobileNumber?: string; timezone?: string; profilePicture?: string; companyName?: string; companyAddress?: string }): Promise<AdminProfileResponse> {
+export async function updateAdminProfile(data: { firstName?: string; lastName?: string; mobileNumber?: string; countryCode?: string; timezone?: string; profilePicture?: string; companyName?: string; companyAddress?: string }): Promise<AdminProfileResponse> {
   try {
     const response = await axiosInstance.patch<AdminProfileResponse>(
       `${API_BASE_URL}/auth/admin/profile`,
@@ -76,6 +76,7 @@ export interface ShelterProfile {
   city: string;
   state?: string;
   phone: string;
+  countryCode?: string;
   email?: string;
   zipCode?: string;
   billingEmail?: string;
@@ -91,6 +92,7 @@ export interface ShelterProfile {
   firstName?: string;
   lastName?: string;
   mobileNumber?: string;
+  mobileCountryCode?: string;
   timezone?: string; // IANA timezone
   createdAt?: string;
   updatedAt?: string;
@@ -101,6 +103,7 @@ export interface UpdateShelterProfileRequest {
   address?: string;
   city?: string;
   phone?: string;
+  countryCode?: string;
   state?: string;
   zipCode?: string;
   email?: string;
@@ -116,6 +119,7 @@ export interface UpdateShelterProfileRequest {
   firstName?: string;
   lastName?: string;
   mobileNumber?: string;
+  mobileCountryCode?: string;
   timezone?: string; // IANA timezone
 }
 
@@ -168,6 +172,7 @@ export interface EmployeeProfile {
   fullName: string;
   email: string;
   phone: string;
+  countryCode?: string;
   department: string;
   departmentId?: number;
   departmentName?: string;
@@ -185,6 +190,7 @@ export interface EmployeeProfile {
   firstName?: string;
   lastName?: string;
   mobileNumber?: string;
+  mobileCountryCode?: string;
   timezone?: string; // Inherited from shelter — read-only for employees
 }
 
@@ -192,6 +198,7 @@ export interface UpdateEmployeeProfileRequest {
   fullName?: string;
   email?: string;
   phone?: string;
+  countryCode?: string;
   department?: string;
   sex?: number; // 0 or 1
   status?: string;
@@ -201,6 +208,7 @@ export interface UpdateEmployeeProfileRequest {
   firstName?: string;
   lastName?: string;
   mobileNumber?: string;
+  mobileCountryCode?: string;
 }
 
 export interface EmployeeProfileResponse {

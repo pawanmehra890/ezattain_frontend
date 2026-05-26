@@ -61,6 +61,7 @@ interface Client {
   lastName: string;
   name?: string;
   phone: string;
+  countryCode?: string;
   mobile?: string;
   email?: string;
   caresId?: string;
@@ -328,6 +329,14 @@ const parsePhone = (fullPhone: string) => {
     code: '+1',
     number: clean.replace(/\D/g, '')
   };
+};
+
+const formatClientPhone = (phone: string, countryCode?: string) => {
+  if (!phone) return '';
+  if (countryCode) {
+    return `${countryCode} ${formatPhoneNumber(phone)}`;
+  }
+  return formatPhoneNumber(phone);
 };
 
 export default function ClientsPage() {
@@ -634,6 +643,7 @@ export default function ClientsPage() {
           firstName: client.firstName,
           lastName: client.lastName,
           phone: client.phone,
+          countryCode: client.countryCode,
           email: client.email,
           caresId: client.caresId || '',
           language: client.language,
@@ -795,7 +805,9 @@ export default function ClientsPage() {
       }
       // Format phone number for display
       const phoneValue = client.phone || client.mobile || '';
-      const parsedPhone = parsePhone(phoneValue);
+      const parsedPhone = client.countryCode
+        ? { code: client.countryCode, number: phoneValue.replace(/\D/g, '') }
+        : parsePhone(phoneValue);
 
       // Split enrollId if it's 6 digits and user is shelter/staff (first 3 = shelter code, last 3 = manual)
       let enrollIdFull = client.enrollId?.toString() || '';
@@ -1118,6 +1130,8 @@ export default function ClientsPage() {
         return;
       }
 
+      const phoneDigits = formData.phone.replace(/\D/g, '');
+
       // If editing, use update API
       if (editingClient) {
         // Convert sex (0/1) to gender string ("male"/"female")
@@ -1132,7 +1146,8 @@ export default function ClientsPage() {
           gender: genderValue, // Send as "male" or "female" string
           ...(formData.shelterId && { shelterId: formData.shelterId }),
           email: formData.email,
-          phone: formData.phoneCode + formData.phone.trim(),
+          phone: phoneDigits,
+          countryCode: formData.phoneCode,
           caresId: formData.caresId?.trim() || '', // Always include caresId (empty string if not provided)
         };
 
@@ -1163,7 +1178,8 @@ export default function ClientsPage() {
         gender: genderValue, // Send as "male" or "female" string
         ...(formData.shelterId && { shelterId: formData.shelterId }),
         email: formData.email,
-        phone: formData.phoneCode + formData.phone.trim(),
+        phone: phoneDigits,
+        countryCode: formData.phoneCode,
         caresId: formData.caresId?.trim() || '', // Always include caresId (empty string if not provided)
       };
 
@@ -1406,7 +1422,9 @@ export default function ClientsPage() {
       // Prepare table data
       const tableData = allClientsForPDF.map((client: any, index: number) => {
         const name = `${client.firstName || ''} ${client.lastName || ''}`.trim() || '-';
-        const mobile = client.phone || client.mobile ? formatPhoneNumber(client.phone || client.mobile || '') : '-';
+        const mobile = client.phone || client.mobile
+          ? formatClientPhone(client.phone || client.mobile || '', client.countryCode)
+          : '-';
         const email = client.email || '-';
         const roomNumber = client.bed?.roomNumber || '-';
         const bedNumber = client.bed?.bedNumber || client.bedNumber || '-';
@@ -1738,7 +1756,9 @@ export default function ClientsPage() {
                         </td>
                       )}
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {client.phone || client.mobile ? formatPhoneNumber(client.phone || client.mobile || '') : '-'}
+                        {client.phone || client.mobile
+                          ? formatClientPhone(client.phone || client.mobile || '', client.countryCode)
+                          : '-'}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         {client.email || '-'}

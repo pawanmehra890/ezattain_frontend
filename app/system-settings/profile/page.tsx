@@ -23,6 +23,8 @@ import { validatePasswordStrength } from '@/lib/utils/password';
 import ImageCropper from '@/components/ImageCropper';
 import Modal from '@/components/Modal';
 import { TIMEZONE_LIST, DEFAULT_TIMEZONE } from '@/lib/utils/timezone';
+import PhoneCountryInput from '@/components/PhoneCountryInput';
+import { parsePhoneWithCountryCode } from '@/lib/constants/countryCodes';
 
 export default function ProfilePage() {
     const { user, updateUser } = useAuth();
@@ -40,6 +42,7 @@ export default function ProfilePage() {
     const [adminFirstName, setAdminFirstName] = useState('');
     const [adminLastName, setAdminLastName] = useState('');
     const [adminMobileNumber, setAdminMobileNumber] = useState('');
+    const [adminMobileCode, setAdminMobileCode] = useState('+1');
     const [companyName, setCompanyName] = useState('');
     const [companyAddress, setCompanyAddress] = useState('');
     const [isSavingAdminProfile, setIsSavingAdminProfile] = useState(false);
@@ -69,6 +72,8 @@ export default function ProfilePage() {
     const [shelterFirstName, setShelterFirstName] = useState('');
     const [shelterLastName, setShelterLastName] = useState('');
     const [shelterMobileNumber, setShelterMobileNumber] = useState('');
+    const [shelterPhoneCode, setShelterPhoneCode] = useState('+1');
+    const [shelterMobileCode, setShelterMobileCode] = useState('+1');
 
     // Email Settings state
     const [emailSettings, setEmailSettings] = useState({
@@ -95,6 +100,8 @@ export default function ProfilePage() {
     const [employeeFirstName, setEmployeeFirstName] = useState('');
     const [employeeLastName, setEmployeeLastName] = useState('');
     const [employeeMobileNumber, setEmployeeMobileNumber] = useState('');
+    const [employeePhoneCode, setEmployeePhoneCode] = useState('+1');
+    const [employeeMobileCode, setEmployeeMobileCode] = useState('+1');
 
     // Per-form password validation state
     const [mfaEnabled, setMfaEnabled] = useState(true);
@@ -150,7 +157,9 @@ export default function ProfilePage() {
                         const adminProfile = await getAdminProfile();
                         setAdminFirstName(adminProfile.firstName || '');
                         setAdminLastName(adminProfile.lastName || '');
-                        setAdminMobileNumber(adminProfile.mobileNumber || '');
+                        const adminPhone = parsePhoneWithCountryCode(adminProfile.mobileNumber || '', adminProfile.countryCode);
+                        setAdminMobileCode(adminPhone.code);
+                        setAdminMobileNumber(adminPhone.number ? formatPhoneNumber(adminPhone.number) : '');
                         setAdminTimezone(adminProfile.timezone || DEFAULT_TIMEZONE);
                     } catch (error) {
                         console.error('Failed to fetch profile:', error);
@@ -160,7 +169,9 @@ export default function ProfilePage() {
                         const companyProfile = await getAdminProfile();
                         setAdminFirstName(companyProfile.firstName || '');
                         setAdminLastName(companyProfile.lastName || '');
-                        setAdminMobileNumber(companyProfile.mobileNumber || '');
+                        const companyPhone = parsePhoneWithCountryCode(companyProfile.mobileNumber || '', companyProfile.countryCode);
+                        setAdminMobileCode(companyPhone.code);
+                        setAdminMobileNumber(companyPhone.number ? formatPhoneNumber(companyPhone.number) : '');
                         setAdminTimezone(companyProfile.timezone || DEFAULT_TIMEZONE);
                         setCompanyName(companyProfile.companyName || '');
                         setCompanyAddress(companyProfile.companyAddress || '');
@@ -175,14 +186,15 @@ export default function ProfilePage() {
                     }
                 } else if (user.role === 'shelter') {
                     const profile = await getShelterProfile();
-                    // Format phone number for display
-                    const phoneValue = profile.phone || '';
-                    const formattedPhone = phoneValue ? formatPhoneNumber(phoneValue) : '';
+                    const facilityPhone = parsePhoneWithCountryCode(profile.phone || '', profile.countryCode);
+                    const personalMobile = parsePhoneWithCountryCode(profile.mobileNumber || '', profile.mobileCountryCode);
+                    setShelterPhoneCode(facilityPhone.code);
+                    setShelterMobileCode(personalMobile.code);
                     setShelterData({
                         name: profile.name || '',
                         address: profile.address || '',
                         city: profile.city || '',
-                        phone: formattedPhone,
+                        phone: facilityPhone.number ? formatPhoneNumber(facilityPhone.number) : '',
                         state: profile.state || '',
                         zipCode: profile.zipCode || '',
                         email: profile.email || '',
@@ -193,7 +205,7 @@ export default function ProfilePage() {
                     });
                     setShelterFirstName(profile.firstName || '');
                     setShelterLastName(profile.lastName || '');
-                    setShelterMobileNumber(profile.mobileNumber || '');
+                    setShelterMobileNumber(personalMobile.number ? formatPhoneNumber(personalMobile.number) : '');
                     setShelterTimezone(profile.timezone || DEFAULT_TIMEZONE);
 
                     // Set shelter logo from profile response or fetch separately
@@ -228,19 +240,20 @@ export default function ProfilePage() {
                     });
                 } else if (user.role === 'staff') {
                     const profile = await getEmployeeProfile();
-                    // Format phone number for display
-                    const phoneValue = profile.phone || '';
-                    const formattedPhone = phoneValue ? formatPhoneNumber(phoneValue) : '';
+                    const workPhone = parsePhoneWithCountryCode(profile.phone || '', profile.countryCode);
+                    const personalMobile = parsePhoneWithCountryCode(profile.mobileNumber || '', profile.mobileCountryCode);
+                    setEmployeePhoneCode(workPhone.code);
+                    setEmployeeMobileCode(personalMobile.code);
                     setEmployeeData({
                         fullName: profile.fullName || '',
                         email: profile.email || '',
-                        phone: formattedPhone,
+                        phone: workPhone.number ? formatPhoneNumber(workPhone.number) : '',
                         department: profile.department || '',
                         sex: profile.sex ?? 0,
                     });
                     setEmployeeFirstName(profile.firstName || '');
                     setEmployeeLastName(profile.lastName || '');
-                    setEmployeeMobileNumber(profile.mobileNumber || '');
+                    setEmployeeMobileNumber(personalMobile.number ? formatPhoneNumber(personalMobile.number) : '');
                     // Employee timezone comes from their shelter — update user context so useTimezone() stays correct
                     if (profile.timezone) updateUser({ timezone: profile.timezone });
 
@@ -299,6 +312,7 @@ export default function ProfilePage() {
                 firstName: adminFirstName,
                 lastName: adminLastName,
                 mobileNumber: removePhoneFormatting(adminMobileNumber),
+                countryCode: adminMobileCode,
                 timezone: adminTimezone,
             };
             if (user?.role === 'company') {
@@ -364,6 +378,7 @@ export default function ProfilePage() {
                 address: shelterData.address,
                 city: shelterData.city,
                 phone: removePhoneFormatting(shelterData.phone || ''),
+                countryCode: shelterPhoneCode,
                 state: shelterData.state,
                 zipCode: shelterData.zipCode,
                 email: shelterData.email,
@@ -374,6 +389,7 @@ export default function ProfilePage() {
                 firstName: shelterFirstName,
                 lastName: shelterLastName,
                 mobileNumber: removePhoneFormatting(shelterMobileNumber),
+                mobileCountryCode: shelterMobileCode,
                 timezone: shelterTimezone,
             };
 
@@ -449,11 +465,13 @@ export default function ProfilePage() {
                 fullName: employeeData.fullName,
                 email: employeeData.email,
                 phone: removePhoneFormatting(employeeData.phone || ''),
+                countryCode: employeePhoneCode,
                 department: employeeData.department,
                 sex: employeeData.sex,
                 firstName: employeeFirstName,
                 lastName: employeeLastName,
                 mobileNumber: removePhoneFormatting(employeeMobileNumber),
+                mobileCountryCode: employeeMobileCode,
                 ...(employeeProfilePicture && { profilePicture: employeeProfilePicture.includes(',') ? employeeProfilePicture.split(',')[1] : employeeProfilePicture }),
             };
 
@@ -820,12 +838,12 @@ export default function ProfilePage() {
                                     </div>
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Mobile Number</label>
-                                        <input
-                                            type="text"
-                                            value={adminMobileNumber}
-                                            onChange={(e) => setAdminMobileNumber(formatPhoneNumber(e.target.value))}
+                                        <PhoneCountryInput
+                                            countryCode={adminMobileCode}
+                                            phone={adminMobileNumber}
+                                            onCountryCodeChange={setAdminMobileCode}
+                                            onPhoneChange={setAdminMobileNumber}
                                             placeholder="Enter mobile number"
-                                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                         />
                                     </div>
                                     <div>
@@ -1044,12 +1062,12 @@ export default function ProfilePage() {
                                     </div>
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Mobile Number</label>
-                                        <input
-                                            type="text"
-                                            value={adminMobileNumber}
-                                            onChange={(e) => setAdminMobileNumber(formatPhoneNumber(e.target.value))}
+                                        <PhoneCountryInput
+                                            countryCode={adminMobileCode}
+                                            phone={adminMobileNumber}
+                                            onCountryCodeChange={setAdminMobileCode}
+                                            onPhoneChange={setAdminMobileNumber}
                                             placeholder="Enter mobile number"
-                                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                         />
                                     </div>
                                     <div>
@@ -1060,7 +1078,7 @@ export default function ProfilePage() {
                                             className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                         >
                                             {TIMEZONE_LIST.map((tz) => (
-                                                <option key={tz.value} value={tz.value}>{tz.label}</option>
+                                                <option key={`company-${tz.value}`} value={tz.value}>{tz.label}</option>
                                             ))}
                                         </select>
                                     </div>
@@ -1190,11 +1208,12 @@ export default function ProfilePage() {
                                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                                             Phone *
                                         </label>
-                                        <input
-                                            type="text"
-                                            value={shelterData.phone}
-                                            onChange={(e) => setShelterData({ ...shelterData, phone: formatPhoneNumber(e.target.value) })}
-                                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        <PhoneCountryInput
+                                            countryCode={shelterPhoneCode}
+                                            phone={shelterData.phone || ''}
+                                            onCountryCodeChange={setShelterPhoneCode}
+                                            onPhoneChange={(phone) => setShelterData({ ...shelterData, phone })}
+                                            placeholder="Enter phone number"
                                             required
                                         />
                                     </div>
@@ -1330,12 +1349,12 @@ export default function ProfilePage() {
                                     </div>
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Mobile Number</label>
-                                        <input
-                                            type="text"
-                                            value={shelterMobileNumber}
-                                            onChange={(e) => setShelterMobileNumber(formatPhoneNumber(e.target.value))}
+                                        <PhoneCountryInput
+                                            countryCode={shelterMobileCode}
+                                            phone={shelterMobileNumber}
+                                            onCountryCodeChange={setShelterMobileCode}
+                                            onPhoneChange={setShelterMobileNumber}
                                             placeholder="Enter mobile number"
-                                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                         />
                                     </div>
                                     <div className="md:col-span-2">
@@ -1622,11 +1641,12 @@ export default function ProfilePage() {
                                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                                             Phone *
                                         </label>
-                                        <input
-                                            type="text"
-                                            value={employeeData.phone}
-                                            onChange={(e) => setEmployeeData({ ...employeeData, phone: formatPhoneNumber(e.target.value) })}
-                                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                        <PhoneCountryInput
+                                            countryCode={employeePhoneCode}
+                                            phone={employeeData.phone || ''}
+                                            onCountryCodeChange={setEmployeePhoneCode}
+                                            onPhoneChange={(phone) => setEmployeeData({ ...employeeData, phone })}
+                                            placeholder="Enter phone number"
                                             required
                                         />
                                     </div>
@@ -1683,12 +1703,12 @@ export default function ProfilePage() {
                                     </div>
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Mobile Number</label>
-                                        <input
-                                            type="text"
-                                            value={employeeMobileNumber}
-                                            onChange={(e) => setEmployeeMobileNumber(formatPhoneNumber(e.target.value))}
+                                        <PhoneCountryInput
+                                            countryCode={employeeMobileCode}
+                                            phone={employeeMobileNumber}
+                                            onCountryCodeChange={setEmployeeMobileCode}
+                                            onPhoneChange={setEmployeeMobileNumber}
                                             placeholder="Enter mobile number"
-                                            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                         />
                                     </div>
                                 </div>
