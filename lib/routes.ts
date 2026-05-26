@@ -14,6 +14,7 @@ export const routes = {
     clients: '/clients',
     passHistory: '/clients/pass-history',
     roomsBeds: '/rooms-beds',
+    rooms: '/rooms',
     checkIn: '/check-in',
     checkOut: '/check-out',
     clientList: '/clock-list',
@@ -79,7 +80,7 @@ export interface NavItem {
 const PERMISSION_KEY_TO_NAV_LABELS: Record<string, string[]> = {
     employees: ['Employees', 'Employee Report'],
     clients: ['Clients', 'Clients Report'],
-    rooms_beds: ['Rooms & Beds', 'Beds Report'],
+    rooms_beds: ['Rooms', 'Rooms & Beds', 'Beds Report'],
     manual_punch: ['Manual Punch', 'Manual Punch In/Out'],
     check_in_out: ['Check In / Out'],
     attendance_daily: ['Daily Punch-in/out', 'Attendance Report'],
@@ -298,6 +299,12 @@ export const navigationItems: NavItem[] = [
         label: 'Clients',
         path: routes.clients,
         icon: 'user-check',
+        roles: ['admin', 'shelter', 'company', 'staff', 'team_member'],
+    },
+    {
+        label: 'Rooms',
+        path: routes.rooms,
+        icon: 'building',
         roles: ['admin', 'shelter', 'company', 'staff', 'team_member'],
     },
     {

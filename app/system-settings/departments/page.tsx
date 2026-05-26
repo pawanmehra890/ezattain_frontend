@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { getDepartments, syncDepartments, companyCreateDepartments, updateDepartment, type Department, type GetDepartmentsParams } from '@/lib/api/departments';
+import { getDepartments, syncDepartments, companyCreateDepartments, updateDepartment, deleteDepartment, type Department, type GetDepartmentsParams } from '@/lib/api/departments';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
@@ -9,6 +9,8 @@ import { formatDateInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import Modal from '@/components/Modal';
 import toast from 'react-hot-toast';
+import ConfirmationModal from '@/components/ConfirmationModal';
+
 
 // ── Add Department form state ─────────────────────────────────────────────────
 interface DeptRow {
@@ -55,6 +57,12 @@ export default function DepartmentsPage() {
     const [editForm, setEditForm] = useState({ name: '', code: '', phone: '', remark: '' });
     const [editErrors, setEditErrors] = useState<{ name?: string }>({});
     const [isEditSubmitting, setIsEditSubmitting] = useState(false);
+
+    // Delete Department modal state
+    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+    const [deptToDelete, setDeptToDelete] = useState<Department | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
+
 
     // Fetch departments on mount and when company user switches facility
     useEffect(() => {
@@ -313,6 +321,37 @@ export default function DepartmentsPage() {
         }
     };
 
+    const handleDeleteDepartment = (dept: Department) => {
+        setDeptToDelete(dept);
+        setIsDeleteModalOpen(true);
+    };
+
+    const handleDeleteConfirm = async () => {
+        if (!deptToDelete || !deptToDelete._id) {
+            toast.error('Cannot delete this record — missing record ID.');
+            return;
+        }
+
+        setIsDeleting(true);
+        const toastId = toast.loading('Deleting department...');
+        try {
+            const result = await deleteDepartment(deptToDelete._id);
+            if (result.error) {
+                toast.error(result.error, { id: toastId });
+                return;
+            }
+            toast.success('Department deleted successfully', { id: toastId });
+            setIsDeleteModalOpen(false);
+            setDeptToDelete(null);
+            fetchDepartments();
+        } catch {
+            toast.error('Something went wrong. Please try again.', { id: toastId });
+        } finally {
+            setIsDeleting(false);
+        }
+    };
+
+
     // Root departments: those whose parentId doesn't match any dept's id in the list
     const buildDepartmentTree = (depts: Department[]): Department[] => {
         const ids = new Set(depts.map((d) => Number(d.id)));
@@ -338,9 +377,6 @@ export default function DepartmentsPage() {
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         {serial}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {dept.id}
-                    </td>
                     <td className="px-6 py-4 text-sm text-gray-900 dark:text-white" style={{ paddingLeft: `${level * 24 + 24}px` }}>
                         {level > 0 && <span className="text-gray-400 mr-2">└─</span>}
                         {dept.name}
@@ -359,12 +395,6 @@ export default function DepartmentsPage() {
                             const d = new Date(raw);
                             return isNaN(d.getTime()) ? raw : formatDateInTimezone(d, timezone);
                         })()}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {dept.parentId && dept.parentId !== '' ? dept.parentId : 'Root'}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {dept.customerId}
                     </td>
                     <td className="px-6 py-4 text-sm text-gray-600 dark:text-gray-400 max-w-xs truncate" title={dept.remark || ''}>
                         {dept.remark && dept.remark.trim() ? dept.remark.trim() : <span className="text-gray-400 italic text-xs">N/A</span>}
@@ -391,16 +421,28 @@ export default function DepartmentsPage() {
                     {user?.role === 'company' && (
                         <td className="px-6 py-4 whitespace-nowrap text-sm">
                             {!dept.departmentId ? (
-                                <button
-                                    onClick={() => openEditModal(dept)}
-                                    title="Edit department"
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 border border-blue-300 dark:border-blue-600 rounded-md hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors cursor-pointer"
-                                >
-                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                    </svg>
-                                    Edit
-                                </button>
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        onClick={() => openEditModal(dept)}
+                                        title="Edit department"
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 border border-blue-300 dark:border-blue-600 rounded-md hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors cursor-pointer"
+                                    >
+                                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                        </svg>
+                                        Edit
+                                    </button>
+                                    <button
+                                        onClick={() => handleDeleteDepartment(dept)}
+                                        title="Delete department"
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 border border-red-300 dark:border-red-600 rounded-md hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors cursor-pointer"
+                                    >
+                                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                        </svg>
+                                        Delete
+                                    </button>
+                                </div>
                             ) : (
                                 <span className="text-gray-400 italic text-xs">—</span>
                             )}
@@ -577,9 +619,6 @@ export default function DepartmentsPage() {
                                         S.No.
                                     </th>
                                     <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                                        ID
-                                    </th>
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                         Name
                                     </th>
                                     <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
@@ -590,12 +629,6 @@ export default function DepartmentsPage() {
                                     </th>
                                     <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                         Create Date
-                                    </th>
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                                        Parent ID
-                                    </th>
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                                        Customer ID
                                     </th>
                                     <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                                         Remark
@@ -914,6 +947,26 @@ export default function DepartmentsPage() {
                     </div>
                 </form>
             </Modal>
+
+            {/* Delete Department Confirmation Modal */}
+            <ConfirmationModal
+                isOpen={isDeleteModalOpen}
+                onClose={() => {
+                    setIsDeleteModalOpen(false);
+                    setDeptToDelete(null);
+                }}
+                onConfirm={handleDeleteConfirm}
+                title="Delete Pending Department"
+                message={
+                    deptToDelete
+                        ? `Are you sure you want to delete the pending department "${deptToDelete.name}"? This action cannot be undone.`
+                        : 'Are you sure you want to delete this department?'
+                }
+                confirmText="Delete"
+                cancelText="Cancel"
+                confirmButtonColor="red"
+                isLoading={isDeleting}
+            />
         </div>
     );
 }

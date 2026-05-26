@@ -354,6 +354,28 @@ export async function updateDepartment(
     }
 }
 
+/**
+ * DELETE /api/departments/company/:id
+ * Deletes a pending (not-yet-synced) department created by the company user.
+ */
+export async function deleteDepartment(
+    id: string
+): Promise<ApiResponse<{ statusCode: number; message: string }>> {
+    try {
+        const response = await axiosInstance.delete<{ statusCode: number; message: string }>(
+            API_CONFIG.ENDPOINTS.DEPARTMENTS.COMPANY_UPDATE(id)
+        );
+
+        if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+            return { data: response.data };
+        }
+
+        return { error: (response.data as any).message || 'Failed to delete department' };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to delete department') };
+    }
+}
+
 // ── Admin: Department Requests ────────────────────────────────────────────────
 
 export interface PendingFacility {
