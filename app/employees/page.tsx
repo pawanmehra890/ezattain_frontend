@@ -413,9 +413,6 @@ export default function EmployeesPage() {
       // }
       // Fetch roles for assign-role modal (shelter and admin)
       await fetchRoles();
-      // Fetch employees once after all initialization is complete (active tab by default)
-      // For company role, do NOT scope to shelter by default
-      await fetchEmployees({ isDeleted: false });
       setIsInitializing(false);
     };
     initializeData();
@@ -444,6 +441,10 @@ export default function EmployeesPage() {
 
   useEffect(() => {
     if (isInitializing) return;
+    if (!user) return;
+    if (user.role === 'company' && user.shelterId && !selectedShelterId) return;
+    if ((user.role === 'shelter' || user.role === 'staff') && user.shelterId && !selectedShelterId) return;
+
     fetchEmployees({
       shelterId: selectedShelterId ? selectedShelterId : undefined,
       departmentId: selectedDepartmentId ? Number(selectedDepartmentId) : undefined,
@@ -452,14 +453,19 @@ export default function EmployeesPage() {
     });
     setCurrentPage(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedShelterId, activeTab, pageSize]);  // filters (searchQuery, dept) via Search button
+  }, [selectedShelterId, activeTab, pageSize, user, isInitializing]);
 
-  // Synchronize selectedShelterId with the globally active facility (user.shelterId) for company users
+  // Synchronize selectedShelterId with the globally active facility (user.shelterId)
   useEffect(() => {
     if (user?.role === 'company') {
       const newShelterId = user.shelterId || '';
       setSelectedDepartmentId('');
       void fetchDepartments(newShelterId || undefined);
+      setSelectedShelterId(newShelterId);
+    } else if (user?.shelterId) {
+      const newShelterId = user.shelterId;
+      setSelectedDepartmentId('');
+      void fetchDepartments(newShelterId);
       setSelectedShelterId(newShelterId);
     }
   }, [user?.shelterId, user?.role]);
