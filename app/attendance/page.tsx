@@ -29,13 +29,14 @@ export default function AttendancePage() {
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isExportingPDF, setIsExportingPDF] = useState(false);
-  const [isSyncing, setIsSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [totalRecords, setTotalRecords] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
-  const isInitialMount = useRef(true);
-  // fetchTimerRef and isAutoSyncingRef removed — auto-sync disabled
+  const inFlightFetchKeyRef = useRef<string | null>(null);
+  const inFlightBedsShelterRef = useRef<string | null>(null);
+  const syncStartedRef = useRef(false);
+  const lastFetchedShelterRef = useRef<string | null>(null);
 
   // Helper function to convert MM-DD-YYYY to YYYY-MM-DD for API
   const convertDateForAPI = (dateStr: string): string => {
@@ -107,6 +108,18 @@ export default function AttendancePage() {
   const [selectedShelterLogo, setSelectedShelterLogo] = useState<string | null>(null);
   const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
 
+  /** Company: header facility or all (empty); admin/shelter: page dropdown */
+  const getEffectiveShelterId = useCallback(() => {
+    if (user?.role === 'company') return user.shelterId || selectedShelterId || '';
+    return selectedShelterId;
+  }, [user?.role, user?.shelterId, selectedShelterId]);
+
+  /** Stable key for fetch dedup — company "All Facilities" uses __all__ */
+  const getAttendanceScopeKey = useCallback(() => {
+    if (user?.role === 'company') return user.shelterId || '__all__';
+    return getEffectiveShelterId() || '';
+  }, [user?.role, user?.shelterId, getEffectiveShelterId]);
+
   const fetchShelters = async () => {
     try {
       const response = await getShelters({ noPagination: true });
@@ -150,16 +163,22 @@ export default function AttendancePage() {
 
   // Fetch rooms and logo when shelter is selected
   useEffect(() => {
+    const bedsShelterId = getEffectiveShelterId();
+
     const fetchRooms = async () => {
-      if (!selectedShelterId) {
+      if (!bedsShelterId) {
         setRooms([]);
         setSelectedShelterLogo(null);
+        inFlightBedsShelterRef.current = null;
         return;
       }
 
+      if (inFlightBedsShelterRef.current === bedsShelterId) return;
+      inFlightBedsShelterRef.current = bedsShelterId;
+
       setIsLoadingRooms(true);
       try {
-        const response = await getAllBeds(selectedShelterId);
+        const response = await getAllBeds(bedsShelterId);
         if (response.error) {
           console.error('Failed to fetch rooms:', response.error);
         } else if (response.data) {
@@ -178,17 +197,20 @@ export default function AttendancePage() {
         console.error('Error fetching rooms:', error);
       } finally {
         setIsLoadingRooms(false);
+        if (inFlightBedsShelterRef.current === bedsShelterId) {
+          inFlightBedsShelterRef.current = null;
+        }
       }
     };
 
     const fetchShelterLogo = async () => {
-      if (!selectedShelterId) {
+      if (!bedsShelterId) {
         setSelectedShelterLogo(null);
         return;
       }
 
       try {
-        const logoResponse = await getShelterLogo(selectedShelterId);
+        const logoResponse = await getShelterLogo(bedsShelterId);
         if (logoResponse.data) {
           // Use logo URL if available, otherwise use base64 file
           const logoUrl = logoResponse.data.logo || logoResponse.data.file || null;
@@ -203,78 +225,108 @@ export default function AttendancePage() {
     };
 
     fetchRooms();
-    // Only fetch logo for admin users (shelter/employee users already have their logo)
-    if (user?.role === 'admin') {
+    // Fetch facility logo when a shelter is selected (admin dropdown or company header)
+    if (bedsShelterId && (user?.role === 'admin' || user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'company')) {
       fetchShelterLogo();
-    } else if (user?.role === 'shelter' || user?.role === 'employee') {
-      // For shelter/employee users, fetch their own logo
-      fetchShelterLogo();
+    } else if (!bedsShelterId) {
+      setSelectedShelterLogo(null);
     }
-  }, [selectedShelterId, user?.role]);
+  }, [selectedShelterId, user?.shelterId, user?.role, getEffectiveShelterId]);
 
-  // Fetch full shelter details when admin selects a shelter (for display + PDF export - same as shelter user view)
+  // Fetch shelter details for PDF header (admin/company facility picker or header dropdown)
   useEffect(() => {
-    if (!selectedShelterId) {
+    const detailsShelterId = getEffectiveShelterId();
+    if (!detailsShelterId) {
       setSelectedShelterDetails(null);
       return;
     }
-    if (user?.role !== 'admin') {
-      // For shelter/employee, use shelter from list
-      const shelterFromList = shelters.find((s) => s._id === selectedShelterId);
+    if (user?.role === 'shelter' || user?.role === 'employee') {
+      const shelterFromList = shelters.find((s) => s._id === detailsShelterId);
       setSelectedShelterDetails(shelterFromList || null);
       return;
     }
     const fetchShelterDetails = async () => {
       try {
-        const res = await getShelterById(selectedShelterId);
+        const res = await getShelterById(detailsShelterId);
         if (res.data) {
           setSelectedShelterDetails(res.data);
         } else {
-          const shelterFromList = shelters.find((s) => s._id === selectedShelterId);
+          const shelterFromList = shelters.find((s) => s._id === detailsShelterId);
           setSelectedShelterDetails(shelterFromList || null);
         }
       } catch {
-        const shelterFromList = shelters.find((s) => s._id === selectedShelterId);
+        const shelterFromList = shelters.find((s) => s._id === detailsShelterId);
         setSelectedShelterDetails(shelterFromList || null);
       }
     };
     fetchShelterDetails();
-  }, [selectedShelterId, user?.role, shelters]);
+  }, [selectedShelterId, user?.shelterId, user?.role, shelters, getEffectiveShelterId]);
 
-  // Auto-sync attendance from backend on first render, then fetch records
-  useEffect(() => {
-    syncAndFetchRecords({ silent: true });
-    isInitialMount.current = false;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // When company user switches facility from the header dropdown, update selectedShelterId and re-fetch
+  // Company header dropdown: keep page state aligned with auth facility
   useEffect(() => {
     if (user?.role !== 'company') return;
-    const newShelterId = user?.shelterId || '';
-    setSelectedShelterId(newShelterId);
-    // fetchRecords reads selectedShelterId via closure — pass override directly
-    fetchRecords({ shelterIdOverride: newShelterId });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.shelterId]);
+    setSelectedShelterId(user?.shelterId || '');
+  }, [user?.shelterId, user?.role]);
 
-  // Visibility/focus auto-sync REMOVED — tab switching no longer triggers sync
-
-  // Fetch records when page, page size, or selected shelter changes (but not on initial mount)
+  // Fetch when user, facility (incl. company header / all facilities), page, or page size changes
   useEffect(() => {
-    if (!isInitialMount.current) {
-      fetchRecords();
+    if (!user) return;
+    const rolesRequiringShelter = ['shelter', 'employee'];
+    const effectiveShelterId = getEffectiveShelterId();
+    if (rolesRequiringShelter.includes(user.role) && !effectiveShelterId) return;
+
+    const scopeKey = getAttendanceScopeKey();
+    const shelterIdForApi =
+      user.role === 'company' && !user.shelterId ? undefined : effectiveShelterId || undefined;
+
+    if (lastFetchedShelterRef.current !== scopeKey) {
+      inFlightFetchKeyRef.current = null;
+      inFlightBedsShelterRef.current = null;
+      lastFetchedShelterRef.current = scopeKey;
+      if (user.role === 'company') setCurrentPage(1);
     }
+
+    fetchRecords({ shelterIdOverride: shelterIdForApi });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPage, pageSize, selectedShelterId]);
+  }, [user?.id, user?.role, user?.shelterId, selectedShelterId, currentPage, pageSize]);
+
+  // sync-now once per browser tab session (also avoids Strict Mode double-fire)
+  useEffect(() => {
+    if (!user?.id || syncStartedRef.current) return;
+    syncStartedRef.current = true;
+    syncAttendanceInBackground();
+  }, [user?.id]);
 
   // Filters are applied only when Search button is clicked (handleSearch)
 
   const fetchRecords = async (overrides?: { sortBy?: string; sortOrder?: 'ASC' | 'DESC'; filtersOverride?: GetAttendanceRecordsParams; shelterIdOverride?: string }) => {
+    const effectiveFilters = overrides?.filtersOverride ?? filters;
+    const effectiveShelterId =
+      overrides?.shelterIdOverride !== undefined
+        ? overrides.shelterIdOverride
+        : user?.role === 'company' && !user?.shelterId
+          ? undefined
+          : getEffectiveShelterId() || undefined;
+    const scopeKeyForFetch =
+      user?.role === 'company' && !effectiveShelterId ? '__all__' : (effectiveShelterId ?? '');
+    const fetchKey = [
+      scopeKeyForFetch,
+      currentPage,
+      pageSize,
+      overrides?.sortBy ?? sortBy,
+      overrides?.sortOrder ?? sortOrder,
+      effectiveFilters.startdate,
+      effectiveFilters.enddate,
+      effectiveFilters.staffName,
+      effectiveFilters.roomNumber,
+      effectiveFilters.bedNumber,
+    ].join('|');
+
+    if (inFlightFetchKeyRef.current === fetchKey) return;
+    inFlightFetchKeyRef.current = fetchKey;
+
     setIsLoading(true);
     setError(null);
-    const effectiveFilters = overrides?.filtersOverride ?? filters;
-    const effectiveShelterId = overrides?.shelterIdOverride !== undefined ? overrides.shelterIdOverride : selectedShelterId;
 
     try {
       // Validate dates before making API call
@@ -403,78 +455,17 @@ export default function AttendancePage() {
       setTotalRecords(0);
     } finally {
       setIsLoading(false);
+      if (inFlightFetchKeyRef.current === fetchKey) {
+        inFlightFetchKeyRef.current = null;
+      }
     }
   };
 
-  // autoSyncAndScheduleFetch REMOVED — auto-sync on mount/focus/visibility is disabled.
-  // Sync is now manual only (user clicks the Sync button).
-
-  /**
-   * Manual sync and fetch records (for button click or auto-sync on mount)
-   */
-  const syncAndFetchRecords = async (options?: { silent?: boolean }) => {
-    setIsSyncing(true);
-    setError(null);
-
-    try {
-      // Step 1: Sync attendance from live server
-      console.log('[Attendance Page] Starting manual sync...');
-      const syncResponse = await syncAttendance();
-
-      if (syncResponse.error) {
-        // Check if it's a timeout or rate limiting error - don't show it
-        const isTimeoutError = syncResponse.error.toLowerCase().includes('timeout') ||
-          syncResponse.error.toLowerCase().includes('time out') ||
-          syncResponse.error.toLowerCase().includes('etimedout') ||
-          syncResponse.error.toLowerCase().includes('network error');
-
-        const isRateLimitError = syncResponse.error.toLowerCase().includes('rate limit') ||
-          syncResponse.error.toLowerCase().includes('rate limiting') ||
-          syncResponse.error.toLowerCase().includes('too many requests');
-
-        if (!isTimeoutError && !isRateLimitError) {
-          toast.error(syncResponse.error);
-          setError(syncResponse.error);
-        } else {
-          console.log('[Attendance Page] Error suppressed (timeout or rate limit)');
-        }
-        setIsSyncing(false);
-        return;
-      }
-
-      if (!options?.silent) {
-        toast.success('Attendance synced successfully!');
-      }
-      console.log('[Attendance Page] Sync successful, fetching records...');
-
-      // Fetch immediately after sync
-      await fetchRecords();
-    } catch (err: any) {
-      console.error('[Attendance Page] Sync error:', err);
-
-      // Check if it's a timeout or rate limiting error - don't show it
-      const errorMessage = err?.response?.data?.error || err?.response?.data?.message || err?.message || '';
-      const isTimeoutError = errorMessage.toLowerCase().includes('timeout') ||
-        errorMessage.toLowerCase().includes('time out') ||
-        err?.code === 'ETIMEDOUT' ||
-        err?.code === 'ECONNABORTED' ||
-        err?.response?.status === 408;
-
-      const isRateLimitError = errorMessage.toLowerCase().includes('rate limit') ||
-        errorMessage.toLowerCase().includes('rate limiting') ||
-        errorMessage.toLowerCase().includes('too many requests') ||
-        err?.response?.status === 429;
-
-      if (!isTimeoutError && !isRateLimitError) {
-        const errorMsg = errorMessage || 'Failed to sync attendance data';
-        toast.error(errorMsg);
-        setError(errorMsg);
-      } else {
-        console.log('[Attendance Page] Error suppressed (timeout or rate limit)');
-      }
-    } finally {
-      setIsSyncing(false);
-    }
+  /** Fire-and-forget sync-now — no loader, no await, UI does not wait for response. */
+  const syncAttendanceInBackground = () => {
+    void syncAttendance().catch((err) => {
+      console.warn('[Attendance Page] Background sync failed:', err);
+    });
   };
 
   const handleFilterChange = (key: keyof GetAttendanceRecordsParams, value: any) => {
@@ -664,6 +655,8 @@ export default function AttendancePage() {
         }
       }
 
+      const pdfShelterId = getEffectiveShelterId() || undefined;
+
       // Fetch all records without pagination for PDF
       const params: any = {
         ...filters,
@@ -671,7 +664,7 @@ export default function AttendancePage() {
         enddate: filters.enddate ? convertDateForAPI(filters.enddate) : undefined,
         pageNum: 1,
         limit: 10000, // Large limit to get all records
-        shelterId: selectedShelterId || undefined,
+        shelterId: pdfShelterId,
         atten: true, // Add 'atten' query parameter for attendance page PDF export
         sortBy,
         sortOrder,
@@ -688,19 +681,20 @@ export default function AttendancePage() {
       let allRecords = response.data?.data?.rows || [];
 
       // Get shelter name - show actual shelter name if selected
-      const selectedShelter = selectedShelterId
-        ? shelters.find(s => s._id === selectedShelterId)
+      const selectedShelter = pdfShelterId
+        ? shelters.find((s) => s._id === pdfShelterId) || selectedShelterDetails
         : null;
 
-      // For admin: filter records to selected shelter only (align data for shelter)
-      if (user?.role === 'admin' && selectedShelterId && selectedShelter) {
+      // For admin/company with a facility: filter records to that shelter only
+      if (pdfShelterId && selectedShelter && (user?.role === 'admin' || user?.role === 'company')) {
         allRecords = allRecords.filter((r: AttendanceRecord) => {
           const recShelterId = (r as any).shelterId;
           const recShelterName = r.shelterName;
+          const shelterName = selectedShelter.name;
           return (
-            (typeof recShelterId === 'string' && recShelterId === selectedShelterId) ||
-            (recShelterId && typeof recShelterId === 'object' && recShelterId._id === selectedShelterId) ||
-            (recShelterName && recShelterName === selectedShelter.name)
+            (typeof recShelterId === 'string' && recShelterId === pdfShelterId) ||
+            (recShelterId && typeof recShelterId === 'object' && recShelterId._id === pdfShelterId) ||
+            (recShelterName && shelterName && recShelterName === shelterName)
           );
         });
       }
@@ -713,7 +707,11 @@ export default function AttendancePage() {
 
       // Sort records by time
 
-      const shelterName = selectedShelter?.name || (user?.role === 'admin' ? 'Admin' : 'All Facilities');
+      const shelterName =
+        selectedShelter?.name ||
+        selectedShelterDetails?.name ||
+        user?.shelterName ||
+        (user?.role === 'admin' || user?.role === 'company' ? 'All Facilities' : 'Attendance');
 
       // Create PDF in portrait mode
       const doc = new jsPDF('portrait', 'mm', 'a4');
@@ -757,21 +755,21 @@ export default function AttendancePage() {
         }
       }
 
-      // For admin users: fetch both logos and organisation name when shelter is selected
-      let adminOrganisationLogo: string | null = null; // For LEFT side
-      let adminShelterLogo: string | null = null; // For RIGHT side
-      let adminOrganisationName: string | null = null; // Shown below left logo (e.g. "NYC DHS")
-      if (user?.role === 'admin' && selectedShelterId) {
+      // Admin / company: fetch organisation + facility logos when a facility is selected
+      let adminOrganisationLogo: string | null = null; // LEFT
+      let adminShelterLogo: string | null = selectedShelterLogo; // RIGHT (may already be loaded)
+      let adminOrganisationName: string | null = null;
+      if ((user?.role === 'admin' || user?.role === 'company') && pdfShelterId) {
         try {
-          const { getShelterLogo } = await import('@/lib/api/logos');
-          const shelterLogoResponse = await getShelterLogo(selectedShelterId);
+          const shelterLogoResponse = await getShelterLogo(pdfShelterId);
           if (shelterLogoResponse.data) {
             adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
-            adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
+            adminShelterLogo =
+              shelterLogoResponse.data.logo || shelterLogoResponse.data.file || selectedShelterLogo || null;
             adminOrganisationName = (shelterLogoResponse.data as any).organisationName || null;
           }
         } catch (error) {
-          console.error('Failed to fetch shelter logos for admin:', error);
+          console.error('Failed to fetch shelter logos for PDF:', error);
         }
       }
 
@@ -814,10 +812,11 @@ export default function AttendancePage() {
         hideAdminLogo: true,
         useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
         customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,
-        customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || adminOrganisationLogo || null,
+        customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || null,
         customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
-        selectedShelterId: selectedShelterId || undefined,
+        selectedShelterId: pdfShelterId,
         customShelter: selectedShelterDetails || shelterUserDetails || undefined,
+        shelterName: selectedShelterDetails?.name || selectedShelter?.name || user?.shelterName || undefined,
       });
 
       // Get organization name for footer

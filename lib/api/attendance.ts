@@ -223,7 +223,9 @@ function filterAttendanceRecords(
  */
 export async function syncAttendance(): Promise<ApiResponse<{ success: boolean; message: string }>> {
     try {
-        const response = await axiosInstance.post(API_CONFIG.ENDPOINTS.ATTENDANCE.SYNC);
+        const response = await axiosInstance.post(API_CONFIG.ENDPOINTS.ATTENDANCE.SYNC, undefined, {
+            skipFacilitySwitchTracking: true,
+        });
 
         // Check for rate limiting in response - suppress this error
         if (response.data?.statusCode === 400 &&

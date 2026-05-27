@@ -33,10 +33,12 @@ const axiosInstance: AxiosInstance = axios.create({
  */
 axiosInstance.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    const releaseFacilitySwitch = trackFacilitySwitchRequest();
-    if (releaseFacilitySwitch) {
-      (config as InternalAxiosRequestConfig & { __facilitySwitchRelease?: () => void }).__facilitySwitchRelease =
-        releaseFacilitySwitch;
+    if (!config.skipFacilitySwitchTracking) {
+      const releaseFacilitySwitch = trackFacilitySwitchRequest();
+      if (releaseFacilitySwitch) {
+        (config as InternalAxiosRequestConfig & { __facilitySwitchRelease?: () => void }).__facilitySwitchRelease =
+          releaseFacilitySwitch;
+      }
     }
     if (config.skipAuth) {
       delete config.headers.Authorization;
@@ -116,6 +118,8 @@ axiosInstance.interceptors.response.use(
 declare module 'axios' {
   export interface AxiosRequestConfig {
     skipAuth?: boolean;
+    /** Background requests (e.g. sync-now) should not block facility-switch UI */
+    skipFacilitySwitchTracking?: boolean;
   }
 }
 

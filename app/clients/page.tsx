@@ -20,11 +20,13 @@ import {
   uploadClientExcel,
   syncUsers,
   getClientByEnrollId,
+  sendClientPhoneOtp,
   type ExtendedClient as ApiClient,
   type GetEmployeesParams,
   type AddEmployeeRequest,
   type UpdateUserRequest,
 } from '@/lib/api/clients';
+import OTPVerifyScreen from '@/components/OTPVerifyScreen';
 import { createPass, getPassesByClient, type PassRecord } from '@/lib/api/passes';
 import { getDepartments, syncDepartments } from '@/lib/api/departments';
 import { getShelters, getShelterById, getCurrentShelter, type Shelter as ShelterApi } from '@/lib/api/shelters';
@@ -64,6 +66,7 @@ interface Client {
   countryCode?: string;
   mobile?: string;
   email?: string;
+  isEmailVerified?: boolean;
   caresId?: string;
   language?: string;
   country?: string;
@@ -437,6 +440,12 @@ export default function ClientsPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
+  const [editPhoneBaseline, setEditPhoneBaseline] = useState<{ phone: string; countryCode: string } | null>(null);
+  const [editEmailBaseline, setEditEmailBaseline] = useState<string | null>(null);
+  const [showPhoneOtpModal, setShowPhoneOtpModal] = useState(false);
+  const [otpError, setOtpError] = useState('');
+  const [otpSuccess, setOtpSuccess] = useState('');
+  const [otpLoading, setOtpLoading] = useState(false);
   const [isPassModalOpen, setIsPassModalOpen] = useState(false);
   const [selectedClientForPass, setSelectedClientForPass] = useState<Client | null>(null);
   const [passList, setPassList] = useState<PassRecord[]>([]);
@@ -565,11 +574,11 @@ export default function ClientsPage() {
         // Filter to show only sub-departments (those WITH a parentId)
         // This excludes the root/parent department
         const subDepartments = depts
-          .filter((dept: any) => {
-            console.log(`Filtering dept: ${dept.name}, parentId: ${dept.parentId}`);
-            return dept.parentId;
-          })
-          .map((dept: any) => ({ id: dept.id, name: dept.name }));
+          .filter((dept: any) => dept.parentId && dept.departmentId != null)
+          .map((dept: any) => ({
+            id: dept.departmentId ?? dept.id,
+            name: dept.name,
+          }));
 
         console.log('Departments after filtering:', subDepartments);
         setDepartments(subDepartments);
@@ -645,6 +654,7 @@ export default function ClientsPage() {
           phone: client.phone,
           countryCode: client.countryCode,
           email: client.email,
+          isEmailVerified: client.isEmailVerified === true,
           caresId: client.caresId || '',
           language: client.language,
           country: client.country,
@@ -858,10 +868,17 @@ export default function ClientsPage() {
         phone: parsedPhone.number,
         caresId: client.caresId ?? '', // Use nullish coalescing to ensure it's always a string
       });
+      setEditPhoneBaseline({
+        phone: parsedPhone.number.replace(/\D/g, ''),
+        countryCode: parsedPhone.code,
+      });
+      setEditEmailBaseline((client.email || '').trim().toLowerCase());
       // Fetch departments for this shelter so department dropdown is populated
       if (shelterId) fetchDepartments(shelterId);
     } else {
       setEditingClient(null);
+      setEditPhoneBaseline(null);
+      setEditEmailBaseline(null);
       // For shelter/staff users, auto-select their shelter; company users keep the selected facility if there is one
       let shelterId = '';
       let staffNumber = '';
@@ -1052,6 +1069,11 @@ export default function ClientsPage() {
   const handleCloseModal = () => {
     setIsModalOpen(false);
     setEditingClient(null);
+    setEditPhoneBaseline(null);
+    setEditEmailBaseline(null);
+    setShowPhoneOtpModal(false);
+    setOtpError('');
+    setOtpSuccess('');
     setEnrollIdStatus(null);
     // For shelter/staff users, auto-select their shelter; company users keep the selected facility if there is one
     let shelterId = '';
@@ -1082,16 +1104,105 @@ export default function ClientsPage() {
     setError(null);
   };
 
+  const isPhoneChangedForEdit = (phoneDigits: string) => {
+    if (!editingClient || !editPhoneBaseline) return false;
+    return (
+      phoneDigits !== editPhoneBaseline.phone.replace(/\D/g, '') ||
+      formData.phoneCode !== editPhoneBaseline.countryCode
+    );
+  };
+
+  const performClientSave = async (phoneOtp?: string) => {
+    const fullName = `${formData.firstName} ${formData.lastName}`.trim();
+    let finalEnrollId = formData.enrollId;
+    if ((user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode && !editingClient) {
+      const shelterCode = (user.shelterCode || '').padStart(3, '0');
+      const manualPart = formData.enrollIdManual.padStart(3, '0');
+      finalEnrollId = shelterCode + manualPart;
+    }
+
+    const phoneDigits = formData.phone.replace(/\D/g, '');
+    const genderValue = formData.sex === '0' ? 'male' : formData.sex === '1' ? 'female' : undefined;
+    const emailChanged =
+      editingClient &&
+      editEmailBaseline !== null &&
+      formData.email.trim().toLowerCase() !== editEmailBaseline;
+
+    if (editingClient) {
+      const updateData: UpdateUserRequest = {
+        enrollId: parseInt(finalEnrollId),
+        name: fullName,
+        staffNumber: formData.staffNumber,
+        departmentId: parseInt(formData.departmentId),
+        punchPwd: formData.punchPwd,
+        gender: genderValue,
+        ...(formData.shelterId && { shelterId: formData.shelterId }),
+        email: formData.email,
+        phone: phoneDigits,
+        countryCode: formData.phoneCode,
+        caresId: formData.caresId?.trim() || '',
+        ...(phoneOtp && { phoneOtp }),
+      };
+
+      const response = await updateUser(updateData);
+      if (response.error) {
+        toast.error(response.error);
+        setError(response.error);
+        if (showPhoneOtpModal) setOtpError(response.error);
+        return false;
+      }
+
+      toast.success('Client updated successfully!');
+      if (emailChanged && formData.email.trim()) {
+        toast.success('A verification email was sent to the new address.');
+      }
+      handleCloseModal();
+      await fetchClients();
+      return true;
+    }
+
+    const finalStaffNumber = normalizeStaffNumber(formData.staffNumber, facilityCode);
+    const employeeData: AddEmployeeRequest = {
+      enrollId: parseInt(finalEnrollId),
+      staffNumber: finalStaffNumber,
+      name: fullName,
+      departmentId: parseInt(formData.departmentId),
+      punchPwd: formData.punchPwd,
+      gender: genderValue,
+      ...(formData.shelterId && { shelterId: formData.shelterId }),
+      email: formData.email,
+      phone: phoneDigits,
+      countryCode: formData.phoneCode,
+      caresId: formData.caresId?.trim() || '',
+      phoneOtp,
+    };
+
+    const response = await addEmployee(employeeData);
+    if (response.error) {
+      toast.error(response.error);
+      setError(response.error);
+      if (showPhoneOtpModal) setOtpError(response.error);
+      return false;
+    }
+
+    toast.success('Client added successfully!');
+    if (formData.email.trim()) {
+      toast.success('A verification email was sent to the client.');
+    }
+    handleCloseModal();
+    await fetchClients();
+    return true;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
     setError(null);
+    setOtpError('');
+    setOtpSuccess('');
 
     try {
-      // Concatenate firstName and lastName into name
       const fullName = `${formData.firstName} ${formData.lastName}`.trim();
-
-      // For shelter/staff users, combine shelter code + manual part for enrollId
       let finalEnrollId = formData.enrollId;
       if ((user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode && !editingClient) {
         const shelterCode = (user.shelterCode || '').padStart(3, '0');
@@ -1099,7 +1210,6 @@ export default function ClientsPage() {
         finalEnrollId = shelterCode + manualPart;
       }
 
-      // Run full field validation and collect all errors
       const fieldsToValidate: Record<string, string> = {
         firstName: formData.firstName,
         lastName: formData.lastName,
@@ -1131,73 +1241,62 @@ export default function ClientsPage() {
       }
 
       const phoneDigits = formData.phone.replace(/\D/g, '');
+      const needsPhoneOtp = !editingClient || isPhoneChangedForEdit(phoneDigits);
 
-      // If editing, use update API
-      if (editingClient) {
-        // Convert sex (0/1) to gender string ("male"/"female")
-        const genderValue = formData.sex === '0' ? 'male' : formData.sex === '1' ? 'female' : undefined;
-
-        const updateData: UpdateUserRequest = {
-          enrollId: parseInt(finalEnrollId),
-          name: fullName, // Use concatenated name
-          staffNumber: formData.staffNumber,
-          departmentId: parseInt(formData.departmentId),
-          punchPwd: formData.punchPwd, // Required field
-          gender: genderValue, // Send as "male" or "female" string
-          ...(formData.shelterId && { shelterId: formData.shelterId }),
-          email: formData.email,
-          phone: phoneDigits,
-          countryCode: formData.phoneCode,
-          caresId: formData.caresId?.trim() || '', // Always include caresId (empty string if not provided)
-        };
-
-        const response = await updateUser(updateData);
-        if (response.error) {
-          toast.error(response.error);
-          setError(response.error);
+      if (needsPhoneOtp) {
+        const otpRes = await sendClientPhoneOtp(phoneDigits, formData.phoneCode);
+        if (otpRes.error) {
+          toast.error(otpRes.error);
+          setError(otpRes.error);
+          setIsSubmitting(false);
           return;
         }
-
-        toast.success('Client updated successfully!');
-        handleCloseModal();
-        await fetchClients();
+        setOtpSuccess(otpRes.message || 'OTP sent to phone number');
+        setShowPhoneOtpModal(true);
+        setIsSubmitting(false);
         return;
       }
 
-      // Add new client
-      // Convert sex (0/1) to gender string ("male"/"female")
-      const genderValue = formData.sex === '0' ? 'male' : formData.sex === '1' ? 'female' : undefined;
-      const finalStaffNumber = normalizeStaffNumber(formData.staffNumber, facilityCode);
-
-      const employeeData: AddEmployeeRequest = {
-        enrollId: parseInt(finalEnrollId),
-        staffNumber: finalStaffNumber,
-        name: fullName, // Use concatenated name
-        departmentId: parseInt(formData.departmentId),
-        punchPwd: formData.punchPwd, // Required field
-        gender: genderValue, // Send as "male" or "female" string
-        ...(formData.shelterId && { shelterId: formData.shelterId }),
-        email: formData.email,
-        phone: phoneDigits,
-        countryCode: formData.phoneCode,
-        caresId: formData.caresId?.trim() || '', // Always include caresId (empty string if not provided)
-      };
-
-      const response = await addEmployee(employeeData);
-      if (response.error) {
-        toast.error(response.error);
-        setError(response.error);
-        return;
-      }
-
-      // Show success message
-      toast.success('Client added successfully!');
-      handleCloseModal();
-      await fetchClients();
+      await performClientSave();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save client');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handlePhoneOtpSubmit = async (otpString: string) => {
+    setOtpError('');
+    setOtpSuccess('');
+    setOtpLoading(true);
+    try {
+      const ok = await performClientSave(otpString);
+      if (ok) {
+        setShowPhoneOtpModal(false);
+      }
+    } catch (err) {
+      setOtpError(err instanceof Error ? err.message : 'Failed to save client');
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
+  const handleResendPhoneOtp = async () => {
+    setOtpError('');
+    setOtpSuccess('');
+    setOtpLoading(true);
+    try {
+      const phoneDigits = formData.phone.replace(/\D/g, '');
+      const otpRes = await sendClientPhoneOtp(phoneDigits, formData.phoneCode);
+      if (otpRes.error) {
+        setOtpError(otpRes.error);
+        return;
+      }
+      setOtpSuccess(otpRes.message || 'OTP resent');
+    } catch (err) {
+      setOtpError(err instanceof Error ? err.message : 'Failed to resend OTP');
+    } finally {
+      setOtpLoading(false);
     }
   };
 
@@ -1722,13 +1821,14 @@ export default function ClientsPage() {
                   )}
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Mobile Number</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email Verified</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
                 </tr>
               </thead>
               <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                 {filteredClients.length === 0 ? (
                   <tr>
-                    <td colSpan={user?.role === 'admin' ? 10 : 9} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                    <td colSpan={user?.role === 'admin' ? 11 : 10} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                       No clients found
                     </td>
                   </tr>
@@ -1762,6 +1862,20 @@ export default function ClientsPage() {
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         {client.email || '-'}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm">
+                        {!client.email?.trim() ? (
+                          <span className="text-gray-400 dark:text-gray-500">—</span>
+                        ) : client.isEmailVerified ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold rounded-full bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300">
+                            <Check className="w-3 h-3" />
+                            Verified
+                          </span>
+                        ) : (
+                          <span className="inline-flex px-2 py-0.5 text-xs font-semibold rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                            Not verified
+                          </span>
+                        )}
                       </td>
 
                       {/* <td className="px-4 py-3 whitespace-nowrap">
@@ -2276,6 +2390,37 @@ export default function ClientsPage() {
           </div>
 
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={showPhoneOtpModal}
+        onClose={() => {
+          setShowPhoneOtpModal(false);
+          setOtpError('');
+          setOtpSuccess('');
+        }}
+        title="Verify Phone Number"
+        description={`Enter the 6-digit code sent to ${formData.phoneCode}${formData.phone.replace(/\D/g, '')}`}
+        maxWidth="md"
+        accent="blue"
+      >
+        <OTPVerifyScreen
+          email={formData.email}
+          destinationLabel={`${formData.phoneCode}${formData.phone.replace(/\D/g, '')}`}
+          onSubmit={handlePhoneOtpSubmit}
+          onResend={handleResendPhoneOtp}
+          onBack={() => {
+            setShowPhoneOtpModal(false);
+            setOtpError('');
+            setOtpSuccess('');
+          }}
+          loading={otpLoading}
+          error={otpError}
+          success={otpSuccess}
+          submitLabel={editingClient ? 'Verify & Update' : 'Verify & Save'}
+          inputIdPrefix="client-phone-otp"
+          otpExpiresInSeconds={120}
+        />
       </Modal>
 
       {/* Pass Modal: list of passes for client + Add pass form */}

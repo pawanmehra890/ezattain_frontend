@@ -10,6 +10,7 @@ export interface Client {
     lastName: string;
     phone: string;
     email?: string;
+    isEmailVerified?: boolean;
     caresId?: string;
     language?: string;
     country?: string;
@@ -47,6 +48,7 @@ export interface AddEmployeeRequest {
     phone: string; // Phone number (required, local digits only)
     countryCode?: string; // Phone country code (e.g. +1)
     caresId?: string; // CARES ID
+    phoneOtp?: string; // OTP verified on phone before save
 }
 
 export interface UpdateEmployeeRequest {
@@ -84,6 +86,7 @@ export interface UpdateUserRequest {
     gender?: 'male' | 'female'; // Gender as string: "male" or "female"
     shelterId?: string;
     caresId?: string; // CARES ID
+    phoneOtp?: string; // Required when phone number changes
 }
 
 export interface RemoveEmployeeRequest {
@@ -286,6 +289,7 @@ export interface ExtendedClient extends Client {
     shelterId?: string;
     shelterName?: string;
     countryCode?: string;
+    isEmailVerified?: boolean;
 }
 
 /**
@@ -382,6 +386,55 @@ export async function uploadClientExcel(file: string): Promise<ApiResponse<any>>
 }
 
 /**
+ * Send OTP to client phone before add/update
+ */
+export async function sendClientPhoneOtp(phone: string, countryCode?: string): Promise<{ message?: string; error?: string }> {
+    try {
+        const response = await axiosInstance.post<{
+            statusCode?: number;
+            message?: string;
+            data?: { message?: string };
+            error?: string;
+        }>(API_CONFIG.ENDPOINTS.CLIENTS.SEND_PHONE_OTP, {
+            phone,
+            countryCode: countryCode || '+1',
+        });
+        const msg = response.data.data?.message || response.data.message;
+        if (response.data.statusCode && response.data.statusCode >= 400) {
+            return { error: response.data.error || msg || 'Failed to send OTP' };
+        }
+        return { message: msg || 'OTP sent to phone number' };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to send OTP') };
+    }
+}
+
+/**
+ * Verify client email via link token (public)
+ */
+export async function verifyClientEmail(token: string): Promise<{ message: string; email?: string; name?: string }> {
+    const response = await axiosInstance.get<{
+        statusCode?: number;
+        message?: string;
+        data?: { message?: string; email?: string; name?: string };
+        error?: string;
+    }>(API_CONFIG.ENDPOINTS.CLIENTS.VERIFY_EMAIL, {
+        params: { token },
+        skipAuth: true,
+    });
+    const body = response.data.data || response.data;
+    const message = (body as { message?: string }).message || response.data.message;
+    if (response.data.statusCode && response.data.statusCode >= 400) {
+        throw new Error(response.data.error || message || 'Verification failed');
+    }
+    return {
+        message: message || 'Email verified successfully',
+        email: (body as { email?: string }).email,
+        name: (body as { name?: string }).name,
+    };
+}
+
+/**
  * Add employee using local API
  */
 export async function addEmployee(employeeData: AddEmployeeRequest): Promise<ApiResponse<EmployeeApiResponse>> {
@@ -405,6 +458,10 @@ export async function addEmployee(employeeData: AddEmployeeRequest): Promise<Api
 
         // Always include caresId (even if empty string)
         requestBody.caresId = employeeData.caresId || '';
+
+        if (employeeData.phoneOtp) {
+            requestBody.phoneOtp = employeeData.phoneOtp;
+        }
 
         const response = await axiosInstance.post<{
             statusCode?: number;
@@ -430,14 +487,26 @@ export async function addEmployee(employeeData: AddEmployeeRequest): Promise<Api
 
         // Handle success response (statusCode 201)
         if (response.data.statusCode === 201) {
+            const payload = response.data.data;
+            const ext = payload?.externalApiResponse;
+            const localUser = payload?.localUser;
+            const failedOnDevice =
+                ext?.result != null && ext.result !== 200 ||
+                payload?.message === 'User not added' ||
+                (localUser && typeof localUser === 'object' && Object.keys(localUser).length === 0);
+            if (failedOnDevice) {
+                return {
+                    error: ext?.msg || payload?.message || 'Failed to add client on attendance device',
+                };
+            }
             return {
                 data: {
                     statusCode: 201,
-                    message: response.data.message || response.data.data?.message || 'Success',
-                    result: response.data.data?.externalApiResponse?.result || 200,
-                    errCode: response.data.data?.externalApiResponse?.errCode || 0,
-                    msg: response.data.data?.externalApiResponse?.msg || 'success',
-                    data: response.data.data?.externalApiResponse?.data || '',
+                    message: response.data.message || payload?.message || 'Success',
+                    result: ext?.result || 200,
+                    errCode: ext?.errCode || 0,
+                    msg: ext?.msg || 'success',
+                    data: ext?.data || '',
                 } as EmployeeApiResponse
             };
         }
@@ -502,6 +571,10 @@ export async function updateUser(userData: UpdateUserRequest): Promise<ApiRespon
 
         // Always include caresId (even if empty string)
         requestBody.caresId = userData.caresId || '';
+
+        if (userData.phoneOtp) {
+            requestBody.phoneOtp = userData.phoneOtp;
+        }
 
         const response = await axiosInstance.post<{
             statusCode?: number;
@@ -913,6 +986,7 @@ export async function getAllClients(params: GetEmployeesParams & { clientId?: st
                 phone: user.mobile || user.phone || '',
                 countryCode: user.countryCode,
                 email: user.email,
+                isEmailVerified: user.isEmailVerified === true,
                 caresId: user.caresId || '',
                 language: '',
                 country: '',
