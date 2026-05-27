@@ -18,6 +18,8 @@ export const API_CONFIG = {
       UPLOAD_EXCEL: '/users/bulk-upload',
       BY_ID: (id: string) => `/clients/${id}`,
       SYNC: '/users/sync-now',
+      SEND_PHONE_OTP: '/users/client-phone-otp/send',
+      VERIFY_EMAIL: '/users/verify-email',
     },
     DEVICES: {
       BASE: '/devices',
