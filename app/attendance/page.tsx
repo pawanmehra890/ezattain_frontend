@@ -288,14 +288,14 @@ export default function AttendancePage() {
 
     fetchRecords({ shelterIdOverride: shelterIdForApi });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id, user?.role, user?.shelterId, selectedShelterId, currentPage, pageSize]);
+  }, [user?.email, user?.role, user?.shelterId, selectedShelterId, currentPage, pageSize]);
 
   // sync-now once per browser tab session (also avoids Strict Mode double-fire)
   useEffect(() => {
-    if (!user?.id || syncStartedRef.current) return;
+    if (!user?.email || syncStartedRef.current) return;
     syncStartedRef.current = true;
     syncAttendanceInBackground();
-  }, [user?.id]);
+  }, [user?.email]);
 
   // Filters are applied only when Search button is clicked (handleSearch)
 
