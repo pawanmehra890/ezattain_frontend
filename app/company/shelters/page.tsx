@@ -94,7 +94,7 @@ export default function CompanySheltersPage() {
     const fetchShelters = async () => {
         setIsLoading(true);
         try {
-            const res = await getShelters({ noPagination: true });
+            const res = await getShelters({ noPagination: true, includeInactive: true });
             if (res.error) { toast.error(res.error); return; }
 
             const raw = res.data?.data as any;

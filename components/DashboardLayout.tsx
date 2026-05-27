@@ -24,13 +24,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     // Show shelter dropdown on every page for company role
     const isCompany = user?.role === 'company';
 
-    // Reset to "All Facilities" on page navigation for company users
+    // Reset to "All Facilities" when navigating between pages (not on initial mount)
+    const prevPathnameRef = useRef<string | null>(null);
     useEffect(() => {
-        if (isCompany && user?.shelterId) {
+        if (!isCompany) return;
+        if (prevPathnameRef.current !== null && prevPathnameRef.current !== pathname) {
             selectCompanyShelter(null);
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+        prevPathnameRef.current = pathname;
+    }, [pathname, isCompany, selectCompanyShelter]);
 
     const fetchLogo = useCallback(async () => {
         if (!user) return;

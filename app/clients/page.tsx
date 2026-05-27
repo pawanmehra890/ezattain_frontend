@@ -1,6 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+
+/** Survives React Strict Mode remounts — prevents duplicate /users list calls */
+const clientsListFetchState = {
+  inflightKey: null as string | null,
+  inflightPromise: null as Promise<void> | null,
+};
 import { SortableHeader, SortOrder } from '@/components/SortableHeader';
 import toast from 'react-hot-toast';
 import Link from 'next/link';
@@ -417,6 +423,9 @@ export default function ClientsPage() {
     totalPages: 1,
   });
   const [pageSize, setPageSize] = useState(15);
+  const clientsInitRef = useRef(false);
+  const deptSyncStartedRef = useRef(false);
+  const lastFetchedClientsKeyRef = useRef<string | null>(null);
   const [selectedShelterId, setSelectedShelterId] = useState<string>(() => {
     if (typeof window === 'undefined') return '';
     try {
@@ -496,46 +505,6 @@ export default function ClientsPage() {
         .catch(() => setShelterHasCredentials(false));
     }
   }, [user?.role]);
-
-  // Fetch clients, departments, and shelters on mount
-  useEffect(() => {
-    // Sync departments first, then fetch clients and departments
-    const initializeData = async () => {
-      // Shelter users: sync departments on load. Admin must sync per facility from System Settings → Sync.
-      if (user?.role === 'shelter') {
-        try {
-          syncDepartments();
-        } catch (err) {
-          console.error('Failed to sync departments:', err);
-        }
-      }
-      // Fetch shelters first so we can use customerId when fetching departments
-      await fetchShelters();
-      // Fetch departments after shelters are loaded so we can lookup customerId
-      await fetchDepartments(user?.shelterId || undefined);
-      const initShelterId = user?.role === 'company' ? (user?.shelterId || undefined) : undefined;
-      if (user?.role === 'company' && user?.shelterId) {
-        setSelectedShelterId(user.shelterId);
-      }
-      fetchClients(initShelterId ? { shelterId: initShelterId } : undefined);
-    };
-    initializeData();
-  }, []);
-
-  // Auto-search removed — use Search button instead
-  useEffect(() => {
-    fetchClients({ page: 1 });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedShelterId, pageSize]);  // Shelter/page changes still re-fetch; search via button
-
-  // When company user switches facility from the header dropdown, update selectedShelterId and re-fetch
-  useEffect(() => {
-    if (user?.role !== 'company') return;
-    const newShelterId = user?.shelterId || '';
-    setSelectedShelterId(newShelterId);
-    fetchClients({ shelterId: newShelterId || undefined, page: 1 });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.shelterId]);
 
   const fetchDepartments = async (shelterId?: string) => {
     try {
@@ -624,89 +593,115 @@ export default function ClientsPage() {
     })();
   }, [selectedShelterId, user?.role]);
 
+  const resolveShelterIdForFetch = useCallback(
+    (overrideShelterId?: string) => {
+      if (overrideShelterId !== undefined) return overrideShelterId;
+      if (user?.role === 'company') return user.shelterId || selectedShelterId || undefined;
+      return selectedShelterId || user?.shelterId || undefined;
+    },
+    [user?.role, user?.shelterId, selectedShelterId],
+  );
+
   const fetchClients = async (overrides?: { shelterId?: string; search?: string; page?: number; sortBy?: string; sortOrder?: string }) => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const effectiveShelterId = overrides && 'shelterId' in overrides ? overrides.shelterId : selectedShelterId;
-      const effectiveSearch = overrides && 'search' in overrides ? overrides.search : searchQuery;
-      const effectivePage = overrides?.page ?? filters.pageNum ?? 1;
+    const effectiveShelterId = resolveShelterIdForFetch(
+      overrides && 'shelterId' in overrides ? overrides.shelterId : undefined,
+    );
+    const effectiveSearch = overrides && 'search' in overrides ? overrides.search : searchQuery;
+    const effectivePage = overrides?.page ?? filters.pageNum ?? 1;
 
-      // Build filter params with search
-      const filterParams: GetEmployeesParams & { shelterId?: string; sortBy?: string; sortOrder?: string } = {
-        pageNum: effectivePage,
-        limit: pageSize,
-        ...(effectiveSearch && effectiveSearch.trim() !== '' && { search: effectiveSearch.trim() }),
-        ...(effectiveShelterId && { shelterId: effectiveShelterId }),
-        sortBy: overrides?.sortBy ?? sortBy,
-        sortOrder: overrides?.sortOrder ?? sortOrder,
-      };
+    const filterParams: GetEmployeesParams & { shelterId?: string; sortBy?: string; sortOrder?: string } = {
+      pageNum: effectivePage,
+      limit: pageSize,
+      ...(effectiveSearch && effectiveSearch.trim() !== '' && { search: effectiveSearch.trim() }),
+      ...(effectiveShelterId && { shelterId: effectiveShelterId }),
+      sortBy: overrides?.sortBy ?? sortBy,
+      sortOrder: overrides?.sortOrder ?? sortOrder,
+    };
 
-      const response = await getAllClients(filterParams);
-      if (response.error) {
-        setError(response.error);
-      } else if (response.data) {
-        const transformedClients = response.data.map((client: ApiClient) => ({
-          _id: (client as any).id || client._id || '',
-          id: (client as any).id || client.enrollId || client._id,
-          firstName: client.firstName,
-          lastName: client.lastName,
-          phone: client.phone,
-          countryCode: client.countryCode,
-          email: client.email,
-          isEmailVerified: client.isEmailVerified === true,
-          caresId: client.caresId || '',
-          language: client.language,
-          country: client.country,
-          bedNumber: client.bedNumber,
-          bed: client.bed || (client.bedNumber ? { bedNumber: client.bedNumber } : undefined),
-          machineId: client.assignMachine || client.machineId,
-          checkInDate: client.checkInDate || getTodayISOInTimezone(timezone),
-          status: normalizeStatus(client.status),
-          passes: [],
-          // Extended employee fields
-          enrollId: client.enrollId,
-          staffNumber: client.staffNumber,
-          idNumber: client.idNumber,
-          icCard: client.icCard,
-          punchPwd: client.punchPwd,
-          departmentId: client.departmentId,
-          staffTypeId: client.staffTypeId,
-          staffType: client.staffType,
-          staffStatus: client.staffStatus,
-          // Handle both gender (string: "male"/"female") and sex (number: 0/1) formats from API
-          sex: (client as any).gender === 'male' ? 0 : (client as any).gender === 'female' ? 1 : (client.sex !== undefined ? client.sex : undefined),
-          stationId: client.stationId,
-          station: client.station,
-          address: client.address,
-          degreeId: client.degreeId,
-          degree: client.degree,
-          appLogin: client.appLogin,
-          punch: client.punch,
-          senior: client.senior,
-          admin: client.admin,
-          superAdmin: client.superAdmin,
-          adminRemark: client.adminRemark,
-          leave: client.leave,
-          leaveType: client.leaveType,
-          leaveDate: client.leaveDate,
-          leaveDateStr: client.leaveDateStr,
-          leaveReason: client.leaveReason,
-          photo: client.photo,
-          customerId: client.customerId,
-          remark: client.remark,
-          shelterId: client.shelterId,
-          shelterName: client.shelterName,
-        }));
-        setClients(transformedClients);
-        if (response.pagination) {
-          setPagination(response.pagination);
-        };
+    const requestKey = JSON.stringify(filterParams);
+    if (clientsListFetchState.inflightKey === requestKey && clientsListFetchState.inflightPromise) {
+      return clientsListFetchState.inflightPromise;
+    }
+
+    const run = async () => {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const response = await getAllClients(filterParams);
+        if (response.error) {
+          setError(response.error);
+        } else if (response.data) {
+          const transformedClients = response.data.map((client: ApiClient) => ({
+            _id: (client as any).id || client._id || '',
+            id: (client as any).id || client.enrollId || client._id,
+            firstName: client.firstName,
+            lastName: client.lastName,
+            phone: client.phone,
+            countryCode: client.countryCode,
+            email: client.email,
+            isEmailVerified: client.isEmailVerified === true,
+            caresId: client.caresId || '',
+            language: client.language,
+            country: client.country,
+            bedNumber: client.bedNumber,
+            bed: client.bed || (client.bedNumber ? { bedNumber: client.bedNumber } : undefined),
+            machineId: client.assignMachine || client.machineId,
+            checkInDate: client.checkInDate || getTodayISOInTimezone(timezone),
+            status: normalizeStatus(client.status),
+            passes: [],
+            enrollId: client.enrollId,
+            staffNumber: client.staffNumber,
+            idNumber: client.idNumber,
+            icCard: client.icCard,
+            punchPwd: client.punchPwd,
+            departmentId: client.departmentId,
+            staffTypeId: client.staffTypeId,
+            staffType: client.staffType,
+            staffStatus: client.staffStatus,
+            sex: (client as any).gender === 'male' ? 0 : (client as any).gender === 'female' ? 1 : (client.sex !== undefined ? client.sex : undefined),
+            stationId: client.stationId,
+            station: client.station,
+            address: client.address,
+            degreeId: client.degreeId,
+            degree: client.degree,
+            appLogin: client.appLogin,
+            punch: client.punch,
+            senior: client.senior,
+            admin: client.admin,
+            superAdmin: client.superAdmin,
+            adminRemark: client.adminRemark,
+            leave: client.leave,
+            leaveType: client.leaveType,
+            leaveDate: client.leaveDate,
+            leaveDateStr: client.leaveDateStr,
+            leaveReason: client.leaveReason,
+            photo: client.photo,
+            customerId: client.customerId,
+            remark: client.remark,
+            shelterId: client.shelterId,
+            shelterName: client.shelterName,
+          }));
+          setClients(transformedClients);
+          if (response.pagination) {
+            setPagination(response.pagination);
+          }
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to fetch clients');
+      } finally {
+        setIsLoading(false);
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch clients');
+    };
+
+    clientsListFetchState.inflightKey = requestKey;
+    clientsListFetchState.inflightPromise = run();
+    try {
+      await clientsListFetchState.inflightPromise;
     } finally {
-      setIsLoading(false);
+      if (clientsListFetchState.inflightKey === requestKey) {
+        clientsListFetchState.inflightKey = null;
+        clientsListFetchState.inflightPromise = null;
+      }
     }
   };
 
@@ -720,6 +715,59 @@ export default function ClientsPage() {
 
   const [sortBy, setSortBy] = useState<string>('createdAt');
   const [sortOrder, setSortOrder] = useState<SortOrder>('DESC');
+
+  const getClientsScopeKey = () => {
+    const shelterPart =
+      user?.role === 'company'
+        ? user.shelterId || selectedShelterId || '__all__'
+        : selectedShelterId || user?.shelterId || '';
+    return `${user?.email}|${user?.role}|${shelterPart}|${filters.pageNum ?? 1}|${pageSize}|${sortBy}|${sortOrder}`;
+  };
+
+  // Shelters + departments once per session (not client list)
+  useEffect(() => {
+    if (!user?.email) return;
+    if (clientsInitRef.current) return;
+    clientsInitRef.current = true;
+
+    (async () => {
+      if (user.role === 'shelter' && !deptSyncStartedRef.current) {
+        deptSyncStartedRef.current = true;
+        try {
+          await syncDepartments();
+        } catch (err) {
+          console.error('Failed to sync departments:', err);
+        }
+      }
+      await fetchShelters();
+      await fetchDepartments(user.shelterId || selectedShelterId || undefined);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.email]);
+
+  // Single client fetch when list scope changes (pagination uses fetchClients directly)
+  useEffect(() => {
+    if (!user?.email) return;
+
+    const scopeKey = getClientsScopeKey();
+    if (lastFetchedClientsKeyRef.current === scopeKey) return;
+
+    const prevShelter = lastFetchedClientsKeyRef.current?.split('|')[2];
+    const nextShelter = scopeKey.split('|')[2];
+    const shelterChanged = prevShelter != null && prevShelter !== nextShelter;
+    lastFetchedClientsKeyRef.current = scopeKey;
+
+    if (shelterChanged) {
+      setFilters((prev) => ({ ...prev, pageNum: 1 }));
+    }
+
+    void fetchClients({
+      page: shelterChanged ? 1 : (filters.pageNum ?? 1),
+      sortBy,
+      sortOrder,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.email, user?.role, user?.shelterId, selectedShelterId, pageSize, sortBy, sortOrder]);
 
   const handleSort = (field: string, order: SortOrder) => {
     setSortBy(field);

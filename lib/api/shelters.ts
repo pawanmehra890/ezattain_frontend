@@ -74,6 +74,8 @@ export interface GetSheltersParams {
     sortOrder?: string;
     /** Only return shelters with token + customerId configured (for dropdowns/pickers) */
     requireCredentials?: boolean;
+    /** Include inactive facilities (default: company role hides inactive except on /company/shelters) */
+    includeInactive?: boolean;
 }
 
 export interface ApiResponse<T> {
@@ -132,23 +134,29 @@ export async function getShelters(params?: GetSheltersParams): Promise<ApiRespon
 
         let payloadData = normalisePayload(response.data.data);
 
-        // Filter out non-active facilities for company role
-        try {
-            if (typeof window !== 'undefined') {
-                const storedUser = localStorage.getItem('user');
-                if (storedUser) {
-                    const parsedUser = JSON.parse(storedUser);
-                    if (parsedUser.role === 'company') {
-                        if (Array.isArray(payloadData)) {
-                            payloadData = payloadData.filter((s: any) => s.status?.toLowerCase() === 'active');
-                        } else if (payloadData && Array.isArray(payloadData.data)) {
-                            payloadData.data = payloadData.data.filter((s: any) => s.status?.toLowerCase() === 'active');
+        // Company role: hide inactive facilities in dropdowns/pickers unless includeInactive is set
+        if (!params?.includeInactive) {
+            try {
+                if (typeof window !== 'undefined') {
+                    const storedUser = localStorage.getItem('user');
+                    if (storedUser) {
+                        const parsedUser = JSON.parse(storedUser);
+                        if (parsedUser.role === 'company') {
+                            const isActiveShelter = (s: Shelter & { status?: string }) =>
+                                s.status
+                                    ? s.status.toLowerCase() === 'active'
+                                    : s.isActive !== false;
+                            if (Array.isArray(payloadData)) {
+                                payloadData = payloadData.filter(isActiveShelter);
+                            } else if (payloadData && Array.isArray(payloadData.data)) {
+                                payloadData.data = payloadData.data.filter(isActiveShelter);
+                            }
                         }
                     }
                 }
+            } catch {
+                // ignore
             }
-        } catch (e) {
-            // ignore
         }
 
         return { data: { ...response.data, data: payloadData } };
