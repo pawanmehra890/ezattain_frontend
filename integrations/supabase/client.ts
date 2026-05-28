@@ -46,7 +46,7 @@ export const supabase = {
               single: async () => {
                 if (table === 'employee_invitations') {
                   const invs = getLocalInvitations();
-                  let found = invs.find((x) => x[field] === value || (field === 'company_id' && x.company_id === 'all') || (field === 'token' && x.token === value));
+                  let found = invs.find((x: any) => x[field] === value || (field === 'company_id' && x.company_id === 'all') || (field === 'token' && x.token === value));
                   
                   // If searching by token and it doesn't exist, dynamically create it on the fly to support quick manual token testing (e.g. token=32)
                   if (!found && field === 'token' && value) {
@@ -77,11 +77,11 @@ export const supabase = {
                 return { data: null, error: { message: 'Not found' } };
               },
               order: (sortField: string, options: any) => {
-                const filtered = getLocalInvitations().map(x => {
+                const filtered = getLocalInvitations().map((x: any) => {
                   const cloned = { ...x };
                   if (cloned.company_id === 'all') cloned.company_id = value;
                   return cloned;
-                }).filter((x) => x[field] === value);
+                }).filter((x: any) => x[field] === value);
                 return Promise.resolve({
                   data: filtered,
                   error: null
@@ -146,7 +146,7 @@ export const supabase = {
           eq: async (field: string, value: any) => {
             if (table === 'employee_invitations') {
               const invs = getLocalInvitations();
-              const idx = invs.findIndex((x) => x[field] === value || (field === 'token' && x.token === value));
+              const idx = invs.findIndex((x: any) => x[field] === value || (field === 'token' && x.token === value));
               if (idx !== -1) {
                 invs[idx] = { ...invs[idx], ...patch };
                 setLocalInvitations(invs);
@@ -165,7 +165,7 @@ export const supabase = {
       if (functionName === 'approve-employee-verification') {
         const { invitation_id, action } = options.body;
         const invs = getLocalInvitations();
-        const idx = invs.findIndex((x) => x.id === invitation_id);
+        const idx = invs.findIndex((x: any) => x.id === invitation_id);
         if (idx !== -1) {
           invs[idx].status = action === 'approve' ? 'approved' : 'rejected';
           setLocalInvitations(invs);

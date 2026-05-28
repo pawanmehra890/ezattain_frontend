@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import toast, { Toaster } from 'react-hot-toast';
 import { validatePasswordStrength } from '@/lib/utils/password';
@@ -208,6 +208,18 @@ const COUNTRY_CODES = [
 ];
 
 export default function EmployeeVerifyPage() {
+  return (
+    <Suspense fallback={
+      <div className="flex items-center justify-center min-h-screen bg-gray-50 dark:bg-gray-900">
+        <div className="animate-spin h-8 w-8 text-[#ff2d78] border-4 border-current border-t-transparent rounded-full" />
+      </div>
+    }>
+      <EmployeeVerifyComponent />
+    </Suspense>
+  );
+}
+
+function EmployeeVerifyComponent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const token = searchParams.get('token');
