@@ -257,12 +257,12 @@ export default function SyncPage() {
     }));
   }, []);
 
-  // Build body — always include shelterId for admin, let backend ignore it for shelter users
+  // Build body — include shelterId from selected facility or user's shelterId
   const buildBody = useCallback((extra?: Record<string, string>) => {
     const body: Record<string, string> = { ...extra };
-    if (isAdmin && selectedShelterId) body.shelterId = selectedShelterId;
+    if (effectiveShelterId) body.shelterId = effectiveShelterId;
     return body;
-  }, [isAdmin, selectedShelterId]);
+  }, [effectiveShelterId]);
 
   const handleAttendanceSync = useCallback(async (startdate: string, enddate: string) => {
     setAttendanceSyncing(true);
