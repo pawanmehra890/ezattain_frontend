@@ -235,8 +235,8 @@ export default function EmployeeVerifyPage() {
   const [passwordValidation, setPasswordValidation] = useState<any>(null);
 
   // Geo data and terms state
-  const [countryid, setCountryid] = useState<number | string>(0);
-  const [stateid, setStateid] = useState<number | string>(0);
+  const [countryid, setCountryid] = useState<number>(0);
+  const [stateid, setStateid] = useState<number>(0);
   const [acceptTerms, setAcceptTerms] = useState(false);
 
   // OTP Flow States
