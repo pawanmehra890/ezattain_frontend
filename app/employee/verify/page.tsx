@@ -353,27 +353,28 @@ function EmployeeVerifyComponent() {
 
   // Fetch invitation on mount
   useEffect(() => {
-    // API verification call is commented out to show the form directly:
-    /*
     if (!token) {
+      const mockInvitation = {
+        id: 'mock-invitation-id',
+        first_name: '',
+        last_name: '',
+        invited_email: '', // Let the user type their email
+        status: 'pending',
+      };
+      setInvitation(mockInvitation);
       setIsLoading(false);
-      setStatusMsg('Invalid invitation: Token is missing.');
       return;
     }
 
     const fetchInvitation = async () => {
       try {
-        const response = await axios.get(getApiUrl(`/employee-invitations/verify-token?token=${token}`));
-        const data = response.data;
+        const response = await axios.get(getApiUrl(`/employee-invitations/by-token?token=${token}`));
+        const resData = response.data;
+        const data = resData && resData.data ? resData.data : resData;
 
         if (!data) {
-          setStatusMsg('Invitation not found or has expired.');
-          setIsLoading(false);
-          return;
-        }
-
-        if (data.status !== 'pending') {
-          setStatusMsg(`This invitation has already been ${data.status}.`);
+          toast.error('Invitation not found or has expired.');
+          setInvitation({ id: token, status: 'pending' });
           setIsLoading(false);
           return;
         }
@@ -386,7 +387,7 @@ function EmployeeVerifyComponent() {
           invited_email: data.invitedEmail || data.invited_email,
           shelter_id: data.shelterId || data.shelter_id,
           company_id: data.companyId || data.company_id,
-          status: data.status,
+          status: data.status || 'pending',
           country_code: data.countryCode || data.country_code || '+1',
           mobile: data.mobile,
           country: data.country,
@@ -415,25 +416,20 @@ function EmployeeVerifyComponent() {
         setIsLoading(false);
       } catch (err: any) {
         console.error('Error fetching invitation:', err);
-        const errMsg = err.response?.data?.message || err.message || 'An error occurred. Please try again.';
-        setStatusMsg(errMsg);
+        // Fallback to manual input if API fails
+        const mockInvitation = {
+          id: token,
+          first_name: '',
+          last_name: '',
+          invited_email: '',
+          status: 'pending',
+        };
+        setInvitation(mockInvitation);
         setIsLoading(false);
       }
     };
 
     fetchInvitation();
-    */
-
-    // Set a default pending invitation directly
-    const mockInvitation = {
-      id: token || 'mock-invitation-id',
-      first_name: '',
-      last_name: '',
-      invited_email: '', // Let the user type their email
-      status: 'pending',
-    };
-    setInvitation(mockInvitation);
-    setIsLoading(false);
   }, [token]);
 
 
@@ -598,6 +594,10 @@ function EmployeeVerifyComponent() {
     );
   }
 
+  const isFirstNameDisabled = !!(invitation?.first_name || invitation?.firstName);
+  const isLastNameDisabled = !!(invitation?.last_name || invitation?.lastName);
+  const isEmailDisabled = !!(invitation?.invited_email || invitation?.invitedEmail);
+
   return (
     <div className="min-h-screen bg-gradient-to-tr from-gray-50 to-gray-100 dark:from-gray-950 dark:to-gray-900 py-12 px-4 sm:px-6 lg:px-8">
       <Toaster position="top-center" />
@@ -722,9 +722,14 @@ function EmployeeVerifyComponent() {
                     <input
                       type="text"
                       required
+                      disabled={isFirstNameDisabled}
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
-                      className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition"
+                      className={`w-full px-4 py-2.5 border rounded-xl outline-none transition ${
+                        isFirstNameDisabled
+                          ? 'border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 text-gray-500 cursor-not-allowed'
+                          : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent'
+                      }`}
                     />
                   </div>
                   <div>
@@ -732,9 +737,14 @@ function EmployeeVerifyComponent() {
                     <input
                       type="text"
                       required
+                      disabled={isLastNameDisabled}
                       value={lastName}
                       onChange={(e) => setLastName(e.target.value)}
-                      className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition"
+                      className={`w-full px-4 py-2.5 border rounded-xl outline-none transition ${
+                        isLastNameDisabled
+                          ? 'border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 text-gray-500 cursor-not-allowed'
+                          : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent'
+                      }`}
                     />
                   </div>
                 </div>
@@ -744,11 +754,11 @@ function EmployeeVerifyComponent() {
                     <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1">Email (Registered)</label>
                     <input
                       type="email"
-                      disabled={!!invitation?.invited_email}
+                      disabled={isEmailDisabled}
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       className={`w-full px-4 py-2.5 border rounded-xl outline-none transition ${
-                        invitation?.invited_email
+                        isEmailDisabled
                           ? 'border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 text-gray-500 cursor-not-allowed'
                           : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent'
                       }`}

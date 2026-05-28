@@ -19,16 +19,16 @@ interface ModalProps {
 }
 
 const maxWidthClasses: Record<string, string> = {
-  sm:  'max-w-sm',
-  md:  'max-w-md',
-  lg:  'max-w-lg',
-  xl:  'max-w-xl',
+  sm: 'max-w-sm',
+  md: 'max-w-md',
+  lg: 'max-w-lg',
+  xl: 'max-w-xl',
   '2xl': 'max-w-2xl',
 };
 
 const accentClasses: Record<string, string> = {
-  blue:   'border-l-blue-500',
-  green:  'border-l-green-500',
+  blue: 'border-l-blue-500',
+  green: 'border-l-green-500',
   purple: 'border-l-purple-500',
   indigo: 'border-l-indigo-500',
   yellow: 'border-l-yellow-500',
