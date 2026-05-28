@@ -19,6 +19,7 @@ import {
 import { getRoles, type Role } from '@/lib/api/roles';
 import { getShelters, getCurrentShelter, getShelterById, type Shelter } from '@/lib/api/shelters';
 import { getDepartments as getDepartmentsApi, syncDepartments, type Department as DepartmentApi } from '@/lib/api/departments';
+import { createEmployeeInvitation, getEmployeeInvitations, cancelEmployeeInvitation } from '@/lib/api/employeeInvitations';
 import { formatDateMDY } from '@/lib/utils/date';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp } from '@/lib/utils/timezone';
@@ -35,6 +36,8 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import CompanyDropdown from '@/components/CompanyDropdown';
 import { type Company } from '@/lib/api/companies';
+import { supabase } from '@/integrations/supabase/client';
+import { ReviewInvitationDialog } from '@/components/ReviewInvitationDialog';
 
 const COUNTRY_CODES = [
   { code: '+1', flag: '🇺🇸', name: 'United States' },
@@ -320,7 +323,14 @@ export default function EmployeesPage() {
     password: '',
   });
   const [departments, setDepartments] = useState<DepartmentApi[]>([]);
-  const [activeTab, setActiveTab] = useState<'active' | 'deleted'>('active');
+  const [activeTab, setActiveTab] = useState<'active' | 'invited' | 'deleted'>('active');
+  const [invitations, setInvitations] = useState<any[]>([]);
+  const [isLoadingInvitations, setIsLoadingInvitations] = useState(false);
+  const [selectedInvitation, setSelectedInvitation] = useState<any | null>(null);
+  const [isReviewOpen, setIsReviewOpen] = useState(false);
+  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [inviteForm, setInviteForm] = useState({ firstName: '', lastName: '', email: '' });
+  const [isInviteSubmitting, setIsInviteSubmitting] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
   const [pageSize, setPageSize] = useState(15);
@@ -396,6 +406,103 @@ export default function EmployeesPage() {
       setIsLoading(false);
     }
   };
+
+  const fetchInvitations = async () => {
+    if (!user || user.role !== 'company') return;
+    setIsLoadingInvitations(true);
+    try {
+      const res = await getEmployeeInvitations();
+      if (res.error) {
+        toast.error(res.error);
+        return;
+      }
+      const rawData = res.data;
+      const dataArray = Array.isArray(rawData)
+        ? rawData
+        : (rawData && Array.isArray((rawData as any).data))
+          ? (rawData as any).data
+          : [];
+      
+      // Map REST API camelCase field names to the snake_case expected by page/ReviewInvitationDialog
+      const mapped = dataArray.map((x: any) => ({
+        id: x.id,
+        first_name: x.firstName,
+        last_name: x.lastName,
+        invited_email: x.invitedEmail,
+        mobile: x.mobile,
+        country_code: x.countryCode,
+        mobile_verified: x.mobileVerified,
+        country: x.country,
+        state: x.state,
+        city: x.city,
+        address: x.address,
+        zipcode: x.zipcode,
+        status: x.status,
+        token: x.token,
+        created_at: x.createdAt,
+      }));
+      setInvitations(mapped);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to fetch invitations');
+    } finally {
+      setIsLoadingInvitations(false);
+    }
+  };
+
+  const handleInviteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || user.role !== 'company') return;
+
+    if (!inviteForm.firstName.trim() || !inviteForm.lastName.trim() || !inviteForm.email.trim()) {
+      toast.error('All fields are required');
+      return;
+    }
+
+    setIsInviteSubmitting(true);
+    try {
+      const res = await createEmployeeInvitation({
+        firstName: inviteForm.firstName.trim(),
+        lastName: inviteForm.lastName.trim(),
+        email: inviteForm.email.trim(),
+        shelterId: user.shelterId || '',
+      });
+
+      if (res.error) {
+        toast.error(res.error);
+        return;
+      }
+
+      toast.success('Employee invited successfully!');
+      setIsInviteModalOpen(false);
+      setInviteForm({ firstName: '', lastName: '', email: '' });
+      await fetchInvitations();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to send invitation');
+    } finally {
+      setIsInviteSubmitting(false);
+    }
+  };
+
+  const handleCancelInvitation = async (id: string) => {
+    if (!confirm('Are you sure you want to cancel and delete this invitation?')) return;
+    try {
+      const res = await cancelEmployeeInvitation(id);
+      if (res.error) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success('Invitation cancelled successfully!');
+      await fetchInvitations();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to cancel invitation');
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'invited' && user?.role === 'company') {
+      fetchInvitations();
+    }
+  }, [activeTab, user]);
 
   // Fetch employees and shelters on mount
   useEffect(() => {
@@ -1156,7 +1263,7 @@ export default function EmployeesPage() {
             </svg>
             {isExportingPDF ? 'Generating…' : 'Generate Report'}
           </button>
-          {((user?.role === 'company' || user?.role === 'staff') || (!noDepartments && user?.role !== 'admin')) && (
+          {((user?.role === 'company' || user?.role === 'staff') || (!noDepartments && user?.role !== 'admin')) && activeTab !== 'invited' && (
             <button
               onClick={() => handleOpenModal()}
               className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
@@ -1165,6 +1272,17 @@ export default function EmployeesPage() {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
               </svg>
               Add Employee
+            </button>
+          )}
+          {activeTab === 'invited' && user?.role === 'company' && (
+            <button
+              onClick={() => setIsInviteModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+              </svg>
+              Invite Employee
             </button>
           )}
         </div>
@@ -1291,7 +1409,7 @@ export default function EmployeesPage() {
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
         {/* Tabs */}
         <div className="flex border-b border-gray-200 dark:border-gray-700">
-          {(['active', 'deleted'] as const).map((tab) => (
+          {(isCompany ? (['active', 'invited', 'deleted'] as const) : (['active', 'deleted'] as const)).map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -1300,7 +1418,7 @@ export default function EmployeesPage() {
                 : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
                 }`}
             >
-              {tab === 'active' ? 'Active' : 'Deleted'} Employees
+              {tab === 'invited' ? 'Invited' : tab === 'active' ? 'Active' : 'Deleted'} Employees
             </button>
           ))}
         </div>
@@ -1308,183 +1426,267 @@ export default function EmployeesPage() {
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
               <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-                {activeTab === 'active' ? 'Active' : 'Deleted'} Employees
+                {activeTab === 'invited' ? 'Invited' : activeTab === 'active' ? 'Active' : 'Deleted'} Employees
               </h2>
               <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                Total: {totalCount} records | Page {currentPage} of {Math.ceil(totalCount / pageSize) || 1}
+                Total: {activeTab === 'invited' ? invitations.length : totalCount} records {activeTab !== 'invited' && `| Page ${currentPage} of ${Math.ceil(totalCount / pageSize) || 1}`}
               </p>
             </div>
-            <div className="flex items-center gap-2">
-              <label className="text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">Show:</label>
-              <select
-                value={pageSize}
-                onChange={(e) => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}
-                className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              >
-                <option value={15}>15</option>
-                <option value={25}>25</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-                <option value={200}>200</option>
-                <option value={250}>250</option>
-              </select>
-              <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">per page</span>
-            </div>
+            {activeTab !== 'invited' && (
+              <div className="flex items-center gap-2">
+                <label className="text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">Show:</label>
+                <select
+                  value={pageSize}
+                  onChange={(e) => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}
+                  className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                >
+                  <option value={15}>15</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                  <option value={100}>100</option>
+                  <option value={200}>200</option>
+                  <option value={250}>250</option>
+                </select>
+                <span className="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">per page</span>
+              </div>
+            )}
           </div>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-full">
-            <thead className="bg-gray-50 dark:bg-gray-900">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S. No</th>
-                <SortableHeader label="Employee Name" field="fullName" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Phone</th>
-                <SortableHeader label="Login Email" field="email" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                <SortableHeader label="Department" field="department" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Role</th>
-                {user?.role === 'admin' && (
-                  <SortableHeader label="Facility" field="shelterId" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                )}
-                <SortableHeader label="Status" field="status" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
-              </tr>
-            </thead>
-            <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-              {isLoading ? (
+          {activeTab === 'invited' ? (
+            <table className="w-full min-w-full">
+              <thead className="bg-gray-50 dark:bg-gray-900">
                 <tr>
-                  <td colSpan={user?.role === 'admin' ? 9 : 8} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
-                    <svg className="animate-spin h-8 w-8 mx-auto mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                    </svg>
-                    Loading employees...
-                  </td>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S. No</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Name</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Phone</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
                 </tr>
-              ) : employees.length === 0 ? (
-                <tr>
-                  <td colSpan={user?.role === 'admin' ? 9 : 8} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
-                    No employees found
-                  </td>
-                </tr>
-              ) : (
-                employees.map((employee, index) => (
-                  <tr key={employee.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
-                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                      {index + 1}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
-                      {employee.fullName}
-                    </td>
-
-                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                      {formatEmployeePhone(employee.phone, employee.countryCode)}
-                    </td>
-
-                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                      {employee.email}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                      {employee.departmentName}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-sm">
-                      {employee.customRole ? (
-                        <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300">
-                          {employee.customRole}
-                        </span>
-                      ) : (
-                        <span className="text-gray-400 dark:text-gray-500 text-xs italic">No role</span>
-                      )}
-                    </td>
-                    {user?.role === 'admin' && (
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {getShelterName(employee.shelterId)}
-                      </td>
-                    )}
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <span
-                        className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${employee.status === 'deleted' || employee.isDeleted === true
-                          ? 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200'
-                          : employee.isActive === true
-                            ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                            : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
-                          }`}
-                      >
-                        {employee.status === 'deleted' || employee.isDeleted === true
-                          ? 'Deleted'
-                          : employee.isActive === true
-                            ? 'Active'
-                            : 'Inactive'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
-                      <div className="flex items-center gap-2">
-                        {permissions.canUpdateEmployee && !noDepartments && (
-                          <button
-                            onClick={() => handleOpenUpdateModal(employee)}
-                            className="inline-flex items-center gap-1 px-2 py-1 text-sm font-medium text-yellow-600 dark:text-yellow-400 hover:text-yellow-800 dark:hover:text-yellow-600 border border-yellow-200 dark:border-yellow-700 rounded-md"
-                            title="Edit Employee"
-                          >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                              />
-                            </svg>
-                            <span>Edit</span>
-                          </button>
-                        )}
-
-                        {permissions.canDeleteEmployee && !employee.isDeleted && employee.status !== 'deleted' && (
-                          <button
-                            onClick={() => handleDeleteEmployee(employee)}
-                            className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600"
-                            title="Delete Employee"
-                          >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5-3h4m-6 0a1 1 0 011-1h4a1 1 0 011 1m-6 0H5m6 4v8m4-8v8"
-                              />
-                            </svg>
-                          </button>
-                        )}
-
-                        {permissions.canUpdateEmployee && (
-                          <button
-                            onClick={() => handleOpenAssignRole(employee)}
-                            className="text-purple-600 dark:text-purple-400 hover:text-purple-800 dark:hover:text-purple-600"
-                            title="Assign Role"
-                          >
-                            <svg
-                              className="w-5 h-5"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
-                              />
-                            </svg>
-                          </button>
-                        )}
-                      </div>
+              </thead>
+              <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                {isLoadingInvitations ? (
+                  <tr>
+                    <td colSpan={6} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                      <svg className="animate-spin h-8 w-8 mx-auto mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                      </svg>
+                      Loading invitations...
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : invitations.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                      No invitations found
+                    </td>
+                  </tr>
+                ) : (
+                  invitations.map((invite, index) => (
+                    <tr key={invite.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                        {index + 1}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                        {invite.first_name} {invite.last_name}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                        {invite.invited_email}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                        {invite.mobile ? `${invite.country_code || ''} ${invite.mobile}` : ''}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${invite.status === 'approved'
+                              ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
+                              : invite.status === 'submitted'
+                                ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200'
+                                : invite.status === 'rejected'
+                                  ? 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                                  : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'
+                            }`}
+                        >
+                          {invite.status === 'approved'
+                            ? 'Verified'
+                            : invite.status === 'submitted'
+                              ? 'Review'
+                              : invite.status.charAt(0).toUpperCase() + invite.status.slice(1)}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
+                        <div className="flex items-center gap-2">
+                          {invite.status === 'submitted' || invite.status === 'pending' ? (
+                            <button
+                              onClick={() => {
+                                setSelectedInvitation(invite);
+                                setIsReviewOpen(true);
+                              }}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 border border-blue-200 dark:border-blue-700 rounded-md bg-blue-50 dark:bg-blue-950/20 transition-colors animate-pulse"
+                            >
+                              Review Invite
+                            </button>
+                          ) : (
+                            <span className="text-gray-400 dark:text-gray-500 text-sm">Reviewed</span>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          ) : (
+            <table className="w-full min-w-full">
+              <thead className="bg-gray-50 dark:bg-gray-900">
+                <tr>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S. No</th>
+                  <SortableHeader label="Employee Name" field="fullName" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Phone</th>
+                  <SortableHeader label="Login Email" field="email" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                  <SortableHeader label="Department" field="department" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Role</th>
+                  {user?.role === 'admin' && (
+                    <SortableHeader label="Facility" field="shelterId" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                  )}
+                  <SortableHeader label="Status" field="status" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
+                </tr>
+              </thead>
+              <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                {isLoading ? (
+                  <tr>
+                    <td colSpan={user?.role === 'admin' ? 9 : 8} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                      <svg className="animate-spin h-8 w-8 mx-auto mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                      </svg>
+                      Loading employees...
+                    </td>
+                  </tr>
+                ) : employees.length === 0 ? (
+                  <tr>
+                    <td colSpan={user?.role === 'admin' ? 9 : 8} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                      No employees found
+                    </td>
+                  </tr>
+                ) : (
+                  employees.map((employee, index) => (
+                    <tr key={employee.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                        {index + 1}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                        {employee.fullName}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                        {formatEmployeePhone(employee.phone, employee.countryCode)}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                        {employee.email}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                        {employee.departmentName}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm">
+                        {employee.customRole ? (
+                          <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300">
+                            {employee.customRole}
+                          </span>
+                        ) : (
+                          <span className="text-gray-400 dark:text-gray-500 text-xs italic">No role</span>
+                        )}
+                      </td>
+                      {user?.role === 'admin' && (
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                          {getShelterName(employee.shelterId)}
+                        </td>
+                      )}
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${employee.status === 'deleted' || employee.isDeleted === true
+                            ? 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200'
+                            : employee.isActive === true
+                              ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
+                              : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                            }`}
+                        >
+                          {employee.status === 'deleted' || employee.isDeleted === true
+                            ? 'Deleted'
+                            : employee.isActive === true
+                              ? 'Active'
+                              : 'Inactive'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
+                        <div className="flex items-center gap-2">
+                          {permissions.canUpdateEmployee && !noDepartments && (
+                            <button
+                              onClick={() => handleOpenUpdateModal(employee)}
+                              className="inline-flex items-center gap-1 px-2 py-1 text-sm font-medium text-yellow-600 dark:text-yellow-400 hover:text-yellow-800 dark:hover:text-yellow-600 border border-yellow-200 dark:border-yellow-700 rounded-md"
+                              title="Edit Employee"
+                            >
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  strokeWidth={2}
+                                  d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                                />
+                              </svg>
+                              <span>Edit</span>
+                            </button>
+                          )}
+                          {permissions.canDeleteEmployee && !employee.isDeleted && employee.status !== 'deleted' && (
+                            <button
+                              onClick={() => handleDeleteEmployee(employee)}
+                              className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600"
+                              title="Delete Employee"
+                            >
+                              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  strokeWidth={2}
+                                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5-3h4m-6 0a1 1 0 011-1h4a1 1 0 011 1m-6 0H5m6 4v8m4-8v8"
+                                />
+                              </svg>
+                            </button>
+                          )}
+                          {permissions.canUpdateEmployee && (
+                            <button
+                              onClick={() => handleOpenAssignRole(employee)}
+                              className="text-purple-600 dark:text-purple-400 hover:text-purple-800 dark:hover:text-purple-600"
+                              title="Assign Role"
+                            >
+                              <svg
+                                className="w-5 h-5"
+                                fill="none"
+                                stroke="currentColor"
+                                viewBox="0 0 24 24"
+                              >
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  strokeWidth={2}
+                                  d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
+                                />
+                              </svg>
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          )}
         </div>
 
         {/* Pagination */}
-        {totalCount > 0 && (
+        {activeTab !== 'invited' && totalCount > 0 && (
           <Pagination
             currentPage={currentPage}
             total={totalCount}
@@ -2207,6 +2409,99 @@ export default function EmployeesPage() {
           </div>
         </div>
       </Modal>
+
+      {/* Invite Employee Modal */}
+      <Modal
+        isOpen={isInviteModalOpen}
+        onClose={() => {
+          setIsInviteModalOpen(false);
+          setInviteForm({ firstName: '', lastName: '', email: '' });
+        }}
+        title="Invite Employee"
+        description="Enter the employee details to send an invitation"
+        maxWidth="md"
+      >
+        <form onSubmit={handleInviteSubmit} className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                First Name <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={inviteForm.firstName}
+                onChange={(e) => setInviteForm({ ...inviteForm, firstName: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Last Name <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={inviteForm.lastName}
+                onChange={(e) => setInviteForm({ ...inviteForm, lastName: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Email <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="email"
+              required
+              value={inviteForm.email}
+              onChange={(e) => setInviteForm({ ...inviteForm, email: e.target.value })}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+            />
+          </div>
+
+          <div className="flex justify-end gap-3 pt-4 border-t border-gray-200 dark:border-gray-700">
+            <button
+              type="button"
+              onClick={() => {
+                setIsInviteModalOpen(false);
+                setInviteForm({ firstName: '', lastName: '', email: '' });
+              }}
+              disabled={isInviteSubmitting}
+              className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isInviteSubmitting}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isInviteSubmitting ? 'Inviting...' : 'Invite'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Review Invitation Dialog */}
+      {selectedInvitation && (
+        <ReviewInvitationDialog
+          invitation={selectedInvitation}
+          open={isReviewOpen}
+          onOpenChange={setIsReviewOpen}
+          onDone={() => {
+            fetchInvitations();
+            // Also refresh employee list just in case
+            fetchEmployees({
+              shelterId: selectedShelterId || undefined,
+              departmentId: selectedDepartmentId ? Number(selectedDepartmentId) : undefined,
+              isDeleted: false,
+              page: 1
+            });
+          }}
+        />
+      )}
     </div>
   );
 }
