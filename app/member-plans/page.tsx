@@ -3,6 +3,8 @@
 import { useState, useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
 import Modal from '@/components/Modal';
+import CompanyDropdown from '@/components/CompanyDropdown';
+import { type Company } from '@/lib/api/companies';
 import {
   TrendingUp, Users, CreditCard, Crown, Building2,
   Plus, Search, Filter, MoreVertical, Check, X,
@@ -28,7 +30,7 @@ interface Subscription {
   startDate?: string; endDate?: string;
 }
 
-interface Shelter { id: string; name: string; }
+interface Shelter { id: string; name: string; companyId?: string; company_id?: string; }
 
 const INTERVALS = ['weekly', 'monthly', 'quarterly', 'semi_annual', 'yearly'];
 const INTERVAL_LABELS: Record<string, string> = {
@@ -481,6 +483,7 @@ function SubscribeModal({ plans, onClose, onSave }: {
   onSave: (data: { shelterId: string; shelterName: string; planId: string }) => Promise<void>;
 }) {
   const [shelters, setShelters] = useState<Shelter[]>([]);
+  const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
   const [shelterId, setShelterId] = useState('');
   const [planId, setPlanId] = useState('');
   const [saving, setSaving] = useState(false);
@@ -494,12 +497,16 @@ function SubscribeModal({ plans, onClose, onSave }: {
   const handleSave = async () => {
     if (!shelterId) { toast.error('Please select a shelter'); return; }
     if (!planId) { toast.error('Please select a plan'); return; }
-    const shelter = shelters.find(s => s.id === shelterId);
+    const shelter = shelters.find(s => s.id === shelterId || (s as any)._id === shelterId);
     setSaving(true);
     try { await onSave({ shelterId, shelterName: shelter?.name ?? '', planId }); onClose(); }
     catch { /* toast shown by caller */ }
     finally { setSaving(false); }
   };
+
+  const filteredShelters = selectedCompany
+    ? shelters.filter(s => s.companyId === selectedCompany.id || s.company_id === selectedCompany.id)
+    : shelters;
 
   return (
     <Modal
@@ -509,6 +516,7 @@ function SubscribeModal({ plans, onClose, onSave }: {
       description="Select a shelter and plan to create a new subscription"
       maxWidth="md"
       accent="blue"
+      overflowVisible={true}
       footer={
         <div className="flex justify-end gap-3">
           <button
@@ -529,13 +537,17 @@ function SubscribeModal({ plans, onClose, onSave }: {
     >
       <div className="space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Shelter <span className="text-red-500">*</span></label>
-          <select value={shelterId} onChange={e => setShelterId(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition">
-            <option value="">Select a shelter</option>
-            {shelters.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Company</label>
+          <CompanyDropdown
+            value={selectedCompany?.id}
+            onChange={(company) => {
+              setSelectedCompany(company);
+              setShelterId('');
+            }}
+            placeholder="Select a company"
+          />
         </div>
+
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Subscription Plan <span className="text-red-500">*</span></label>
           <select value={planId} onChange={e => setPlanId(e.target.value)}

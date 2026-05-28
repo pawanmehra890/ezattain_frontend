@@ -258,7 +258,7 @@ export const navigationItems: NavItem[] = [
         roles: ['admin'],
     },
     {
-        label: 'Member Plans',
+        label: 'Subscription Plans',
         path: routes.memberPlans,
         icon: 'credit-card',
         roles: ['admin'],

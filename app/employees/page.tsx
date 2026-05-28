@@ -417,12 +417,19 @@ export default function EmployeesPage() {
         return;
       }
       const rawData = res.data;
-      const dataArray = Array.isArray(rawData)
-        ? rawData
-        : (rawData && Array.isArray((rawData as any).data))
-          ? (rawData as any).data
-          : [];
-      
+      let dataArray: any[] = [];
+      if (rawData) {
+        if (Array.isArray(rawData)) {
+          dataArray = rawData;
+        } else if ((rawData as any).data) {
+          if (Array.isArray((rawData as any).data)) {
+            dataArray = (rawData as any).data;
+          } else if ((rawData as any).data.data && Array.isArray((rawData as any).data.data)) {
+            dataArray = (rawData as any).data.data;
+          }
+        }
+      }
+
       // Map REST API camelCase field names to the snake_case expected by page/ReviewInvitationDialog
       const mapped = dataArray.map((x: any) => ({
         id: x.id,
@@ -463,7 +470,7 @@ export default function EmployeesPage() {
       const res = await createEmployeeInvitation({
         firstName: inviteForm.firstName.trim(),
         lastName: inviteForm.lastName.trim(),
-        email: inviteForm.email.trim(),
+        invitedEmail: inviteForm.email.trim(),
         shelterId: user.shelterId || '',
       });
 
@@ -1500,12 +1507,12 @@ export default function EmployeesPage() {
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span
                           className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${invite.status === 'approved'
-                              ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                              : invite.status === 'submitted'
-                                ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200'
-                                : invite.status === 'rejected'
-                                  ? 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
-                                  : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'
+                            ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
+                            : invite.status === 'submitted'
+                              ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200'
+                              : invite.status === 'rejected'
+                                ? 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                                : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'
                             }`}
                         >
                           {invite.status === 'approved'
@@ -1518,15 +1525,24 @@ export default function EmployeesPage() {
                       <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
                         <div className="flex items-center gap-2">
                           {invite.status === 'submitted' || invite.status === 'pending' ? (
-                            <button
-                              onClick={() => {
-                                setSelectedInvitation(invite);
-                                setIsReviewOpen(true);
-                              }}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 border border-blue-200 dark:border-blue-700 rounded-md bg-blue-50 dark:bg-blue-950/20 transition-colors animate-pulse"
-                            >
-                              Review Invite
-                            </button>
+                            <>
+                              <button
+                                onClick={() => {
+                                  setSelectedInvitation(invite);
+                                  setIsReviewOpen(true);
+                                }}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 border border-blue-200 dark:border-blue-700 rounded-md bg-blue-50 dark:bg-blue-950/20 transition-colors animate-pulse"
+                              >
+                                Review Invite
+                              </button>
+                              <button
+                                onClick={() => handleCancelInvitation(invite.id)}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600 border border-red-200 dark:border-red-700 rounded-md bg-red-50 dark:bg-red-950/20 transition-colors"
+                                title="Cancel invitation"
+                              >
+                                Cancel
+                              </button>
+                            </>
                           ) : (
                             <span className="text-gray-400 dark:text-gray-500 text-sm">Reviewed</span>
                           )}
