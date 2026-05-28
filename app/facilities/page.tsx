@@ -6,6 +6,8 @@ import toast from 'react-hot-toast';
 import { getShelters, createShelter, updateShelterCredentials, deleteShelter, type Shelter, type CreateShelterRequest } from '@/lib/api/shelters';
 import { getCountries, getStatesByCountry, type Country, type State } from '@/lib/api/geo';
 import { getOrganisations, type Organisation } from '@/lib/api/organisations';
+import { type Company } from '@/lib/api/companies';
+import CompanyDropdown from '@/components/CompanyDropdown';
 import { formatDateMDY } from '@/lib/utils/date';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
@@ -53,9 +55,11 @@ export default function SheltersPage() {
         billingEmail: '',
         isActive: true,
         organisationId: '',
+        companyId: '',
     });
     const [organisations, setOrganisations] = useState<Organisation[]>([]);
     const [selectedOrganisationId, setSelectedOrganisationId] = useState<string>('');
+    const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
     const [currentPage, setCurrentPage] = useState(1);
     const [totalCount, setTotalCount] = useState(0);
     const [pageSize, setPageSize] = useState(15);
@@ -100,7 +104,7 @@ export default function SheltersPage() {
 
     // Re-fetch only on pageSize change — search/filter via Search button
     useEffect(() => {
-        fetchShelters({ page: 1, organisationId: selectedOrganisationId, search: searchQuery });
+        fetchShelters({ page: 1, organisationId: selectedOrganisationId, companyId: selectedCompany?.id || '', search: searchQuery });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [pageSize]);
 
@@ -117,16 +121,18 @@ export default function SheltersPage() {
         }
     };
 
-    const fetchShelters = async (opts?: { page?: number; organisationId?: string; search?: string; sortBy?: string; sortOrder?: string }) => {
+    const fetchShelters = async (opts?: { page?: number; organisationId?: string; companyId?: string; search?: string; sortBy?: string; sortOrder?: string }) => {
         setIsLoading(true);
         const page = opts?.page ?? currentPage;
         // Use explicitly passed values when provided, otherwise fall back to current state
         const orgId = opts?.organisationId !== undefined ? opts.organisationId : selectedOrganisationId;
+        const compId = opts?.companyId !== undefined ? opts.companyId : selectedCompany?.id || '';
         const searchTerm = opts?.search !== undefined ? opts.search : searchQuery;
         try {
             const response = await getShelters({
                 search: searchTerm || undefined,
                 organisationId: orgId || undefined,
+                companyId: compId || undefined,
                 page,
                 limit: pageSize,
                 sortBy: opts?.sortBy || sortBy,
@@ -187,6 +193,8 @@ export default function SheltersPage() {
             zipCode: '',
             billingEmail: '',
             isActive: true,
+            organisationId: '',
+            companyId: '',
         });
         setGeoStates([]);
         setModalLogoPreview(null);
@@ -209,6 +217,7 @@ export default function SheltersPage() {
             billingEmail: '',
             isActive: true,
             organisationId: '',
+            companyId: '',
         });
         setGeoStates([]);
         setModalLogoPreview(null);
@@ -230,6 +239,7 @@ export default function SheltersPage() {
             billingEmail: shelter.billingEmail || '',
             isActive: shelter.isActive ?? true,
             organisationId: shelter.organisationId || '',
+            companyId: shelter.companyId || '',
         });
 
         // Pre-load states for the shelter's existing country
@@ -476,6 +486,7 @@ export default function SheltersPage() {
                 ...(formData.billingEmail && formData.billingEmail.trim() && { billingEmail: formData.billingEmail.trim() }),
                 isActive: formData.isActive ?? true,
                 ...(formData.organisationId && formData.organisationId.trim() && { organisationId: formData.organisationId }),
+                ...(formData.companyId && formData.companyId.trim() && { companyId: formData.companyId }),
             };
 
             // Debug: Log the phone number being sent
@@ -556,12 +567,12 @@ export default function SheltersPage() {
         setSortBy(field);
         setSortOrder(order);
         setCurrentPage(1);
-        fetchShelters({ page: 1, organisationId: selectedOrganisationId, search: searchQuery, sortBy: field, sortOrder: order });
+        fetchShelters({ page: 1, organisationId: selectedOrganisationId, companyId: selectedCompany?.id || '', search: searchQuery, sortBy: field, sortOrder: order });
     };
 
     const handleSearch = () => {
         setCurrentPage(1);
-        fetchShelters({ page: 1, organisationId: selectedOrganisationId, search: searchQuery });
+        fetchShelters({ page: 1, organisationId: selectedOrganisationId, companyId: selectedCompany?.id || '', search: searchQuery });
     };
 
     const handleExportPDF = async () => {
@@ -573,6 +584,7 @@ export default function SheltersPage() {
             const exportResponse = await getShelters({
                 search: searchQuery || undefined,
                 organisationId: selectedOrganisationId || undefined,
+                companyId: selectedCompany?.id || undefined,
                 page: 1,
                 limit: 10000,
                 sortBy,
@@ -898,6 +910,16 @@ export default function SheltersPage() {
                             />
                         </div>
                     </div>
+                    <div className="flex-1 min-w-[220px]">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Company
+                        </label>
+                        <CompanyDropdown
+                            value={selectedCompany?.id}
+                            onChange={setSelectedCompany}
+                            placeholder="All Companies"
+                        />
+                    </div>
                     <div className="flex-1 min-w-[180px]">
                         <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
                             Organization
@@ -933,7 +955,7 @@ export default function SheltersPage() {
                             Search
                         </button>
                         <button
-                            onClick={() => { setSearchQuery(''); setSelectedOrganisationId(''); setCurrentPage(1); fetchShelters({ page: 1 }); }}
+                            onClick={() => { setSearchQuery(''); setSelectedOrganisationId(''); setSelectedCompany(null); setCurrentPage(1); fetchShelters({ page: 1, organisationId: '', companyId: '', search: '' }); }}
                             className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer"
                         >
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1128,6 +1150,7 @@ export default function SheltersPage() {
                 description={editingShelterId ? 'Update the facility information below' : 'Fill in the details to register a new facility'}
                 maxWidth="xl"
                 accent="blue"
+                overflowVisible={true}
                 footer={
                     <div className="flex justify-end gap-3">
                         <button
@@ -1398,6 +1421,18 @@ export default function SheltersPage() {
                             {formData.billingEmail && formData.billingEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.billingEmail.trim()) && (
                                 <p className="mt-1 text-xs text-red-500">Please enter a valid email address</p>
                             )}
+                        </div>
+
+                        {/* Company */}
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                Company
+                            </label>
+                            <CompanyDropdown
+                                value={formData.companyId || ''}
+                                onChange={(company) => setFormData({ ...formData, companyId: company?.id || '' })}
+                                placeholder="Select a company"
+                            />
                         </div>
 
                         {/* Organisation */}

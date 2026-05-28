@@ -14,6 +14,8 @@ interface ModalProps {
   showCloseButton?: boolean;
   /** Optional colored left-border accent: 'blue' | 'green' | 'purple' | 'indigo' | 'yellow' */
   accent?: 'blue' | 'green' | 'purple' | 'indigo' | 'yellow';
+  /** Allow dropdowns to overflow the modal panel boundaries without clipping */
+  overflowVisible?: boolean;
 }
 
 const maxWidthClasses: Record<string, string> = {
@@ -42,6 +44,7 @@ export default function Modal({
   maxWidth = 'lg',
   showCloseButton = true,
   accent = 'blue',
+  overflowVisible = false,
 }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -123,7 +126,7 @@ export default function Modal({
         </div>
 
         {/* ── Scrollable body ─────────────────────────────────── */}
-        <div className="overflow-y-auto overscroll-contain px-6 py-5 flex-1 min-h-0">
+        <div className={`overscroll-contain px-6 py-5 flex-1 min-h-0 ${overflowVisible ? 'overflow-visible' : 'overflow-y-auto'}`}>
           {children}
         </div>
 

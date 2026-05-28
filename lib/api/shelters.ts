@@ -27,6 +27,7 @@ export interface Shelter {
     isDeleted?: boolean;
     status?: string;
     organisationId?: string; // Linked organisation ID
+    companyId?: string; // Linked company ID
 }
 
 export interface CreateShelterRequest {
@@ -46,6 +47,7 @@ export interface CreateShelterRequest {
     customerId?: string | number;
     id?: string; // For update operations
     organisationId?: string; // Organisation ID for linking shelter to organisation
+    companyId?: string; // Company ID for linking shelter to company
 }
 
 export interface UpdateShelterCredentialsRequest {
@@ -67,6 +69,7 @@ export interface ShelterApiResponse {
 export interface GetSheltersParams {
     search?: string;
     organisationId?: string;
+    companyId?: string;
     page?: number;
     limit?: number;
     noPagination?: boolean;
@@ -114,6 +117,7 @@ export async function getShelters(params?: GetSheltersParams): Promise<ApiRespon
         const queryParams: Record<string, string | number> = {};
         if (params?.search && params.search.trim()) queryParams.search = params.search.trim();
         if (params?.organisationId) queryParams.organisationId = params.organisationId;
+        if (params?.companyId) queryParams.companyId = params.companyId;
         if (params?.page !== undefined) queryParams.page = params.page;
         if (params?.limit !== undefined) queryParams.limit = params.limit;
         if (params?.noPagination) queryParams.noPagination = 'true';

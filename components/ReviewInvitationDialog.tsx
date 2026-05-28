@@ -12,6 +12,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { CheckCircle2, XCircle, Loader2 } from "lucide-react";
 import { getRoles } from "@/lib/api/roles";
 import { getShelters } from "@/lib/api/shelters";
+import axiosInstance from "@/lib/api/interceptor";
 
 interface Props {
   invitation: any;
@@ -62,23 +63,45 @@ export function ReviewInvitationDialog({ invitation, open, onOpenChange, onDone 
     if (action === "approve") {
       if (!roleId) { toast.error("Assign a role"); return; }
       if (shelterIds.length === 0) { toast.error("Assign at least one facility"); return; }
+      
+      setBusy(true);
+      try {
+        const selectedRole = roles.find((r) => r.id === roleId);
+        const roleName = selectedRole ? selectedRole.name.toLowerCase() : 'staff';
+        const facilityId = shelterIds[0] || '';
+
+        await axiosInstance.post('/employee-invitations', {
+          role: roleName,
+          facilityId: facilityId,
+        });
+
+        toast.success("Employee verified and activated successfully!");
+        onOpenChange(false);
+        onDone();
+      } catch (err: any) {
+        console.error("Failed to approve verification:", err);
+        const errMsg = err.response?.data?.message || err.message || "Failed to verify and activate employee";
+        toast.error(errMsg);
+      } finally {
+        setBusy(false);
+      }
+    } else {
+      setBusy(true);
+      const { data, error } = await supabase.functions.invoke("approve-employee-verification", {
+        body: { 
+          invitation_id: invitation.id, 
+          action, 
+          role_id: roleId || null, 
+          shelter_ids: shelterIds, 
+          rejection_reason: reason || null 
+        },
+      });
+      setBusy(false);
+      if (error || !data?.success) { toast.error(data?.error || error?.message || "Action failed"); return; }
+      toast.success("Invitation rejected successfully");
+      onOpenChange(false);
+      onDone();
     }
-    
-    setBusy(true);
-    const { data, error } = await supabase.functions.invoke("approve-employee-verification", {
-      body: { 
-        invitation_id: invitation.id, 
-        action, 
-        role_id: roleId || null, 
-        shelter_ids: shelterIds, 
-        rejection_reason: reason || null 
-      },
-    });
-    setBusy(false);
-    if (error || !data?.success) { toast.error(data?.error || error?.message || "Action failed"); return; }
-    toast.success(action === "approve" ? "Employee verified and activated" : "Invitation rejected");
-    onOpenChange(false);
-    onDone();
   };
 
   return (

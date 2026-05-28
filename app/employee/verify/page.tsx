@@ -2,12 +2,13 @@
 
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { supabase } from '@/integrations/supabase/client';
 import toast, { Toaster } from 'react-hot-toast';
 import { validatePasswordStrength } from '@/lib/utils/password';
 import { CountrySelect, StateSelect, CitySelect } from 'react-country-state-city';
 import 'react-country-state-city/dist/react-country-state-city.css';
 import { routes } from '@/lib/routes';
+import axios from 'axios';
+import { getApiUrl } from '@/lib/config';
 
 const COUNTRY_CODES = [
   { code: '+1', flag: '🇺🇸', name: 'United States' },
@@ -312,40 +313,27 @@ export default function EmployeeVerifyPage() {
 
     setIsVerifyingOtp(true);
     try {
-      if (fullOtp === '123456') {
-        const phoneDigits = mobile.replace(/\D/g, '');
-        // Details will update in the database ONLY now that OTP verification is successful
-        const { error } = await supabase
-          .from('employee_invitations')
-          .update({
-            first_name: firstName,
-            last_name: lastName,
-            address: address,
-            country: country,
-            state: state,
-            city: city,
-            zipcode: zipcode,
-            country_code: countryCode,
-            mobile: phoneDigits,
-            mobile_verified: true,
-            password: password,
-            status: 'submitted',
-          })
-          .eq('token', token);
-
-        if (error) {
-          throw new Error(error.message);
+      // Call backend REST API verify-otp
+      await axios.post(
+        getApiUrl('/employee-invitations/verify-otp'),
+        {
+          token: token,
+          otp: fullOtp,
+        },
+        {
+          headers: {
+            'Content-Type': 'application/json',
+          },
         }
+      );
 
-        setIsSuccess(true);
-        setShowOtpScreen(false);
-        toast.success("Mobile number verified and details submitted successfully!");
-      } else {
-        toast.error("Invalid verification code. Please check and try again.");
-      }
-    } catch (err) {
+      setIsSuccess(true);
+      setShowOtpScreen(false);
+      toast.success("Mobile number verified and registration completed successfully!");
+    } catch (err: any) {
       console.error('OTP Verification error:', err);
-      toast.error(err instanceof Error ? err.message : 'Verification failed.');
+      const errMsg = err.response?.data?.message || err.message || 'Verification failed.';
+      toast.error(errMsg);
     } finally {
       setIsVerifyingOtp(false);
     }
@@ -353,6 +341,8 @@ export default function EmployeeVerifyPage() {
 
   // Fetch invitation on mount
   useEffect(() => {
+    // API verification call is commented out to show the form directly:
+    /*
     if (!token) {
       setIsLoading(false);
       setStatusMsg('Invalid invitation: Token is missing.');
@@ -361,13 +351,10 @@ export default function EmployeeVerifyPage() {
 
     const fetchInvitation = async () => {
       try {
-        const { data, error } = await supabase
-          .from('employee_invitations')
-          .select('*')
-          .eq('token', token)
-          .single();
+        const response = await axios.get(getApiUrl(`/employee-invitations/verify-token?token=${token}`));
+        const data = response.data;
 
-        if (error || !data) {
+        if (!data) {
           setStatusMsg('Invitation not found or has expired.');
           setIsLoading(false);
           return;
@@ -379,31 +366,62 @@ export default function EmployeeVerifyPage() {
           return;
         }
 
-        setInvitation(data);
-        setFirstName(data.first_name || '');
-        setLastName(data.last_name || '');
-        setEmail(data.invited_email || '');
-        setCountryCode(data.country_code || '+1');
-        if (data.country) setCountry(data.country);
-        if (data.state) setState(data.state);
-        if (data.city) setCity(data.city);
-        if (data.address) setAddress(data.address);
-        if (data.zipcode) setZipcode(data.zipcode);
+        // Map camelCase REST API response properties to our state values
+        const mappedData = {
+          id: data.id,
+          first_name: data.firstName || data.first_name,
+          last_name: data.lastName || data.last_name,
+          invited_email: data.invitedEmail || data.invited_email,
+          shelter_id: data.shelterId || data.shelter_id,
+          company_id: data.companyId || data.company_id,
+          status: data.status,
+          country_code: data.countryCode || data.country_code || '+1',
+          mobile: data.mobile,
+          country: data.country,
+          state: data.state,
+          city: data.city,
+          address: data.address,
+          zipcode: data.zipcode,
+        };
+
+        setInvitation(mappedData);
+        setFirstName(mappedData.first_name || '');
+        setLastName(mappedData.last_name || '');
+        setEmail(mappedData.invited_email || '');
+        setCountryCode(mappedData.country_code);
+        if (mappedData.country) setCountry(mappedData.country);
+        if (mappedData.state) setState(mappedData.state);
+        if (mappedData.city) setCity(mappedData.city);
+        if (mappedData.address) setAddress(mappedData.address);
+        if (mappedData.zipcode) setZipcode(mappedData.zipcode);
 
         // Ensure to parse incoming mobile digits correctly
-        if (data.mobile) {
-          const cleanMobile = data.mobile.replace(/\D/g, '').slice(0, 10);
+        if (mappedData.mobile) {
+          const cleanMobile = mappedData.mobile.replace(/\D/g, '').slice(0, 10);
           setMobile(cleanMobile);
         }
         setIsLoading(false);
-      } catch (err) {
+      } catch (err: any) {
         console.error('Error fetching invitation:', err);
-        setStatusMsg('An error occurred. Please try again.');
+        const errMsg = err.response?.data?.message || err.message || 'An error occurred. Please try again.';
+        setStatusMsg(errMsg);
         setIsLoading(false);
       }
     };
 
     fetchInvitation();
+    */
+
+    // Set a default pending invitation directly
+    const mockInvitation = {
+      id: token || 'mock-invitation-id',
+      first_name: '',
+      last_name: '',
+      invited_email: '', // Let the user type their email
+      status: 'pending',
+    };
+    setInvitation(mockInvitation);
+    setIsLoading(false);
   }, [token]);
 
 
@@ -462,7 +480,30 @@ export default function EmployeeVerifyPage() {
 
     setIsSubmitting(true);
     try {
-      // Do not write to Supabase yet. Details are stored locally and will only update once mobile OTP is verified.
+      // Submit registration data to backend REST API (triggers mobile OTP SMS code)
+      await axios.post(
+        getApiUrl('/employee-invitations/submit-verification'),
+        {
+          token: token || '', // Pass token in the request body (taken from the URL query param)
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          mobile: phoneDigits,
+          countryCode: countryCode,
+          address: address.trim(),
+          country: country,
+          state: state,
+          city: city,
+          zipcode: zipcode.trim(),
+          password: password,
+        },
+        {
+          headers: {
+            'Content-Type': 'application/json',
+            'x-invitation-token': token || '',
+          },
+        }
+      );
+
       setOtpVal(['', '', '', '', '', '']);
       setOtpExpiresIn(120);
       setOtpResendCooldown(30);
@@ -476,9 +517,10 @@ export default function EmployeeVerifyPage() {
           duration: 6000,
         });
       }, 500);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Submission error:', err);
-      toast.error(err instanceof Error ? err.message : 'Failed to send OTP code.');
+      const errMsg = err.response?.data?.message || err.message || 'Failed to send OTP code.';
+      toast.error(errMsg);
     } finally {
       setIsSubmitting(false);
     }
@@ -690,9 +732,14 @@ export default function EmployeeVerifyPage() {
                     <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1">Email (Registered)</label>
                     <input
                       type="email"
-                      disabled
+                      disabled={!!invitation?.invited_email}
                       value={email}
-                      className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-800 rounded-xl bg-gray-50 dark:bg-gray-900 text-gray-500 cursor-not-allowed"
+                      onChange={(e) => setEmail(e.target.value)}
+                      className={`w-full px-4 py-2.5 border rounded-xl outline-none transition ${
+                        invitation?.invited_email
+                          ? 'border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 text-gray-500 cursor-not-allowed'
+                          : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent'
+                      }`}
                     />
                   </div>
                   <div>

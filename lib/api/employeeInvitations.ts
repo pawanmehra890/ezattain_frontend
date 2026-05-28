@@ -25,7 +25,7 @@ export interface EmployeeInvitation {
 export interface CreateEmployeeInvitationRequest {
   firstName: string;
   lastName: string;
-  email: string;
+  invitedEmail: string;
   shelterId: string;
 }
 
@@ -74,11 +74,18 @@ export async function getEmployeeInvitations(
       },
     );
     const resData = response.data;
-    const finalData = Array.isArray(resData)
-      ? resData
-      : (resData && Array.isArray(resData.data))
-        ? resData.data
-        : [];
+    let finalData: any[] = [];
+    if (resData) {
+      if (Array.isArray(resData)) {
+        finalData = resData;
+      } else if (resData.data) {
+        if (Array.isArray(resData.data)) {
+          finalData = resData.data;
+        } else if (resData.data.data && Array.isArray(resData.data.data)) {
+          finalData = resData.data.data;
+        }
+      }
+    }
     return { data: finalData };
   } catch (error) {
     const axiosError = error as AxiosError<{ message?: string; error?: string }>;
