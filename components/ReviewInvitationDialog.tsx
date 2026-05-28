@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
 import toast from "react-hot-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -70,10 +69,23 @@ export function ReviewInvitationDialog({ invitation, open, onOpenChange, onDone 
         const roleName = selectedRole ? selectedRole.name.toLowerCase() : 'staff';
         const facilityId = shelterIds[0] || '';
 
-        await axiosInstance.post('/employee-invitations', {
-          role: roleName,
-          facilityId: facilityId,
-        });
+        try {
+          await axiosInstance.post(`/employee-invitations/${invitation.id}/verify`, {
+            role: roleId,
+            facilityIds: shelterIds,
+          });
+        } catch (err: any) {
+          if (err.response?.status === 404) {
+            // Fallback to Option B
+            await axiosInstance.post('/employee-invitations/verify', {
+              id: invitation.id,
+              role: roleId,
+              facilityIds: shelterIds,
+            });
+          } else {
+            throw err;
+          }
+        }
 
         toast.success("Employee verified and activated successfully!");
         onOpenChange(false);
@@ -87,20 +99,33 @@ export function ReviewInvitationDialog({ invitation, open, onOpenChange, onDone 
       }
     } else {
       setBusy(true);
-      const { data, error } = await supabase.functions.invoke("approve-employee-verification", {
-        body: { 
-          invitation_id: invitation.id, 
-          action, 
-          role_id: roleId || null, 
-          shelter_ids: shelterIds, 
-          rejection_reason: reason || null 
-        },
-      });
-      setBusy(false);
-      if (error || !data?.success) { toast.error(data?.error || (error as any)?.message || "Action failed"); return; }
-      toast.success("Invitation rejected successfully");
-      onOpenChange(false);
-      onDone();
+      try {
+        try {
+          await axiosInstance.post(`/employee-invitations/${invitation.id}/reject`, {
+            rejectionReason: reason || "No reason provided",
+          });
+        } catch (err: any) {
+          if (err.response?.status === 404) {
+            // Fallback to Option B
+            await axiosInstance.post('/employee-invitations/reject', {
+              id: invitation.id,
+              rejectionReason: reason || "No reason provided",
+            });
+          } else {
+            throw err;
+          }
+        }
+
+        toast.success("Invitation rejected successfully");
+        onOpenChange(false);
+        onDone();
+      } catch (err: any) {
+        console.error("Failed to reject verification:", err);
+        const errMsg = err.response?.data?.message || err.message || "Failed to reject employee verification";
+        toast.error(errMsg);
+      } finally {
+        setBusy(false);
+      }
     }
   };
 
