@@ -20,6 +20,7 @@ export interface Shelter {
     isActive?: boolean;
     token?: string;
     customerId?: number;
+    attendance_timezone?: string;
     createdAt?: string;
     updatedAt?: string;
     __v?: number;
@@ -45,6 +46,7 @@ export interface CreateShelterRequest {
     isActive?: boolean;
     token?: string;
     customerId?: string | number;
+    attendance_timezone?: string;
     id?: string; // For update operations
     organisationId?: string; // Organisation ID for linking shelter to organisation
     companyId?: string; // Company ID for linking shelter to company

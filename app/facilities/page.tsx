@@ -26,6 +26,7 @@ import { triggerSync } from '@/lib/api/sync';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import moment from 'moment';
+import { TIMEZONES } from './timezones';
 
 export default function SheltersPage() {
     const { user } = useAuth();
@@ -49,7 +50,9 @@ export default function SheltersPage() {
         address: '',
         city: '',
         state: '',
+        country: '',
         phone: '',
+        email: '',
         dhsid: '',
         zipCode: '',
         billingEmail: '',
@@ -76,6 +79,7 @@ export default function SheltersPage() {
     const [tokenData, setTokenData] = useState({
         token: '',
         customerId: '',
+        attendance_timezone: '',
     });
 
     // Geo data for country/state dropdowns
@@ -299,6 +303,7 @@ export default function SheltersPage() {
         setTokenData({
             token: shelter.token || '',
             customerId: shelter.customerId?.toString() || '',
+            attendance_timezone: shelter.attendance_timezone || '',
         });
         setIsTokenModalOpen(true);
     };
@@ -309,6 +314,7 @@ export default function SheltersPage() {
         setTokenData({
             token: '',
             customerId: '',
+            attendance_timezone: '',
         });
     };
 
@@ -807,19 +813,20 @@ export default function SheltersPage() {
         e.preventDefault();
         if (!selectedShelter) return;
 
-        if (!tokenData.token || !tokenData.customerId) {
-            toast.error('Please fill in both Token and Customer ID');
+        if (!tokenData.token || !tokenData.customerId || !tokenData.attendance_timezone) {
+            toast.error('Please fill in Token, Customer ID, and Attendance Timezone');
             return;
         }
 
         setIsUpdatingToken(true);
 
         try {
-            // Use same POST API with only id, token, and customerId
+            // Use same POST API with only id, token, customerId, and attendance_timezone
             const payload: any = {
                 id: selectedShelter._id,
                 token: tokenData.token,
                 customerId: tokenData.customerId,
+                attendance_timezone: tokenData.attendance_timezone,
             };
 
             const response = await createShelter(payload);
@@ -828,7 +835,7 @@ export default function SheltersPage() {
                 return;
             }
 
-            toast.success('Token and Customer ID updated successfully!');
+            toast.success('Token, Customer ID and Timezone updated successfully!');
             handleCloseTokenModal();
             await fetchShelters();
         } catch (err) {
@@ -890,36 +897,8 @@ export default function SheltersPage() {
 
             {/* Filters Section */}
             <div className="mb-6">
+
                 <div className="flex flex-wrap items-end gap-4">
-                    <div className="flex-1 min-w-[180px]">
-                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Search
-                        </label>
-                        <div className="relative">
-                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                                </svg>
-                            </div>
-                            <input
-                                type="text"
-                                placeholder="Search facilities..."
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                className="block w-full pl-10 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none cursor-text"
-                            />
-                        </div>
-                    </div>
-                    <div className="flex-1 min-w-[220px]">
-                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Company
-                        </label>
-                        <CompanyDropdown
-                            value={selectedCompany?.id}
-                            onChange={setSelectedCompany}
-                            placeholder="All Companies"
-                        />
-                    </div>
                     <div className="flex-1 min-w-[180px]">
                         <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
                             Organization
@@ -944,6 +923,38 @@ export default function SheltersPage() {
                             </div>
                         </div>
                     </div>
+
+                    <div className="flex-1 min-w-[220px]">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Company
+                        </label>
+                        <CompanyDropdown
+                            value={selectedCompany?.id}
+                            onChange={setSelectedCompany}
+                            placeholder="All Companies"
+                        />
+                    </div>
+
+                    <div className="flex-1 min-w-[180px]">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Search
+                        </label>
+                        <div className="relative">
+                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                                </svg>
+                            </div>
+                            <input
+                                type="text"
+                                placeholder="Search facilities..."
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                className="block w-full pl-10 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none cursor-text"
+                            />
+                        </div>
+                    </div>
+
                     <div className="flex items-center gap-3">
                         <button
                             onClick={handleSearch}
@@ -1664,7 +1675,7 @@ export default function SheltersPage() {
                 isOpen={isTokenModalOpen}
                 onClose={handleCloseTokenModal}
                 title={selectedShelter ? `Token & Customer ID — ${selectedShelter.name}` : 'Manage Token & Customer ID'}
-                description="Update the API token and customer ID for this shelter"
+                description="Update the API token, customer ID, and timezone for this Facility"
                 accent="blue"
                 footer={
                     <div className="flex justify-end gap-3">
@@ -1719,6 +1730,24 @@ export default function SheltersPage() {
                             placeholder="Enter customer ID"
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
                         />
+                    </div>
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Attendance Timezone <span className="text-red-500">*</span>
+                        </label>
+                        <select
+                            required
+                            value={tokenData.attendance_timezone}
+                            onChange={(e) => setTokenData({ ...tokenData, attendance_timezone: e.target.value })}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition cursor-pointer text-sm"
+                        >
+                            <option value="">— Select Timezone —</option>
+                            {TIMEZONES.map((tz) => (
+                                <option key={tz} value={tz}>
+                                    {tz}
+                                </option>
+                            ))}
+                        </select>
                     </div>
                 </form>
             </Modal>
