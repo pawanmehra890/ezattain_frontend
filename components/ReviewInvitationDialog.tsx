@@ -97,7 +97,7 @@ export function ReviewInvitationDialog({ invitation, open, onOpenChange, onDone 
         },
       });
       setBusy(false);
-      if (error || !data?.success) { toast.error(data?.error || error?.message || "Action failed"); return; }
+      if (error || !data?.success) { toast.error(data?.error || (error as any)?.message || "Action failed"); return; }
       toast.success("Invitation rejected successfully");
       onOpenChange(false);
       onDone();
@@ -117,7 +117,7 @@ export function ReviewInvitationDialog({ invitation, open, onOpenChange, onDone 
               <div>
                 <Label className="text-muted-foreground">Status</Label>
                 <div>
-                  <Badge variant="outline" className={
+                  <Badge className={
                     invitation.status === 'approved'
                       ? 'bg-green-150 border-green-500 text-green-700 dark:bg-green-950/30'
                       : invitation.status === 'submitted'
@@ -142,7 +142,7 @@ export function ReviewInvitationDialog({ invitation, open, onOpenChange, onDone 
                 <div>
                   <Label className="text-gray-700 dark:text-gray-300">Assign role</Label>
                   <Select value={roleId} onValueChange={setRoleId}>
-                    <SelectTrigger className="w-full mt-1.5"><SelectValue placeholder="Select role" /></SelectTrigger>
+                    <SelectTrigger><SelectValue placeholder="Select role" /></SelectTrigger>
                     <SelectContent>{roles.map((r) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
