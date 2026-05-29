@@ -74,6 +74,8 @@ export interface GetEmployeesParams {
     limit?: number;
   sortBy?: string;
   sortOrder?: string;
+  mobile?: string;
+  phone?: string;
 }
 
 export interface BulkUploadRequest {
@@ -165,6 +167,12 @@ export async function getEmployees(params?: GetEmployeesParams): Promise<ApiResp
         }
         if (params?.search && params.search.trim() !== '') {
             queryParams.search = params.search.trim();
+        }
+        if (params?.mobile && params.mobile.trim() !== '') {
+            queryParams.mobile = params.mobile.trim();
+        }
+        if (params?.phone && params.phone.trim() !== '') {
+            queryParams.phone = params.phone.trim();
         }
         if (params?.isDeleted !== undefined) {
             queryParams.isDeleted = params.isDeleted ? 'true' : 'false';

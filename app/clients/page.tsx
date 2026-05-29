@@ -38,6 +38,7 @@ import { getDepartments, syncDepartments } from '@/lib/api/departments';
 import { getShelters, getShelterById, getCurrentShelter, type Shelter as ShelterApi } from '@/lib/api/shelters';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 import { filterNumbersFromName } from '@/lib/utils/nameValidation';
+import SearchablePhoneDropdown from '@/components/SearchablePhoneDropdown';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import Pagination from '@/components/Pagination';
 import { getMe } from '@/lib/api/employees';
@@ -412,6 +413,7 @@ export default function ClientsPage() {
   const clearFieldErrors = () => setFieldErrors({});
   const [shelterHasCredentials, setShelterHasCredentials] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [mobileSearchQuery, setMobileSearchQuery] = useState('');
   const [filters, setFilters] = useState<GetEmployeesParams & { shelterId?: string }>({
     pageNum: 1,
     limit: 15,
@@ -602,17 +604,19 @@ export default function ClientsPage() {
     [user?.role, user?.shelterId, selectedShelterId],
   );
 
-  const fetchClients = async (overrides?: { shelterId?: string; search?: string; page?: number; sortBy?: string; sortOrder?: string }) => {
+  const fetchClients = async (overrides?: { shelterId?: string; search?: string; mobile?: string; page?: number; sortBy?: string; sortOrder?: string }) => {
     const effectiveShelterId = resolveShelterIdForFetch(
       overrides && 'shelterId' in overrides ? overrides.shelterId : undefined,
     );
     const effectiveSearch = overrides && 'search' in overrides ? overrides.search : searchQuery;
+    const effectiveMobile = overrides && 'mobile' in overrides ? overrides.mobile : mobileSearchQuery;
     const effectivePage = overrides?.page ?? filters.pageNum ?? 1;
 
-    const filterParams: GetEmployeesParams & { shelterId?: string; sortBy?: string; sortOrder?: string } = {
+    const filterParams: GetEmployeesParams & { shelterId?: string; sortBy?: string; sortOrder?: string; mobile?: string } = {
       pageNum: effectivePage,
       limit: pageSize,
       ...(effectiveSearch && effectiveSearch.trim() !== '' && { search: effectiveSearch.trim() }),
+      ...(effectiveMobile && effectiveMobile.trim() !== '' && { mobile: effectiveMobile.trim() }),
       ...(effectiveShelterId && { shelterId: effectiveShelterId }),
       sortBy: overrides?.sortBy ?? sortBy,
       sortOrder: overrides?.sortOrder ?? sortOrder,
@@ -772,20 +776,21 @@ export default function ClientsPage() {
   const handleSort = (field: string, order: SortOrder) => {
     setSortBy(field);
     setSortOrder(order);
-    fetchClients({ shelterId: selectedShelterId, search: searchQuery, sortBy: field, sortOrder: order });
+    fetchClients({ shelterId: selectedShelterId, search: searchQuery, mobile: mobileSearchQuery, sortBy: field, sortOrder: order });
   };
 
   const handleSearch = () => {
     setFilters((prev) => ({ ...prev, pageNum: 1 }));
-    fetchClients({ shelterId: selectedShelterId, search: searchQuery, sortBy, sortOrder });
+    fetchClients({ shelterId: selectedShelterId, search: searchQuery, mobile: mobileSearchQuery, sortBy, sortOrder });
   };
 
   const handleResetSearch = () => {
     setSearchQuery('');
+    setMobileSearchQuery('');
     setSelectedShelterId('');
     setSelectedCompany(null);
     setFilters({ pageNum: 1, limit: 10, shelterId: undefined });
-    fetchClients({ shelterId: '', search: '', page: 1 });
+    fetchClients({ shelterId: '', search: '', mobile: '', page: 1 });
   };
 
   const handleSyncUsers = async () => {
@@ -1724,7 +1729,7 @@ export default function ClientsPage() {
         <div className="flex flex-wrap items-end gap-4">
           <div>
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Search
+              Search (Client ID, Name, CARES ID)
             </label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -1735,14 +1740,48 @@ export default function ClientsPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-                placeholder="Search by Client ID, Name, Mobile, Room Number, etc..."
-                className="w-full pl-10 pr-10 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
+                placeholder="Search by name, ID, CARES ID..."
+                className="w-full pl-10 pr-10 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-sm sm:w-60"
               />
               {searchQuery && (
                 <button
-                  onClick={handleResetSearch}
+                  onClick={() => {
+                    setSearchQuery('');
+                    fetchClients({ search: '', page: 1 });
+                  }}
                   className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
                   title="Clear search"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Mobile Number
+            </label>
+            <div className="relative">
+              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                <Search className="w-5 h-5 text-gray-400" />
+              </div>
+              <input
+                type="text"
+                value={mobileSearchQuery}
+                onChange={(e) => setMobileSearchQuery(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                placeholder="Search by mobile number"
+                className="w-full pl-10 pr-10 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-sm sm:w-60"
+              />
+              {mobileSearchQuery && (
+                <button
+                  onClick={() => {
+                    setMobileSearchQuery('');
+                    fetchClients({ mobile: '', page: 1 });
+                  }}
+                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                  title="Clear mobile search"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -2342,17 +2381,10 @@ export default function ClientsPage() {
                 Phone <span className="text-red-500">*</span>
               </label>
               <div className="flex gap-2">
-                <select
+                <SearchablePhoneDropdown
                   value={formData.phoneCode}
-                  onChange={(e) => setFormData({ ...formData, phoneCode: e.target.value })}
-                  className="w-40 sm:w-48 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition cursor-pointer"
-                >
-                  {COUNTRY_CODES.map((c) => (
-                    <option key={`${c.flag}-${c.code}-${c.name}`} value={c.code}>
-                      {c.flag} {c.code} ({c.name})
-                    </option>
-                  ))}
-                </select>
+                  onChange={(code) => setFormData({ ...formData, phoneCode: code })}
+                />
                 <input
                   type="text"
                   id="phone"

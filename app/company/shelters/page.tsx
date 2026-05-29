@@ -22,6 +22,8 @@ import { Building2, MapPin, Phone, Mail, Pencil, Trash2, Plus, KeyRound, Lock } 
 import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
 import { updateShelterCredentials } from '@/lib/api/shelters';
 import { useCompanyPlanLimits } from '@/lib/hooks/useCompanyPlanLimits';
+import { COUNTRY_CODES, parsePhoneWithCountryCode } from '@/lib/constants/countryCodes';
+import SearchablePhoneDropdown from '@/components/SearchablePhoneDropdown';
 
 interface ShelterWithOccupancy extends Shelter {
     totalBeds?: number;
@@ -73,6 +75,7 @@ export default function CompanySheltersPage() {
         state: '',
         country: '',
         phone: '',
+        phoneCode: '+1',
         dhsid: '',
         email: '',
         capacity: '',
@@ -156,7 +159,7 @@ export default function CompanySheltersPage() {
             return;
         }
         setEditingShelter(null);
-        setFormData({ name: '', code: '', address: '', city: '', state: '', country: '', phone: '', dhsid: '', email: '', capacity: '', zipCode: '', billingEmail: '', organisationId: '', isActive: true });
+        setFormData({ name: '', code: '', address: '', city: '', state: '', country: '', phone: '', phoneCode: '+1', dhsid: '', email: '', capacity: '', zipCode: '', billingEmail: '', organisationId: '', isActive: true });
         setGeoStates([]);
         setModalLogoPreview(null);
         setLogoCropSrc(null);
@@ -165,6 +168,7 @@ export default function CompanySheltersPage() {
 
     const openEditModal = async (shelter: Shelter) => {
         setEditingShelter(shelter);
+        const parsedPhone = parsePhoneWithCountryCode(shelter.phone || '', (shelter as any).countryCode);
         setFormData({
             name: shelter.name,
             code: shelter.code,
@@ -172,7 +176,8 @@ export default function CompanySheltersPage() {
             city: shelter.city,
             state: shelter.state || '',
             country: shelter.country || '',
-            phone: formatPhoneNumber(shelter.phone),
+            phone: formatPhoneNumber(parsedPhone.number),
+            phoneCode: parsedPhone.code,
             dhsid: shelter.dhsid || '',
             email: shelter.email || '',
             capacity: '',
@@ -282,6 +287,7 @@ export default function CompanySheltersPage() {
                 state: formData.state,
                 ...(formData.country?.trim() && { country: formData.country.trim() }),
                 phone: phoneDigits,
+                countryCode: formData.phoneCode,
                 dhsid: formData.dhsid.trim(),
                 isActive: formData.isActive ?? true,
                 ...(formData.billingEmail?.trim() && { billingEmail: formData.billingEmail.trim() }),
@@ -673,15 +679,24 @@ export default function CompanySheltersPage() {
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 Phone <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="tel" required
-                                value={formData.phone}
-                                onChange={(e) => setFormData({ ...formData, phone: formatPhoneNumber(e.target.value) })}
-                                placeholder="e.g., 333-333-3333" maxLength={12}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
-                            />
+                            <div className="flex gap-2">
+                                <SearchablePhoneDropdown
+                                    value={formData.phoneCode}
+                                    onChange={(code) => setFormData({ ...formData, phoneCode: code })}
+                                />
+                                <input
+                                    type="text" required
+                                    value={formData.phone}
+                                    onChange={(e) => {
+                                        const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                                        setFormData({ ...formData, phone: formatPhoneNumber(digits) });
+                                    }}
+                                    placeholder="Enter phone number"
+                                    className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition text-sm"
+                                />
+                            </div>
                             {formData.phone && removePhoneFormatting(formData.phone).length !== 10 && (
-                                <p className="mt-1 text-xs text-red-500">Must be exactly 10 digits</p>
+                                <p className="mt-1 text-xs text-red-500">Phone number must contain exactly 10 digits</p>
                             )}
                         </div>
                     </div>
@@ -1009,7 +1024,7 @@ function ShelterCard({
                 {shelter.phone && (
                     <div className="flex items-center gap-2">
                         <Phone className="w-4 h-4 flex-shrink-0 text-gray-400" />
-                        <span>{formatPhoneNumber(shelter.phone)}</span>
+                        <span>{shelter.countryCode ? `${shelter.countryCode} ` : ''}{formatPhoneNumber(shelter.phone)}</span>
                     </div>
                 )}
                 {shelter.billingEmail && (

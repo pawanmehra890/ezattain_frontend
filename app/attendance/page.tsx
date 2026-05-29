@@ -73,6 +73,7 @@ export default function AttendancePage() {
     checkIn: undefined,
     bedNumber: '',
     roomNumber: '',
+    phone: '',
   });
 
   // State for rooms dropdown
@@ -529,6 +530,7 @@ export default function AttendancePage() {
       checkIn: undefined,
       bedNumber: '',
       roomNumber: '',
+      phone: '',
     };
     setFilters(defaultFilters);
     setCurrentPage(1);
@@ -1025,9 +1027,165 @@ export default function AttendancePage() {
       {/* Filters Section */}
       <div className="mb-6">
         <div className="flex flex-wrap items-end gap-3">
+          {/* Client ID */}
+          <div className="min-w-[120px] flex-1">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Client ID
+            </label>
+            <input
+              type="text"
+              placeholder="Client ID"
+              value={filters.enrollId || ''}
+              onChange={(e) => {
+                const val = e.target.value.replace(/\D/g, '');
+                handleFilterChange('enrollId', val ? parseInt(val) : undefined);
+              }}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+            />
+          </div>
+
+          {/* CARES ID */}
+          <div className="min-w-[120px] flex-1">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              CARES ID
+            </label>
+            <input
+              type="text"
+              placeholder="CARES ID"
+              value={filters.staffNumber || ''}
+              onChange={(e) => handleFilterChange('staffNumber', e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+            />
+          </div>
+
+          {/* Client Name */}
+          <div className="min-w-[140px] flex-1">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Client Name
+            </label>
+            <input
+              type="text"
+              placeholder="Client Name"
+              value={filters.staffName || ''}
+              onChange={(e) => handleFilterChange('staffName', e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+            />
+          </div>
+
+          {/* Mobile Number */}
+          <div className="min-w-[130px] flex-1">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Mobile Number
+            </label>
+            <input
+              type="text"
+              placeholder="Mobile Number"
+              value={filters.phone || ''}
+              onChange={(e) => handleFilterChange('phone', e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+            />
+          </div>
+
+          {/* Start Date */}
+          <div className="min-w-[130px] flex-1">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Start Date
+            </label>
+            <DatePicker
+              selected={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : null}
+              onChange={(date: Date | null) => {
+                if (date) {
+                  const formattedDate = moment(date).format('MM-DD-YYYY');
+                  handleFilterChange('startdate', formattedDate);
+                } else {
+                  handleFilterChange('startdate', '');
+                }
+              }}
+              dateFormat="MM-dd-yyyy"
+              placeholderText="MM-DD-YYYY"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+              wrapperClassName="w-full"
+            />
+          </div>
+
+          {/* End Date */}
+          <div className="min-w-[130px] flex-1">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              End Date
+            </label>
+            <DatePicker
+              selected={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : null}
+              onChange={(date: Date | null) => {
+                if (date) {
+                  const formattedDate = moment(date).format('MM-DD-YYYY');
+                  handleFilterChange('enddate', formattedDate);
+                } else {
+                  handleFilterChange('enddate', '');
+                }
+              }}
+              dateFormat="MM-dd-yyyy"
+              placeholderText="MM-DD-YYYY"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+              wrapperClassName="w-full"
+            />
+          </div>
+
+          {/* Room Number */}
+          <div className="min-w-[120px] flex-1">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Room Number
+            </label>
+            <select
+              value={filters.roomNumber || ''}
+              onChange={(e) => handleFilterChange('roomNumber', e.target.value)}
+              disabled={isLoadingRooms || !selectedShelterId}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed text-sm cursor-pointer"
+            >
+              <option value="">All Rooms</option>
+              {rooms.map((roomNumber) => (
+                <option key={roomNumber} value={roomNumber}>
+                  {roomNumber}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Bed Number */}
+          <div className="min-w-[100px] flex-1">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Bed Number
+            </label>
+            <input
+              type="text"
+              placeholder="Bed No."
+              value={filters.bedNumber || ''}
+              onChange={(e) => handleFilterChange('bedNumber', e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+            />
+          </div>
+
+          {/* Device Type */}
+          <div className="min-w-[120px] flex-1">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Device Type
+            </label>
+            <select
+              value={filters.checkIn === true ? 'true' : filters.checkIn === false ? 'false' : ''}
+              onChange={(e) => handleFilterChange('checkIn', e.target.value === '' ? undefined : e.target.value === 'true')}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm cursor-pointer"
+            >
+              <option value="">All Types</option>
+              <option value="true">Arrival</option>
+              <option value="false">Departure</option>
+            </select>
+          </div>
+
           {/* Company filter — admin only */}
           {user?.role === 'admin' && (
             <div className="min-w-[140px] flex-1">
+              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Company
+              </label>
               <CompanyDropdown
                 value={selectedCompany?.id}
                 onChange={setSelectedCompany}
@@ -1051,7 +1209,7 @@ export default function AttendancePage() {
                     setHasSearched(true);
                   }
                 }}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm cursor-pointer"
               >
                 <option value="">All Facilities</option>
                 {shelters.filter((s) => !selectedCompany || s.organisationId === selectedCompany.id).map((shelter) => (
@@ -1063,85 +1221,6 @@ export default function AttendancePage() {
             </div>
           )}
 
-          {/* Start Date */}
-          <div className="min-w-[130px] flex-1">
-            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Start Date
-            </label>
-            <DatePicker
-              selected={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : null}
-              onChange={(date: Date | null) => {
-                if (date) {
-                  const formattedDate = moment(date).format('MM-DD-YYYY');
-                  handleFilterChange('startdate', formattedDate);
-                } else {
-                  handleFilterChange('startdate', '');
-                }
-              }}
-              dateFormat="MM-dd-yyyy"
-              placeholderText="MM-DD-YYYY"
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              wrapperClassName="w-full"
-            />
-          </div>
-
-          {/* End Date */}
-          <div className="min-w-[130px] flex-1">
-            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-              End Date
-            </label>
-            <DatePicker
-              selected={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : null}
-              onChange={(date: Date | null) => {
-                if (date) {
-                  const formattedDate = moment(date).format('MM-DD-YYYY');
-                  handleFilterChange('enddate', formattedDate);
-                } else {
-                  handleFilterChange('enddate', '');
-                }
-              }}
-              dateFormat="MM-dd-yyyy"
-              placeholderText="MM-DD-YYYY"
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              wrapperClassName="w-full"
-            />
-          </div>
-
-          {/* Room Number */}
-          <div className="min-w-[120px] flex-1">
-            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Room Number
-            </label>
-            <select
-              value={filters.roomNumber || ''}
-              onChange={(e) => handleFilterChange('roomNumber', e.target.value)}
-              disabled={isLoadingRooms || !selectedShelterId}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <option value="">All Rooms</option>
-              {rooms.map((roomNumber) => (
-                <option key={roomNumber} value={roomNumber}>
-                  {roomNumber}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Device Type */}
-          <div className="min-w-[120px] flex-1">
-            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Device Type
-            </label>
-            <select
-              value={filters.checkIn === true ? 'true' : filters.checkIn === false ? 'false' : ''}
-              onChange={(e) => handleFilterChange('checkIn', e.target.value === '' ? undefined : e.target.value === 'true')}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-            >
-              <option value="">All Types</option>
-              <option value="true">Arrival</option>
-              <option value="false">Departure</option>
-            </select>
-          </div>
 
           {/* Actions */}
           <div className="flex items-center gap-3">
