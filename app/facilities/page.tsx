@@ -1399,7 +1399,7 @@ export default function SheltersPage() {
                             </label>
                             <div className="flex gap-2">
                                 <SearchablePhoneDropdown
-                                    value={formData.phoneCode}
+                                    value={formData.phoneCode || '+1'}
                                     onChange={(code) => setFormData({ ...formData, phoneCode: code })}
                                 />
                                 <input
