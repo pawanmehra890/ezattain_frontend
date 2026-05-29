@@ -75,6 +75,7 @@ export interface GetAttendanceRecordsParams {
     event?: string;
     sortBy?: string;
     sortOrder?: 'ASC' | 'DESC';
+    phone?: string; // Mobile Number filter
 }
 
 export interface ApiResponse<T> {
@@ -353,6 +354,10 @@ export async function getAttendanceRecords(
         if (params.event) {
             queryString += `&event=${encodeURIComponent(params.event)}`;
         }
+        if (params.phone) {
+            queryString += `&phone=${encodeURIComponent(params.phone)}`;
+            queryString += `&mobile=${encodeURIComponent(params.phone)}`;
+        }
         if (params.sortBy) queryString += `&sortBy=${encodeURIComponent(params.sortBy)}`;
         if (params.sortOrder) queryString += `&sortOrder=${encodeURIComponent(params.sortOrder)}`;
 
@@ -594,6 +599,10 @@ export async function getManualAttendanceRecords(
         }
         if (params.shelterId) {
             queryParams.append('shelterId', params.shelterId);
+        }
+        if (params.phone) {
+            queryParams.append('phone', params.phone);
+            queryParams.append('mobile', params.phone);
         }
         if (params.sortBy) {
             queryParams.append('sortBy', params.sortBy);

@@ -22,6 +22,9 @@ import { getPermissions } from '@/lib/permissions';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import Pagination from '@/components/Pagination';
 import { Pencil, Lock, KeyRound, Upload, RefreshCw } from 'lucide-react';
+import { COUNTRY_CODES, parsePhoneWithCountryCode } from '@/lib/constants/countryCodes';
+import SearchablePhoneDropdown from '@/components/SearchablePhoneDropdown';
+import SearchableTimezoneDropdown from '@/components/SearchableTimezoneDropdown';
 import { triggerSync } from '@/lib/api/sync';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -44,7 +47,7 @@ export default function SheltersPage() {
     const [isUpdatingCredentials, setIsUpdatingCredentials] = useState(false);
     const [isUpdatingToken, setIsUpdatingToken] = useState(false);
     const [syncingDeptForShelter, setSyncingDeptForShelter] = useState<string | null>(null);
-    const [formData, setFormData] = useState<CreateShelterRequest>({
+    const [formData, setFormData] = useState<CreateShelterRequest & { phoneCode?: string }>({
         name: '',
         code: '',
         address: '',
@@ -52,6 +55,7 @@ export default function SheltersPage() {
         state: '',
         country: '',
         phone: '',
+        phoneCode: '+1',
         email: '',
         dhsid: '',
         zipCode: '',
@@ -193,6 +197,7 @@ export default function SheltersPage() {
             state: '',
             country: '',
             phone: '',
+            phoneCode: '+1',
             dhsid: '',
             zipCode: '',
             billingEmail: '',
@@ -216,6 +221,7 @@ export default function SheltersPage() {
             state: '',
             country: '',
             phone: '',
+            phoneCode: '+1',
             dhsid: '',
             zipCode: '',
             billingEmail: '',
@@ -230,6 +236,7 @@ export default function SheltersPage() {
 
     const handleOpenEditModal = async (shelter: Shelter) => {
         setEditingShelterId(shelter._id);
+        const parsedPhone = parsePhoneWithCountryCode(shelter.phone || '', (shelter as any).countryCode);
         setFormData({
             name: shelter.name,
             code: shelter.code,
@@ -237,7 +244,8 @@ export default function SheltersPage() {
             city: shelter.city,
             state: shelter.state || '',
             country: shelter.country || '',
-            phone: formatPhoneNumber(shelter.phone),
+            phone: formatPhoneNumber(parsedPhone.number),
+            phoneCode: parsedPhone.code,
             dhsid: shelter.dhsid || '',
             zipCode: shelter.zipCode || '',
             billingEmail: shelter.billingEmail || '',
@@ -487,6 +495,7 @@ export default function SheltersPage() {
                 state: formData.state,
                 ...(formData.country && formData.country.trim() && { country: formData.country.trim() }),
                 phone: phoneDigits, // Send without dashes (10 digits only)
+                countryCode: formData.phoneCode,
                 dhsid: formData.dhsid.trim(), // Required field
                 ...(formData.zipCode && formData.zipCode.trim() && { zipCode: formData.zipCode.trim() }),
                 ...(formData.billingEmail && formData.billingEmail.trim() && { billingEmail: formData.billingEmail.trim() }),
@@ -1071,7 +1080,7 @@ export default function SheltersPage() {
                                         </td>
 
                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                            {shelter.phone}
+                                            {shelter.countryCode ? `${shelter.countryCode} ` : ''}{formatPhoneNumber(shelter.phone)}
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {shelter.city}
@@ -1388,26 +1397,24 @@ export default function SheltersPage() {
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 Phone <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="tel"
-                                required
-                                value={formData.phone}
-                                onChange={(e) => {
-                                    const formatted = formatPhoneNumber(e.target.value);
-                                    setFormData({ ...formData, phone: formatted });
-                                }}
-                                onBlur={(e) => {
-                                    const digits = removePhoneFormatting(e.target.value);
-                                    if (digits.length === 10) {
+                            <div className="flex gap-2">
+                                <SearchablePhoneDropdown
+                                    value={formData.phoneCode}
+                                    onChange={(code) => setFormData({ ...formData, phoneCode: code })}
+                                />
+                                <input
+                                    type="text" required
+                                    value={formData.phone}
+                                    onChange={(e) => {
+                                        const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
                                         setFormData({ ...formData, phone: formatPhoneNumber(digits) });
-                                    }
-                                }}
-                                placeholder="e.g., 333-333-3333"
-                                maxLength={12}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
-                            />
+                                    }}
+                                    placeholder="Enter phone number"
+                                    className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition text-sm"
+                                />
+                            </div>
                             {formData.phone && removePhoneFormatting(formData.phone).length !== 10 && (
-                                <p className="mt-1 text-xs text-red-500">Must be exactly 10 digits</p>
+                                <p className="mt-1 text-xs text-red-500">Phone number must contain exactly 10 digits</p>
                             )}
                         </div>
                     </div>
@@ -1735,19 +1742,10 @@ export default function SheltersPage() {
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                             Attendance Timezone <span className="text-red-500">*</span>
                         </label>
-                        <select
-                            required
+                        <SearchableTimezoneDropdown
                             value={tokenData.attendance_timezone}
-                            onChange={(e) => setTokenData({ ...tokenData, attendance_timezone: e.target.value })}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition cursor-pointer text-sm"
-                        >
-                            <option value="">— Select Timezone —</option>
-                            {TIMEZONES.map((tz) => (
-                                <option key={tz} value={tz}>
-                                    {tz}
-                                </option>
-                            ))}
-                        </select>
+                            onChange={(tz) => setTokenData({ ...tokenData, attendance_timezone: tz })}
+                        />
                     </div>
                 </form>
             </Modal>

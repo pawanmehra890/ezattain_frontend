@@ -272,6 +272,63 @@ function EmployeeVerifyComponent() {
     };
   }, [showOtpScreen]);
 
+  // Masterclass Autocomplete/Autofill Disabler Hook
+  useEffect(() => {
+    const handleGlobalFocus = (e: FocusEvent) => {
+      const target = e.target as HTMLInputElement | HTMLTextAreaElement;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') &&
+        !target.disabled
+      ) {
+        target.setAttribute('autocomplete', 'new-password');
+        if (target.readOnly) {
+          target.readOnly = false;
+        }
+      }
+    };
+
+    const handleGlobalBlur = (e: FocusEvent) => {
+      const target = e.target as HTMLInputElement | HTMLTextAreaElement;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') &&
+        !target.disabled
+      ) {
+        target.readOnly = true;
+      }
+    };
+
+    const initializeInputs = () => {
+      const inputs = document.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]), textarea');
+      inputs.forEach((elem) => {
+        const input = elem as HTMLInputElement | HTMLTextAreaElement;
+        if (!input.disabled) {
+          input.setAttribute('autocomplete', 'new-password');
+          input.readOnly = true;
+        }
+      });
+    };
+
+    // Initialize immediately
+    initializeInputs();
+
+    // Monitor for dynamically rendered elements (like country dropdown search inputs)
+    const observer = new MutationObserver(() => {
+      initializeInputs();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    document.addEventListener('focusin', handleGlobalFocus);
+    document.addEventListener('focusout', handleGlobalBlur);
+
+    return () => {
+      document.removeEventListener('focusin', handleGlobalFocus);
+      document.removeEventListener('focusout', handleGlobalBlur);
+      observer.disconnect();
+    };
+  }, []);
+
   const handleOtpChange = (index: number, value: string) => {
     if (value.length > 1) return;
     if (!/^\d*$/.test(value)) return;
@@ -601,7 +658,7 @@ function EmployeeVerifyComponent() {
   return (
     <div className="min-h-screen bg-gradient-to-tr from-gray-50 to-gray-100 dark:from-gray-950 dark:to-gray-900 py-12 px-4 sm:px-6 lg:px-8">
       <Toaster position="top-center" />
-      <div className="max-w-4xl mx-auto">
+      <div className="max-w-2xl mx-auto">
         <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-3xl shadow-xl overflow-hidden transition-all duration-300">
 
           {/* Header */}
@@ -619,7 +676,7 @@ function EmployeeVerifyComponent() {
           </div>
 
           {showOtpScreen ? (
-            <form onSubmit={handleVerifyOtp} className="p-8 sm:p-12 space-y-8 max-w-lg mx-auto text-center font-sans">
+            <form onSubmit={handleVerifyOtp} autoComplete="off" className="p-8 sm:p-12 space-y-8 max-w-lg mx-auto text-center font-sans">
               <div className="space-y-4">
                 <div className="w-16 h-16 bg-pink-50 dark:bg-pink-950/30 rounded-full flex items-center justify-center mx-auto mb-2 text-[#ff2d78]">
                   <svg className="w-8 h-8" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
@@ -655,6 +712,7 @@ function EmployeeVerifyComponent() {
                         onKeyDown={(e) => handleOtpKeyDown(index, e)}
                         onPaste={(e) => handleOtpPaste(e, index)}
                         disabled={otpExpiresIn === 0 || isVerifyingOtp}
+                        autoComplete="off"
                         className="w-12 h-14 text-xl font-bold border border-gray-300 dark:border-gray-700 rounded-xl text-center text-gray-900 dark:text-white bg-white dark:bg-gray-800 focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                       />
                     ))}
@@ -710,7 +768,7 @@ function EmployeeVerifyComponent() {
               </div>
             </form>
           ) : (
-            <form onSubmit={handleSubmit} className="p-8 sm:p-10 space-y-8">
+            <form onSubmit={handleSubmit} autoComplete="off" className="p-8 sm:p-10 space-y-8">
 
               {/* Step 1: Personal Details */}
               <div className="space-y-4">
@@ -725,6 +783,7 @@ function EmployeeVerifyComponent() {
                       disabled={isFirstNameDisabled}
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
+                      autoComplete="off"
                       className={`w-full px-4 py-2.5 border rounded-xl outline-none transition ${
                         isFirstNameDisabled
                           ? 'border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 text-gray-500 cursor-not-allowed'
@@ -740,6 +799,7 @@ function EmployeeVerifyComponent() {
                       disabled={isLastNameDisabled}
                       value={lastName}
                       onChange={(e) => setLastName(e.target.value)}
+                      autoComplete="off"
                       className={`w-full px-4 py-2.5 border rounded-xl outline-none transition ${
                         isLastNameDisabled
                           ? 'border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 text-gray-500 cursor-not-allowed'
@@ -757,6 +817,7 @@ function EmployeeVerifyComponent() {
                       disabled={isEmailDisabled}
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
+                      autoComplete="off"
                       className={`w-full px-4 py-2.5 border rounded-xl outline-none transition ${
                         isEmailDisabled
                           ? 'border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 text-gray-500 cursor-not-allowed'
@@ -784,6 +845,7 @@ function EmployeeVerifyComponent() {
                         type="text"
                         required
                         placeholder="Enter mobile number"
+                        autoComplete="off"
                         className="flex-1 px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none"
                         value={mobile}
                         onChange={(e) => {
@@ -813,6 +875,7 @@ function EmployeeVerifyComponent() {
                     placeholder="Enter your address details..."
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
+                    autoComplete="off"
                     className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition resize-none"
                   />
                 </div>
@@ -883,6 +946,7 @@ function EmployeeVerifyComponent() {
                       required
                       value={zipcode}
                       onChange={(e) => setZipcode(e.target.value)}
+                      autoComplete="off"
                       className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition text-sm"
                     />
                   </div>
@@ -901,6 +965,7 @@ function EmployeeVerifyComponent() {
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
+                      autoComplete="new-password"
                       className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none"
                     />
                   </div>
@@ -911,6 +976,7 @@ function EmployeeVerifyComponent() {
                       required
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
+                      autoComplete="new-password"
                       className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none"
                     />
                   </div>

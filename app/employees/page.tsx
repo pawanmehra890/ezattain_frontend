@@ -28,6 +28,7 @@ import { filterNumbersFromName } from '@/lib/utils/nameValidation';
 import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import Modal from '@/components/Modal';
+import SearchablePhoneDropdown from '@/components/SearchablePhoneDropdown';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
 import { getShelterProfile } from '@/lib/api/profile';
@@ -284,6 +285,7 @@ export default function EmployeesPage() {
   const [shelterHasCredentials, setShelterHasCredentials] = useState<boolean>(true);
   const [selectedDepartmentId, setSelectedDepartmentId] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [mobileSearchQuery, setMobileSearchQuery] = useState<string>('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
@@ -370,7 +372,7 @@ export default function EmployeesPage() {
   });
 
   // fetchEmployees must be defined before the useEffects that call it
-  const fetchEmployees = async (filters?: { shelterId?: string; departmentId?: string | number; search?: string; isDeleted?: boolean; page?: number; sortBy?: string; sortOrder?: string }) => {
+  const fetchEmployees = async (filters?: { shelterId?: string; departmentId?: string | number; search?: string; mobile?: string; phone?: string; isDeleted?: boolean; page?: number; sortBy?: string; sortOrder?: string }) => {
     setIsLoading(true);
     try {
       const page = filters?.page ?? 1;
@@ -378,6 +380,8 @@ export default function EmployeesPage() {
         shelterId: filters?.shelterId,
         departmentId: filters?.departmentId,
         search: filters?.search,
+        mobile: filters?.mobile,
+        phone: filters?.phone,
         isDeleted: filters?.isDeleted,
         page,
         limit: pageSize,
@@ -1005,6 +1009,8 @@ export default function EmployeesPage() {
       shelterId: selectedShelterId || undefined,
       departmentId: selectedDepartmentId ? Number(selectedDepartmentId) : undefined,
       search: searchQuery || undefined,
+      mobile: mobileSearchQuery || undefined,
+      phone: mobileSearchQuery || undefined,
       isDeleted: activeTab === 'deleted',
       page: 1,
       sortBy,
@@ -1298,19 +1304,7 @@ export default function EmployeesPage() {
       {/* Filters Section */}
       <div className="mb-6">
         <div className="flex flex-wrap items-end gap-4">
-          <div className="flex-1 min-w-[200px]">
-            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Search (Phone/Email/Name)
-            </label>
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-              placeholder="Search by name, phone or email"
-              className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-            />
-          </div>
+
 
           {/* Facilities filter - admin only */}
           {user?.role === 'admin' && (
@@ -1377,13 +1371,39 @@ export default function EmployeesPage() {
               ))}
             </select>
           </div>
+          <div className="flex-1 min-w-[200px]">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Search (Email/Name)
+            </label>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+              placeholder="Search by name or email"
+              className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+            />
+          </div>
+          <div className="flex-1 min-w-[200px]">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Mobile Number
+            </label>
+            <input
+              type="text"
+              value={mobileSearchQuery}
+              onChange={(e) => setMobileSearchQuery(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+              placeholder="Search by mobile number"
+              className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+            />
+          </div>
 
           {/* Filter Actions */}
           <div className="flex items-center gap-3">
 
             <button
               onClick={handleSearch}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors text-sm"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -1393,6 +1413,7 @@ export default function EmployeesPage() {
             <button
               onClick={() => {
                 setSearchQuery('');
+                setMobileSearchQuery('');
                 if (!isCompany) setSelectedShelterId('');
                 setSelectedCompany(null);
                 setSelectedDepartmentId('');
@@ -1403,7 +1424,7 @@ export default function EmployeesPage() {
                   page: 1,
                 });
               }}
-              className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors text-sm"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -1708,7 +1729,7 @@ export default function EmployeesPage() {
             currentPage={currentPage}
             total={totalCount}
             pageSize={pageSize}
-            onPageChange={(page) => fetchEmployees({ shelterId: selectedShelterId || undefined, departmentId: selectedDepartmentId ? Number(selectedDepartmentId) : undefined, search: searchQuery || undefined, isDeleted: activeTab === 'deleted', page })}
+            onPageChange={(page) => fetchEmployees({ shelterId: selectedShelterId || undefined, departmentId: selectedDepartmentId ? Number(selectedDepartmentId) : undefined, search: searchQuery || undefined, mobile: mobileSearchQuery || undefined, phone: mobileSearchQuery || undefined, isDeleted: activeTab === 'deleted', page })}
           />
         )}
       </div>
@@ -1849,17 +1870,10 @@ export default function EmployeesPage() {
                 Phone <span className="text-red-500">*</span>
               </label>
               <div className="flex gap-2">
-                <select
+                <SearchablePhoneDropdown
                   value={addPhoneCode}
-                  onChange={(e) => setAddPhoneCode(e.target.value)}
-                  className="w-40 sm:w-48 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition cursor-pointer"
-                >
-                  {COUNTRY_CODES.map((c) => (
-                    <option key={`add-${c.flag}-${c.code}-${c.name}`} value={c.code}>
-                      {c.flag} {c.code} ({c.name})
-                    </option>
-                  ))}
-                </select>
+                  onChange={(code) => setAddPhoneCode(code)}
+                />
                 <input
                   type="text"
                   required
@@ -2184,17 +2198,10 @@ export default function EmployeesPage() {
               Phone <span className="text-red-500">*</span>
             </label>
             <div className="flex gap-2">
-              <select
+              <SearchablePhoneDropdown
                 value={editPhoneCode}
-                onChange={(e) => setEditPhoneCode(e.target.value)}
-                className="w-40 sm:w-48 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition cursor-pointer"
-              >
-                {COUNTRY_CODES.map((c) => (
-                  <option key={`edit-${c.flag}-${c.code}-${c.name}`} value={c.code}>
-                    {c.flag} {c.code} ({c.name})
-                  </option>
-                ))}
-              </select>
+                onChange={(code) => setEditPhoneCode(code)}
+              />
               <input
                 type="text"
                 required

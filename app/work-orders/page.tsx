@@ -1139,35 +1139,34 @@ export default function WorkOrdersPage() {
                         </div>
                     )}
 
-                    <div className="flex-1 min-w-[130px]">
-                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Facility</label>
-                        <select
-                            value={selectedShelterId}
-                            onChange={(e) => { setSelectedShelterId(e.target.value); setCurrentPage(1); }}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        >
-                            <option value="">All Facilities</option>
-                            {shelters
-                                .filter((s) => !selectedCompany || s.organisationId === selectedCompany.id)
-                                .map((shelter) => (
-                                    <option key={shelter._id} value={shelter._id}>
-                                        {shelter.name}
-                                    </option>
-                                ))}
-                        </select>
-                    </div>
+                    {
+                        user?.role == 'admin' && (
+                            <>
+
+                                <div className="flex-1 min-w-[130px]">
+                                    <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Facility</label>
+                                    <select
+                                        value={selectedShelterId}
+                                        onChange={(e) => { setSelectedShelterId(e.target.value); setCurrentPage(1); }}
+                                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                                    >
+                                        <option value="">All Facilities</option>
+                                        {shelters
+                                            .filter((s) => !selectedCompany || s.organisationId === selectedCompany.id)
+                                            .map((shelter) => (
+                                                <option key={shelter._id} value={shelter._id}>
+                                                    {shelter.name}
+                                                </option>
+                                            ))}
+                                    </select>
+                                </div>
+                            </>
+                        )
+                    }
 
                     {/* Actions */}
                     <div className="flex items-center gap-2">
-                        <button
-                            onClick={handleReset}
-                            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
-                        >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                            </svg>
-                            Reset
-                        </button>
+
                         <button
                             onClick={handleSearch}
                             className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white text-sm font-medium rounded-md transition-colors"
@@ -1176,6 +1175,15 @@ export default function WorkOrdersPage() {
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                             </svg>
                             Search
+                        </button>
+                        <button
+                            onClick={handleReset}
+                            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                        >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                            </svg>
+                            Reset
                         </button>
                     </div>
                 </div>

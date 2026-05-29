@@ -37,8 +37,6 @@ export default function ClockListPage() {
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(15);
     const isInitialMount = useRef(true);
-    // NOTE: Do NOT send start/end date by default.
-    // They will only be added to the API when the user selects them.
     const [filters, setFilters] = useState<GetAttendanceRecordsParams>({
         startdate: undefined,
         enddate: undefined,
@@ -55,6 +53,7 @@ export default function ClockListPage() {
         checkIn: undefined,
         bedNumber: '',
         roomNumber: '',
+        phone: '',
     });
 
     // State for rooms dropdown
@@ -491,6 +490,7 @@ export default function ClockListPage() {
             checkIn: undefined,
             bedNumber: '',
             roomNumber: '',
+            phone: '',
         };
         setFilters(defaultFilters);
         setCurrentPage(1);
@@ -1228,9 +1228,172 @@ export default function ClockListPage() {
             {/* Filters Section */}
             <div className="mb-6">
                 <div className="flex flex-wrap items-end gap-3">
+                    {/* Client ID */}
+                    <div className="min-w-[120px] flex-1">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Client ID
+                        </label>
+                        <input
+                            type="text"
+                            placeholder="Client ID"
+                            value={filters.enrollId || ''}
+                            onChange={(e) => {
+                                const val = e.target.value.replace(/\D/g, '');
+                                const newFilters = { ...filters, enrollId: val ? parseInt(val) : undefined };
+                                setFilters(newFilters);
+                            }}
+                            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+                        />
+                    </div>
+
+                    {/* CARES ID */}
+                    <div className="min-w-[120px] flex-1">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            CARES ID
+                        </label>
+                        <input
+                            type="text"
+                            placeholder="CARES ID"
+                            value={filters.staffNumber || ''}
+                            onChange={(e) => setFilters(prev => ({ ...prev, staffNumber: e.target.value }))}
+                            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+                        />
+                    </div>
+
+                    {/* Client Name */}
+                    <div className="min-w-[140px] flex-1">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Client Name
+                        </label>
+                        <input
+                            type="text"
+                            placeholder="Client Name"
+                            value={filters.staffName || ''}
+                            onChange={(e) => setFilters(prev => ({ ...prev, staffName: e.target.value }))}
+                            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+                        />
+                    </div>
+
+                    {/* Mobile Number */}
+                    <div className="min-w-[130px] flex-1">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Mobile Number
+                        </label>
+                        <input
+                            type="text"
+                            placeholder="Mobile Number"
+                            value={filters.phone || ''}
+                            onChange={(e) => setFilters(prev => ({ ...prev, phone: e.target.value }))}
+                            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+                        />
+                    </div>
+
+                    {/* Start Date */}
+                    <div className="min-w-[130px] flex-1">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Start Date
+                        </label>
+                        <DatePicker
+                            selected={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : null}
+                            onChange={(date: Date | null) => {
+                                const formattedDate = date ? moment(date).format('MM-DD-YYYY') : undefined;
+                                setFilters(prev => ({ ...prev, startdate: formattedDate }));
+                                setCurrentPage(1);
+                            }}
+                            dateFormat="MM-dd-yyyy"
+                            placeholderText="MM-DD-YYYY"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+                            wrapperClassName="w-full"
+                        />
+                    </div>
+
+                    {/* End Date */}
+                    <div className="min-w-[130px] flex-1">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            End Date
+                        </label>
+                        <DatePicker
+                            selected={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : null}
+                            onChange={(date: Date | null) => {
+                                const formattedDate = date ? moment(date).format('MM-DD-YYYY') : undefined;
+                                setFilters(prev => ({ ...prev, enddate: formattedDate }));
+                                setCurrentPage(1);
+                            }}
+                            dateFormat="MM-dd-yyyy"
+                            placeholderText="MM-DD-YYYY"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+                            wrapperClassName="w-full"
+                        />
+                    </div>
+
+                    {/* Room Number */}
+                    <div className="min-w-[120px] flex-1">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Room Number
+                        </label>
+                        <select
+                            value={filters.roomNumber || ''}
+                            onChange={(e) => {
+                                const newFilters = { ...filters, roomNumber: e.target.value || undefined };
+                                setFilters(newFilters);
+                                setCurrentPage(1);
+                                fetchRecordsWithParams(newFilters, 1, selectedShelterId);
+                            }}
+                            disabled={isLoadingRooms || !selectedShelterId}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed text-sm cursor-pointer"
+                        >
+                            <option value="">All Rooms</option>
+                            {[...new Set(rooms)].map((roomNumber) => (
+                                <option key={roomNumber} value={roomNumber}>
+                                    {roomNumber}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
+                    {/* Bed Number */}
+                    <div className="min-w-[100px] flex-1">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Bed Number
+                        </label>
+                        <input
+                            type="text"
+                            placeholder="Bed No."
+                            value={filters.bedNumber || ''}
+                            onChange={(e) => setFilters(prev => ({ ...prev, bedNumber: e.target.value }))}
+                            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+                        />
+                    </div>
+
+                    {/* Device Type */}
+                    <div className="min-w-[120px] flex-1">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Device Type
+                        </label>
+                        <select
+                            value={filters.machineType || ''}
+                            onChange={(e) => {
+                                const newFilters = { ...filters, machineType: e.target.value || '' };
+                                setFilters(newFilters);
+                                setCurrentPage(1);
+                                fetchRecordsWithParams(newFilters, 1, selectedShelterId);
+                            }}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm cursor-pointer"
+                        >
+                            <option value="">All Types</option>
+                            <option value="arrival">Arrival</option>
+                            <option value="departure">Departure</option>
+                        </select>
+                    </div>
+
                     {/* Company filter — admin only */}
                     {user?.role === 'admin' && (
-                        <div className="flex-1 min-w-[140px]">
+                        <div className="min-w-[140px] flex-1">
                             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 Company
                             </label>
@@ -1248,8 +1411,8 @@ export default function ClockListPage() {
                     )}
 
                     {/* Facility filter — admin only */}
-                    {(user?.role === 'admin' || user?.role === 'company') && (
-                        <div className="flex-1 min-w-[140px]">
+                    {(user?.role === 'admin') && (
+                        <div className="min-w-[140px] flex-1">
                             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 Facility
                             </label>
@@ -1260,7 +1423,7 @@ export default function ClockListPage() {
                                     setRooms([]);
                                     setCurrentPage(1);
                                 }}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm cursor-pointer"
                             >
                                 <option value="">All Facilities</option>
                                 {shelters
@@ -1273,90 +1436,6 @@ export default function ClockListPage() {
                             </select>
                         </div>
                     )}
-
-                    {/* Start Date */}
-                    <div className="flex-1 min-w-[130px]">
-                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Start Date
-                        </label>
-                        <DatePicker
-                            selected={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : null}
-                            onChange={(date: Date | null) => {
-                                const formattedDate = date ? moment(date).format('MM-DD-YYYY') : undefined;
-                                setFilters(prev => ({ ...prev, startdate: formattedDate }));
-                                setCurrentPage(1);
-                            }}
-                            dateFormat="MM-dd-yyyy"
-                            placeholderText="MM-DD-YYYY"
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                            wrapperClassName="w-full"
-                        />
-                    </div>
-
-                    {/* End Date */}
-                    <div className="flex-1 min-w-[130px]">
-                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            End Date
-                        </label>
-                        <DatePicker
-                            selected={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : null}
-                            onChange={(date: Date | null) => {
-                                const formattedDate = date ? moment(date).format('MM-DD-YYYY') : undefined;
-                                setFilters(prev => ({ ...prev, enddate: formattedDate }));
-                                setCurrentPage(1);
-                            }}
-                            dateFormat="MM-dd-yyyy"
-                            placeholderText="MM-DD-YYYY"
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                            wrapperClassName="w-full"
-                        />
-                    </div>
-
-                    {/* Room Number */}
-                    <div className="flex-1 min-w-[120px]">
-                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Room Number
-                        </label>
-                        <select
-                            value={filters.roomNumber || ''}
-                            onChange={(e) => {
-                                const newFilters = { ...filters, roomNumber: e.target.value || undefined };
-                                setFilters(newFilters);
-                                setCurrentPage(1);
-                                fetchRecordsWithParams(newFilters, 1, selectedShelterId);
-                            }}
-                            disabled={isLoadingRooms || !selectedShelterId}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            <option value="">All Rooms</option>
-                            {[...new Set(rooms)].map((roomNumber) => (
-                                <option key={roomNumber} value={roomNumber}>
-                                    {roomNumber}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-
-                    {/* Device Type */}
-                    <div className="flex-1 min-w-[120px]">
-                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Device Type
-                        </label>
-                        <select
-                            value={filters.machineType || ''}
-                            onChange={(e) => {
-                                const newFilters = { ...filters, machineType: e.target.value || '' };
-                                setFilters(newFilters);
-                                setCurrentPage(1);
-                                fetchRecordsWithParams(newFilters, 1, selectedShelterId);
-                            }}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        >
-                            <option value="">All Types</option>
-                            <option value="arrival">Arrival</option>
-                            <option value="departure">Departure</option>
-                        </select>
-                    </div>
 
                     {/* Actions */}
                     <div className="flex items-center gap-3">
