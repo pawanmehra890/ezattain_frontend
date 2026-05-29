@@ -475,7 +475,6 @@ export default function EmployeesPage() {
         firstName: inviteForm.firstName.trim(),
         lastName: inviteForm.lastName.trim(),
         invitedEmail: inviteForm.email.trim(),
-        shelterId: user.shelterId || '',
       });
 
       if (res.error) {
@@ -738,12 +737,19 @@ export default function EmployeesPage() {
         return;
       }
 
+      const resolvedShelterId = modalShelterId || ((user?.role === 'shelter' || user?.role === 'staff') ? user?.shelterId : undefined);
+      if (!resolvedShelterId) {
+        toast.error('Please select a facility');
+        setIsSubmitting(false);
+        return;
+      }
+
       const response = await createEmployee({
         ...formData,
         phone: phoneDigits,
         countryCode: addPhoneCode,
         customRole: formData.customRole || undefined,
-        shelterId: modalShelterId || ((user?.role === 'shelter' || user?.role === 'staff') ? user?.shelterId : undefined),
+        shelterId: resolvedShelterId,
       });
       if (response.error) {
         toast.error(response.error);
@@ -1528,7 +1534,7 @@ export default function EmployeesPage() {
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span
-                          className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${invite.status === 'approved'
+                          className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${invite.status === 'approved' || invite.status === 'verified'
                             ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
                             : invite.status === 'submitted'
                               ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200'
@@ -1537,7 +1543,7 @@ export default function EmployeesPage() {
                                 : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'
                             }`}
                         >
-                          {invite.status === 'approved'
+                          {invite.status === 'approved' || invite.status === 'verified'
                             ? 'Verified'
                             : invite.status === 'submitted'
                               ? 'Review'
