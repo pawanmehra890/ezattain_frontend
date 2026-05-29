@@ -143,7 +143,7 @@ export function ReviewInvitationDialog({ invitation, open, onOpenChange, onDone 
                 <Label className="text-muted-foreground">Status</Label>
                 <div>
                   <Badge className={
-                    invitation.status === 'approved'
+                    invitation.status === 'approved' || invitation.status === 'verified'
                       ? 'bg-green-150 border-green-500 text-green-700 dark:bg-green-950/30'
                       : invitation.status === 'submitted'
                         ? 'bg-blue-150 border-blue-500 text-blue-700 dark:bg-blue-950/30'
@@ -151,7 +151,7 @@ export function ReviewInvitationDialog({ invitation, open, onOpenChange, onDone 
                           ? 'bg-red-150 border-red-500 text-red-700 dark:bg-red-950/30'
                           : 'bg-yellow-150 border-yellow-500 text-yellow-700 dark:bg-yellow-950/30'
                   }>
-                    {invitation.status === 'approved'
+                    {invitation.status === 'approved' || invitation.status === 'verified'
                       ? 'Verified'
                       : invitation.status === 'submitted'
                         ? 'Review'

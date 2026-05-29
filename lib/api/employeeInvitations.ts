@@ -26,7 +26,7 @@ export interface CreateEmployeeInvitationRequest {
   firstName: string;
   lastName: string;
   invitedEmail: string;
-  shelterId: string;
+  shelterId?: string;
 }
 
 export interface ApiResponse<T> {

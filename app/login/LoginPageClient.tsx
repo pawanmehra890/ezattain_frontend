@@ -52,6 +52,15 @@ export default function LoginPage() {
     }, [isAuthenticated, isLoading, router, user]);
 
     // Fetch shelters after company credentials are verified, before completing login
+    const completeLogin = async (token: string, apiUser: any) => {
+        if (apiUser?.role === 'staff') {
+            const ok = await loginDirect(token, apiUser);
+            if (ok) router.replace(routes.dashboard);
+            return;
+        }
+        await fetchAndHandleShelters(token, apiUser);
+    };
+
     const fetchAndHandleShelters = async (token: string, apiUser: any) => {
         if (companyNeedsPlanSelection(apiUser)) {
             const ok = await loginDirect(token, apiUser);
@@ -137,7 +146,7 @@ export default function LoginPage() {
             if ((res as any).mfaEnabled === false && (res as any).access_token) {
                 const token = (res as any).access_token;
                 const apiUser = (res as any).user;
-                await fetchAndHandleShelters(token, apiUser);
+                await completeLogin(token, apiUser);
             } else {
                 const channel = res.channel || (loginMethod === 'mobile' ? 'sms' : 'email');
                 setOtpChannel(channel);
@@ -171,8 +180,8 @@ export default function LoginPage() {
         setSuccess('');
         setLoading(true);
         try {
-            const data = await verifyLoginOTP({ email, otp: otpString, role: 'company' });
-            await fetchAndHandleShelters(data.access_token, data.user);
+            const data = await verifyLoginOTP({ email, otp: otpString, role });
+            await completeLogin(data.access_token, data.user);
         } catch (err) {
             const message = err instanceof Error ? err.message : 'Invalid OTP. Please try again.';
             setError(message);
