@@ -3,7 +3,7 @@ import { getApiUrl } from '../config';
 import type { AxiosError } from 'axios';
 import { extractApiErrorMessage } from './errorHandler';
 
-export type CompanyRegistrationStatus = 'pending' | 'approved' | 'activated' | 'rejected';
+export type CompanyRegistrationStatus = 'pending' | 'approved' | 'activated' | 'rejected' | 'deactive';
 
 export interface CompanyRegistrationRequest {
     id: string;
