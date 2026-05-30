@@ -8,6 +8,7 @@
  */
 
 import { AuthUser } from '@/types/auth';
+import { usesTeamMemberPermissions } from '@/types/auth';
 
 export type UserRole = 'admin' | 'shelter' | 'staff' | 'team_member' | 'company';
 
@@ -201,8 +202,8 @@ function getTeamMemberPermissions(perms: AuthUser['permissions']): Permissions {
 export function getPermissions(user: AuthUser | null): Permissions {
   const role = user?.role as UserRole | undefined;
 
-  // team_member: use their granular permissions object
-  if (role === 'team_member') {
+  // team_member / sub_admin: use their granular permissions object
+  if (usesTeamMemberPermissions(user ?? undefined)) {
     return getTeamMemberPermissions((user as any)?.permissions);
   }
 

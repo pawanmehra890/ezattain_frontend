@@ -7,7 +7,7 @@ export interface TeamMember {
   firstName?: string;
   lastName?: string;
   mobileNumber?: string;
-  customRole: string;
+  customRole?: string;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -19,7 +19,7 @@ export interface CreateTeamMemberRequest {
   firstName?: string;
   lastName?: string;
   mobileNumber?: string;
-  customRole: string;
+  customRole?: string;
 }
 
 export interface UpdateTeamMemberRequest {
