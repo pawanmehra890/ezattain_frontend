@@ -95,7 +95,12 @@ export interface ApiResponse<T> {
  * We set `_id = id` so no consumer code needs to change.
  */
 function normaliseShelter(raw: any): Shelter {
-    return { ...raw, _id: raw._id || raw.id };
+    return {
+        ...raw,
+        _id: raw._id || raw.id,
+        token: raw.token ?? raw.apiToken,
+        customerId: raw.customerId ?? raw.customer_id,
+    };
 }
 
 /** Resolve shelter UUID whether API returned `id` or `_id`. */
@@ -105,6 +110,22 @@ export function resolveShelterId(
     if (!shelter) return null;
     if (typeof shelter === 'string') return shelter;
     return shelter._id || shelter.id || null;
+}
+
+/** True when both integration token and customer ID are configured. */
+export function hasShelterIntegrationCredentials(
+    shelter: Pick<Shelter, 'token' | 'customerId'>,
+): boolean {
+    const token = shelter.token?.trim();
+    const customerId = shelter.customerId?.toString().trim();
+    return !!(token && customerId);
+}
+
+/** Pending until admin configures both integration token and customer ID. */
+export function isShelterPending(
+    shelter: Pick<Shelter, 'token' | 'customerId'>,
+): boolean {
+    return !hasShelterIntegrationCredentials(shelter);
 }
 
 function normalisePayload(payload: any): any {

@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { SortableHeader, SortOrder } from '@/components/SortableHeader';
 import toast from 'react-hot-toast';
-import { getShelters, createShelter, updateShelterCredentials, deleteShelter, resolveShelterId, type Shelter, type CreateShelterRequest } from '@/lib/api/shelters';
+import { getShelters, createShelter, updateShelterCredentials, deleteShelter, resolveShelterId, isShelterPending, type Shelter, type CreateShelterRequest } from '@/lib/api/shelters';
 import { getCountries, getStatesByCountry, type Country, type State } from '@/lib/api/geo';
 import { getOrganisations, type Organisation } from '@/lib/api/organisations';
 import { type Company } from '@/lib/api/companies';
@@ -36,7 +36,6 @@ export default function SheltersPage() {
     const timezone = useTimezone();
     const permissions = getPermissions(user);
     const isAdmin = user?.role === 'admin';
-    const canDeleteFacility = isAdmin || permissions.canDeleteFacility;
     const [shelters, setShelters] = useState<Shelter[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
@@ -424,6 +423,8 @@ export default function SheltersPage() {
     };
 
     const handleDeleteShelter = async (shelter: Shelter): Promise<boolean> => {
+        if (!isAdmin || !isShelterPending(shelter)) return false;
+
         if (!window.confirm(`Are you sure you want to delete facility "${shelter.name}"? This cannot be undone.`)) {
             return false;
         }
@@ -861,7 +862,16 @@ export default function SheltersPage() {
                 return;
             }
 
-            toast.success('Token, Customer ID and Timezone updated successfully!');
+            const updatedShelter = (response.data?.data as { shelter?: Shelter })?.shelter
+                ?? (response.data?.data as Shelter | undefined);
+            const assignedCode = updatedShelter?.code;
+            const wasPending = isShelterPending(selectedShelter);
+
+            toast.success(
+                assignedCode && wasPending
+                    ? `Token updated. Facility code ${assignedCode} assigned.`
+                    : 'Token, Customer ID and Timezone updated successfully!',
+            );
             handleCloseTokenModal();
             await fetchShelters();
         } catch (err) {
@@ -1043,7 +1053,7 @@ export default function SheltersPage() {
                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Phone</th>
                                 <SortableHeader label="City" field="city" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                                 <SortableHeader label="State" field="state" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email Login</th>
+                                {/* <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email Login</th> */}
                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
                             </tr>
@@ -1105,11 +1115,11 @@ export default function SheltersPage() {
                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {shelter.state || '-'}
                                         </td>
-                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                        {/* <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {shelter.email || '-'}
-                                        </td>
+                                        </td> */}
                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                            {(!shelter.token || !shelter.customerId) ? (
+                                            {isShelterPending(shelter) ? (
                                                 <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400">
                                                     Pending
                                                 </span>
@@ -1130,13 +1140,13 @@ export default function SheltersPage() {
                                                         <Pencil className="w-5 h-5" />
                                                     </button>
                                                 )}
-                                                <button
+                                                {/* <button
                                                     onClick={() => handleOpenCredentialsModal(shelter)}
                                                     className="inline-flex items-center justify-center w-5 h-5 text-green-600 dark:text-green-400 hover:text-green-800 dark:hover:text-green-600 cursor-pointer"
                                                     title="Create/Update Credentials"
                                                 >
                                                     <Lock className="w-5 h-5" />
-                                                </button>
+                                                </button> */}
                                                 <button
                                                     onClick={() => handleOpenTokenModal(shelter)}
                                                     className="inline-flex items-center justify-center w-5 h-5 text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 cursor-pointer"
@@ -1151,15 +1161,15 @@ export default function SheltersPage() {
                                                 >
                                                     <Upload className="w-5 h-5" />
                                                 </button>
-                                                <button
+                                                {/* <button
                                                     onClick={() => handleSyncDepartments(shelter)}
                                                     disabled={!!syncingDeptForShelter}
                                                     className="inline-flex items-center justify-center w-5 h-5 text-orange-600 dark:text-orange-400 hover:text-orange-800 dark:hover:text-orange-600 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                                     title="Sync Departments"
                                                 >
                                                     <RefreshCw className={`w-5 h-5 ${syncingDeptForShelter === shelter._id ? 'animate-spin' : ''}`} />
-                                                </button>
-                                                {canDeleteFacility && (
+                                                </button> */}
+                                                {isAdmin && isShelterPending(shelter) && (
                                                     <button
                                                         onClick={() => { void handleDeleteShelter(shelter); }}
                                                         disabled={deletingShelterId === shelter._id}
@@ -1197,11 +1207,10 @@ export default function SheltersPage() {
                 description={editingShelterId ? 'Update the facility information below' : 'Fill in the details to register a new facility'}
                 maxWidth="xl"
                 accent="blue"
-                overflowVisible={true}
                 footer={
                     <div className="flex w-full items-center justify-between gap-3">
-                        <div>
-                            {canDeleteFacility && editingShelterId && (
+                        {/* <div>
+                            {isAdmin && editingShelterId && shelters.some((s) => resolveShelterId(s) === editingShelterId && isShelterPending(s)) && (
                                 <button
                                     type="button"
                                     onClick={() => { void handleDeleteFromModal(); }}
@@ -1212,7 +1221,7 @@ export default function SheltersPage() {
                                     {deletingShelterId ? 'Deleting…' : 'Delete Facility'}
                                 </button>
                             )}
-                        </div>
+                        </div> */}
                         <div className="flex justify-end gap-3">
                         <button
                             type="button"
