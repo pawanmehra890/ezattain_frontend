@@ -739,6 +739,22 @@ export default function ClientsPage() {
     return `${user?.email}|${user?.role}|${shelterPart}|${activeTab}|${filters.pageNum ?? 1}|${pageSize}|${sortBy}|${sortOrder}`;
   };
 
+  /** Admin: page facility dropdown; company: header facility dropdown */
+  const getReportFacilityId = () => {
+    if (user?.role === 'company') return user?.shelterId || '';
+    if (user?.role === 'admin') return selectedShelterId || '';
+    return selectedShelterId || user?.shelterId || '';
+  };
+
+  const hasReportFacility = !!getReportFacilityId();
+  const reportRequiresFacility = user?.role === 'admin' || user?.role === 'company';
+
+  // Company header dropdown: keep page state aligned with auth facility
+  useEffect(() => {
+    if (user?.role !== 'company') return;
+    setSelectedShelterId(user?.shelterId || '');
+  }, [user?.shelterId, user?.role]);
+
   // Shelters + departments once per session (not client list)
   useEffect(() => {
     if (!user?.email) return;
@@ -1462,11 +1478,12 @@ export default function ClientsPage() {
       toast.loading('Generating PDF...', { id: 'pdf-export' });
 
       // Fetch ALL clients for PDF (ignore current page / pagination)
+      const reportFacilityId = getReportFacilityId();
       const pdfParams: GetEmployeesParams & { shelterId?: string; isActive?: boolean } = {
         pageNum: 1,
         limit: 10000,
         ...(searchQuery && searchQuery.trim() !== '' && { search: searchQuery.trim() }),
-        ...(selectedShelterId && { shelterId: selectedShelterId }),
+        ...(reportFacilityId && { shelterId: reportFacilityId }),
         ...(sortBy && { sortBy }),
         ...(sortOrder && { sortOrder }),
         ...(activeTab === 'inactive' && { isActive: false }),
@@ -1726,9 +1743,9 @@ export default function ClientsPage() {
         <div className="flex items-center gap-2 flex-wrap">
           <button
             onClick={handleExportPDF}
-            disabled={isExportingPDF || filteredClients.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
+            disabled={isExportingPDF || filteredClients.length === 0 || (reportRequiresFacility && !hasReportFacility)}
             className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
+            title={reportRequiresFacility && !hasReportFacility ? 'Please select a facility first' : ''}
           >
             <FileDown className="w-5 h-5" />
             {isExportingPDF ? 'Generating…' : 'Generate Report'}
