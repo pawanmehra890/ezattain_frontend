@@ -106,7 +106,7 @@ export default function TeamMembersPage() {
       firstName: m.firstName ?? '',
       lastName: m.lastName ?? '',
       mobileNumber: parsed.number ? formatPhoneNumber(parsed.number) : '',
-      customRole: m.customRole,
+      customRole: m.customRole ?? 'sub_admin',
       isActive: m.isActive,
       password: '',
     });
