@@ -1282,7 +1282,7 @@ export default function EmployeesPage() {
             </svg>
             {isExportingPDF ? 'Generating…' : 'Generate Report'}
           </button>
-          {((user?.role === 'company' || user?.role === 'staff') || (!noDepartments && user?.role !== 'admin')) && activeTab !== 'invited' && (
+          {/* {((user?.role === 'company' || user?.role === 'staff') || (!noDepartments && user?.role !== 'admin')) && activeTab !== 'invited' && (
             <button
               onClick={() => handleOpenModal()}
               className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
@@ -1292,7 +1292,7 @@ export default function EmployeesPage() {
               </svg>
               Add Employee
             </button>
-          )}
+          )} */}
           {activeTab === 'invited' && user?.role === 'company' && (
             <button
               onClick={() => setIsInviteModalOpen(true)}

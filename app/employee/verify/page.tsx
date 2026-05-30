@@ -4,7 +4,7 @@ import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import toast, { Toaster } from 'react-hot-toast';
 import { validatePasswordStrength } from '@/lib/utils/password';
-import { getCountries, getStatesByCountry, type Country, type State } from '@/lib/api/geo';
+import { GetCountries, GetState, GetCity } from 'react-country-state-city';
 import { routes } from '@/lib/routes';
 import axios from 'axios';
 import { getApiUrl } from '@/lib/config';
@@ -54,26 +54,49 @@ function EmployeeVerifyComponent() {
   const [acceptTerms, setAcceptTerms] = useState(false);
 
   // Geo data states
-  const [geoCountries, setGeoCountries] = useState<Country[]>([]);
-  const [geoStates, setGeoStates] = useState<State[]>([]);
+  const [geoCountries, setGeoCountries] = useState<any[]>([]);
+  const [geoStates, setGeoStates] = useState<any[]>([]);
+  const [geoCities, setGeoCities] = useState<any[]>([]);
   const [isLoadingGeoStates, setIsLoadingGeoStates] = useState(false);
+  const [isLoadingGeoCities, setIsLoadingGeoCities] = useState(false);
 
   useEffect(() => {
-    getCountries().then((res) => {
-      if (res.data) setGeoCountries(res.data);
+    GetCountries().then((res) => {
+      setGeoCountries(res);
     });
   }, []);
 
   const handleCountryChange = (selectedName: string) => {
     setCountry(selectedName);
     setState('');
+    setCity('');
     setGeoStates([]);
+    setGeoCities([]);
     const matched = geoCountries.find((c) => c.name === selectedName);
     if (!matched) return;
     setIsLoadingGeoStates(true);
-    getStatesByCountry(matched.id).then((res) => {
-      if (res.data) setGeoStates(res.data);
+    GetState(matched.id).then((res) => {
+      setGeoStates(res);
       setIsLoadingGeoStates(false);
+    });
+  };
+
+  const handleStateChange = (selectedName: string) => {
+    setState(selectedName);
+    setCity('');
+    setGeoCities([]);
+    
+    // Find the matched country and state to fetch cities
+    const matchedCountry = geoCountries.find((c) => c.name === country);
+    if (!matchedCountry) return;
+    
+    const matchedState = geoStates.find((s) => s.name === selectedName);
+    if (!matchedState) return;
+    
+    setIsLoadingGeoCities(true);
+    GetCity(matchedCountry.id, matchedState.id).then((res) => {
+      setGeoCities(res);
+      setIsLoadingGeoCities(false);
     });
   };
 
@@ -232,21 +255,64 @@ function EmployeeVerifyComponent() {
         setCountryCode(mappedData.country_code);
         if (mappedData.country) {
           setCountry(mappedData.country);
-          getCountries().then((countryRes) => {
-            if (countryRes.data) {
-              const matched = countryRes.data.find((c) => c.name === mappedData.country);
+          GetCountries().then((countriesList) => {
+            if (countriesList) {
+              const matched = countriesList.find(
+                (c) => c.name.toLowerCase().trim() === mappedData.country.toLowerCase().trim() ||
+                       c.iso2.toLowerCase().trim() === mappedData.country.toLowerCase().trim() ||
+                       c.iso3.toLowerCase().trim() === mappedData.country.toLowerCase().trim()
+              );
               if (matched) {
+                // Normalize country name to what matches in geo API
+                setCountry(matched.name);
                 setIsLoadingGeoStates(true);
-                getStatesByCountry(matched.id).then((stateRes) => {
-                  if (stateRes.data) setGeoStates(stateRes.data);
+                GetState(matched.id).then((statesList) => {
+                  if (statesList) {
+                    setGeoStates(statesList);
+                    
+                    if (mappedData.state) {
+                      const matchedState = statesList.find(
+                        (s) => s.name.toLowerCase().trim() === mappedData.state.toLowerCase().trim() ||
+                               s.state_code.toLowerCase().trim() === mappedData.state.toLowerCase().trim()
+                      );
+                      if (matchedState) {
+                        // Normalize state name to what matches in geo API
+                        setState(matchedState.name);
+                        
+                        // Load cities for this state
+                        setIsLoadingGeoCities(true);
+                        GetCity(matched.id, matchedState.id).then((citiesList) => {
+                          if (citiesList) {
+                            setGeoCities(citiesList);
+                            
+                            if (mappedData.city) {
+                              const matchedCity = citiesList.find(
+                                (ct) => ct.name.toLowerCase().trim() === mappedData.city.toLowerCase().trim()
+                              );
+                              if (matchedCity) {
+                                setCity(matchedCity.name);
+                              } else {
+                                setCity(mappedData.city);
+                              }
+                            }
+                          }
+                          setIsLoadingGeoCities(false);
+                        });
+                      } else {
+                        setState(mappedData.state);
+                        if (mappedData.city) setCity(mappedData.city);
+                      }
+                    }
+                  }
                   setIsLoadingGeoStates(false);
                 });
               }
             }
           });
+        } else {
+          if (mappedData.state) setState(mappedData.state);
+          if (mappedData.city) setCity(mappedData.city);
         }
-        if (mappedData.state) setState(mappedData.state);
-        if (mappedData.city) setCity(mappedData.city);
         if (mappedData.address) setAddress(mappedData.address);
         if (mappedData.zipcode) setZipcode(mappedData.zipcode);
 
@@ -648,22 +714,24 @@ function EmployeeVerifyComponent() {
                         onChange={(code) => setCountryCode(code)}
                         className="w-40 sm:w-48 px-3 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition cursor-pointer text-left flex items-center justify-between"
                       />
-                      <input
-                        type="text"
-                        required
-                        placeholder="Enter mobile number"
-                        autoComplete="off"
-                        className="flex-1 px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none"
-                        value={mobile}
-                        onChange={(e) => {
-                          const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
-                          setMobile(digits);
-                        }}
-                      />
+                      <div className="flex-1">
+                        <input
+                          type="text"
+                          required
+                          placeholder="Enter mobile number"
+                          autoComplete="off"
+                          className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none"
+                          value={mobile}
+                          onChange={(e) => {
+                            const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                            setMobile(digits);
+                          }}
+                        />
+                        {mobile && mobile.length !== 10 && (
+                          <p className="mt-1 text-xs text-red-500 font-medium font-sans">Phone number must be exactly 10 digits</p>
+                        )}
+                      </div>
                     </div>
-                    {mobile && mobile.length !== 10 && (
-                      <p className="mt-1 text-xs text-red-500 font-medium font-sans">Phone number must be exactly 10 digits</p>
-                    )}
                   </div>
                 </div>
               </div>
@@ -718,7 +786,7 @@ function EmployeeVerifyComponent() {
                       <select
                         required
                         value={state}
-                        onChange={(e) => setState(e.target.value)}
+                        onChange={(e) => handleStateChange(e.target.value)}
                         className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition text-sm cursor-pointer"
                       >
                         <option value="">— Select State —</option>
@@ -745,14 +813,34 @@ function EmployeeVerifyComponent() {
                     <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1">
                       City <span className="text-red-500">*</span>
                     </label>
-                    <input
-                      type="text"
-                      required
-                      value={city}
-                      onChange={(e) => setCity(e.target.value)}
-                      placeholder="Enter city"
-                      className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition text-sm"
-                    />
+                    {isLoadingGeoCities ? (
+                      <div className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-500 flex items-center gap-2 text-sm">
+                        <span className="w-3.5 h-3.5 border-2 border-[#ff2d78] border-t-transparent rounded-full animate-spin" />
+                        Loading cities...
+                      </div>
+                    ) : geoCities.length > 0 ? (
+                      <select
+                        required
+                        value={city}
+                        onChange={(e) => setCity(e.target.value)}
+                        className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition text-sm cursor-pointer"
+                      >
+                        <option value="">— Select City —</option>
+                        {geoCities.map((ct) => (
+                          <option key={ct.id} value={ct.name}>{ct.name}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        required
+                        value={city}
+                        onChange={(e) => setCity(e.target.value)}
+                        placeholder={state ? 'Enter city' : 'Select state first'}
+                        disabled={!state}
+                        className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition text-sm disabled:opacity-50"
+                      />
+                    )}
                   </div>
 
                   <div>
