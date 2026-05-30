@@ -1,19 +1,20 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
 import {
     getShelters,
     createShelter,
     deleteShelter,
     checkShelterCode,
+    resolveShelterId,
     type Shelter,
     type CreateShelterRequest,
 } from '@/lib/api/shelters';
 import { getCountries, getStatesByCountry, type Country, type State } from '@/lib/api/geo';
 import { getOrganisations, type Organisation } from '@/lib/api/organisations';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
-import { getShelterLogo, uploadShelterLogo } from '@/lib/api/logos';
+import { getShelterLogo, uploadShelterLogo, isBase64ImageData } from '@/lib/api/logos';
 import { getAllBeds, getCompleteRoomsData } from '@/lib/api/rooms';
 import Modal from '@/components/Modal';
 import ImageCropper from '@/components/ImageCropper';
@@ -46,9 +47,22 @@ export default function CompanySheltersPage() {
     // Logo crop
     const [logoCropSrc, setLogoCropSrc] = useState<string | null>(null);
     const [modalLogoPreview, setModalLogoPreview] = useState<string | null>(null);
+    /** Set only when the user crops a new image in this session (never for existing CDN URLs). */
+    const [pendingLogoBase64, setPendingLogoBase64] = useState<string | null>(null);
     const [isUploadingLogo, setIsUploadingLogo] = useState(false);
 
-    // Delete state
+    /** Stable edit ID for submit — avoids stale state re-uploading preview URL on update. */
+    const editingShelterIdRef = useRef<string | null>(null);
+    /** True while the Add/Edit modal was opened via Edit (not Add). */
+    const isEditModeRef = useRef(false);
+    /** True only after the user selects a new image file in this modal session. */
+    const userPickedNewLogoRef = useRef(false);
+
+    const resetLogoSession = () => {
+        userPickedNewLogoRef.current = false;
+        setPendingLogoBase64(null);
+        setLogoCropSrc(null);
+    };
     const [deletingShelterId, setDeletingShelterId] = useState<string | null>(null);
 
     // Token modal state
@@ -101,11 +115,12 @@ export default function CompanySheltersPage() {
             if (res.error) { toast.error(res.error); return; }
 
             const raw = res.data?.data as any;
-            const list: Shelter[] = Array.isArray(raw)
+            const rawList: any[] = Array.isArray(raw)
                 ? raw
                 : raw && typeof raw === 'object' && 'data' in raw
                     ? raw.data
                     : raw ? [raw] : [];
+            const list: Shelter[] = rawList.map((s) => ({ ...s, _id: s._id || s.id }));
 
             // Enrich with bed counts in parallel
             const enriched: ShelterWithOccupancy[] = await Promise.all(
@@ -159,14 +174,20 @@ export default function CompanySheltersPage() {
             return;
         }
         setEditingShelter(null);
+        editingShelterIdRef.current = null;
+        isEditModeRef.current = false;
+        resetLogoSession();
         setFormData({ name: '', code: '', address: '', city: '', state: '', country: '', phone: '', phoneCode: '+1', dhsid: '', email: '', capacity: '', zipCode: '', billingEmail: '', organisationId: '', isActive: true });
         setGeoStates([]);
         setModalLogoPreview(null);
-        setLogoCropSrc(null);
         setIsModalOpen(true);
     };
 
     const openEditModal = async (shelter: Shelter) => {
+        const shelterId = resolveShelterId(shelter);
+        isEditModeRef.current = true;
+        editingShelterIdRef.current = shelterId;
+        resetLogoSession();
         setEditingShelter(shelter);
         const parsedPhone = parsePhoneWithCountryCode(shelter.phone || '', (shelter as any).countryCode);
         setFormData({
@@ -202,9 +223,8 @@ export default function CompanySheltersPage() {
             }
         }
         setModalLogoPreview(shelter.logo || null);
-        setLogoCropSrc(null);
-        if (!shelter.logo) {
-            getShelterLogo(shelter._id).then((r) => {
+        if (!shelter.logo && shelterId) {
+            getShelterLogo(shelterId).then((r) => {
                 if (r.data?.logo) setModalLogoPreview(r.data.logo);
                 else if (r.data?.file) setModalLogoPreview(r.data.file);
             });
@@ -215,7 +235,9 @@ export default function CompanySheltersPage() {
     const closeModal = () => {
         setIsModalOpen(false);
         setEditingShelter(null);
-        setLogoCropSrc(null);
+        editingShelterIdRef.current = null;
+        isEditModeRef.current = false;
+        resetLogoSession();
         setModalLogoPreview(null);
         setGeoStates([]);
         setCodeCheckError(null);
@@ -228,29 +250,38 @@ export default function CompanySheltersPage() {
         e.target.value = '';
         if (!file.type.startsWith('image/')) { toast.error('Please select an image file'); return; }
         if (file.size > 2 * 1024 * 1024) { toast.error('Logo must be under 2MB'); return; }
+        userPickedNewLogoRef.current = true;
         const reader = new FileReader();
         reader.onload = (ev) => { if (ev.target?.result) setLogoCropSrc(ev.target.result as string); };
         reader.readAsDataURL(file);
     };
 
     const handleLogoCropDone = async (cropped: string) => {
+        if (!userPickedNewLogoRef.current || !isBase64ImageData(cropped)) return;
         setLogoCropSrc(null);
         setModalLogoPreview(cropped);
-        if (editingShelter) {
+        const editShelterId = editingShelterIdRef.current;
+        if (editShelterId && isEditModeRef.current) {
             setIsUploadingLogo(true);
             try {
-                const res = await uploadShelterLogo(cropped, editingShelter._id);
+                const res = await uploadShelterLogo(cropped, editShelterId);
                 if (res.error) {
                     toast.error(res.error);
                 } else {
                     toast.success('Logo updated');
-                    // Update the logo in the shelter list so the card reflects it immediately
+                    const freshUrl = res.data?.logo || cropped;
+                    setModalLogoPreview(freshUrl);
                     setShelters((prev) =>
-                        prev.map((s) => s._id === editingShelter._id ? { ...s, logo: cropped } : s)
+                        prev.map((s) => resolveShelterId(s) === editShelterId ? { ...s, logo: freshUrl } : s)
                     );
                 }
             } catch { toast.error('Failed to upload logo'); }
-            finally { setIsUploadingLogo(false); }
+            finally {
+                setIsUploadingLogo(false);
+                userPickedNewLogoRef.current = false;
+            }
+        } else {
+            setPendingLogoBase64(cropped);
         }
     };
 
@@ -294,39 +325,39 @@ export default function CompanySheltersPage() {
                 ...(formData.zipCode?.trim() && { zipCode: formData.zipCode.trim() }),
                 ...(formData.organisationId?.trim() && { organisationId: formData.organisationId.trim() }),
             };
-            if (editingShelter) payload.id = editingShelter._id;
+            const updateShelterId = isEditModeRef.current
+                ? (editingShelterIdRef.current ?? resolveShelterId(editingShelter))
+                : null;
+            if (updateShelterId) payload.id = updateShelterId;
 
             const res = await createShelter(payload);
             if (res.error) { toast.error(res.error); return; }
 
-            // Upload logo if one was selected
-            if (modalLogoPreview) {
-                let targetId: string | null = null;
+            // Update: save facility fields only — never POST /logo/shelter
+            if (isEditModeRef.current) {
+                toast.success('Facility updated!');
+                closeModal();
+                fetchShelters();
+                reloadPlanLimits();
+                return;
+            }
 
-                if (editingShelter) {
-                    // Update: use existing shelter ID
-                    targetId = editingShelter._id;
-                } else {
-                    // Create: extract new shelter ID from response
-                    const resData = res.data?.data as any;
-                    targetId = resData?.shelter?._id
-                        || resData?.shelter?.id
-                        || resData?._id
-                        || resData?.id
-                        || null;
-                }
+            // Create: upload logo only if user cropped a new image in this session
+            if (pendingLogoBase64 && isBase64ImageData(pendingLogoBase64)) {
+                const resData = res.data?.data as any;
+                const targetId = resolveShelterId(resData?.shelter)
+                    || resolveShelterId(resData)
+                    || null;
 
                 if (targetId) {
-                    try {
-                        const logoRes = await uploadShelterLogo(modalLogoPreview, targetId);
-                        if (logoRes.error) toast.error(`Facility saved but logo upload failed: ${logoRes.error}`);
-                    } catch {
-                        toast.error('Facility saved but logo upload failed');
+                    const logoRes = await uploadShelterLogo(pendingLogoBase64, targetId);
+                    if (logoRes.error) {
+                        toast.error(`Facility saved but logo upload failed: ${logoRes.error}`);
                     }
                 }
             }
 
-            toast.success(editingShelter ? 'Facility updated!' : 'Facility created!');
+            toast.success('Facility created!');
             closeModal();
             fetchShelters();
             reloadPlanLimits();
@@ -777,7 +808,7 @@ export default function CompanySheltersPage() {
                                     <input type="file" accept="image/*" className="hidden" disabled={isUploadingLogo} onChange={handleLogoFileSelect} />
                                 </label>
                                 {modalLogoPreview && (
-                                    <button type="button" onClick={() => setModalLogoPreview(null)} className="ml-2 text-xs text-red-500 hover:text-red-700 transition-colors">
+                                    <button type="button" onClick={() => { setModalLogoPreview(null); userPickedNewLogoRef.current = false; setPendingLogoBase64(null); }} className="ml-2 text-xs text-red-500 hover:text-red-700 transition-colors">
                                         Remove
                                     </button>
                                 )}

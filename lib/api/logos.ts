@@ -13,6 +13,16 @@ export interface ApiResponse<T> {
   error?: string;
 }
 
+/** True when value is a newly cropped base64 image — not an existing CDN/blob URL. */
+export function isBase64ImageData(value: string | null | undefined): boolean {
+  if (!value?.trim()) return false;
+  const trimmed = value.trim();
+  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('blob:')) return false;
+  if (!trimmed.startsWith('data:image/') || !trimmed.includes(';base64,')) return false;
+  const base64Part = trimmed.split(';base64,')[1];
+  return Boolean(base64Part && base64Part.length > 32);
+}
+
 /**
  * Get admin logo
  */
@@ -131,6 +141,11 @@ export async function getShelterLogo(shelterId?: string): Promise<ApiResponse<Lo
  * Upload shelter logo
  */
 export async function uploadShelterLogo(file: string, shelterId?: string): Promise<ApiResponse<LogoResponse>> {
+  // Only upload newly cropped images — skip existing CDN URLs (preview-only on edit)
+  if (!isBase64ImageData(file)) {
+    return { message: 'No logo change' };
+  }
+
   try {
     const endpoint = API_CONFIG.ENDPOINTS.LOGOS.SHELTER(shelterId);
     const response = await axiosInstance.post<{
@@ -138,19 +153,35 @@ export async function uploadShelterLogo(file: string, shelterId?: string): Promi
       message?: string;
       error?: string;
       data?: LogoResponse;
+      logo?: string;
     }>(getApiUrl(endpoint), {
       file,
     });
 
-    if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+    const body = response.data;
+    if (body.statusCode === 200 || body.statusCode === 201) {
       return {
-        data: response.data.data,
-        message: response.data.message || 'Logo uploaded successfully',
+        data: body.data,
+        message: body.message || 'Logo uploaded successfully',
+      };
+    }
+
+    if (body.logo) {
+      return {
+        data: { logo: body.logo },
+        message: body.message || 'Logo uploaded successfully',
+      };
+    }
+
+    if (body.data?.logo) {
+      return {
+        data: body.data,
+        message: body.message || 'Logo uploaded successfully',
       };
     }
 
     return {
-      error: response.data.error || response.data.message || 'Failed to upload shelter logo',
+      error: body.error || body.message || 'Failed to upload shelter logo',
     };
   } catch (error) {
     return {
