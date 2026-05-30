@@ -42,6 +42,8 @@ export interface Device {
     customerId: number;
     shelterId?: string; // Shelter ID from API
     shelterName?: string; // Shelter name from API
+    deleteRequest?: number;
+    id?: string;
     createdAt: string;
     updatedAt: string;
     __v: number;
@@ -333,6 +335,109 @@ export async function requestDeviceDeletion(series: string): Promise<ApiResponse
                 axiosError.response?.data?.error ||
                 axiosError.message ||
                 'Failed to send delete request',
+        };
+    }
+}
+
+export interface DeviceDeleteRequest extends Device {
+    deleteRequest: number;
+}
+
+export interface DeviceDeleteRequestsListResponse {
+    statusCode: number;
+    message: string;
+    data: Device[];
+    pagination?: {
+        total: number;
+        page: number;
+        limit: number;
+        totalPages: number;
+    };
+}
+
+export async function getDeviceDeleteRequests(
+    params: { shelterId?: string; page?: number; limit?: number } = {},
+): Promise<ApiResponse<Device[]> & { pagination?: DeviceDeleteRequestsListResponse['pagination'] }> {
+    try {
+        const queryParams = new URLSearchParams();
+        if (params.shelterId) queryParams.append('shelterId', params.shelterId);
+        if (params.page) queryParams.append('page', params.page.toString());
+        if (params.limit) queryParams.append('limit', params.limit.toString());
+
+        const endpoint = queryParams.toString()
+            ? `${API_CONFIG.ENDPOINTS.DEVICES.DELETE_REQUESTS}?${queryParams.toString()}`
+            : API_CONFIG.ENDPOINTS.DEVICES.DELETE_REQUESTS;
+
+        const response = await axiosInstance.get<
+            DeviceDeleteRequestsListResponse
+            | { statusCode: number; message: string; data: DeviceDeleteRequestsListResponse }
+        >(getApiUrl(endpoint));
+
+        const payload = response.data;
+        const inner = payload.data as DeviceDeleteRequestsListResponse | Device[] | undefined;
+
+        let requests: Device[] = [];
+        let pagination: DeviceDeleteRequestsListResponse['pagination'];
+
+        if (Array.isArray(inner)) {
+            requests = inner;
+        } else if (inner && Array.isArray(inner.data)) {
+            requests = inner.data;
+            pagination = inner.pagination;
+        } else if (Array.isArray(payload.data)) {
+            requests = payload.data as Device[];
+            pagination = (payload as DeviceDeleteRequestsListResponse).pagination;
+        }
+
+        if (!Array.isArray(requests)) {
+            return { error: 'Failed to fetch delete requests' };
+        }
+
+        return { data: requests, pagination };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to fetch delete requests',
+        };
+    }
+}
+
+export async function approveDeviceDeleteRequest(id: string): Promise<ApiResponse<{ message?: string }>> {
+    try {
+        const response = await axiosInstance.post<{ message?: string }>(
+            getApiUrl(API_CONFIG.ENDPOINTS.DEVICES.DELETE_REQUEST_APPROVE(id)),
+        );
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to approve delete request',
+        };
+    }
+}
+
+export async function rejectDeviceDeleteRequest(id: string): Promise<ApiResponse<{ message?: string }>> {
+    try {
+        const response = await axiosInstance.post<{ message?: string }>(
+            getApiUrl(API_CONFIG.ENDPOINTS.DEVICES.DELETE_REQUEST_REJECT(id)),
+        );
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to reject delete request',
         };
     }
 }

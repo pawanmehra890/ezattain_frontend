@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { SortableHeader, SortOrder } from '@/components/SortableHeader';
 import toast from 'react-hot-toast';
-import { addDevice, getDevices, getDeviceStatus, updateDevice, deleteDevice, requestDeviceDeletion, type AddDeviceRequest, type UpdateDeviceRequest, type Device, getDeviceTypeLabel } from '@/lib/api/machines';
+import { addDevice, getDevices, getDeviceStatus, updateDevice, deleteDevice, requestDeviceDeletion, getDeviceDeleteRequests, approveDeviceDeleteRequest, rejectDeviceDeleteRequest, type AddDeviceRequest, type UpdateDeviceRequest, type Device, getDeviceTypeLabel } from '@/lib/api/machines';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { getDepartments, syncDepartments } from '@/lib/api/departments';
 import { getShelters, getShelterById, getCurrentShelter } from '@/lib/api/shelters';
@@ -39,6 +39,12 @@ export default function MachinesPage() {
     const [currentPage, setCurrentPage] = useState(1);
     const [totalDevices, setTotalDevices] = useState(0);
     const [pageSize, setPageSize] = useState(15);
+    const [activeTab, setActiveTab] = useState<'devices' | 'deleteRequests'>('devices');
+    const [deleteRequests, setDeleteRequests] = useState<Device[]>([]);
+    const [totalDeleteRequests, setTotalDeleteRequests] = useState(0);
+    const [deleteRequestToAction, setDeleteRequestToAction] = useState<Device | null>(null);
+    const [deleteRequestActionType, setDeleteRequestActionType] = useState<'approve' | 'reject' | null>(null);
+    const [isDeleteRequestActionLoading, setIsDeleteRequestActionLoading] = useState(false);
     const [deviceStatuses, setDeviceStatuses] = useState<Record<string, DeviceStatus>>({});
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
@@ -114,10 +120,14 @@ export default function MachinesPage() {
         initializeData();
     }, [user?.role, user?.shelterId]);
 
-    // Fetch devices when shelter filter or page changes
+    // Fetch devices or delete requests when filters / tab / page changes
     useEffect(() => {
-        fetchDevices();
-    }, [selectedShelterId, currentPage, pageSize]);
+        if (activeTab === 'deleteRequests' && user?.role === 'admin') {
+            fetchDeleteRequests();
+        } else {
+            fetchDevices();
+        }
+    }, [selectedShelterId, currentPage, pageSize, activeTab, user?.role]);
 
     const [sortBy, setSortBy] = useState<string>('name');
     const [sortOrder, setSortOrder] = useState<SortOrder>('ASC');
@@ -161,6 +171,74 @@ export default function MachinesPage() {
             toast.error(err instanceof Error ? err.message : 'Failed to fetch devices');
         } finally {
             setIsLoading(false);
+        }
+    };
+
+    const fetchDeleteRequests = async () => {
+        setIsLoading(true);
+        try {
+            const response = await getDeviceDeleteRequests({
+                shelterId: selectedShelterId || undefined,
+                page: currentPage,
+                limit: pageSize,
+            });
+            if (response.error) {
+                toast.error(response.error);
+                return;
+            }
+            const list = (Array.isArray(response.data) ? response.data : []).map((device) => ({
+                ...device,
+                _id: device._id || device.id || '',
+            }));
+            setDeleteRequests(list);
+            setTotalDeleteRequests(response.pagination?.total ?? list.length);
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to fetch delete requests');
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const handleDeleteRequestActionClick = (request: Device, action: 'approve' | 'reject') => {
+        setDeleteRequestToAction(request);
+        setDeleteRequestActionType(action);
+    };
+
+    const handleCloseDeleteRequestActionModal = () => {
+        setDeleteRequestToAction(null);
+        setDeleteRequestActionType(null);
+    };
+
+    const handleDeleteRequestActionConfirm = async () => {
+        if (!deleteRequestToAction || !deleteRequestActionType) return;
+
+        setIsDeleteRequestActionLoading(true);
+        try {
+            const deviceId = deleteRequestToAction._id || deleteRequestToAction.id;
+            if (!deviceId) {
+                toast.error('Invalid device ID');
+                return;
+            }
+            const response = deleteRequestActionType === 'approve'
+                ? await approveDeviceDeleteRequest(deviceId)
+                : await rejectDeviceDeleteRequest(deviceId);
+
+            if (response.error) {
+                toast.error(response.error);
+                return;
+            }
+
+            toast.success(
+                deleteRequestActionType === 'approve'
+                    ? 'Delete request approved and device removed'
+                    : 'Delete request rejected',
+            );
+            handleCloseDeleteRequestActionModal();
+            await fetchDeleteRequests();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to process delete request');
+        } finally {
+            setIsDeleteRequestActionLoading(false);
         }
     };
 
@@ -459,6 +537,7 @@ export default function MachinesPage() {
                 } else {
                     toast.success('Delete request sent successfully! An email has been sent to the admin for review.', { duration: 5000 });
                     handleCloseDeleteModal();
+                    await fetchDevices();
                 }
             }
         } catch (err) {
@@ -759,12 +838,33 @@ export default function MachinesPage() {
             </div>
 
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+                {user?.role === 'admin' && (
+                    <div className="flex border-b border-gray-200 dark:border-gray-700">
+                        {(['devices', 'deleteRequests'] as const).map((tab) => (
+                            <button
+                                key={tab}
+                                onClick={() => {
+                                    setActiveTab(tab);
+                                    setCurrentPage(1);
+                                }}
+                                className={`px-6 py-3 text-sm font-medium transition-colors border-b-2 -mb-px ${activeTab === tab
+                                    ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400'
+                                    : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
+                                    }`}
+                            >
+                                {tab === 'devices' ? 'Devices' : 'Delete Requests'}
+                            </button>
+                        ))}
+                    </div>
+                )}
                 <div className="p-4 border-b border-gray-200 dark:border-gray-700">
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                         <div>
-                            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Devices</h2>
+                            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                                {activeTab === 'deleteRequests' ? 'Delete Requests' : 'Devices'}
+                            </h2>
                             <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                                Total: {totalDevices} records | Page {currentPage} of {Math.ceil(totalDevices / pageSize) || 1}
+                                Total: {activeTab === 'deleteRequests' ? totalDeleteRequests : totalDevices} records | Page {currentPage} of {Math.ceil((activeTab === 'deleteRequests' ? totalDeleteRequests : totalDevices) / pageSize) || 1}
                             </p>
                         </div>
                         <div className="flex items-center gap-2">
@@ -787,6 +887,85 @@ export default function MachinesPage() {
                 </div>
 
                 <div className="overflow-x-auto">
+                    {activeTab === 'deleteRequests' && user?.role === 'admin' ? (
+                        <table className="w-full">
+                            <thead className="bg-gray-50 dark:bg-gray-900">
+                                <tr>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Serial No.</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Name</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Type</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Model</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Location</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Requested At</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                                {isLoading ? (
+                                    <tr>
+                                        <td colSpan={9} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                            Loading delete requests...
+                                        </td>
+                                    </tr>
+                                ) : deleteRequests.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={9} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                            No pending delete requests
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    deleteRequests.map((request, index) => (
+                                        <tr key={request._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {(currentPage - 1) * pageSize + index + 1}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                                                {request.series}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {request.name}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {getDeviceTypeLabel(request.type)}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {request.modelname || '-'}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {request.location || '-'}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {request.shelterName || '-'}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {request.createdAt ? formatDateMDY(request.createdAt, timezone) : '-'}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
+                                                <div className="flex items-center gap-2">
+                                                    <button
+                                                        onClick={() => handleDeleteRequestActionClick(request, 'approve')}
+                                                        className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-md transition-colors cursor-pointer"
+                                                        title="Approve and delete device"
+                                                    >
+                                                        Approve
+                                                    </button>
+                                                    {/* <button
+                                                        onClick={() => handleDeleteRequestActionClick(request, 'reject')}
+                                                        className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-gray-900/20 hover:bg-gray-100 dark:hover:bg-gray-900/30 rounded-md transition-colors cursor-pointer"
+                                                        title="Reject delete request"
+                                                    >
+                                                        Reject
+                                                    </button> */}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    ) : (
                     <table className="w-full">
                         <thead className="bg-gray-50 dark:bg-gray-900">
                             <tr>
@@ -956,17 +1135,36 @@ export default function MachinesPage() {
                             )}
                         </tbody>
                     </table>
+                    )}
                 </div>
                 {/* Pagination */}
-                {totalDevices > 0 && (
+                {(activeTab === 'deleteRequests' ? totalDeleteRequests : totalDevices) > 0 && (
                     <Pagination
                         currentPage={currentPage}
-                        total={totalDevices}
+                        total={activeTab === 'deleteRequests' ? totalDeleteRequests : totalDevices}
                         pageSize={pageSize}
                         onPageChange={setCurrentPage}
                     />
                 )}
             </div>
+
+            <ConfirmationModal
+                isOpen={!!deleteRequestToAction && !!deleteRequestActionType}
+                onClose={handleCloseDeleteRequestActionModal}
+                onConfirm={handleDeleteRequestActionConfirm}
+                title={deleteRequestActionType === 'approve' ? 'Approve Delete Request' : 'Reject Delete Request'}
+                message={
+                    deleteRequestToAction
+                        ? deleteRequestActionType === 'approve'
+                            ? `Approve deletion of device "${deleteRequestToAction.name}" (Serial: ${deleteRequestToAction.series})? This will permanently remove the device.`
+                            : `Reject the deletion request for device "${deleteRequestToAction.name}" (Serial: ${deleteRequestToAction.series})? The device will remain active.`
+                        : ''
+                }
+                confirmText={deleteRequestActionType === 'approve' ? 'Approve & Delete' : 'Reject'}
+                cancelText="Cancel"
+                confirmButtonColor={deleteRequestActionType === 'approve' ? 'red' : 'yellow'}
+                isLoading={isDeleteRequestActionLoading}
+            />
 
             {/* Add Device Modal */}
             <Modal

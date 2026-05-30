@@ -428,6 +428,7 @@ export default function ClientsPage() {
     totalPages: 1,
   });
   const [pageSize, setPageSize] = useState(15);
+  const [activeTab, setActiveTab] = useState<'active' | 'inactive'>('active');
   const clientsInitRef = useRef(false);
   const deptSyncStartedRef = useRef(false);
   const lastFetchedClientsKeyRef = useRef<string | null>(null);
@@ -610,15 +611,18 @@ export default function ClientsPage() {
     [user?.role, user?.shelterId, selectedShelterId],
   );
 
-  const fetchClients = async (overrides?: { shelterId?: string; search?: string; mobile?: string; page?: number; sortBy?: string; sortOrder?: string }) => {
+  const fetchClients = async (overrides?: { shelterId?: string; search?: string; mobile?: string; page?: number; sortBy?: string; sortOrder?: string; isActive?: boolean }) => {
     const effectiveShelterId = resolveShelterIdForFetch(
       overrides && 'shelterId' in overrides ? overrides.shelterId : undefined,
     );
     const effectiveSearch = overrides && 'search' in overrides ? overrides.search : searchQuery;
     const effectiveMobile = overrides && 'mobile' in overrides ? overrides.mobile : mobileSearchQuery;
     const effectivePage = overrides?.page ?? filters.pageNum ?? 1;
+    const effectiveIsActive = overrides && 'isActive' in overrides
+      ? overrides.isActive
+      : (activeTab === 'inactive' ? false : undefined);
 
-    const filterParams: GetEmployeesParams & { shelterId?: string; sortBy?: string; sortOrder?: string; mobile?: string } = {
+    const filterParams: GetEmployeesParams & { shelterId?: string; sortBy?: string; sortOrder?: string; mobile?: string; isActive?: boolean } = {
       pageNum: effectivePage,
       limit: pageSize,
       ...(effectiveSearch && effectiveSearch.trim() !== '' && { search: effectiveSearch.trim() }),
@@ -626,6 +630,7 @@ export default function ClientsPage() {
       ...(effectiveShelterId && { shelterId: effectiveShelterId }),
       sortBy: overrides?.sortBy ?? sortBy,
       sortOrder: overrides?.sortOrder ?? sortOrder,
+      ...(effectiveIsActive === false && { isActive: false }),
     };
 
     const requestKey = JSON.stringify(filterParams);
@@ -690,6 +695,7 @@ export default function ClientsPage() {
             remark: client.remark,
             shelterId: client.shelterId,
             shelterName: client.shelterName,
+            isActive: client.isActive !== false,
           }));
           setClients(transformedClients);
           if (response.pagination) {
@@ -731,8 +737,24 @@ export default function ClientsPage() {
       user?.role === 'company'
         ? user.shelterId || selectedShelterId || '__all__'
         : selectedShelterId || user?.shelterId || '';
-    return `${user?.email}|${user?.role}|${shelterPart}|${filters.pageNum ?? 1}|${pageSize}|${sortBy}|${sortOrder}`;
+    return `${user?.email}|${user?.role}|${shelterPart}|${activeTab}|${filters.pageNum ?? 1}|${pageSize}|${sortBy}|${sortOrder}`;
   };
+
+  /** Admin: page facility dropdown; company: header facility dropdown */
+  const getReportFacilityId = () => {
+    if (user?.role === 'company') return user?.shelterId || '';
+    if (user?.role === 'admin') return selectedShelterId || '';
+    return selectedShelterId || user?.shelterId || '';
+  };
+
+  const hasReportFacility = !!getReportFacilityId();
+  const reportRequiresFacility = user?.role === 'admin' || user?.role === 'company';
+
+  // Company header dropdown: keep page state aligned with auth facility
+  useEffect(() => {
+    if (user?.role !== 'company') return;
+    setSelectedShelterId(user?.shelterId || '');
+  }, [user?.shelterId, user?.role]);
 
   // Shelters + departments once per session (not client list)
   useEffect(() => {
@@ -777,7 +799,7 @@ export default function ClientsPage() {
       sortOrder,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.email, user?.role, user?.shelterId, selectedShelterId, pageSize, sortBy, sortOrder]);
+  }, [user?.email, user?.role, user?.shelterId, selectedShelterId, pageSize, sortBy, sortOrder, activeTab]);
 
   const handleSort = (field: string, order: SortOrder) => {
     setSortBy(field);
@@ -1457,13 +1479,15 @@ export default function ClientsPage() {
       toast.loading('Generating PDF...', { id: 'pdf-export' });
 
       // Fetch ALL clients for PDF (ignore current page / pagination)
-      const pdfParams: GetEmployeesParams & { shelterId?: string } = {
+      const reportFacilityId = getReportFacilityId();
+      const pdfParams: GetEmployeesParams & { shelterId?: string; isActive?: boolean } = {
         pageNum: 1,
         limit: 10000,
         ...(searchQuery && searchQuery.trim() !== '' && { search: searchQuery.trim() }),
-        ...(selectedShelterId && { shelterId: selectedShelterId }),
+        ...(reportFacilityId && { shelterId: reportFacilityId }),
         ...(sortBy && { sortBy }),
         ...(sortOrder && { sortOrder }),
+        ...(activeTab === 'inactive' && { isActive: false }),
       };
       const pdfResponse = await getAllClients(pdfParams);
       const allClientsForPDF = (Array.isArray(pdfResponse.data) ? pdfResponse.data : []);
@@ -1720,9 +1744,9 @@ export default function ClientsPage() {
         <div className="flex items-center gap-2 flex-wrap">
           <button
             onClick={handleExportPDF}
-            disabled={isExportingPDF || filteredClients.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
+            disabled={isExportingPDF || filteredClients.length === 0 || (reportRequiresFacility && !hasReportFacility)}
             className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
+            title={reportRequiresFacility && !hasReportFacility ? 'Please select a facility first' : ''}
           >
             <FileDown className="w-5 h-5" />
             {isExportingPDF ? 'Generating…' : 'Generate Report'}
@@ -1827,10 +1851,29 @@ export default function ClientsPage() {
       </div>
 
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+        <div className="flex border-b border-gray-200 dark:border-gray-700">
+          {(['active', 'inactive'] as const).map((tab) => (
+            <button
+              key={tab}
+              onClick={() => {
+                setActiveTab(tab);
+                setFilters((prev) => ({ ...prev, pageNum: 1 }));
+              }}
+              className={`px-6 py-3 text-sm font-medium capitalize transition-colors border-b-2 -mb-px ${activeTab === tab
+                ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400'
+                : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
+                }`}
+            >
+              {tab === 'active' ? 'Active' : 'Inactive'} Clients
+            </button>
+          ))}
+        </div>
         <div className="p-4 border-b border-gray-200 dark:border-gray-700">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Clients</h2>
+              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                {activeTab === 'active' ? 'Active' : 'Inactive'} Clients
+              </h2>
               <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
                 Total: {pagination.total} records | Page {pagination.page} of {pagination.totalPages || 1}
               </p>
@@ -1882,7 +1925,7 @@ export default function ClientsPage() {
                 {filteredClients.length === 0 ? (
                   <tr>
                     <td colSpan={user?.role === 'admin' ? 12 : 11} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
-                      No clients found
+                      No {activeTab === 'inactive' ? 'inactive ' : ''}clients found
                     </td>
                   </tr>
                 ) : (
@@ -1952,7 +1995,7 @@ export default function ClientsPage() {
                           >
                             <ClipboardList className="w-4 h-4" />
                           </Link>
-                          {(user?.role === 'shelter' || user?.role === 'admin') && (
+                          {activeTab === 'active' && (user?.role === 'shelter' || user?.role === 'admin') && (
                             <button
                               onClick={() => handleOpenPassModal(client)}
                               disabled={!client.enrollId}
@@ -1962,7 +2005,7 @@ export default function ClientsPage() {
                               <Ticket className="w-4 h-4" />
                             </button>
                           )}
-                          {permissions.canEditClient && (
+                          {activeTab === 'active' && permissions.canEditClient && (
                             <button
                               onClick={() => handleInactivateClick(client)}
                               disabled={!client.enrollId || client.isActive === false}
@@ -1972,7 +2015,7 @@ export default function ClientsPage() {
                               <UserX className="w-4 h-4" />
                             </button>
                           )}
-                          {permissions.canEditClient && (
+                          {activeTab === 'active' && permissions.canEditClient && (
                             <button
                               onClick={() => handleOpenModal(client)}
                               disabled={!client.enrollId}
@@ -1982,7 +2025,7 @@ export default function ClientsPage() {
                               <Pencil className="w-4 h-4" />
                             </button>
                           )}
-                          {permissions.canDeleteClient && (user?.role === 'company' || user?.role === 'staff') && (
+                          {activeTab === 'active' && permissions.canDeleteClient && (user?.role === 'company' || user?.role === 'staff') && (
                             <button
                               onClick={() => handleDeleteClick(client)}
                               disabled={!client.enrollId}
@@ -2190,7 +2233,7 @@ export default function ClientsPage() {
                   ))}
               </select>
             </div>
-            {editingClient && (
+            {/* {editingClient && (
               (user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode ? (
                 <div className="sm:col-span-2">
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -2227,9 +2270,9 @@ export default function ClientsPage() {
                   <p className="mt-1 text-xs text-gray-400">Enroll ID cannot be changed</p>
                 </div>
               )
-            )}
+            )} */}
 
-            {editingClient && (
+            {/* {editingClient && (
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Client Number <span className="text-red-500">*</span>
@@ -2248,7 +2291,7 @@ export default function ClientsPage() {
                 />
               </div>
             </div>
-            )}
+            )} */}
 
             {/* CARES ID */}
             <div>
