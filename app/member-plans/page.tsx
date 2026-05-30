@@ -529,7 +529,7 @@ function SubscribeModal({ plans, onClose, onSave }: {
     <Modal
       isOpen={true}
       onClose={onClose}
-      title="Subscribe Shelter to Plan"
+      title="Subscribe Company to Plan"
       description="Select a shelter and plan to create a new subscription"
       maxWidth="md"
       accent="blue"
@@ -695,7 +695,7 @@ export default function MemberPlansPage() {
           </button>
           <button onClick={() => setShowSubscribe(true)}
             className="flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700/50 text-sm font-medium transition-colors">
-            <Building2 className="w-4 h-4" /> Subscribe Shelter
+            <Building2 className="w-4 h-4" /> Subscribe Company
           </button>
           <button onClick={() => setShowAddPlan(true)}
             className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#ff2d78] hover:bg-[#e0266a] text-white text-sm font-medium transition-colors">
