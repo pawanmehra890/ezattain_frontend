@@ -13,6 +13,8 @@ export const API_CONFIG = {
     CLIENTS: {
       BASE: '/users',
       ADD: '/users/add',
+      VALIDATE_ADD: '/users/validate-add',
+      INACTIVATE: '/users/inactivate',
       UPDATE: '/users/update',
       REMOVE: '/users/remove',
       UPLOAD_EXCEL: '/users/bulk-upload',
@@ -58,6 +60,7 @@ export const API_CONFIG = {
     },
     SHELTERS: {
       BASE: '/shelters',
+      BY_COMPANY: '/shelters/by-company',
       CREDENTIALS: (id: string) => `/shelters/${id}/credentials`,
       ME: '/shelters/me',
       CHECK_CODE: (code: string) => `/shelters/check-code/${encodeURIComponent(code)}`,

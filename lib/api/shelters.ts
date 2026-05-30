@@ -209,6 +209,65 @@ export async function getShelters(params?: GetSheltersParams): Promise<ApiRespon
     }
 }
 
+export interface GetSheltersByCompanyParams {
+    companyId: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+    noPagination?: boolean;
+    sortBy?: string;
+    sortOrder?: string;
+    requireCredentials?: boolean;
+}
+
+/**
+ * Admin only — fetch facilities for a specific company.
+ * GET /shelters/by-company?companyId=...
+ */
+export async function getSheltersByCompanyId(
+    params: GetSheltersByCompanyParams,
+): Promise<ApiResponse<ShelterApiResponse>> {
+    try {
+        if (!params.companyId?.trim()) {
+            return { error: 'companyId is required' };
+        }
+
+        const queryParams: Record<string, string | number> = {
+            companyId: params.companyId.trim(),
+        };
+        if (params.search?.trim()) queryParams.search = params.search.trim();
+        if (params.page !== undefined) queryParams.page = params.page;
+        if (params.limit !== undefined) queryParams.limit = params.limit;
+        if (params.noPagination) queryParams.noPagination = 'true';
+        if (params.sortBy) queryParams.sortBy = params.sortBy;
+        if (params.sortOrder) queryParams.sortOrder = params.sortOrder;
+        if (params.requireCredentials) queryParams.requireCredentials = 'true';
+
+        const response = await axiosInstance.get<ShelterApiResponse>(
+            getApiUrl(API_CONFIG.ENDPOINTS.SHELTERS.BY_COMPANY),
+            { params: queryParams },
+        );
+
+        if (response.data.statusCode !== 200) {
+            return {
+                error: response.data.message || 'Failed to fetch facilities for company',
+            };
+        }
+
+        const payloadData = normalisePayload(response.data.data);
+        return { data: { ...response.data, data: payloadData } };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to fetch facilities for company',
+        };
+    }
+}
+
 /**
  * Create a new shelter
  */
