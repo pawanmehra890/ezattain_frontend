@@ -57,14 +57,14 @@ function authHeaders() {
   const token = typeof window !== 'undefined' ? (localStorage.getItem('access_token') || localStorage.getItem('token')) : '';
   return { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
 }
-async function apiFetch(path: string, opts?: RequestInit) {
+async function apiFetch<T = unknown>(path: string, opts?: RequestInit): Promise<T> {
   const res = await fetch(getApiUrl(normalizeApiPath(path)), {
     ...opts,
     headers: { ...authHeaders(), ...(opts?.headers as Record<string, string> | undefined) },
   });
   if (!res.ok) throw new Error(await res.text());
   const json = await res.json();
-  return unwrapApiData(json);
+  return unwrapApiData(json) as T;
 }
 
 // ─── Toggle ───────────────────────────────────────────────────────────────────
@@ -127,7 +127,7 @@ function MasterFeaturesModal({ onClose }: { onClose: () => void }) {
   const [saving, setSaving] = useState(false);
 
   const load = async () => {
-    try { setFeatures(await apiFetch('/member-plans/features')); }
+    try { setFeatures(await apiFetch<MasterFeature[]>('/member-plans/features')); }
     catch { toast.error('Failed to load features'); }
     finally { setLoading(false); }
   };
@@ -506,7 +506,7 @@ function SubscribeModal({ plans, onClose, onSave }: {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    apiFetch('/shelters?noPagination=true')
+    apiFetch<Shelter[] | { data?: Shelter[] }>('/shelters?noPagination=true')
       .then(data => setShelters(Array.isArray(data) ? data : data.data ?? []))
       .catch(() => toast.error('Could not load shelters'));
   }, []);
@@ -598,14 +598,14 @@ export default function MemberPlansPage() {
   const loadAll = async () => {
     try {
       const [p, s, st, mf] = await Promise.all([
-        apiFetch('/member-plans/plans'),
-        apiFetch('/member-plans/subscriptions'),
-        apiFetch('/member-plans/stats'),
-        apiFetch('/member-plans/features'),
+        apiFetch<Plan[]>('/member-plans/plans'),
+        apiFetch<Subscription[]>('/member-plans/subscriptions'),
+        apiFetch<{ totalMRR: number; totalSubscribers: number; activePlans: number; avgRevPerUser: number }>('/member-plans/stats'),
+        apiFetch<MasterFeature[]>('/member-plans/features'),
       ]);
       setPlans(Array.isArray(p) ? p : []);
       setSubs(Array.isArray(s) ? s : []);
-      setStats(st);
+      setStats(st ?? { totalMRR: 0, totalSubscribers: 0, activePlans: 0, avgRevPerUser: 0 });
       setMasterFeatures(Array.isArray(mf) ? mf : []);
     } catch { toast.error('Failed to load member plans'); }
     finally { setLoading(false); }
