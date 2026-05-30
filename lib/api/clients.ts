@@ -36,8 +36,8 @@ export interface CreateClientRequest {
 
 // Employee API Request interfaces
 export interface AddEmployeeRequest {
-    enrollId: number;
-    staffNumber: string;
+    enrollId?: number;
+    staffNumber?: string;
     name: string;
     departmentId: number;
     punchPwd?: string;
@@ -100,6 +100,11 @@ export interface EmployeeApiResponse {
     errCode?: number;
     msg?: string;
     data?: string;
+    localUser?: {
+        enrollId?: string | number;
+        staffUserId?: number;
+        staffNumber?: string;
+    };
 }
 
 export interface UploadExcelRequest {
@@ -440,10 +445,10 @@ export async function verifyClientEmail(token: string): Promise<{ message: strin
 export async function addEmployee(employeeData: AddEmployeeRequest): Promise<ApiResponse<EmployeeApiResponse>> {
     try {
         const requestBody: any = {
-            enrollId: employeeData.enrollId,
-            staffNumber: employeeData.staffNumber,
             name: employeeData.name,
             departmentId: employeeData.departmentId,
+            ...(employeeData.enrollId != null && { enrollId: employeeData.enrollId }),
+            ...(employeeData.staffNumber && { staffNumber: employeeData.staffNumber }),
             ...(employeeData.punchPwd && { punchPwd: employeeData.punchPwd }),
             ...(employeeData.shelterId && { shelterId: employeeData.shelterId }),
             email: employeeData.email,
@@ -507,6 +512,7 @@ export async function addEmployee(employeeData: AddEmployeeRequest): Promise<Api
                     errCode: ext?.errCode || 0,
                     msg: ext?.msg || 'success',
                     data: ext?.data || '',
+                    localUser: localUser,
                 } as EmployeeApiResponse
             };
         }
