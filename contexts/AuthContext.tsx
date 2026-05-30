@@ -8,6 +8,7 @@ import { getShelterLogo } from '@/lib/api/logos';
 import { getShelterProfile, getEmployeeProfile } from '@/lib/api/profile';
 import { verifyLoginOTP } from '@/lib/api/auth';
 import type { LoginRequest, LoginResponse, AuthUser } from '@/types/auth';
+import { usesTeamMemberPermissions } from '@/types/auth';
 import { beginFacilitySwitch, getFacilitySwitchState, subscribeFacilitySwitch } from '@/lib/facilitySwitch';
 
 interface AuthContextType {
@@ -67,7 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     try {
                         const parsedUser = JSON.parse(userData) as AuthUser;
                         // Restore team_member permissions from localStorage
-                        if (parsedUser.role === 'team_member') {
+                        if (usesTeamMemberPermissions(parsedUser)) {
                             const storedPerms = localStorage.getItem('team_member_permissions');
                             if (storedPerms) {
                                 try { parsedUser.permissions = JSON.parse(storedPerms); } catch { /* ignore */ }
@@ -92,7 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                         setIsLoading(false);
 
                         // If team_member still has no permissions after restore, re-fetch from API
-                        if (parsedUser.role === 'team_member' && !parsedUser.permissions) {
+                        if (usesTeamMemberPermissions(parsedUser) && !parsedUser.permissions) {
                             fetchAndStoreTeamMemberPermissions().then((perms) => {
                                 if (perms) {
                                     const updated = { ...parsedUser, permissions: perms };
@@ -195,7 +196,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     }
 
                     // Fetch and store permissions for team_member
-                    if (apiUser.role === 'team_member') {
+                    if (usesTeamMemberPermissions(apiUser)) {
                         const perms = await fetchAndStoreTeamMemberPermissions();
                         if (perms) {
                             userData.permissions = perms;
@@ -339,7 +340,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 }
 
                 // Fetch and store permissions for team_member
-                if (apiUser.role === 'team_member') {
+                if (usesTeamMemberPermissions(apiUser)) {
                     const perms = await fetchAndStoreTeamMemberPermissions();
                     if (perms) {
                         userData.permissions = perms;
@@ -460,7 +461,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (apiUser.shelterName) localStorage.setItem('shelter_name', apiUser.shelterName);
 
             // Fetch and store permissions for team_member
-            if (apiUser.role === 'team_member') {
+            if (usesTeamMemberPermissions(apiUser)) {
                 const perms = await fetchAndStoreTeamMemberPermissions();
                 if (perms) {
                     userData.permissions = perms;

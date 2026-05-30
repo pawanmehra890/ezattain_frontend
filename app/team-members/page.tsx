@@ -117,7 +117,6 @@ export default function TeamMembersPage() {
   // ── Submit handlers ────────────────────────────────────────────────────────
   const handleAdd = async () => {
     if (!addForm.email.trim()) { toast.error('Email is required'); return; }
-    if (!addForm.customRole) { toast.error('Role is required'); return; }
     if (!addForm.password) { toast.error('Password is required'); return; }
     const v = validatePasswordStrength(addForm.password);
     if (!v.isValid) { toast.error(v.message); return; }
@@ -134,7 +133,6 @@ export default function TeamMembersPage() {
         firstName: addForm.firstName.trim() || undefined,
         lastName: addForm.lastName.trim() || undefined,
         mobileNumber: addForm.mobileNumber.trim() ? `${addPhoneCode}${phoneDigits}` : undefined,
-        customRole: addForm.customRole,
       });
       toast.success('Team member added');
       setIsAddOpen(false);
@@ -147,7 +145,6 @@ export default function TeamMembersPage() {
 
   const handleEdit = async () => {
     if (!selected) return;
-    if (!editForm.customRole) { toast.error('Role is required'); return; }
     if (editForm.password) {
       const v = validatePasswordStrength(editForm.password);
       if (!v.isValid) { toast.error(v.message); return; }
@@ -163,7 +160,6 @@ export default function TeamMembersPage() {
         firstName: editForm.firstName.trim() || undefined,
         lastName: editForm.lastName.trim() || undefined,
         mobileNumber: editForm.mobileNumber.trim() ? `${editPhoneCode}${phoneDigits}` : undefined,
-        customRole: editForm.customRole,
         isActive: editForm.isActive,
         password: editForm.password || undefined,
       });
@@ -189,7 +185,7 @@ export default function TeamMembersPage() {
   };
 
   // ── Render ─────────────────────────────────────────────────────────────────
-  if (user?.role !== 'admin') {
+  if (user?.role !== 'admin' || user?.customRole === 'sub_admin') {
     return (
       <div className="text-center py-8">
         <p className="text-gray-600 dark:text-gray-400">You don&apos;t have permission to access this page.</p>
@@ -261,7 +257,7 @@ export default function TeamMembersPage() {
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-sm">
                     <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">
-                      {m.customRole}
+                      {m.customRole === 'sub_admin' ? 'Sub Admin' : (m.customRole || 'Sub Admin')}
                     </span>
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-sm">
@@ -348,15 +344,14 @@ export default function TeamMembersPage() {
 
           <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Assignment</p>
           <div className="mb-5">
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Role <span className="text-red-500">*</span></label>
-            <select required value={addForm.customRole} onChange={(e) => setAddForm((p) => ({ ...p, customRole: e.target.value }))}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition">
-              <option value="" disabled>Select a role</option>
-              {roles.map((r) => <option key={r.id} value={r.name}>{r.name}</option>)}
-            </select>
-            {roles.length === 0 && (
-              <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">No active roles found. Create roles in Roles &amp; Permissions first.</p>
-            )}
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Role</label>
+            <input
+              type="text"
+              readOnly
+              value="Sub Admin"
+              className="w-full px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg bg-gray-50 dark:bg-gray-900/50 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+            />
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Team members are created as admin with sub_admin role.</p>
           </div>
 
           <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Security</p>
@@ -451,12 +446,13 @@ export default function TeamMembersPage() {
           </div>
           <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Assignment</p>
           <div className="mb-5">
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Role <span className="text-red-500">*</span></label>
-            <select required value={editForm.customRole} onChange={(e) => setEditForm((p) => ({ ...p, customRole: e.target.value }))}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition">
-              <option value="" disabled>Select a role</option>
-              {roles.map((r) => <option key={r.id} value={r.name}>{r.name}</option>)}
-            </select>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Role</label>
+            <input
+              type="text"
+              readOnly
+              value={selected?.customRole === 'sub_admin' ? 'Sub Admin' : (selected?.customRole || 'Sub Admin')}
+              className="w-full px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg bg-gray-50 dark:bg-gray-900/50 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+            />
           </div>
           <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Change Password <span className="font-normal normal-case text-gray-400">(optional)</span></p>
           <div>

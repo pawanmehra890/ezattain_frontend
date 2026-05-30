@@ -50,3 +50,16 @@ export interface AuthUser {
   hasPlan?: boolean;            // Whether company has selected a subscription plan
 }
 
+export function isSubAdminUser(user?: { role?: string; customRole?: string }): boolean {
+  return user?.role === 'admin' && user?.customRole === 'sub_admin';
+}
+
+export function isSuperAdminUser(user?: { role?: string; customRole?: string }): boolean {
+  return user?.role === 'admin' && user?.customRole !== 'sub_admin';
+}
+
+/** Accounts that load granular permissions from /roles/my-permissions */
+export function usesTeamMemberPermissions(user?: { role?: string; customRole?: string }): boolean {
+  return user?.role === 'team_member' || isSubAdminUser(user);
+}
+
