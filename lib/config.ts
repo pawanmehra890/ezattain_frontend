@@ -31,6 +31,9 @@ export const API_CONFIG = {
       STATUS: (series: string) => `/devices/status?series=${series}`,
       DELETE: (series: string) => `/devices/${series}`,
       DELETE_REQUEST: (series: string) => `/devices/${series}/delete-request`,
+      DELETE_REQUESTS: '/devices/delete-requests',
+      DELETE_REQUEST_APPROVE: (id: string) => `/devices/delete-requests/${id}/approve`,
+      DELETE_REQUEST_REJECT: (id: string) => `/devices/delete-requests/${id}/reject`,
     },
     ATTENDANCE: {
       BASE: '/attendance',
