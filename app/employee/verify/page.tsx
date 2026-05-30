@@ -276,6 +276,28 @@ function EmployeeVerifyComponent() {
 
 
 
+  // Disable browser autofill on geo dropdown inputs (they are searchable text inputs internally)
+  useEffect(() => {
+    if (isLoading) return;
+    const disableGeoAutofill = () => {
+      document.querySelectorAll('.react-country-state-city-wrapper input').forEach((el) => {
+        el.setAttribute('autocomplete', 'off');
+        el.setAttribute('autocorrect', 'off');
+        el.setAttribute('autocapitalize', 'off');
+        el.setAttribute('spellcheck', 'false');
+        el.setAttribute('data-lpignore', 'true');
+        el.setAttribute('data-form-type', 'other');
+      });
+    };
+    disableGeoAutofill();
+    const t1 = setTimeout(disableGeoAutofill, 100);
+    const t2 = setTimeout(disableGeoAutofill, 500);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [isLoading, showOtpScreen]);
+
   // Live password validation
   useEffect(() => {
     if (password) {
@@ -553,7 +575,13 @@ function EmployeeVerifyComponent() {
               </div>
             </form>
           ) : (
-            <form onSubmit={handleSubmit} autoComplete="off" className="p-8 sm:p-10 space-y-8">
+            <form onSubmit={handleSubmit} autoComplete="off" className="relative p-8 sm:p-10 space-y-8">
+              {/* Hidden decoy fields — absorb browser address autofill away from geo dropdowns */}
+              <div aria-hidden="true" className="absolute opacity-0 h-0 w-0 overflow-hidden pointer-events-none">
+                <input type="text" name="fake-country" autoComplete="country" tabIndex={-1} />
+                <input type="text" name="fake-state" autoComplete="address-level1" tabIndex={-1} />
+                <input type="text" name="fake-city" autoComplete="address-level2" tabIndex={-1} />
+              </div>
 
               {/* Step 1: Personal Details */}
               <div className="space-y-4">
