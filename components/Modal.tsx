@@ -92,7 +92,7 @@ export default function Modal({
           'border border-gray-200 dark:border-gray-700',
           'border-l-4', accentClasses[accent],
           'animate-modalSlideIn',
-          'max-h-[90vh]',   // panel never exceeds viewport height
+          'max-h-[90vh] overflow-hidden',   // panel never exceeds viewport height
           maxWidthClasses[maxWidth],
         ].join(' ')}
       >
