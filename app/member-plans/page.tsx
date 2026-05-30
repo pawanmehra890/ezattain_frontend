@@ -5,13 +5,27 @@ import toast from 'react-hot-toast';
 import Modal from '@/components/Modal';
 import CompanyDropdown from '@/components/CompanyDropdown';
 import { type Company } from '@/lib/api/companies';
+import { getApiUrl } from '@/lib/config';
 import {
   TrendingUp, Users, CreditCard, Crown, Building2,
   Plus, Search, Filter, MoreVertical, Check, X,
   Pencil, Trash2, Clock, Calendar, ChevronDown, ListChecks,
 } from 'lucide-react';
 
-const API = process.env.NEXT_PUBLIC_API_BASE_URL;
+function normalizeApiPath(path: string): string {
+  const trimmed = path.startsWith('/') ? path : `/${path}`;
+  return trimmed.startsWith('/api/') ? trimmed.slice(4) : trimmed;
+}
+
+function unwrapApiData(json: unknown): unknown {
+  if (!json || typeof json !== 'object') return json;
+  const outer = json as { data?: unknown };
+  if (outer.data === undefined) return json;
+  if (outer.data && typeof outer.data === 'object' && 'data' in (outer.data as object)) {
+    return (outer.data as { data?: unknown }).data;
+  }
+  return outer.data;
+}
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface MasterFeature { id: string; name: string; description?: string; isActive: boolean; }
@@ -44,10 +58,13 @@ function authHeaders() {
   return { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
 }
 async function apiFetch(path: string, opts?: RequestInit) {
-  const res = await fetch(`${API}${path}`, { ...opts, headers: authHeaders() });
+  const res = await fetch(getApiUrl(normalizeApiPath(path)), {
+    ...opts,
+    headers: { ...authHeaders(), ...(opts?.headers as Record<string, string> | undefined) },
+  });
   if (!res.ok) throw new Error(await res.text());
   const json = await res.json();
-  return json?.data !== undefined ? json.data : json;
+  return unwrapApiData(json);
 }
 
 // ─── Toggle ───────────────────────────────────────────────────────────────────
@@ -110,7 +127,7 @@ function MasterFeaturesModal({ onClose }: { onClose: () => void }) {
   const [saving, setSaving] = useState(false);
 
   const load = async () => {
-    try { setFeatures(await apiFetch('/api/member-plans/features')); }
+    try { setFeatures(await apiFetch('/member-plans/features')); }
     catch { toast.error('Failed to load features'); }
     finally { setLoading(false); }
   };
@@ -125,10 +142,10 @@ function MasterFeaturesModal({ onClose }: { onClose: () => void }) {
     setSaving(true);
     try {
       if (editingFeature) {
-        await apiFetch(`/api/member-plans/features/${editingFeature.id}`, { method: 'PATCH', body: JSON.stringify(form) });
+        await apiFetch(`/member-plans/features/${editingFeature.id}`, { method: 'PATCH', body: JSON.stringify(form) });
         toast.success('Feature updated');
       } else {
-        await apiFetch('/api/member-plans/features', { method: 'POST', body: JSON.stringify(form) });
+        await apiFetch('/member-plans/features', { method: 'POST', body: JSON.stringify(form) });
         toast.success('Feature added');
       }
       closeForm(); load();
@@ -139,14 +156,14 @@ function MasterFeaturesModal({ onClose }: { onClose: () => void }) {
 
   const handleToggle = async (f: MasterFeature) => {
     try {
-      await apiFetch(`/api/member-plans/features/${f.id}`, { method: 'PATCH', body: JSON.stringify({ isActive: !f.isActive }) });
+      await apiFetch(`/member-plans/features/${f.id}`, { method: 'PATCH', body: JSON.stringify({ isActive: !f.isActive }) });
       load();
     } catch { toast.error('Failed to update'); }
   };
 
   const handleDelete = async (id: string) => {
     if (!confirm('Delete this feature?')) return;
-    try { await apiFetch(`/api/member-plans/features/${id}`, { method: 'DELETE' }); toast.success('Feature deleted'); load(); }
+    try { await apiFetch(`/member-plans/features/${id}`, { method: 'DELETE' }); toast.success('Feature deleted'); load(); }
     catch { toast.error('Failed to delete'); }
   };
 
@@ -489,7 +506,7 @@ function SubscribeModal({ plans, onClose, onSave }: {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    apiFetch('/api/shelters?noPagination=true')
+    apiFetch('/shelters?noPagination=true')
       .then(data => setShelters(Array.isArray(data) ? data : data.data ?? []))
       .catch(() => toast.error('Could not load shelters'));
   }, []);
@@ -512,7 +529,7 @@ function SubscribeModal({ plans, onClose, onSave }: {
     <Modal
       isOpen={true}
       onClose={onClose}
-      title="Subscribe Shelter to Plan"
+      title="Subscribe Company to Plan"
       description="Select a shelter and plan to create a new subscription"
       maxWidth="md"
       accent="blue"
@@ -581,10 +598,10 @@ export default function MemberPlansPage() {
   const loadAll = async () => {
     try {
       const [p, s, st, mf] = await Promise.all([
-        apiFetch('api/member-plans/plans'),
-        apiFetch('api/member-plans/subscriptions'),
-        apiFetch('api/member-plans/stats'),
-        apiFetch('api/member-plans/features'),
+        apiFetch('/member-plans/plans'),
+        apiFetch('/member-plans/subscriptions'),
+        apiFetch('/member-plans/stats'),
+        apiFetch('/member-plans/features'),
       ]);
       setPlans(Array.isArray(p) ? p : []);
       setSubs(Array.isArray(s) ? s : []);
@@ -600,14 +617,14 @@ export default function MemberPlansPage() {
     const plan = plans.find(p => p.id === id);
     if (!plan) return;
     try {
-      await apiFetch(`/api/member-plans/plans/${id}`, { method: 'PATCH', body: JSON.stringify({ isActive: !plan.isActive }) });
+      await apiFetch(`/member-plans/plans/${id}`, { method: 'PATCH', body: JSON.stringify({ isActive: !plan.isActive }) });
       toast.success('Plan updated'); loadAll();
     } catch { toast.error('Failed to update plan'); }
   };
 
   const handleCreatePlan = async (data: typeof EMPTY_PLAN) => {
     try {
-      await apiFetch('/api/member-plans/plans', { method: 'POST', body: JSON.stringify(data) });
+      await apiFetch('/member-plans/plans', { method: 'POST', body: JSON.stringify(data) });
       toast.success('Plan created');
       loadAll();
     } catch (e: any) {
@@ -621,7 +638,7 @@ export default function MemberPlansPage() {
   const handleEditPlan = async (data: typeof EMPTY_PLAN) => {
     if (!editingPlan) return;
     try {
-      await apiFetch(`/api/member-plans/plans/${editingPlan.id}`, { method: 'PATCH', body: JSON.stringify(data) });
+      await apiFetch(`/member-plans/plans/${editingPlan.id}`, { method: 'PATCH', body: JSON.stringify(data) });
       toast.success('Plan updated');
       loadAll();
     } catch (e: any) {
@@ -634,12 +651,12 @@ export default function MemberPlansPage() {
 
   const handleDeletePlan = async (id: string) => {
     if (!confirm('Delete this plan?')) return;
-    try { await apiFetch(`/api/member-plans/plans/${id}`, { method: 'DELETE' }); toast.success('Plan deleted'); loadAll(); }
+    try { await apiFetch(`/member-plans/plans/${id}`, { method: 'DELETE' }); toast.success('Plan deleted'); loadAll(); }
     catch { toast.error('Failed to delete plan'); }
   };
 
   const handleSubscribe = async (data: { shelterId: string; shelterName: string; planId: string }) => {
-    try { await apiFetch('/api/member-plans/subscriptions', { method: 'POST', body: JSON.stringify(data) }); toast.success('Subscription created'); loadAll(); }
+    try { await apiFetch('/member-plans/subscriptions', { method: 'POST', body: JSON.stringify(data) }); toast.success('Subscription created'); loadAll(); }
     catch { toast.error('Failed to create subscription'); throw new Error(); }
   };
 
@@ -678,7 +695,7 @@ export default function MemberPlansPage() {
           </button>
           <button onClick={() => setShowSubscribe(true)}
             className="flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700/50 text-sm font-medium transition-colors">
-            <Building2 className="w-4 h-4" /> Subscribe Shelter
+            <Building2 className="w-4 h-4" /> Subscribe Company
           </button>
           <button onClick={() => setShowAddPlan(true)}
             className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#ff2d78] hover:bg-[#e0266a] text-white text-sm font-medium transition-colors">
