@@ -18,7 +18,7 @@ import { formatFullDateTimeInTimezone, formatFilenameTimestamp } from '@/lib/uti
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import CompanyDropdown from '@/components/CompanyDropdown';
+import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
 import { type Company } from '@/lib/api/companies';
 import moment from 'moment';
 
@@ -794,53 +794,30 @@ export default function MachinesPage() {
                 )}
             </div>
 
-            {/* Shelter Filter / Actions — shown to all for Generate Report; company + facility dropdowns + Reset only for admin */}
-            <div className="mb-6">
-                <div className="flex flex-col sm:flex-row gap-4 items-end justify-between">
-                    {user?.role === 'admin' && (
-                        <div className="flex flex-wrap gap-4 items-end flex-1">
-                            <div className="w-full sm:w-60">
-                                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                    Company
-                                </label>
-                                <CompanyDropdown
-                                    value={selectedCompany?.id}
-                                    onChange={(company) => {
-                                        setSelectedCompany(company);
-                                        setSelectedShelterId('');
-                                        setCurrentPage(1);
-                                    }}
-                                    placeholder="All Companies"
-                                />
-                            </div>
-                            <div className="w-full sm:w-60">
-                                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                    Facility
-                                </label>
-                                <select
-                                    value={selectedShelterId}
-                                    onChange={(e) => { setSelectedShelterId(e.target.value); setCurrentPage(1); }}
-                                    className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                                >
-                                    <option value="">All Facilities</option>
-                                    {shelters
-                                        .filter((s) => !selectedCompany || s.organisationId === selectedCompany.id)
-                                        .map((shelter) => (
-                                            <option key={shelter._id} value={shelter._id}>
-                                                {shelter.name}
-                                            </option>
-                                        ))}
-                                </select>
-                            </div>
-                        </div>
-                    )}
-                    <div className="flex gap-3 items-center justify-end">
+            {/* Filters Section */}
+            <div className="mb-6 bg-white dark:bg-gray-800 p-4 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 items-end">
+                    <CompanyFacilityFilters
+                        selectedCompanyId={selectedCompany?.id}
+                        onCompanyChange={(company) => {
+                            setSelectedCompany(company);
+                            setSelectedShelterId('');
+                            setCurrentPage(1);
+                        }}
+                        selectedShelterId={selectedShelterId}
+                        onShelterChange={(shelterId) => {
+                            setSelectedShelterId(shelterId);
+                            setCurrentPage(1);
+                        }}
+                    />
+
+                    <div className="flex items-center gap-2 h-10">
                         {user?.role === 'admin' && (
                             <button
                                 onClick={() => { setSelectedShelterId(''); setSelectedCompany(null); setCurrentPage(1); }}
-                                className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                                className="inline-flex items-center justify-center gap-2 px-4 border border-gray-300 dark:border-gray-600 rounded-md text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 h-10 transition-colors cursor-pointer"
                             >
-                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                                 </svg>
                                 Reset
@@ -848,10 +825,10 @@ export default function MachinesPage() {
                         )}
                         <button
                             onClick={exportPDF}
-                            disabled={isExportingPDF || activeTab !== 'devices' || totalDevices === 0}
-                            className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            disabled={isExportingPDF || totalDevices === 0}
+                            className="inline-flex items-center justify-center gap-2 px-4 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-md h-10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                         >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                             </svg>
                             {isExportingPDF ? 'Generating…' : 'Generate Report'}
