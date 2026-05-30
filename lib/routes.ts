@@ -53,6 +53,7 @@ export const routes = {
     companySelectPlan: '/company/select-plan',
     companyRegistrations: '/company-registrations',
     signupActivate: '/signup/activate',
+    nightlyRoster: '/nightly-roster',
 } as const;
 
 type PlanGateUser = { role?: string; hasPlan?: boolean } | null | undefined;
@@ -107,6 +108,7 @@ const PERMISSION_KEY_TO_NAV_LABELS: Record<string, string[]> = {
     announcements: ['Announcements', 'Announcement Report'],
     departments: ['Departments'],
     roles_permissions: ['Roles & Permissions'],
+    nightly_roster: ['Nightly Signature Roster'],
 };
 
 /** Returns true if a nav item label is accessible given the team_member's permissions */
@@ -214,12 +216,7 @@ export const navigationItems: NavItem[] = [
         icon: 'building',
         roles: ['admin'],
     },
-    {
-        label: 'Organisations',
-        path: routes.organisations,
-        icon: 'tag',
-        roles: ['admin'],
-    },
+
     {
         label: 'My Facilities',
         path: routes.companyShelters,
@@ -251,38 +248,7 @@ export const navigationItems: NavItem[] = [
         icon: 'shield-check',
         roles: ['shelter', 'company', 'team_member'],
     },
-    {
-        label: 'Administrator',
-        path: '#',
-        icon: 'shield-check',
-        roles: ['admin'],
-        children: [
-            {
-                label: 'Roles and Permissions',
-                path: routes.rolesPermissions,
-                icon: 'shield-check',
-                roles: ['admin'],
-            },
-            {
-                label: 'Team Member',
-                path: routes.teamMembers,
-                icon: 'users',
-                roles: ['admin'],
-            },
-            {
-                label: 'Subscription Plans',
-                path: routes.memberPlans,
-                icon: 'credit-card',
-                roles: ['admin'],
-            },
-            {
-                label: 'Logs',
-                path: routes.logs,
-                icon: 'file-text',
-                roles: ['admin'],
-            },
-        ],
-    },
+
     {
         label: 'Attendance',
         path: '#',
@@ -331,6 +297,12 @@ export const navigationItems: NavItem[] = [
         label: 'Manual Punch',
         path: routes.clientList,
         icon: 'clipboard-check',
+        roles: ['admin', 'shelter', 'company', 'staff', 'team_member'],
+    },
+    {
+        label: 'Nightly Signature Roster',
+        path: routes.nightlyRoster,
+        icon: 'file-text',
         roles: ['admin', 'shelter', 'company', 'staff', 'team_member'],
     },
     // {
@@ -480,6 +452,44 @@ export const navigationItems: NavItem[] = [
                 path: routes.attendanceReport,
                 icon: 'file-bar-chart',
                 roles: ['admin', 'shelter', 'company', 'staff', 'team_member'],
+            },
+        ],
+    },
+    {
+        label: 'Administrator',
+        path: '#',
+        icon: 'shield-check',
+        roles: ['admin'],
+        children: [
+            {
+                label: 'Roles and Permissions',
+                path: routes.rolesPermissions,
+                icon: 'shield-check',
+                roles: ['admin'],
+            },
+            {
+                label: 'Team Member',
+                path: routes.teamMembers,
+                icon: 'users',
+                roles: ['admin'],
+            },
+            {
+                label: 'Subscription Plans',
+                path: routes.memberPlans,
+                icon: 'credit-card',
+                roles: ['admin'],
+            },
+            {
+                label: 'Logs',
+                path: routes.logs,
+                icon: 'file-text',
+                roles: ['admin'],
+            },
+            {
+                label: 'Organisations',
+                path: routes.organisations,
+                icon: 'tag',
+                roles: ['admin'],
             },
         ],
     },

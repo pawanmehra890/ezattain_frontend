@@ -874,70 +874,50 @@ export default function AttendancePage() {
           ? dateTime.time
           : '-';
 
-        const arriveDate = isArrival ? formattedDate : '-';
-        const arriveTime = isArrival ? formattedTime : '-';
-        const departureDate = isDeparture ? formattedDate : '-';
-        const departureTime = isDeparture ? formattedTime : '-';
+        const clientName = record.staffName || '-';
+        const caresId = record.staffNumber || '-';
 
-        // Client Name (just the name, not with number)
-        const clientName = record.staffName || record.staffNumber || '-';
+        const arrivalDateTime = (isArrival && formattedDate !== '-' && formattedTime !== '-')
+          ? `${formattedDate} ${formattedTime}`
+          : '-';
 
-        // Mode display
-        const modeDisplay = getModeDisplayLabel(record.mode, record.isManual);
+        const departureDateTime = (isDeparture && formattedDate !== '-' && formattedTime !== '-')
+          ? `${formattedDate} ${formattedTime}`
+          : '-';
 
         const baseRow = [
-          index + 1, // Srno
-          record.assignedRoomNumber || '-', // Room number
-          record.assignedBedNumber || '-', // Bed number
+          index + 1, // Sr. No.
           clientName, // Client Name
+          caresId, // Cares ID
+          record.assignedRoomNumber || '-', // Room no
+          record.assignedBedNumber || '-', // Bed no
+          arrivalDateTime, // Arrival Date & Time
+          departureDateTime, // Departure Date & Time
         ];
-
-        // Add shelter name for admin users
-        // const isAdmin = user?.role === 'admin';
-        // if (isAdmin) {
-        //   baseRow.push(record.shelterName || '-'); // Shelter
-        // }
-
-        baseRow.push(
-          arriveDate, // Arr Date
-          arriveTime, // Arr time
-          departureDate, // Dep Date
-          departureTime, // Dep time
-          modeDisplay, // mode
-        );
 
         return baseRow;
       });
 
       // Max table width (real-PDF style), centered on page
-      const isAdmin = user?.role === 'admin';
       const pageMargin = 10;
       const maxTableWidth = pageWidth - pageMargin * 2; // mm
-      const rawWidthsAdmin = [15, 22, 22, 40, 22, 20, 22, 20, 25];
-      const rawWidthsNonAdmin = [15, 22, 22, 40, 22, 20, 22, 20, 25];
-      const rawSum = isAdmin ? rawWidthsAdmin.reduce((a, b) => a + b, 0) : rawWidthsNonAdmin.reduce((a, b) => a + b, 0);
+      const rawWidths = [12, 45, 25, 20, 20, 35, 35];
+      const rawSum = rawWidths.reduce((a, b) => a + b, 0);
       const scale = maxTableWidth / rawSum;
       const tableWidth = maxTableWidth;
       const equalMargin = pageMargin;
 
       // Scaled column widths so table fits max width
-      const colWidths = isAdmin
-        ? rawWidthsAdmin.map((w) => Math.round(w * scale * 10) / 10)
-        : rawWidthsNonAdmin.map((w) => Math.round(w * scale * 10) / 10);
+      const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
 
-      // Prepare headers based on admin role
-      const headers = isAdmin
-        ? [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Arrival Date', 'Arrival Time', 'Departure Date', 'Departure Time', 'Mode']]
-        : [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Arrival Date', 'Arrival Time', 'Departure Date', 'Departure Time', 'Mode']];
+      // Prepare headers
+      const headers = [['Sr. No.', 'Client Name', 'Cares ID', 'Room No.', 'Bed No.', 'Arrival Date & Time', 'Departure Date & Time']];
 
       // Add table: small text, max width, centered
       const tableFontSize = 7;
-      const columnStylesAdmin: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
-      const columnStylesNonAdmin: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
+      const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
       colWidths.forEach((w, i) => {
-        const style = { cellWidth: w, halign: (i === 3 || (isAdmin && i === 4) ? 'left' : 'center') as 'left' | 'center' };
-        if (isAdmin) columnStylesAdmin[i] = style;
-        else columnStylesNonAdmin[i] = style;
+        columnStyles[i] = { cellWidth: w, halign: (i === 1 || i === 2 ? 'left' : 'center') as 'left' | 'center' };
       });
 
       autoTable(doc, {
@@ -974,7 +954,7 @@ export default function AttendancePage() {
           lineWidth: 0.5,
           overflow: 'linebreak',
         },
-        columnStyles: isAdmin ? columnStylesAdmin : columnStylesNonAdmin,
+        columnStyles: columnStyles,
       });
 
       // Add Footer with column format
@@ -1025,12 +1005,12 @@ export default function AttendancePage() {
       )}
 
       {/* Filters Section */}
-      <div className="mb-6">
-        <div className="flex flex-wrap items-end gap-3">
+      <div className="mb-6 bg-white dark:bg-gray-800 p-4 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 items-end">
           {/* Client ID */}
           {/* Company filter — admin only */}
           {user?.role === 'admin' && (
-            <div className="min-w-[200px] flex-1">
+            <div className="w-full">
               <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Company
               </label>
@@ -1044,7 +1024,7 @@ export default function AttendancePage() {
 
           {/* Facility filter — admin only */}
           {user?.role === 'admin' && (
-            <div className="min-w-[200px] flex-1">
+            <div className="w-full">
               <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Facility
               </label>
@@ -1057,7 +1037,7 @@ export default function AttendancePage() {
                     setHasSearched(true);
                   }
                 }}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm cursor-pointer"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10 cursor-pointer"
               >
                 <option value="">All Facilities</option>
                 {shelters.filter((s) => !selectedCompany || s.organisationId === selectedCompany.id).map((shelter) => (
@@ -1070,7 +1050,7 @@ export default function AttendancePage() {
           )}
 
           {/* Room Number */}
-          <div className="min-w-[200px] flex-1">
+          <div className="w-full">
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
               Room Number
             </label>
@@ -1078,7 +1058,7 @@ export default function AttendancePage() {
               value={filters.roomNumber || ''}
               onChange={(e) => handleFilterChange('roomNumber', e.target.value)}
               disabled={isLoadingRooms || !selectedShelterId}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed text-sm cursor-pointer"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed text-sm h-10 cursor-pointer"
             >
               <option value="">All Rooms</option>
               {rooms.map((roomNumber) => (
@@ -1090,7 +1070,7 @@ export default function AttendancePage() {
           </div>
 
           {/* Bed Number */}
-          <div className="min-w-[200px] flex-1">
+          <div className="w-full">
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
               Bed Number
             </label>
@@ -1099,17 +1079,19 @@ export default function AttendancePage() {
               placeholder="Bed No."
               value={filters.bedNumber || ''}
               onChange={(e) => handleFilterChange('bedNumber', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
             />
           </div>
-          <div className="min-w-[200px] flex-1">
+
+          {/* Device Type */}
+          <div className="w-full">
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
               Device Type
             </label>
             <select
               value={filters.checkIn === true ? 'true' : filters.checkIn === false ? 'false' : ''}
               onChange={(e) => handleFilterChange('checkIn', e.target.value === '' ? undefined : e.target.value === 'true')}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm cursor-pointer"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10 cursor-pointer"
             >
               <option value="">All Types</option>
               <option value="true">Arrival</option>
@@ -1117,7 +1099,8 @@ export default function AttendancePage() {
             </select>
           </div>
 
-          <div className="min-w-[200px] flex-1">
+          {/* Client ID */}
+          <div className="w-full">
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
               Client ID
             </label>
@@ -1129,12 +1112,12 @@ export default function AttendancePage() {
                 const val = e.target.value.replace(/\D/g, '');
                 handleFilterChange('enrollId', val ? parseInt(val) : undefined);
               }}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
             />
           </div>
 
           {/* CARES ID */}
-          <div className="min-w-[200px] flex-1">
+          <div className="w-full">
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
               CARES ID
             </label>
@@ -1143,12 +1126,12 @@ export default function AttendancePage() {
               placeholder="CARES ID"
               value={filters.staffNumber || ''}
               onChange={(e) => handleFilterChange('staffNumber', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
             />
           </div>
 
           {/* Client Name */}
-          <div className="min-w-[140px] flex-1">
+          <div className="w-full">
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
               Client Name
             </label>
@@ -1157,12 +1140,12 @@ export default function AttendancePage() {
               placeholder="Client Name"
               value={filters.staffName || ''}
               onChange={(e) => handleFilterChange('staffName', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
             />
           </div>
 
           {/* Mobile Number */}
-          <div className="min-w-[130px] flex-1">
+          <div className="w-full">
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
               Mobile Number
             </label>
@@ -1171,12 +1154,12 @@ export default function AttendancePage() {
               placeholder="Mobile Number"
               value={filters.phone || ''}
               onChange={(e) => handleFilterChange('phone', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
             />
           </div>
 
           {/* Start Date */}
-          <div className="min-w-[130px] flex-1">
+          <div className="w-full">
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
               Start Date
             </label>
@@ -1196,13 +1179,13 @@ export default function AttendancePage() {
               maxDate={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : undefined}
               dateFormat="MM-dd-yyyy"
               placeholderText="MM-DD-YYYY"
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
               wrapperClassName="w-full"
             />
           </div>
 
           {/* End Date */}
-          <div className="min-w-[130px] flex-1">
+          <div className="w-full">
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
               End Date
             </label>
@@ -1222,22 +1205,16 @@ export default function AttendancePage() {
               minDate={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : undefined}
               dateFormat="MM-dd-yyyy"
               placeholderText="MM-DD-YYYY"
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
               wrapperClassName="w-full"
             />
           </div>
 
-
-
-          {/* Device Type */}
-
-
-
           {/* Actions */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 h-10">
             <button
               onClick={handleSearch}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
+              className="inline-flex items-center justify-center gap-2 px-4 bg-[#ff2d78] hover:bg-[#e0266a] text-white text-sm font-medium rounded-md h-10 transition-colors"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -1246,9 +1223,9 @@ export default function AttendancePage() {
             </button>
             <button
               onClick={handleResetFilters}
-              className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+              className="inline-flex items-center justify-center gap-2 px-4 border border-gray-300 dark:border-gray-600 rounded-md text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 h-10 transition-colors"
             >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
               </svg>
               Reset

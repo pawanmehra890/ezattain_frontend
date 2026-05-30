@@ -93,6 +93,7 @@ export interface Permissions {
   canViewMealsReport: boolean;
   canViewAttendanceReport: boolean;
   canViewWorkOrderReport: boolean;
+  canViewNightlyRoster: boolean;
 }
 
 /** Shorthand: read a boolean action from team_member permissions object */
@@ -191,6 +192,7 @@ function getTeamMemberPermissions(perms: AuthUser['permissions']): Permissions {
     canViewMealsReport: tp(perms, 'report_meals', 'view'),
     canViewAttendanceReport: tp(perms, 'report_attendance', 'view') || tp(perms, 'report_daily_logs', 'view'),
     canViewWorkOrderReport: tp(perms, 'report_work_orders', 'view'),
+    canViewNightlyRoster: tp(perms, 'nightly_roster', 'view'),
   };
 }
 
@@ -288,6 +290,7 @@ export function getPermissions(user: AuthUser | null): Permissions {
     canViewMealsReport: role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
     canViewAttendanceReport: role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
     canViewWorkOrderReport: role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
+    canViewNightlyRoster: role === 'admin' || role === 'shelter' || role === 'staff' || role === 'company',
   };
 }
 
