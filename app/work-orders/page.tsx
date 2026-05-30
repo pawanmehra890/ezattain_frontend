@@ -744,8 +744,8 @@ export default function WorkOrdersPage() {
     };
 
     const handleReset = async () => {
-        // Admin clears facility filter; non-admin users keep their own shelterId
-        const resetShelterId = isAdmin ? '' : (user?.shelterId ?? '');
+        // Admin and Company clears facility filter; other roles keep their own shelterId
+        const resetShelterId = (isAdmin || user?.role === 'company') ? '' : (user?.shelterId ?? '');
         setSelectedShelterId(resetShelterId);
         setSelectedCompany(null);
         setStatusFilter('');
@@ -783,7 +783,7 @@ export default function WorkOrdersPage() {
 
             // Fetch ALL work orders for PDF (ignore current page / pagination)
             const pdfParams: GetWorkOrdersParams = { page: 1, limit: 10000 };
-            if (isAdmin && selectedShelterId) pdfParams.shelterId = selectedShelterId;
+            if (selectedShelterId) pdfParams.shelterId = selectedShelterId;
             if (startDate) pdfParams.startDate = startDate;
             if (endDate) pdfParams.endDate = endDate;
             if (statusFilter) pdfParams.status = statusFilter;
@@ -1050,10 +1050,10 @@ export default function WorkOrdersPage() {
             </div>
 
             {/* Filters Section */}
-            <div className="mb-6">
-                <div className="flex flex-wrap items-end gap-3">
-                    {isAdmin && (
-                        <div className="flex-1 min-w-[200px]">
+            <div className="mb-6 bg-white dark:bg-gray-800 p-4 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 items-end">
+                    {(isAdmin || user?.role === 'company') && (
+                        <div className="w-full">
                             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Company</label>
                             <CompanyDropdown
                                 value={selectedCompany?.id}
@@ -1068,31 +1068,29 @@ export default function WorkOrdersPage() {
                     )}
 
                     {
-                        user?.role == 'admin' && (
-                            <>
-
-                                <div className="flex-1 min-w-[200px]">
-                                    <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Facility</label>
-                                    <select
-                                        value={selectedShelterId}
-                                        onChange={(e) => { setSelectedShelterId(e.target.value); setCurrentPage(1); }}
-                                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                                    >
-                                        <option value="">All Facilities</option>
-                                        {shelters
-                                            .filter((s) => !selectedCompany || s.organisationId === selectedCompany.id)
-                                            .map((shelter) => (
-                                                <option key={shelter._id} value={shelter._id}>
-                                                    {shelter.name}
-                                                </option>
-                                            ))}
-                                    </select>
-                                </div>
-                            </>
+                        (user?.role == 'admin' || user?.role == 'company') && (
+                            <div className="w-full">
+                                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Facility</label>
+                                <select
+                                    value={selectedShelterId}
+                                    onChange={(e) => { setSelectedShelterId(e.target.value); setCurrentPage(1); }}
+                                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none h-10 cursor-pointer"
+                                >
+                                    <option value="">All Facilities</option>
+                                    {shelters
+                                        .filter((s) => !selectedCompany || s.organisationId === selectedCompany.id)
+                                        .map((shelter) => (
+                                            <option key={shelter._id} value={shelter._id}>
+                                                {shelter.name}
+                                            </option>
+                                        ))}
+                                </select>
+                            </div>
                         )
                     }
+
                     {/* Search */}
-                    <div className="flex-[2] min-w-[150px]">
+                    <div className="w-full">
                         <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Search</label>
                         <div className="relative">
                             <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1104,18 +1102,18 @@ export default function WorkOrdersPage() {
                                 onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
                                 onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
                                 placeholder="Search by ID, title, requester, room..."
-                                className="w-full pl-9 pr-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                                className="w-full pl-9 pr-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none h-10"
                             />
                         </div>
                     </div>
 
                     {/* Status */}
-                    <div className="flex-1 min-w-[200px]">
+                    <div className="w-full">
                         <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Status</label>
                         <select
                             value={statusFilter}
                             onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none h-10 cursor-pointer"
                         >
                             <option value="">All Status</option>
                             <option value="pending">Pending</option>
@@ -1126,12 +1124,12 @@ export default function WorkOrdersPage() {
                     </div>
 
                     {/* Priority */}
-                    <div className="flex-1 min-w-[110px]">
+                    <div className="w-full">
                         <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Priority</label>
                         <select
                             value={priorityFilter}
                             onChange={(e) => { setPriorityFilter(e.target.value); setCurrentPage(1); }}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none h-10 cursor-pointer"
                         >
                             <option value="">All Priorities</option>
                             <option value="low">Low</option>
@@ -1142,35 +1140,32 @@ export default function WorkOrdersPage() {
                     </div>
 
                     {/* Start Date */}
-                    <div className="flex-1 min-w-[120px]">
+                    <div className="w-full">
                         <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Start Date</label>
                         <input
                             type="date"
                             value={startDate}
                             onChange={(e) => { setStartDate(e.target.value); setCurrentPage(1); }}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none h-10"
                         />
                     </div>
 
                     {/* End Date */}
-                    <div className="flex-1 min-w-[120px]">
+                    <div className="w-full">
                         <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">End Date</label>
                         <input
                             type="date"
                             value={endDate}
                             onChange={(e) => { setEndDate(e.target.value); setCurrentPage(1); }}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none h-10"
                         />
                     </div>
 
-
-
                     {/* Actions */}
-                    <div className="flex items-center gap-2">
-
+                    <div className="flex items-center gap-2 h-10">
                         <button
                             onClick={handleSearch}
-                            className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white text-sm font-medium rounded-md transition-colors"
+                            className="inline-flex items-center justify-center gap-2 px-4 bg-[#ff2d78] hover:bg-[#e0266a] text-white text-sm font-medium rounded-md h-10 transition-colors"
                         >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -1179,7 +1174,7 @@ export default function WorkOrdersPage() {
                         </button>
                         <button
                             onClick={handleReset}
-                            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                            className="inline-flex items-center justify-center gap-2 px-4 border border-gray-300 dark:border-gray-600 rounded-md text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 h-10 transition-colors"
                         >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
