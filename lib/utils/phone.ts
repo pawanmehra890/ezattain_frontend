@@ -24,9 +24,9 @@ export function formatPhoneNumber(value: string): string {
   if (slicedNumeric.length <= 3) {
     return slicedNumeric;
   } else if (slicedNumeric.length <= 6) {
-    return `${slicedNumeric.slice(0, 3)}-${slicedNumeric.slice(3)}`;
+    return `${slicedNumeric.slice(0, 3)} ${slicedNumeric.slice(3)}`;
   } else {
-    return `${slicedNumeric.slice(0, 3)}-${slicedNumeric.slice(3, 6)}-${slicedNumeric.slice(6)}`;
+    return `${slicedNumeric.slice(0, 3)} ${slicedNumeric.slice(3, 6)} ${slicedNumeric.slice(6)}`;
   }
 }
 

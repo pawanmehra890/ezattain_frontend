@@ -1,7 +1,7 @@
 'use client';
 
-import { COUNTRY_CODES } from '@/lib/constants/countryCodes';
 import { formatPhoneNumber } from '@/lib/utils/phone';
+import SearchablePhoneDropdown from './SearchablePhoneDropdown';
 
 interface PhoneCountryInputProps {
   countryCode: string;
@@ -26,17 +26,11 @@ export default function PhoneCountryInput({
 }: PhoneCountryInputProps) {
   return (
     <div className="flex gap-2">
-      <select
+      <SearchablePhoneDropdown
         value={countryCode}
-        onChange={(e) => onCountryCodeChange(e.target.value)}
-        className={selectClassName}
-      >
-        {COUNTRY_CODES.map((c) => (
-          <option key={`${c.code}-${c.name}`} value={c.code}>
-            {c.flag} {c.code}
-          </option>
-        ))}
-      </select>
+        onChange={onCountryCodeChange}
+        className="w-40 sm:w-48 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition cursor-pointer text-left flex items-center justify-between"
+      />
       <input
         type="text"
         value={phone}
