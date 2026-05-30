@@ -36,6 +36,7 @@ import Pagination from '@/components/Pagination';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import CompanyDropdown from '@/components/CompanyDropdown';
+import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
 import { type Company } from '@/lib/api/companies';
 import { supabase } from '@/integrations/supabase/client';
 import { ReviewInvitationDialog } from '@/components/ReviewInvitationDialog';
@@ -1311,58 +1312,27 @@ export default function EmployeesPage() {
       </div>
 
       {/* Filters Section */}
-      <div className="mb-6">
-        <div className="flex flex-wrap items-end gap-4">
+      <div className="mb-6 bg-white dark:bg-gray-800 p-4 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 items-end">
+          <CompanyFacilityFilters
+            selectedCompanyId={selectedCompany?.id}
+            onCompanyChange={async (company) => {
+              setSelectedCompany(company);
+              setSelectedShelterId('');
+              setSelectedDepartmentId('');
+              await fetchDepartments(undefined);
+              setCurrentPage(1);
+            }}
+            selectedShelterId={selectedShelterId}
+            onShelterChange={async (shelterId) => {
+              setSelectedShelterId(shelterId);
+              setSelectedDepartmentId('');
+              await fetchDepartments(shelterId || undefined);
+            }}
+          />
 
-
-          {/* Facilities filter - admin only */}
-          {user?.role === 'admin' && (
-            <>
-              <div className="flex-1 min-w-[160px]">
-                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Company
-                </label>
-                <CompanyDropdown
-                  value={selectedCompany?.id}
-                  onChange={async (company) => {
-                    setSelectedCompany(company);
-                    setSelectedShelterId('');
-                    setSelectedDepartmentId('');
-                    await fetchDepartments(undefined);
-                    setCurrentPage(1);
-                  }}
-                  placeholder="All Companies"
-                />
-              </div>
-
-              <div className="flex-1 min-w-[160px]">
-                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Facility
-                </label>
-                <select
-                  value={selectedShelterId}
-                  onChange={async (e) => {
-                    const value = e.target.value;
-                    setSelectedDepartmentId('');
-                    await fetchDepartments(value || undefined);
-                    setSelectedShelterId(value);
-                  }}
-                  className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                >
-                  <option value="">All Facilities</option>
-                  {shelters
-                    .filter((s) => !selectedCompany || s.organisationId === selectedCompany.id)
-                    .map((shelter) => (
-                      <option key={shelter._id} value={shelter._id}>
-                        {shelter.name}
-                      </option>
-                    ))}
-                </select>
-              </div>
-            </>
-          )}
           {/* Departments - single dropdown for all roles */}
-          <div className="flex-1 min-w-[160px]">
+          <div className="w-full">
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
               Department
             </label>
@@ -1370,7 +1340,7 @@ export default function EmployeesPage() {
               value={selectedDepartmentId}
               disabled={user?.role === 'admin' && !selectedShelterId}
               onChange={(e) => setSelectedDepartmentId(e.target.value)}
-              className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+              className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed h-10 text-sm cursor-pointer"
             >
               <option value="">{user?.role === 'admin' && !selectedShelterId ? 'Select' : 'All Departments'}</option>
               {departments.map((dept, index) => (
@@ -1380,9 +1350,10 @@ export default function EmployeesPage() {
               ))}
             </select>
           </div>
-          <div className="flex-1 min-w-[200px]">
+
+          <div className="w-full">
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Employee (Email,Name,Phone number)
+              Employee (Email, Name, Phone number)
             </label>
             <input
               type="text"
@@ -1390,17 +1361,15 @@ export default function EmployeesPage() {
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
               placeholder="Search"
-              className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+              className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none h-10 text-sm"
             />
           </div>
 
-
           {/* Filter Actions */}
-          <div className="flex items-center gap-3">
-
+          <div className="flex items-center gap-2 h-10">
             <button
               onClick={handleSearch}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors text-sm"
+              className="inline-flex items-center justify-center gap-2 px-4 bg-[#ff2d78] hover:bg-[#e0266a] text-white text-sm font-medium rounded-md h-10 transition-colors cursor-pointer"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -1421,9 +1390,9 @@ export default function EmployeesPage() {
                   page: 1,
                 });
               }}
-              className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors text-sm"
+              className="inline-flex items-center justify-center gap-2 px-4 border border-gray-300 dark:border-gray-600 rounded-md text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 h-10 transition-colors cursor-pointer"
             >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
               </svg>
               Reset

@@ -13,7 +13,7 @@ import { getPermissions } from '@/lib/permissions';
 import Modal from '@/components/Modal';
 import CompanyDropdown from '@/components/CompanyDropdown';
 import { type Company } from '@/lib/api/companies';
-import { getShelters, type Shelter } from '@/lib/api/shelters';
+import { getShelters, getSheltersByCompanyId, type Shelter } from '@/lib/api/shelters';
 import toast from 'react-hot-toast';
 
 export default function DepartmentRequestsPage() {
@@ -62,24 +62,37 @@ export default function DepartmentRequestsPage() {
 
     const fetchShelters = useCallback(async () => {
         try {
-            const response = await getShelters({ noPagination: true });
+            let response;
+            if (selectedCompany?.id) {
+                response = await getSheltersByCompanyId({ companyId: selectedCompany.id, noPagination: true });
+            } else {
+                response = await getShelters({ noPagination: true });
+            }
+
             if (response.error) {
                 toast.error(response.error);
+                setShelters([]);
                 return;
             }
             const sheltersData = response.data?.data;
             if (sheltersData && Array.isArray(sheltersData)) {
                 setShelters(sheltersData as Shelter[]);
+            } else {
+                setShelters([]);
             }
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Failed to fetch facilities');
+            setShelters([]);
         }
-    }, []);
+    }, [selectedCompany]);
 
     useEffect(() => {
         fetchPendingFacilities();
+    }, [fetchPendingFacilities]);
+
+    useEffect(() => {
         fetchShelters();
-    }, [fetchPendingFacilities, fetchShelters]);
+    }, [fetchShelters]);
 
     // ── Open modal and load departments for a facility ────────────────────────
     const loadPendingDepartments = async (shelterId: string) => {

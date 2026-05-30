@@ -20,7 +20,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateTimeInTimezone, formatDateInTimezone, getTodayInTimezone, parseArriveTimeInTimezone } from '@/lib/utils/timezone';
 import { formatPhoneNumber } from '@/lib/utils/phone';
-import CompanyDropdown from '@/components/CompanyDropdown';
+import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
 import { type Company } from '@/lib/api/companies';
 
 export default function AttendancePage() {
@@ -1008,46 +1008,22 @@ export default function AttendancePage() {
       <div className="mb-6 bg-white dark:bg-gray-800 p-4 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 items-end">
           {/* Client ID */}
-          {/* Company filter — admin only */}
-          {user?.role === 'admin' && (
-            <div className="w-full">
-              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Company
-              </label>
-              <CompanyDropdown
-                value={selectedCompany?.id}
-                onChange={setSelectedCompany}
-                placeholder="All Companies"
-              />
-            </div>
-          )}
-
-          {/* Facility filter — admin only */}
-          {user?.role === 'admin' && (
-            <div className="w-full">
-              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Facility
-              </label>
-              <select
-                value={selectedShelterId}
-                onChange={(e) => {
-                  setSelectedShelterId(e.target.value);
-                  setRooms([]);
-                  if (e.target.value !== '') {
-                    setHasSearched(true);
-                  }
-                }}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10 cursor-pointer"
-              >
-                <option value="">All Facilities</option>
-                {shelters.filter((s) => !selectedCompany || s.organisationId === selectedCompany.id).map((shelter) => (
-                  <option key={shelter._id} value={shelter._id}>
-                    {shelter.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          <CompanyFacilityFilters
+            selectedCompanyId={selectedCompany?.id}
+            onCompanyChange={(company) => {
+              setSelectedCompany(company);
+              setSelectedShelterId('');
+              setRooms([]);
+            }}
+            selectedShelterId={selectedShelterId}
+            onShelterChange={(shelterId) => {
+              setSelectedShelterId(shelterId);
+              setRooms([]);
+              if (shelterId !== '') {
+                setHasSearched(true);
+              }
+            }}
+          />
 
           {/* Room Number */}
           <div className="w-full">

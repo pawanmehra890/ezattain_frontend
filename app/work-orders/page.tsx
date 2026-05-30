@@ -35,7 +35,7 @@ import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import { getMe } from '@/lib/api/employees';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import CompanyDropdown from '@/components/CompanyDropdown';
+import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
 import { type Company } from '@/lib/api/companies';
 import moment from 'moment';
 
@@ -1052,42 +1052,19 @@ export default function WorkOrdersPage() {
             {/* Filters Section */}
             <div className="mb-6 bg-white dark:bg-gray-800 p-4 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 items-end">
-                    {(isAdmin || user?.role === 'company') && (
-                        <div className="w-full">
-                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Company</label>
-                            <CompanyDropdown
-                                value={selectedCompany?.id}
-                                onChange={(company) => {
-                                    setSelectedCompany(company);
-                                    setSelectedShelterId('');
-                                    setCurrentPage(1);
-                                }}
-                                placeholder="All Companies"
-                            />
-                        </div>
-                    )}
-
-                    {
-                        (user?.role == 'admin' || user?.role == 'company') && (
-                            <div className="w-full">
-                                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Facility</label>
-                                <select
-                                    value={selectedShelterId}
-                                    onChange={(e) => { setSelectedShelterId(e.target.value); setCurrentPage(1); }}
-                                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none h-10 cursor-pointer"
-                                >
-                                    <option value="">All Facilities</option>
-                                    {shelters
-                                        .filter((s) => !selectedCompany || s.organisationId === selectedCompany.id)
-                                        .map((shelter) => (
-                                            <option key={shelter._id} value={shelter._id}>
-                                                {shelter.name}
-                                            </option>
-                                        ))}
-                                </select>
-                            </div>
-                        )
-                    }
+                    <CompanyFacilityFilters
+                        selectedCompanyId={selectedCompany?.id}
+                        onCompanyChange={(company) => {
+                            setSelectedCompany(company);
+                            setSelectedShelterId('');
+                            setCurrentPage(1);
+                        }}
+                        selectedShelterId={selectedShelterId}
+                        onShelterChange={(shelterId) => {
+                            setSelectedShelterId(shelterId);
+                            setCurrentPage(1);
+                        }}
+                    />
 
                     {/* Search */}
                     <div className="w-full">

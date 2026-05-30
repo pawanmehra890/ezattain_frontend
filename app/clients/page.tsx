@@ -47,6 +47,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import moment from 'moment';
 import CompanyDropdown from '@/components/CompanyDropdown';
+import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
 import { type Company } from '@/lib/api/companies';
 
 interface Pass {
@@ -1754,66 +1755,31 @@ export default function ClientsPage() {
       )}
 
       {/* Filters Section */}
-      <div className="mb-6">
+      <div className="mb-6 bg-white dark:bg-gray-800 p-4 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 items-end">
+          <CompanyFacilityFilters
+            selectedCompanyId={selectedCompany?.id}
+            onCompanyChange={(company) => {
+              setSelectedCompany(company);
+              setSelectedShelterId('');
+              fetchDepartments(undefined);
+              fetchClients({ shelterId: undefined, page: 1 });
+            }}
+            selectedShelterId={selectedShelterId}
+            onShelterChange={(shelterId) => {
+              setSelectedShelterId(shelterId);
+              fetchDepartments(shelterId || undefined);
+              fetchClients({ shelterId: shelterId || undefined, page: 1 });
+            }}
+          />
 
-        <div className="flex flex-wrap items-end gap-4">
-          {/* Shelter filter for admin users */}
-          {user?.role === 'admin' && (
-            <>
-              <div className="w-full sm:w-60">
-                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Company
-                </label>
-                <CompanyDropdown
-                  value={selectedCompany?.id}
-                  onChange={(company) => {
-                    setSelectedCompany(company);
-                    setSelectedShelterId('');
-                    // Clear departments or fetch for empty shelter
-                    fetchDepartments(undefined);
-                    // Refresh clients with reset shelter filter
-                    fetchClients({ shelterId: undefined, page: 1 });
-                  }}
-                  placeholder="All Companies"
-                />
-              </div>
-
-              <div className="w-full sm:w-60">
-                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Facility
-                </label>
-                <select
-                  value={selectedShelterId}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setSelectedShelterId(val);
-                    // Fetch departments for the selected facility (include customerId when available)
-                    fetchDepartments(val || undefined);
-                    // Refresh clients for the selected facility
-                    fetchClients({ shelterId: val || undefined, page: 1 });
-                  }}
-                  className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                >
-                  <option value="">All Facilities</option>
-                  {shelters
-                    .filter((s) => !selectedCompany || s.organisationId === selectedCompany.id)
-                    .map((shelter) => (
-                      <option key={shelter._id} value={shelter._id}>
-                        {shelter.name}
-                      </option>
-                    ))}
-                </select>
-              </div>
-            </>
-          )}
-
-          <div>
+          <div className="w-full">
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Client (Client ID, Name, CARES ID,Phone number)
+              Client (Client ID, Name, CARES ID, Phone number)
             </label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <Search className="w-5 h-5 text-gray-400" />
+                <Search className="w-4 h-4 text-gray-400" />
               </div>
               <input
                 type="text"
@@ -1821,7 +1787,7 @@ export default function ClientsPage() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
                 placeholder="Search by name, ID, CARES ID..."
-                className="w-full pl-10 pr-10 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-sm sm:w-60"
+                className="w-full pl-9 pr-10 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-sm h-10"
               />
               {searchQuery && (
                 <button
@@ -1832,19 +1798,17 @@ export default function ClientsPage() {
                   className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
                   title="Clear search"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-4 h-4" />
                 </button>
               )}
             </div>
           </div>
 
-
-
           {/* Filter Actions */}
-          <div className="flex gap-3 mt-4 items-center justify-end flex-wrap">
+          <div className="flex items-center gap-2 h-10">
             <button
               onClick={handleSearch}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
+              className="inline-flex items-center justify-center gap-2 px-4 bg-[#ff2d78] hover:bg-[#e0266a] text-white text-sm font-medium rounded-md h-10 transition-colors cursor-pointer"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -1853,9 +1817,9 @@ export default function ClientsPage() {
             </button>
             <button
               onClick={handleResetSearch}
-              className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+              className="inline-flex items-center justify-center gap-2 px-4 border border-gray-300 dark:border-gray-600 rounded-md text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 h-10 transition-colors cursor-pointer"
             >
-              <RefreshCw className="w-5 h-5" />
+              <RefreshCw className="w-4 h-4" />
               Reset
             </button>
           </div>
