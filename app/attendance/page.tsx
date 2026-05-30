@@ -1028,7 +1028,96 @@ export default function AttendancePage() {
       <div className="mb-6">
         <div className="flex flex-wrap items-end gap-3">
           {/* Client ID */}
-          <div className="min-w-[120px] flex-1">
+          {/* Company filter — admin only */}
+          {user?.role === 'admin' && (
+            <div className="min-w-[200px] flex-1">
+              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Company
+              </label>
+              <CompanyDropdown
+                value={selectedCompany?.id}
+                onChange={setSelectedCompany}
+                placeholder="All Companies"
+              />
+            </div>
+          )}
+
+          {/* Facility filter — admin only */}
+          {user?.role === 'admin' && (
+            <div className="min-w-[200px] flex-1">
+              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Facility
+              </label>
+              <select
+                value={selectedShelterId}
+                onChange={(e) => {
+                  setSelectedShelterId(e.target.value);
+                  setRooms([]);
+                  if (e.target.value !== '') {
+                    setHasSearched(true);
+                  }
+                }}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm cursor-pointer"
+              >
+                <option value="">All Facilities</option>
+                {shelters.filter((s) => !selectedCompany || s.organisationId === selectedCompany.id).map((shelter) => (
+                  <option key={shelter._id} value={shelter._id}>
+                    {shelter.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Room Number */}
+          <div className="min-w-[200px] flex-1">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Room Number
+            </label>
+            <select
+              value={filters.roomNumber || ''}
+              onChange={(e) => handleFilterChange('roomNumber', e.target.value)}
+              disabled={isLoadingRooms || !selectedShelterId}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed text-sm cursor-pointer"
+            >
+              <option value="">All Rooms</option>
+              {rooms.map((roomNumber) => (
+                <option key={roomNumber} value={roomNumber}>
+                  {roomNumber}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Bed Number */}
+          <div className="min-w-[200px] flex-1">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Bed Number
+            </label>
+            <input
+              type="text"
+              placeholder="Bed No."
+              value={filters.bedNumber || ''}
+              onChange={(e) => handleFilterChange('bedNumber', e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+            />
+          </div>
+          <div className="min-w-[200px] flex-1">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Device Type
+            </label>
+            <select
+              value={filters.checkIn === true ? 'true' : filters.checkIn === false ? 'false' : ''}
+              onChange={(e) => handleFilterChange('checkIn', e.target.value === '' ? undefined : e.target.value === 'true')}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm cursor-pointer"
+            >
+              <option value="">All Types</option>
+              <option value="true">Arrival</option>
+              <option value="false">Departure</option>
+            </select>
+          </div>
+
+          <div className="min-w-[200px] flex-1">
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
               Client ID
             </label>
@@ -1045,7 +1134,7 @@ export default function AttendancePage() {
           </div>
 
           {/* CARES ID */}
-          <div className="min-w-[120px] flex-1">
+          <div className="min-w-[200px] flex-1">
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
               CARES ID
             </label>
@@ -1101,6 +1190,10 @@ export default function AttendancePage() {
                   handleFilterChange('startdate', '');
                 }
               }}
+              selectsStart
+              startDate={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : undefined}
+              endDate={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : undefined}
+              maxDate={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : undefined}
               dateFormat="MM-dd-yyyy"
               placeholderText="MM-DD-YYYY"
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
@@ -1123,6 +1216,10 @@ export default function AttendancePage() {
                   handleFilterChange('enddate', '');
                 }
               }}
+              selectsEnd
+              startDate={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : undefined}
+              endDate={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : undefined}
+              minDate={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : undefined}
               dateFormat="MM-dd-yyyy"
               placeholderText="MM-DD-YYYY"
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
@@ -1130,96 +1227,10 @@ export default function AttendancePage() {
             />
           </div>
 
-          {/* Room Number */}
-          <div className="min-w-[120px] flex-1">
-            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Room Number
-            </label>
-            <select
-              value={filters.roomNumber || ''}
-              onChange={(e) => handleFilterChange('roomNumber', e.target.value)}
-              disabled={isLoadingRooms || !selectedShelterId}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed text-sm cursor-pointer"
-            >
-              <option value="">All Rooms</option>
-              {rooms.map((roomNumber) => (
-                <option key={roomNumber} value={roomNumber}>
-                  {roomNumber}
-                </option>
-              ))}
-            </select>
-          </div>
 
-          {/* Bed Number */}
-          <div className="min-w-[100px] flex-1">
-            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Bed Number
-            </label>
-            <input
-              type="text"
-              placeholder="Bed No."
-              value={filters.bedNumber || ''}
-              onChange={(e) => handleFilterChange('bedNumber', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
-            />
-          </div>
 
           {/* Device Type */}
-          <div className="min-w-[120px] flex-1">
-            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Device Type
-            </label>
-            <select
-              value={filters.checkIn === true ? 'true' : filters.checkIn === false ? 'false' : ''}
-              onChange={(e) => handleFilterChange('checkIn', e.target.value === '' ? undefined : e.target.value === 'true')}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm cursor-pointer"
-            >
-              <option value="">All Types</option>
-              <option value="true">Arrival</option>
-              <option value="false">Departure</option>
-            </select>
-          </div>
 
-          {/* Company filter — admin only */}
-          {user?.role === 'admin' && (
-            <div className="min-w-[140px] flex-1">
-              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Company
-              </label>
-              <CompanyDropdown
-                value={selectedCompany?.id}
-                onChange={setSelectedCompany}
-                placeholder="All Companies"
-              />
-            </div>
-          )}
-
-          {/* Facility filter — admin only */}
-          {user?.role === 'admin' && (
-            <div className="min-w-[140px] flex-1">
-              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Facility
-              </label>
-              <select
-                value={selectedShelterId}
-                onChange={(e) => {
-                  setSelectedShelterId(e.target.value);
-                  setRooms([]);
-                  if (e.target.value !== '') {
-                    setHasSearched(true);
-                  }
-                }}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm cursor-pointer"
-              >
-                <option value="">All Facilities</option>
-                {shelters.filter((s) => !selectedCompany || s.organisationId === selectedCompany.id).map((shelter) => (
-                  <option key={shelter._id} value={shelter._id}>
-                    {shelter.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
 
 
           {/* Actions */}

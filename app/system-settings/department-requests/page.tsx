@@ -13,6 +13,7 @@ import { getPermissions } from '@/lib/permissions';
 import Modal from '@/components/Modal';
 import CompanyDropdown from '@/components/CompanyDropdown';
 import { type Company } from '@/lib/api/companies';
+import { getShelters, type Shelter } from '@/lib/api/shelters';
 import toast from 'react-hot-toast';
 
 export default function DepartmentRequestsPage() {
@@ -35,6 +36,8 @@ export default function DepartmentRequestsPage() {
     // ── Search / filter ───────────────────────────────────────────────────────
     const [search, setSearch] = useState('');
     const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
+    const [shelters, setShelters] = useState<Shelter[]>([]);
+    const [selectedShelterId, setSelectedShelterId] = useState<string>('');
 
     // ── Load pending facilities on mount ──────────────────────────────────────
     const fetchPendingFacilities = useCallback(async () => {
@@ -57,9 +60,26 @@ export default function DepartmentRequestsPage() {
         }
     }, []);
 
+    const fetchShelters = useCallback(async () => {
+        try {
+            const response = await getShelters({ noPagination: true });
+            if (response.error) {
+                toast.error(response.error);
+                return;
+            }
+            const sheltersData = response.data?.data;
+            if (sheltersData && Array.isArray(sheltersData)) {
+                setShelters(sheltersData as Shelter[]);
+            }
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to fetch facilities');
+        }
+    }, []);
+
     useEffect(() => {
         fetchPendingFacilities();
-    }, [fetchPendingFacilities]);
+        fetchShelters();
+    }, [fetchPendingFacilities, fetchShelters]);
 
     // ── Open modal and load departments for a facility ────────────────────────
     const loadPendingDepartments = async (shelterId: string) => {
@@ -98,6 +118,17 @@ export default function DepartmentRequestsPage() {
         setDeptError(null);
     };
 
+    const handleSearch = () => {
+        fetchPendingFacilities();
+    };
+
+    const handleResetFilters = () => {
+        setSearch('');
+        setSelectedCompany(null);
+        setSelectedShelterId('');
+        fetchPendingFacilities();
+    };
+
     // ── Sync departments for the selected facility ────────────────────────────
     const handleSync = async () => {
         if (!selectedFacility || isSyncing) return;
@@ -127,7 +158,8 @@ export default function DepartmentRequestsPage() {
             f.facilityName.toLowerCase().includes(search.toLowerCase()) ||
             f.shelterId.toLowerCase().includes(search.toLowerCase());
         const matchesCompany = !selectedCompany || f.companyName === selectedCompany.companyName;
-        return matchesSearch && matchesCompany;
+        const matchesFacility = !selectedShelterId || f.shelterId === selectedShelterId;
+        return matchesSearch && matchesCompany && matchesFacility;
     });
 
 
@@ -165,6 +197,33 @@ export default function DepartmentRequestsPage() {
             {/* ── Search + company filter + refresh ───────────────────────────── */}
             <div className="mb-6 flex flex-wrap items-center gap-3">
                 <div className="flex-1 min-w-[220px]">
+                    <CompanyDropdown
+                        value={selectedCompany?.id}
+                        onChange={(company) => {
+                            setSelectedCompany(company);
+                            setSelectedShelterId('');
+                        }}
+                        placeholder="All Companies"
+                    />
+                </div>
+                <div className="flex-1 min-w-[220px]">
+                    <select
+                        value={selectedShelterId}
+                        onChange={(e) => setSelectedShelterId(e.target.value)}
+                        disabled={!selectedCompany}
+                        className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                        <option>All Facility</option>
+                        {shelters
+                            .filter((s) => !selectedCompany || s.organisationId === selectedCompany.id || s.companyId === selectedCompany.id)
+                            .map((shelter) => (
+                                <option key={shelter._id} value={shelter._id}>
+                                    {shelter.name}
+                                </option>
+                            ))}
+                    </select>
+                </div>
+                <div className="flex-1 min-w-[220px]">
                     <input
                         type="text"
                         value={search}
@@ -173,33 +232,33 @@ export default function DepartmentRequestsPage() {
                         className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                     />
                 </div>
-                <div className="flex-1 min-w-[220px]">
-                    <CompanyDropdown
-                        value={selectedCompany?.id}
-                        onChange={setSelectedCompany}
-                        placeholder="All Companies"
-                    />
-                </div>
-                <button
-                    onClick={fetchPendingFacilities}
-                    disabled={isLoading}
-                    className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                    <svg
-                        className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`}
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
+
+                <div className="flex items-center gap-3">
+                    <button
+                        onClick={handleSearch}
+                        className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                        <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                        />
-                    </svg>
-                    Refresh
-                </button>
+                        <svg
+                            className="w-4 h-4"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                        >
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                        Search
+                    </button>
+                    <button
+                        onClick={handleResetFilters}
+                        disabled={isLoading}
+                        className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                        </svg>
+                        Reset
+                    </button>
+                </div>
             </div>
 
             {/* ── Facilities card grid ──────────────────────────────────────── */}

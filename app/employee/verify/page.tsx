@@ -85,14 +85,14 @@ function EmployeeVerifyComponent() {
     setState(selectedName);
     setCity('');
     setGeoCities([]);
-    
+
     // Find the matched country and state to fetch cities
     const matchedCountry = geoCountries.find((c) => c.name === country);
     if (!matchedCountry) return;
-    
+
     const matchedState = geoStates.find((s) => s.name === selectedName);
     if (!matchedState) return;
-    
+
     setIsLoadingGeoCities(true);
     GetCity(matchedCountry.id, matchedState.id).then((res) => {
       setGeoCities(res);
@@ -259,8 +259,8 @@ function EmployeeVerifyComponent() {
             if (countriesList) {
               const matched = countriesList.find(
                 (c) => c.name.toLowerCase().trim() === mappedData.country.toLowerCase().trim() ||
-                       c.iso2.toLowerCase().trim() === mappedData.country.toLowerCase().trim() ||
-                       c.iso3.toLowerCase().trim() === mappedData.country.toLowerCase().trim()
+                  c.iso2.toLowerCase().trim() === mappedData.country.toLowerCase().trim() ||
+                  c.iso3.toLowerCase().trim() === mappedData.country.toLowerCase().trim()
               );
               if (matched) {
                 // Normalize country name to what matches in geo API
@@ -269,22 +269,22 @@ function EmployeeVerifyComponent() {
                 GetState(matched.id).then((statesList) => {
                   if (statesList) {
                     setGeoStates(statesList);
-                    
+
                     if (mappedData.state) {
                       const matchedState = statesList.find(
                         (s) => s.name.toLowerCase().trim() === mappedData.state.toLowerCase().trim() ||
-                               s.state_code.toLowerCase().trim() === mappedData.state.toLowerCase().trim()
+                          s.state_code.toLowerCase().trim() === mappedData.state.toLowerCase().trim()
                       );
                       if (matchedState) {
                         // Normalize state name to what matches in geo API
                         setState(matchedState.name);
-                        
+
                         // Load cities for this state
                         setIsLoadingGeoCities(true);
                         GetCity(matched.id, matchedState.id).then((citiesList) => {
                           if (citiesList) {
                             setGeoCities(citiesList);
-                            
+
                             if (mappedData.city) {
                               const matchedCity = citiesList.find(
                                 (ct) => ct.name.toLowerCase().trim() === mappedData.city.toLowerCase().trim()
@@ -663,11 +663,10 @@ function EmployeeVerifyComponent() {
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
                       autoComplete="off"
-                      className={`w-full px-4 py-2.5 border rounded-xl outline-none transition ${
-                        isFirstNameDisabled
-                          ? 'border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 text-gray-500 cursor-not-allowed'
-                          : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent'
-                      }`}
+                      className={`w-full px-4 py-2.5 border rounded-xl outline-none transition ${isFirstNameDisabled
+                        ? 'border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 text-gray-500 cursor-not-allowed'
+                        : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent'
+                        }`}
                     />
                   </div>
                   <div>
@@ -679,11 +678,10 @@ function EmployeeVerifyComponent() {
                       value={lastName}
                       onChange={(e) => setLastName(e.target.value)}
                       autoComplete="off"
-                      className={`w-full px-4 py-2.5 border rounded-xl outline-none transition ${
-                        isLastNameDisabled
-                          ? 'border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 text-gray-500 cursor-not-allowed'
-                          : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent'
-                      }`}
+                      className={`w-full px-4 py-2.5 border rounded-xl outline-none transition ${isLastNameDisabled
+                        ? 'border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 text-gray-500 cursor-not-allowed'
+                        : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent'
+                        }`}
                     />
                   </div>
                 </div>
@@ -697,11 +695,10 @@ function EmployeeVerifyComponent() {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       autoComplete="off"
-                      className={`w-full px-4 py-2.5 border rounded-xl outline-none transition ${
-                        isEmailDisabled
-                          ? 'border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 text-gray-500 cursor-not-allowed'
-                          : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent'
-                      }`}
+                      className={`w-full px-4 py-2.5 border rounded-xl outline-none transition ${isEmailDisabled
+                        ? 'border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 text-gray-500 cursor-not-allowed'
+                        : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent'
+                        }`}
                     />
                   </div>
                   <div>

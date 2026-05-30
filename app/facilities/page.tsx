@@ -946,7 +946,7 @@ export default function SheltersPage() {
 
                     <div className="flex-1 min-w-[180px]">
                         <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Search
+                            Facilitie (name,phone number)
                         </label>
                         <div className="relative">
                             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -956,7 +956,7 @@ export default function SheltersPage() {
                             </div>
                             <input
                                 type="text"
-                                placeholder="Search facilities..."
+                                placeholder="facilitie name,phone number.."
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 className="block w-full pl-10 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none cursor-text"
@@ -1020,7 +1020,7 @@ export default function SheltersPage() {
                             <tr>
                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No</th>
                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Logo</th>
-                                <SortableHeader label="SID" field="code" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                                <SortableHeader label="FID" field="code" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                                 <SortableHeader label="DHS ID" field="dhsid" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                                 <SortableHeader label="Facility Name" field="name" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Phone</th>
@@ -1714,6 +1714,15 @@ export default function SheltersPage() {
                 <form id="token-form" onSubmit={handleUpdateToken} className="space-y-5">
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Attendance Timezone <span className="text-red-500">*</span>
+                        </label>
+                        <SearchableTimezoneDropdown
+                            value={tokenData.attendance_timezone}
+                            onChange={(tz) => setTokenData({ ...tokenData, attendance_timezone: tz })}
+                        />
+                    </div>
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                             Token <span className="text-red-500">*</span>
                         </label>
                         <input
@@ -1738,15 +1747,7 @@ export default function SheltersPage() {
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
                         />
                     </div>
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Attendance Timezone <span className="text-red-500">*</span>
-                        </label>
-                        <SearchableTimezoneDropdown
-                            value={tokenData.attendance_timezone}
-                            onChange={(tz) => setTokenData({ ...tokenData, attendance_timezone: tz })}
-                        />
-                    </div>
+
                 </form>
             </Modal>
 
