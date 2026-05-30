@@ -6,7 +6,7 @@ export interface Shelter {
     _id: string;
     id?: string; // Backend (TypeORM/PostgreSQL) returns 'id'; normalised to '_id' at API layer
     name: string;
-    code: string;
+    code?: string | null;
     address: string;
     city: string;
     state?: string;
@@ -34,7 +34,6 @@ export interface Shelter {
 
 export interface CreateShelterRequest {
     name: string;
-    code: string;
     address: string;
     city: string;
     state?: string;

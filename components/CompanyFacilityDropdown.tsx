@@ -55,7 +55,7 @@ export default function CompanyFacilityDropdown() {
         setDropdownOpen(false);
         if (!isCompany) return;
         if (shelter) {
-            selectCompanyShelter({ id: shelter._id, name: shelter.name, code: shelter.code });
+            selectCompanyShelter({ id: shelter._id, name: shelter.name, code: shelter.code ?? undefined });
         } else {
             selectCompanyShelter(null);
         }

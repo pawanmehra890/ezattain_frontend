@@ -202,7 +202,7 @@ export default function LoginPage() {
                 shelterCode: shelter.code,
             });
             if (ok) {
-                selectCompanyShelter({ id: shelter._id, name: shelter.name, code: shelter.code });
+                selectCompanyShelter({ id: shelter._id, name: shelter.name, code: shelter.code ?? undefined });
                 router.replace(routes.dashboard);
             }
         } finally {
