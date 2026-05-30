@@ -1052,8 +1052,47 @@ export default function WorkOrdersPage() {
             {/* Filters Section */}
             <div className="mb-6">
                 <div className="flex flex-wrap items-end gap-3">
+                    {isAdmin && (
+                        <div className="flex-1 min-w-[200px]">
+                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Company</label>
+                            <CompanyDropdown
+                                value={selectedCompany?.id}
+                                onChange={(company) => {
+                                    setSelectedCompany(company);
+                                    setSelectedShelterId('');
+                                    setCurrentPage(1);
+                                }}
+                                placeholder="All Companies"
+                            />
+                        </div>
+                    )}
+
+                    {
+                        user?.role == 'admin' && (
+                            <>
+
+                                <div className="flex-1 min-w-[200px]">
+                                    <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Facility</label>
+                                    <select
+                                        value={selectedShelterId}
+                                        onChange={(e) => { setSelectedShelterId(e.target.value); setCurrentPage(1); }}
+                                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                                    >
+                                        <option value="">All Facilities</option>
+                                        {shelters
+                                            .filter((s) => !selectedCompany || s.organisationId === selectedCompany.id)
+                                            .map((shelter) => (
+                                                <option key={shelter._id} value={shelter._id}>
+                                                    {shelter.name}
+                                                </option>
+                                            ))}
+                                    </select>
+                                </div>
+                            </>
+                        )
+                    }
                     {/* Search */}
-                    <div className="flex-[2] min-w-[180px]">
+                    <div className="flex-[2] min-w-[150px]">
                         <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Search</label>
                         <div className="relative">
                             <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1071,14 +1110,14 @@ export default function WorkOrdersPage() {
                     </div>
 
                     {/* Status */}
-                    <div className="flex-1 min-w-[120px]">
+                    <div className="flex-1 min-w-[200px]">
                         <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Status</label>
                         <select
                             value={statusFilter}
                             onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         >
-                            <option value="">All Statuses</option>
+                            <option value="">All Status</option>
                             <option value="pending">Pending</option>
                             <option value="in_progress">In Progress</option>
                             <option value="completed">Completed</option>
@@ -1124,45 +1163,7 @@ export default function WorkOrdersPage() {
                         />
                     </div>
 
-                    {isAdmin && (
-                        <div className="flex-1 min-w-[140px]">
-                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Company</label>
-                            <CompanyDropdown
-                                value={selectedCompany?.id}
-                                onChange={(company) => {
-                                    setSelectedCompany(company);
-                                    setSelectedShelterId('');
-                                    setCurrentPage(1);
-                                }}
-                                placeholder="All Companies"
-                            />
-                        </div>
-                    )}
 
-                    {
-                        user?.role == 'admin' && (
-                            <>
-
-                                <div className="flex-1 min-w-[130px]">
-                                    <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Facility</label>
-                                    <select
-                                        value={selectedShelterId}
-                                        onChange={(e) => { setSelectedShelterId(e.target.value); setCurrentPage(1); }}
-                                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                                    >
-                                        <option value="">All Facilities</option>
-                                        {shelters
-                                            .filter((s) => !selectedCompany || s.organisationId === selectedCompany.id)
-                                            .map((shelter) => (
-                                                <option key={shelter._id} value={shelter._id}>
-                                                    {shelter.name}
-                                                </option>
-                                            ))}
-                                    </select>
-                                </div>
-                            </>
-                        )
-                    }
 
                     {/* Actions */}
                     <div className="flex items-center gap-2">

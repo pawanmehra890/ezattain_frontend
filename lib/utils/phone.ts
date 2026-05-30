@@ -21,13 +21,7 @@ export function formatPhoneNumber(value: string): string {
   }
 
   const slicedNumeric = numericValue.slice(0, 10);
-  if (slicedNumeric.length <= 3) {
-    return slicedNumeric;
-  } else if (slicedNumeric.length <= 6) {
-    return `${slicedNumeric.slice(0, 3)} ${slicedNumeric.slice(3)}`;
-  } else {
-    return `${slicedNumeric.slice(0, 3)} ${slicedNumeric.slice(3, 6)} ${slicedNumeric.slice(6)}`;
-  }
+  return slicedNumeric;
 }
 
 /**

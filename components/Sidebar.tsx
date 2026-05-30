@@ -179,9 +179,10 @@ interface NavItemProps {
     isOpen: boolean;
     onToggle: () => void;
     resolvedLabel: string;
+    filteredItems: typeof navigationItems;
 }
 
-function NavItemComponent({ item, pathname, isOpen, onToggle, resolvedLabel }: NavItemProps) {
+function NavItemComponent({ item, pathname, isOpen, onToggle, resolvedLabel, filteredItems }: NavItemProps) {
 
     const hasChildren = item.children && item.children.length > 0;
 
@@ -192,7 +193,7 @@ function NavItemComponent({ item, pathname, isOpen, onToggle, resolvedLabel }: N
     const isActive = pathname === item.path || (
         hasChildren &&
         item.children?.some(child => pathname === child.path) &&
-        !navigationItems.some(
+        !filteredItems.some(
             topLevel => !topLevel.children && topLevel.path === pathname
         )
     );
@@ -353,6 +354,7 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
                             isOpen={expandedItems[item.label] || false}
                             onToggle={() => toggleItem(item.label)}
                             resolvedLabel={(user?.role && item.labelByRole?.[user.role]) || item.label}
+                            filteredItems={filteredNavigationItems}
                         />
                     ))}
                 </nav>

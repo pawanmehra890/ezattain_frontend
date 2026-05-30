@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import toast from 'react-hot-toast';
 import {
   getTeamMembers,
@@ -63,6 +63,28 @@ export default function TeamMembersPage() {
 
   const [addPhoneCode, setAddPhoneCode] = useState('+1');
   const [editPhoneCode, setEditPhoneCode] = useState('+1');
+
+  // Search filter state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [appliedQuery, setAppliedQuery] = useState('');
+
+  const filteredMembers = useMemo(() => {
+    const query = appliedQuery.trim().toLowerCase();
+    if (!query) return members;
+
+    return members.filter((m) => {
+      const fullName = [m.firstName, m.lastName].filter(Boolean).join(' ').toLowerCase();
+      const email = (m.email || '').toLowerCase();
+      const phone = (m.mobileNumber || '').replace(/\D/g, '');
+      const queryPhone = query.replace(/\D/g, '');
+
+      const matchName = fullName.includes(query);
+      const matchEmail = email.includes(query);
+      const matchPhone = queryPhone !== '' && phone.includes(queryPhone);
+
+      return matchName || matchEmail || matchPhone;
+    });
+  }, [members, appliedQuery]);
 
   // ── Fetch ──────────────────────────────────────────────────────────────────
   const fetchAll = useCallback(async () => {
@@ -209,6 +231,57 @@ export default function TeamMembersPage() {
         </button>
       </div>
 
+      {/* Search Filters */}
+      <div className="bg-white dark:bg-gray-800 p-4 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 mb-6">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="w-[300px]">
+            <label htmlFor="searchQuery" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Search (Name, Email, Phone Number)
+            </label>
+            <input
+              id="searchQuery"
+              type="text"
+              placeholder="Enter search term..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  setAppliedQuery(searchQuery);
+                }
+              }}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setAppliedQuery(searchQuery)}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
+            >
+              <svg
+                className="w-4 h-4"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              Search
+            </button>
+            {(searchQuery || appliedQuery) && (
+              <button
+                onClick={() => {
+                  setSearchQuery('');
+                  setAppliedQuery('');
+                }}
+                className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
       {/* Table */}
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
         <div className="p-4 border-b border-gray-200 dark:border-gray-700">
@@ -216,7 +289,7 @@ export default function TeamMembersPage() {
             <div>
               <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Team Members</h2>
               <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                Total: {members.length} records
+                Showing {filteredMembers.length} of {members.length} records
               </p>
             </div>
           </div>
@@ -239,11 +312,11 @@ export default function TeamMembersPage() {
                   </svg>
                   Loading...
                 </td></tr>
-              ) : members.length === 0 ? (
+              ) : filteredMembers.length === 0 ? (
                 <tr><td colSpan={7} className="px-6 py-10 text-center text-gray-500 dark:text-gray-400">
-                  No team members yet. Click "Add Member" to get started.
+                  {members.length === 0 ? 'No team members yet. Click "Add Member" to get started.' : 'No team members match your search criteria.'}
                 </td></tr>
-              ) : members.map((m, idx) => (
+              ) : filteredMembers.map((m, idx) => (
                 <tr key={m.id} className="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
                   <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{idx + 1}</td>
                   <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">{getFullName(m)}</td>

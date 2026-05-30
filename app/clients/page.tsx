@@ -442,6 +442,7 @@ export default function ClientsPage() {
     return '';
   });
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
+  const [modalCompanyId, setModalCompanyId] = useState<string>('');
   const [selectedShelterDetails, setSelectedShelterDetails] = useState<ShelterApi | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
@@ -845,6 +846,8 @@ export default function ClientsPage() {
     }
     if (client) {
       setEditingClient(client);
+      const matchingShelter = client.shelterId ? shelters.find(s => s._id === client.shelterId) : undefined;
+      setModalCompanyId(matchingShelter?.organisationId || '');
       // Split name into firstName and lastName if available, otherwise use firstName and lastName from client
       let firstName = client.firstName || '';
       let lastName = client.lastName || '';
@@ -932,6 +935,7 @@ export default function ClientsPage() {
       setEditingClient(null);
       setEditPhoneBaseline(null);
       setEditEmailBaseline(null);
+      setModalCompanyId(selectedCompany?.id || '');
       // For shelter/staff users, auto-select their shelter; company users keep the selected facility if there is one
       let shelterId = '';
       let staffNumber = '';
@@ -1128,6 +1132,7 @@ export default function ClientsPage() {
     setOtpError('');
     setOtpSuccess('');
     setEnrollIdStatus(null);
+    setModalCompanyId('');
     // For shelter/staff users, auto-select their shelter; company users keep the selected facility if there is one
     let shelterId = '';
     let staffNumber = '';
@@ -1726,69 +1731,8 @@ export default function ClientsPage() {
 
       {/* Filters Section */}
       <div className="mb-6">
+
         <div className="flex flex-wrap items-end gap-4">
-          <div>
-            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Search (Client ID, Name, CARES ID)
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <Search className="w-5 h-5 text-gray-400" />
-              </div>
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-                placeholder="Search by name, ID, CARES ID..."
-                className="w-full pl-10 pr-10 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-sm sm:w-60"
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => {
-                    setSearchQuery('');
-                    fetchClients({ search: '', page: 1 });
-                  }}
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
-                  title="Clear search"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Mobile Number
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <Search className="w-5 h-5 text-gray-400" />
-              </div>
-              <input
-                type="text"
-                value={mobileSearchQuery}
-                onChange={(e) => setMobileSearchQuery(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-                placeholder="Search by mobile number"
-                className="w-full pl-10 pr-10 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-sm sm:w-60"
-              />
-              {mobileSearchQuery && (
-                <button
-                  onClick={() => {
-                    setMobileSearchQuery('');
-                    fetchClients({ mobile: '', page: 1 });
-                  }}
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
-                  title="Clear mobile search"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              )}
-            </div>
-          </div>
-
           {/* Shelter filter for admin users */}
           {user?.role === 'admin' && (
             <>
@@ -1838,6 +1782,39 @@ export default function ClientsPage() {
               </div>
             </>
           )}
+
+          <div>
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Client (Client ID, Name, CARES ID,Phone number)
+            </label>
+            <div className="relative">
+              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                <Search className="w-5 h-5 text-gray-400" />
+              </div>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                placeholder="Search by name, ID, CARES ID..."
+                className="w-full pl-10 pr-10 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-sm sm:w-60"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => {
+                    setSearchQuery('');
+                    fetchClients({ search: '', page: 1 });
+                  }}
+                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                  title="Clear search"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+
 
           {/* Filter Actions */}
           <div className="flex gap-3 mt-4 items-center justify-end flex-wrap">
@@ -2152,15 +2129,35 @@ export default function ClientsPage() {
       >
         <form id="client-form" onSubmit={handleSubmit}>
 
-          {/* ── Section: Identity ── */}
-          <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Identity</p>
+          {/* Company (admin only) */}
+          {user?.role === 'admin' && (
+            <div className="mb-4">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Company <span className="text-red-500">*</span>
+              </label>
+              <CompanyDropdown
+                value={modalCompanyId}
+                onChange={(company) => {
+                  setModalCompanyId(company?.id || '');
+                  setFormData((prev) => ({
+                    ...prev,
+                    shelterId: '',
+                    departmentId: '',
+                  }));
+                }}
+                placeholder="Select company"
+              />
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 mb-5">
             {/* Enroll ID */}
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Facility
+                Facility <span className="text-red-500">*</span>
               </label>
               <select
+                required
                 value={formData.shelterId || ''}
                 onChange={(e) => {
                   const val = e.target.value;
@@ -2176,14 +2173,19 @@ export default function ClientsPage() {
                   });
                   fetchDepartments(val || undefined);
                 }}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                disabled={user?.role === 'admin' && !modalCompanyId}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <option value="">Select Facility</option>
-                {shelters.map((shelter) => (
-                  <option key={shelter._id} value={shelter._id}>
-                    {shelter.name}
-                  </option>
-                ))}
+                <option value="">
+                  {user?.role === 'admin' && !modalCompanyId ? 'Select company first' : 'Select Facility'}
+                </option>
+                {shelters
+                  .filter((shelter) => !modalCompanyId || shelter.organisationId === modalCompanyId)
+                  .map((shelter) => (
+                    <option key={shelter._id} value={shelter._id}>
+                      {shelter.name}
+                    </option>
+                  ))}
               </select>
             </div>
             {(user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode && !editingClient ? (

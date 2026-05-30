@@ -168,3 +168,29 @@ export async function activateCompanyAccount(token: string, password: string): P
         throw new Error(extractApiErrorMessage(error, 'Failed to activate account'));
     }
 }
+
+export async function deleteCompanyRegistration(id: string): Promise<{ message: string }> {
+    try {
+        const response = await axiosInstance.delete<ApiWrapper<{ message: string }>>(
+            getApiUrl(`/auth/company-registrations/${id}`),
+        );
+        const body = unwrap<{ message: string }>(response.data);
+        return { message: body.message || response.data.message || 'Registration deleted.' };
+    } catch (error) {
+        throw new Error(extractApiErrorMessage(error, 'Failed to delete registration'));
+    }
+}
+
+export async function updateCompanyRegistration(id: string, data: Partial<CompanyRegistrationRequest>): Promise<{ message: string }> {
+    try {
+        const response = await axiosInstance.patch<ApiWrapper<{ message: string }>>(
+            getApiUrl(`/auth/company-registrations/${id}`),
+            data,
+        );
+        const body = unwrap<{ message: string }>(response.data);
+        return { message: body.message || response.data.message || 'Registration updated.' };
+    } catch (error) {
+        throw new Error(extractApiErrorMessage(error, 'Failed to update registration'));
+    }
+}
+

@@ -672,6 +672,7 @@ export default function EmployeesPage() {
 
   // Shelter selected inside the Add Employee modal (admin only)
   const [modalShelterId, setModalShelterId] = useState<string>('');
+  const [modalCompanyId, setModalCompanyId] = useState<string>('');
 
   const handleOpenModal = () => {
     // Allow shelter and staff users to open the modal even if credentials aren't configured
@@ -689,6 +690,7 @@ export default function EmployeesPage() {
     // Pre-seed with the currently-filtered shelter (if any) or the user's shelter for shelter/staff
     const preselected = selectedShelterId || ((user?.role === 'shelter' || user?.role === 'staff') ? (user?.shelterId || '') : '');
     setModalShelterId(preselected);
+    setModalCompanyId(selectedCompany?.id || '');
     if (preselected) {
       fetchDepartments(preselected);
     } else if (user?.role !== 'admin') {
@@ -713,6 +715,7 @@ export default function EmployeesPage() {
     setAddName({ first: '', last: '' });
     setAddPasswordValidation(null);
     setAddPhoneCode('+1');
+    setModalCompanyId('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -1267,7 +1270,7 @@ export default function EmployeesPage() {
       )}
       <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Employees</h1>
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Company Employees</h1>
           <p className="text-gray-600 dark:text-gray-400">Manage staff and supervisors</p>
         </div>
         <div className="flex items-center gap-3">
@@ -1369,7 +1372,7 @@ export default function EmployeesPage() {
               onChange={(e) => setSelectedDepartmentId(e.target.value)}
               className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <option value="">{user?.role === 'admin' && !selectedShelterId ? 'Select a facility first' : 'All Departments'}</option>
+              <option value="">{user?.role === 'admin' && !selectedShelterId ? 'Select' : 'All Departments'}</option>
               {departments.map((dept, index) => (
                 <option key={`${dept.id}-${index}`} value={dept.id}>
                   {dept.name}
@@ -1379,7 +1382,7 @@ export default function EmployeesPage() {
           </div>
           <div className="flex-1 min-w-[200px]">
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Search (Email/Name)
+              Employee (Email,Name,Phone number)
             </label>
             <input
               type="text"
@@ -1390,19 +1393,7 @@ export default function EmployeesPage() {
               className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
             />
           </div>
-          <div className="flex-1 min-w-[200px]">
-            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Mobile Number
-            </label>
-            <input
-              type="text"
-              value={mobileSearchQuery}
-              onChange={(e) => setMobileSearchQuery(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-              placeholder="Search by mobile number"
-              className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
-            />
-          </div>
+
 
           {/* Filter Actions */}
           <div className="flex items-center gap-3">
@@ -1778,11 +1769,32 @@ export default function EmployeesPage() {
       >
         <form id="add-employee-form" onSubmit={handleSubmit}>
 
-          {/* ── Facility (admin) ── */}
-          {/* {user?.role === 'admin' && ( */}
+          {/* ── Company (admin only) ── */}
+          {user?.role === 'admin' && (
+            <div className="mb-4">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Company <span className="text-red-500">*</span>
+              </label>
+              <CompanyDropdown
+                value={modalCompanyId}
+                onChange={(company) => {
+                  setModalCompanyId(company?.id || '');
+                  setModalShelterId('');
+                  setFormData((prev) => ({ ...prev, department: '' }));
+                  setDepartments([]);
+                }}
+                placeholder="Select company"
+              />
+            </div>
+          )}
+
+          {/* ── Facility (admin/company/shelter) ── */}
           <div className="mb-4">
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Facility</label>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Facility <span className="text-red-500">*</span>
+            </label>
             <select
+              required
               value={modalShelterId}
               onChange={async (e) => {
                 const val = e.target.value;
@@ -1791,15 +1803,19 @@ export default function EmployeesPage() {
                 setDepartments([]);
                 if (val) await fetchDepartments(val);
               }}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+              disabled={user?.role === 'admin' && !modalCompanyId}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <option value="" disabled>Select facility</option>
-              {shelters.map((s) => (
-                <option key={s._id} value={s._id}>{s.name}</option>
-              ))}
+              <option value="" disabled>
+                {user?.role === 'admin' && !modalCompanyId ? 'Select company first' : 'Select facility'}
+              </option>
+              {shelters
+                .filter((s) => !modalCompanyId || s.organisationId === modalCompanyId)
+                .map((s) => (
+                  <option key={s._id} value={s._id}>{s.name}</option>
+                ))}
             </select>
           </div>
-          {/* )} */}
 
           {/* ── Section: Personal Info ── */}
           <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Personal Info</p>
@@ -1914,7 +1930,7 @@ export default function EmployeesPage() {
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <option value="" disabled>
-                  {user?.role === 'admin' && !modalShelterId ? 'Select a facility first' : 'Select department'}
+                  {user?.role === 'admin' && !modalShelterId ? 'Select' : 'Select department'}
                 </option>
                 {departments.map((dept) => (
                   <option key={dept.id} value={dept.id.toString()}>{dept.name}</option>
