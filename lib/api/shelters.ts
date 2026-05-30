@@ -99,6 +99,15 @@ function normaliseShelter(raw: any): Shelter {
     return { ...raw, _id: raw._id || raw.id };
 }
 
+/** Resolve shelter UUID whether API returned `id` or `_id`. */
+export function resolveShelterId(
+    shelter: { _id?: string; id?: string } | string | null | undefined,
+): string | null {
+    if (!shelter) return null;
+    if (typeof shelter === 'string') return shelter;
+    return shelter._id || shelter.id || null;
+}
+
 function normalisePayload(payload: any): any {
     if (!payload) return payload;
     if (Array.isArray(payload)) return payload.map(normaliseShelter);
