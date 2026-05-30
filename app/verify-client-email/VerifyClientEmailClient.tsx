@@ -49,7 +49,12 @@ function VerifyEmailContent() {
     <div className="min-h-screen flex items-center justify-center p-4 bg-gray-50 dark:bg-gray-900">
       <div className="w-full max-w-md rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-lg p-8 text-center">
         <img src="/logo.png" alt="Ezattain" className="h-12 mx-auto mb-6" />
-        <h1 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">Congratulations</h1>
+        {loading || error && (
+          <h1 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">Email Verification</h1>
+        )}
+        {success && (
+          <h1 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">Congratulations</h1>
+        )}
 
         {loading && (
           <p className="text-gray-600 dark:text-gray-400">Verifying your email…</p>
@@ -69,7 +74,7 @@ function VerifyEmailContent() {
             <p className="text-green-600 dark:text-green-400 text-sm">{success}</p>
             {clientName && (
               <p className="text-gray-600 dark:text-gray-400 text-sm">
-                Thank you, <strong>{clientName}</strong>. Your email has been verified successfully.
+                Thank you, <strong>{clientName}</strong>. Your email is verified successfully.
               </p>
             )}
             <Link href={routes.login} className="text-blue-600 hover:underline text-sm font-medium">
