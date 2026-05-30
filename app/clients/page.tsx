@@ -25,7 +25,6 @@ import {
   removeEmployee,
   uploadClientExcel,
   syncUsers,
-  getClientByEnrollId,
   sendClientPhoneOtp,
   type ExtendedClient as ApiClient,
   type GetEmployeesParams,
@@ -466,7 +465,6 @@ export default function ClientsPage() {
   const [isPassSubmitting, setIsPassSubmitting] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   // Enroll ID lookup state: null = not checked, 'checking' = loading, 'available' = not found (OK to use), 'taken' = already exists
-  const [enrollIdStatus, setEnrollIdStatus] = useState<null | 'checking' | 'available' | 'taken'>(null);
   const today = getTodayISOInTimezone(timezone);
   const [passFormData, setPassFormData] = useState({
     startDate: today,
@@ -1102,27 +1100,6 @@ export default function ClientsPage() {
     }
   };
 
-  const handleEnrollIdBlur = async (enrollId: string) => {
-    if (!enrollId || enrollId.length < 1) {
-      setEnrollIdStatus(null);
-      return;
-    }
-    setEnrollIdStatus('checking');
-    try {
-      const res = await getClientByEnrollId(enrollId);
-      // res.data is a single ExtendedClient object if found; res.error if not found
-      if (res.data && typeof res.data === 'object' && !Array.isArray(res.data)) {
-        // Found an existing user with this enroll ID
-        setEnrollIdStatus('taken');
-      } else {
-        // Not found = free to use
-        setEnrollIdStatus('available');
-      }
-    } catch {
-      setEnrollIdStatus(null);
-    }
-  };
-
   const handleCloseModal = () => {
     setIsModalOpen(false);
     setEditingClient(null);
@@ -1131,7 +1108,6 @@ export default function ClientsPage() {
     setShowPhoneOtpModal(false);
     setOtpError('');
     setOtpSuccess('');
-    setEnrollIdStatus(null);
     setModalCompanyId('');
     // For shelter/staff users, auto-select their shelter; company users keep the selected facility if there is one
     let shelterId = '';
@@ -1172,12 +1148,7 @@ export default function ClientsPage() {
 
   const performClientSave = async (phoneOtp?: string) => {
     const fullName = `${formData.firstName} ${formData.lastName}`.trim();
-    let finalEnrollId = formData.enrollId;
-    if ((user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode && !editingClient) {
-      const shelterCode = (user.shelterCode || '').padStart(3, '0');
-      const manualPart = formData.enrollIdManual.padStart(3, '0');
-      finalEnrollId = shelterCode + manualPart;
-    }
+    const finalEnrollId = formData.enrollId;
 
     const phoneDigits = formData.phone.replace(/\D/g, '');
     const genderValue = formData.sex === '0' ? 'male' : formData.sex === '1' ? 'female' : undefined;
@@ -1219,10 +1190,7 @@ export default function ClientsPage() {
       return true;
     }
 
-    const finalStaffNumber = normalizeStaffNumber(formData.staffNumber, facilityCode);
     const employeeData: AddEmployeeRequest = {
-      enrollId: parseInt(finalEnrollId),
-      staffNumber: finalStaffNumber,
       name: fullName,
       departmentId: parseInt(formData.departmentId),
       punchPwd: formData.punchPwd,
@@ -1243,7 +1211,13 @@ export default function ClientsPage() {
       return false;
     }
 
-    toast.success('Client added successfully!');
+    const assignedEnrollId = response.data?.localUser?.enrollId ?? response.data?.localUser?.staffUserId;
+    const assignedStaffNumber = response.data?.localUser?.staffNumber;
+    if (assignedEnrollId != null && assignedStaffNumber) {
+      toast.success(`Client added — Enroll ID ${assignedEnrollId}, Client Number ${assignedStaffNumber}`);
+    } else {
+      toast.success('Client added successfully!');
+    }
     if (formData.email.trim()) {
       toast.success('A verification email was sent to the client.');
     }
@@ -1260,14 +1234,6 @@ export default function ClientsPage() {
     setOtpSuccess('');
 
     try {
-      const fullName = `${formData.firstName} ${formData.lastName}`.trim();
-      let finalEnrollId = formData.enrollId;
-      if ((user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode && !editingClient) {
-        const shelterCode = (user.shelterCode || '').padStart(3, '0');
-        const manualPart = formData.enrollIdManual.padStart(3, '0');
-        finalEnrollId = shelterCode + manualPart;
-      }
-
       const fieldsToValidate: Record<string, string> = {
         firstName: formData.firstName,
         lastName: formData.lastName,
@@ -1278,12 +1244,8 @@ export default function ClientsPage() {
         punchPwd: formData.punchPwd,
         caresId: formData.caresId || '',
       };
-      if (!editingClient) {
-        if ((user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode) {
-          fieldsToValidate.enrollIdManual = formData.enrollIdManual;
-        } else {
-          fieldsToValidate.enrollId = formData.enrollId;
-        }
+      if (editingClient) {
+        fieldsToValidate.staffNumber = formData.staffNumber;
       }
 
       const errors: Record<string, string> = {};
@@ -2188,112 +2150,65 @@ export default function ClientsPage() {
                   ))}
               </select>
             </div>
-            {(user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode && !editingClient ? (
-              <div className="sm:col-span-2">
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Enroll ID <span className="text-red-500">*</span>
-                </label>
-                <div className="flex items-center gap-2">
+            {editingClient && (
+              (user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode ? (
+                <div className="sm:col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                    Enroll ID
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={(user?.shelterCode || '').padStart(3, '0')}
+                      disabled readOnly maxLength={3}
+                      className="w-16 px-2 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 cursor-not-allowed text-center font-mono text-sm"
+                    />
+                    <span className="text-gray-400 font-mono">—</span>
+                    <input
+                      type="text"
+                      value={formData.enrollIdManual}
+                      disabled readOnly
+                      className="w-24 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 cursor-not-allowed text-center font-mono text-sm"
+                    />
+                  </div>
+                  <p className="mt-1 text-xs text-gray-400">Enroll ID cannot be changed</p>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                    Enroll ID
+                  </label>
                   <input
                     type="text"
-                    value={(user?.shelterCode || '').padStart(3, '0')}
-                    disabled readOnly maxLength={3}
-                    className="w-16 px-2 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 cursor-not-allowed text-center font-mono text-sm"
+                    value={formData.enrollId}
+                    disabled readOnly
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 cursor-not-allowed focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
                   />
-                  <span className="text-gray-400 font-mono">—</span>
-                  <input
-                    type="text" required
-                    value={formData.enrollIdManual}
-                    onChange={(e) => {
-                      const value = e.target.value.replace(/\D/g, '').slice(0, 3);
-                      const shelterCode = (user?.shelterCode || '').padStart(3, '0');
-                      const combinedEnrollId = value.length === 3 ? shelterCode + value : '';
-                      setEnrollIdStatus(null);
-                      setFormData({ ...formData, enrollIdManual: value, enrollId: combinedEnrollId, staffNumber: editingClient ? formData.staffNumber : (combinedEnrollId || formData.staffNumber) });
-                      setFieldError('enrollIdManual', value);
-                    }}
-                    onBlur={() => {
-                      const shelterCode = (user?.shelterCode || '').padStart(3, '0');
-                      const combined = formData.enrollIdManual.length === 3 ? shelterCode + formData.enrollIdManual : '';
-                      if (combined) handleEnrollIdBlur(combined);
-                    }}
-                    placeholder="123" maxLength={3}
-                    className={`w-24 px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-center font-mono text-sm transition ${fieldErrors.enrollIdManual ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
-                  />
-                  {enrollIdStatus === 'checking' && <Loader2 className="animate-spin h-4 w-4 text-blue-500" />}
-                  {enrollIdStatus === 'available' && <Check className="h-4 w-4 text-green-500" />}
-                  {enrollIdStatus === 'taken' && <X className="h-4 w-4 text-red-500" />}
+                  <p className="mt-1 text-xs text-gray-400">Enroll ID cannot be changed</p>
                 </div>
-                {enrollIdStatus === 'taken' && <p className="mt-1 text-xs text-red-500">This Enroll ID is already registered.</p>}
-                {enrollIdStatus === 'available' && <p className="mt-1 text-xs text-green-600">Enroll ID is available.</p>}
-                {(!enrollIdStatus || enrollIdStatus === 'checking') && !fieldErrors.enrollIdManual && <p className="mt-1 text-xs text-gray-400">Shelter code + 3 digits</p>}
-                {fieldErrors.enrollIdManual && <p className="mt-1 text-xs text-red-500">{fieldErrors.enrollIdManual}</p>}
-              </div>
-            ) : (
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Enroll ID <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text" required
-                  inputMode="numeric"
-                  pattern="\d*"
-                  maxLength={5}
-                  value={formData.enrollId}
-                  onChange={(e) => {
-                    const v = e.target.value.replace(/\D/g, '').slice(0, 5);
-                    setEnrollIdStatus(null);
-                    const nextStaffNumber = editingClient
-                      ? formData.staffNumber
-                      : normalizeStaffNumber(v, facilityCode);
-                    setFormData({ ...formData, enrollId: v, staffNumber: nextStaffNumber });
-                    setFieldError('enrollId', v);
-                  }}
-                  onBlur={() => { if (!editingClient && formData.enrollId) handleEnrollIdBlur(formData.enrollId); }}
-                  disabled={!!editingClient} readOnly={!!editingClient}
-                  placeholder="Client registration number"
-                  className={`w-full px-3 py-2 border rounded-lg ${editingClient ? 'bg-gray-100 dark:bg-gray-700 text-gray-500 cursor-not-allowed' : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white'} focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition ${!editingClient && fieldErrors.enrollId ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
-                />
-                {editingClient && <p className="mt-1 text-xs text-gray-400">Enroll ID cannot be changed</p>}
-                {!editingClient && fieldErrors.enrollId && <p className="mt-1 text-xs text-red-500">{fieldErrors.enrollId}</p>}
-              </div>
+              )
             )}
 
-            {/* Client Number */}
+            {editingClient && (
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Client Number <span className="text-red-500">*</span>
               </label>
               <div className="flex items-center gap-2 ">
-                {/* {facilityCode ? (
-                  <div className="flex flex-wrap items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-                    <input
-                      type="text" required
-                      value={facilityCode} disabled readOnly maxLength={3}
-
-                      className={`w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg ${formData.enrollId ? 'bg-gray-100 dark:bg-gray-700 text-gray-500 cursor-not-allowed' : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white'} focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition`}
-                    />
-                  </div>
-                ) : null} */}
                 <input
                   type="text" required
                   value={displayedStaffNumber}
                   onChange={(e) => {
                     const value = e.target.value;
-                    const newStaffNumber = facilityCode && !formData.enrollId
-                      ? normalizeStaffNumber(value, facilityCode)
-                      : normalizeStaffNumber(value, facilityCode);
+                    const newStaffNumber = normalizeStaffNumber(value, facilityCode);
                     setFormData({ ...formData, staffNumber: newStaffNumber });
                   }}
-                  placeholder={facilityCode && !formData.enrollId ? `e.g. ${facilityCode}33` : 'Client ID'}
-                  disabled={!!formData.enrollId} readOnly={!!formData.enrollId}
-                  className={`w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg ${formData.enrollId ? 'bg-gray-100 dark:bg-gray-700 text-gray-500 cursor-not-allowed' : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white'} focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition`}
+                  placeholder={facilityCode ? `e.g. ${facilityCode}33` : 'Client ID'}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
                 />
-                {/* {formData.enrollId && <p className="mt-1 text-xs text-gray-400">Auto-filled from Enroll ID</p>} */}
               </div>
-              {!formData.enrollId && formData.shelterId && <p className="mt-1 text-xs text-gray-400">Facility code will prefix the client number</p>}
-
             </div>
+            )}
 
             {/* CARES ID */}
             <div>
