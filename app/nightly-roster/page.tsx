@@ -621,7 +621,7 @@ export default function NightlyRosterPage() {
                                         const displayIndex = indexOfFirstRow + index + 1;
 
                                         return (
-                                            <tr key={`${room._id}-${bed.bedNumber}`} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
+                                            <tr key={`${room.id || room.roomNumber}-${bed.bedNumber}`} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {displayIndex}
                                                 </td>
