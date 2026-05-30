@@ -13,6 +13,9 @@ import { getRoles, type Role } from '@/lib/api/roles';
 import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
 import Modal from '@/components/Modal';
 import { useAuth } from '@/contexts/AuthContext';
+import SearchablePhoneDropdown from '@/components/SearchablePhoneDropdown';
+import { parsePhoneWithCountryCode } from '@/lib/constants/countryCodes';
+import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
 const PlusIcon = () => (
@@ -58,6 +61,9 @@ export default function TeamMembersPage() {
     firstName: '', lastName: '', mobileNumber: '', customRole: '', isActive: true, password: '',
   });
 
+  const [addPhoneCode, setAddPhoneCode] = useState('+1');
+  const [editPhoneCode, setEditPhoneCode] = useState('+1');
+
   // ── Fetch ──────────────────────────────────────────────────────────────────
   const fetchAll = useCallback(async () => {
     setIsLoading(true);
@@ -86,6 +92,7 @@ export default function TeamMembersPage() {
 
   const resetAddForm = () => {
     setAddForm({ firstName: '', lastName: '', email: '', mobileNumber: '', customRole: '', password: '' });
+    setAddPhoneCode('+1');
     setAddPwdValidation(null);
   };
 
@@ -93,10 +100,12 @@ export default function TeamMembersPage() {
   const openAdd = () => { resetAddForm(); setIsAddOpen(true); };
   const openEdit = (m: TeamMember) => {
     setSelected(m);
+    const parsed = parsePhoneWithCountryCode(m.mobileNumber || '');
+    setEditPhoneCode(parsed.code);
     setEditForm({
       firstName: m.firstName ?? '',
       lastName: m.lastName ?? '',
-      mobileNumber: m.mobileNumber ?? '',
+      mobileNumber: parsed.number ? formatPhoneNumber(parsed.number) : '',
       customRole: m.customRole,
       isActive: m.isActive,
       password: '',
@@ -112,6 +121,11 @@ export default function TeamMembersPage() {
     if (!addForm.password) { toast.error('Password is required'); return; }
     const v = validatePasswordStrength(addForm.password);
     if (!v.isValid) { toast.error(v.message); return; }
+    const phoneDigits = removePhoneFormatting(addForm.mobileNumber);
+    if (addForm.mobileNumber.trim() && phoneDigits.length !== 10) {
+      toast.error('Mobile number must contain exactly 10 digits');
+      return;
+    }
     setIsSubmitting(true);
     try {
       await createTeamMember({
@@ -119,7 +133,7 @@ export default function TeamMembersPage() {
         password: addForm.password,
         firstName: addForm.firstName.trim() || undefined,
         lastName: addForm.lastName.trim() || undefined,
-        mobileNumber: addForm.mobileNumber.trim() || undefined,
+        mobileNumber: addForm.mobileNumber.trim() ? `${addPhoneCode}${phoneDigits}` : undefined,
         customRole: addForm.customRole,
       });
       toast.success('Team member added');
@@ -138,12 +152,17 @@ export default function TeamMembersPage() {
       const v = validatePasswordStrength(editForm.password);
       if (!v.isValid) { toast.error(v.message); return; }
     }
+    const phoneDigits = removePhoneFormatting(editForm.mobileNumber);
+    if (editForm.mobileNumber.trim() && phoneDigits.length !== 10) {
+      toast.error('Mobile number must contain exactly 10 digits');
+      return;
+    }
     setIsSubmitting(true);
     try {
       await updateTeamMember(selected.id, {
         firstName: editForm.firstName.trim() || undefined,
         lastName: editForm.lastName.trim() || undefined,
-        mobileNumber: editForm.mobileNumber.trim() || undefined,
+        mobileNumber: editForm.mobileNumber.trim() ? `${editPhoneCode}${phoneDigits}` : undefined,
         customRole: editForm.customRole,
         isActive: editForm.isActive,
         password: editForm.password || undefined,
@@ -233,7 +252,13 @@ export default function TeamMembersPage() {
                   <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{idx + 1}</td>
                   <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">{getFullName(m)}</td>
                   <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{m.email}</td>
-                  <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{m.mobileNumber || '—'}</td>
+                  <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                    {(() => {
+                      if (!m.mobileNumber) return '—';
+                      const parsed = parsePhoneWithCountryCode(m.mobileNumber);
+                      return `${parsed.code} ${formatPhoneNumber(parsed.number)}`;
+                    })()}
+                  </td>
                   <td className="px-4 py-3 whitespace-nowrap text-sm">
                     <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">
                       {m.customRole}
@@ -300,11 +325,24 @@ export default function TeamMembersPage() {
                 placeholder="john@example.com"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 outline-none transition" />
             </div>
-            <div>
+            <div className="sm:col-span-2">
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Mobile</label>
-              <input type="tel" value={addForm.mobileNumber} onChange={(e) => setAddForm((p) => ({ ...p, mobileNumber: e.target.value }))}
-                placeholder="+1 234 567 8900"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 outline-none transition" />
+              <div className="flex gap-2">
+                <SearchablePhoneDropdown
+                  value={addPhoneCode}
+                  onChange={(code) => setAddPhoneCode(code)}
+                />
+                <input
+                  type="tel"
+                  value={addForm.mobileNumber}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                    setAddForm((p) => ({ ...p, mobileNumber: formatPhoneNumber(digits) }));
+                  }}
+                  placeholder="Enter mobile number"
+                  className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 outline-none transition"
+                />
+              </div>
             </div>
           </div>
 
@@ -384,12 +422,25 @@ export default function TeamMembersPage() {
               <input type="text" value={editForm.lastName} onChange={(e) => setEditForm((p) => ({ ...p, lastName: e.target.value }))}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition" />
             </div>
-            <div>
+            <div className="sm:col-span-2">
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Mobile</label>
-              <input type="tel" value={editForm.mobileNumber} onChange={(e) => setEditForm((p) => ({ ...p, mobileNumber: e.target.value }))}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition" />
+              <div className="flex gap-2">
+                <SearchablePhoneDropdown
+                  value={editPhoneCode}
+                  onChange={(code) => setEditPhoneCode(code)}
+                />
+                <input
+                  type="tel"
+                  value={editForm.mobileNumber}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                    setEditForm((p) => ({ ...p, mobileNumber: formatPhoneNumber(digits) }));
+                  }}
+                  className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition"
+                />
+              </div>
             </div>
-            <div>
+            <div className="sm:col-span-2">
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Status</label>
               <select value={editForm.isActive ? 'active' : 'inactive'} onChange={(e) => setEditForm((p) => ({ ...p, isActive: e.target.value === 'active' }))}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition">

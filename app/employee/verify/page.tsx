@@ -4,8 +4,7 @@ import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import toast, { Toaster } from 'react-hot-toast';
 import { validatePasswordStrength } from '@/lib/utils/password';
-import { CountrySelect, StateSelect, CitySelect } from 'react-country-state-city';
-import 'react-country-state-city/dist/react-country-state-city.css';
+import { getCountries, getStatesByCountry, type Country, type State } from '@/lib/api/geo';
 import { routes } from '@/lib/routes';
 import axios from 'axios';
 import { getApiUrl } from '@/lib/config';
@@ -52,9 +51,31 @@ function EmployeeVerifyComponent() {
   const [passwordValidation, setPasswordValidation] = useState<any>(null);
 
   // Geo data and terms state
-  const [countryid, setCountryid] = useState<number>(0);
-  const [stateid, setStateid] = useState<number>(0);
   const [acceptTerms, setAcceptTerms] = useState(false);
+
+  // Geo data states
+  const [geoCountries, setGeoCountries] = useState<Country[]>([]);
+  const [geoStates, setGeoStates] = useState<State[]>([]);
+  const [isLoadingGeoStates, setIsLoadingGeoStates] = useState(false);
+
+  useEffect(() => {
+    getCountries().then((res) => {
+      if (res.data) setGeoCountries(res.data);
+    });
+  }, []);
+
+  const handleCountryChange = (selectedName: string) => {
+    setCountry(selectedName);
+    setState('');
+    setGeoStates([]);
+    const matched = geoCountries.find((c) => c.name === selectedName);
+    if (!matched) return;
+    setIsLoadingGeoStates(true);
+    getStatesByCountry(matched.id).then((res) => {
+      if (res.data) setGeoStates(res.data);
+      setIsLoadingGeoStates(false);
+    });
+  };
 
   // OTP Flow States
   const [showOtpScreen, setShowOtpScreen] = useState(false);
@@ -209,7 +230,25 @@ function EmployeeVerifyComponent() {
         setLastName(mappedData.last_name || '');
         setEmail(mappedData.invited_email || '');
         setCountryCode(mappedData.country_code);
-        // Country/state/city are chosen from dropdowns only — do not prefill (avoids autofill overlap)
+        if (mappedData.country) {
+          setCountry(mappedData.country);
+          getCountries().then((countryRes) => {
+            if (countryRes.data) {
+              const matched = countryRes.data.find((c) => c.name === mappedData.country);
+              if (matched) {
+                setIsLoadingGeoStates(true);
+                getStatesByCountry(matched.id).then((stateRes) => {
+                  if (stateRes.data) setGeoStates(stateRes.data);
+                  setIsLoadingGeoStates(false);
+                });
+              }
+            }
+          });
+        }
+        if (mappedData.state) setState(mappedData.state);
+        if (mappedData.city) setCity(mappedData.city);
+        if (mappedData.address) setAddress(mappedData.address);
+        if (mappedData.zipcode) setZipcode(mappedData.zipcode);
 
         // Ensure to parse incoming mobile digits correctly
         if (mappedData.mobile) {
@@ -653,41 +692,51 @@ function EmployeeVerifyComponent() {
                     <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1">
                       Country <span className="text-red-500">*</span>
                     </label>
-                    <div className="react-country-state-city-wrapper">
-                      <CountrySelect
-                        onChange={(val: any) => {
-                          setCountry(val.name);
-                          setCountryid(val.id);
-                          setState('');
-                          setStateid(0);
-                          setCity('');
-                        }}
-                        placeHolder="— Select Country —"
-                        inputClassName="w-full bg-transparent border-0 focus:ring-0 outline-none p-0 text-sm cursor-pointer text-left text-gray-900 dark:text-white"
-                        autoComplete="off"
-                        name="employee-verify-country"
-                      />
-                    </div>
+                    <select
+                      required
+                      value={country}
+                      onChange={(e) => handleCountryChange(e.target.value)}
+                      className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition text-sm cursor-pointer"
+                    >
+                      <option value="">— Select Country —</option>
+                      {geoCountries.map((c) => (
+                        <option key={c.id} value={c.name}>{c.name}</option>
+                      ))}
+                    </select>
                   </div>
 
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1">
                       State / Province <span className="text-red-500">*</span>
                     </label>
-                    <div className="react-country-state-city-wrapper">
-                      <StateSelect
-                        countryid={countryid}
-                        onChange={(val: any) => {
-                          setState(val.name);
-                          setStateid(val.id);
-                          setCity('');
-                        }}
-                        placeHolder="— Select State —"
-                        inputClassName="w-full bg-transparent border-0 focus:ring-0 outline-none p-0 text-sm cursor-pointer text-left text-gray-900 dark:text-white"
-                        autoComplete="off"
-                        name="employee-verify-state"
+                    {isLoadingGeoStates ? (
+                      <div className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-500 flex items-center gap-2 text-sm">
+                        <span className="w-3.5 h-3.5 border-2 border-[#ff2d78] border-t-transparent rounded-full animate-spin" />
+                        Loading states...
+                      </div>
+                    ) : geoStates.length > 0 ? (
+                      <select
+                        required
+                        value={state}
+                        onChange={(e) => setState(e.target.value)}
+                        className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition text-sm cursor-pointer"
+                      >
+                        <option value="">— Select State —</option>
+                        {geoStates.map((s) => (
+                          <option key={s.id} value={s.name}>{s.name}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        required
+                        value={state}
+                        onChange={(e) => setState(e.target.value)}
+                        placeholder={country ? 'Enter state/province' : 'Select country first'}
+                        disabled={!country}
+                        className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition text-sm disabled:opacity-50"
                       />
-                    </div>
+                    )}
                   </div>
                 </div>
 
@@ -696,19 +745,14 @@ function EmployeeVerifyComponent() {
                     <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1">
                       City <span className="text-red-500">*</span>
                     </label>
-                    <div className="react-country-state-city-wrapper">
-                      <CitySelect
-                        countryid={countryid}
-                        stateid={stateid}
-                        onChange={(val: any) => {
-                          setCity(val.name);
-                        }}
-                        placeHolder="— Select City —"
-                        inputClassName="w-full bg-transparent border-0 focus:ring-0 outline-none p-0 text-sm cursor-pointer text-left text-gray-900 dark:text-white"
-                        autoComplete="off"
-                        name="employee-verify-city"
-                      />
-                    </div>
+                    <input
+                      type="text"
+                      required
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      placeholder="Enter city"
+                      className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition text-sm"
+                    />
                   </div>
 
                   <div>
@@ -821,105 +865,7 @@ function EmployeeVerifyComponent() {
 
             </form>
           )}
-          {/* Dynamic CSS Overrides to guarantee a single, beautiful border box on all geo selectors */}
-          <style dangerouslySetInnerHTML={{
-            __html: `
-        .react-country-state-city-wrapper .stdropdown-container {
-          border: 1px solid #d1d5db !important;
-          border-radius: 0.75rem !important;
-          background-color: #ffffff !important;
-          transition: all 0.2s ease-in-out !important;
-          font-family: inherit !important;
-          min-height: 46px !important;
-          display: flex !important;
-          align-items: center !important;
-        }
 
-        .dark .react-country-state-city-wrapper .stdropdown-container {
-          border-color: #374151 !important;
-          background-color: #1f2937 !important;
-        }
-
-        .react-country-state-city-wrapper .stdropdown-input {
-          border: none !important;
-          padding: 8px 12px !important;
-          font-size: 0.875rem !important;
-          color: #111827 !important;
-          width: 100% !important;
-          display: flex !important;
-          align-items: center !important;
-          background-color: transparent !important;
-        }
-
-        .dark .react-country-state-city-wrapper .stdropdown-input {
-          color: #ffffff !important;
-        }
-
-        .react-country-state-city-wrapper .stdropdown-container:focus-within {
-          border-color: transparent !important;
-          box-shadow: 0 0 0 2px #ff2d78 !important;
-        }
-
-        .react-country-state-city-wrapper .stdropdown-menu {
-          border: 1px solid #e5e7eb !important;
-          border-radius: 0.75rem !important;
-          box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05) !important;
-          background-color: #ffffff !important;
-          margin-top: 6px !important;
-          max-height: 450px !important; /* Make the dropdown menu taller */
-        }
-
-        .dark .react-country-state-city-wrapper .stdropdown-menu {
-          border-color: #374151 !important;
-          background-color: #1f2937 !important;
-        }
-
-        /* Ensure input elements inside dropdown are clean and borderless */
-        .react-country-state-city-wrapper input,
-        .react-country-state-city-wrapper .stsearch-box input {
-          border: none !important;
-          outline: none !important;
-          box-shadow: none !important;
-        }
-
-        .react-country-state-city-wrapper .stdropdown-item {
-          font-size: 0.875rem !important;
-          padding: 8px 12px !important;
-          color: #374151 !important;
-        }
-
-        .dark .react-country-state-city-wrapper .stdropdown-item {
-          color: #e5e7eb !important;
-        }
-
-        .react-country-state-city-wrapper .stdropdown-item:hover {
-          background-color: #f3f4f6 !important;
-        }
-
-        .dark .react-country-state-city-wrapper .stdropdown-item:hover {
-          background-color: #374151 !important;
-        }
-
-        .react-country-state-city-wrapper .stdropdown-item.selected {
-          background-color: #ff2d78 !important;
-          color: #ffffff !important;
-        }
-        /* Prevent browser autofill styling on geo dropdown inputs */
-        .react-country-state-city-wrapper input:-webkit-autofill,
-        .react-country-state-city-wrapper input:-webkit-autofill:hover,
-        .react-country-state-city-wrapper input:-webkit-autofill:focus {
-          -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
-          -webkit-text-fill-color: #111827 !important;
-          transition: background-color 5000s ease-in-out 0s;
-        }
-
-        .dark .react-country-state-city-wrapper input:-webkit-autofill,
-        .dark .react-country-state-city-wrapper input:-webkit-autofill:hover,
-        .dark .react-country-state-city-wrapper input:-webkit-autofill:focus {
-          -webkit-box-shadow: 0 0 0 1000px #1f2937 inset !important;
-          -webkit-text-fill-color: #ffffff !important;
-        }
-      `}} />
 
         </div>
       </div>
