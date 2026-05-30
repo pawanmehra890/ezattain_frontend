@@ -17,7 +17,7 @@ import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp, getTodayISOInTimezone, formatDateInTimezone, formatTimeInTimezone, formatDateTimeInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import { getShelterProfile } from '@/lib/api/profile';
-import { Upload, Plus, Search, X, RefreshCw, FileDown, Loader2, ClipboardList, Ticket, Pencil, Trash2, Download, FileText, Check } from 'lucide-react';
+import { Upload, Plus, Search, X, RefreshCw, FileDown, Loader2, ClipboardList, Ticket, Pencil, Trash2, Download, FileText, Check, UserX } from 'lucide-react';
 import {
   getAllClients,
   addEmployee,
@@ -26,6 +26,8 @@ import {
   uploadClientExcel,
   syncUsers,
   sendClientPhoneOtp,
+  validateAddClient,
+  inactivateClient,
   type ExtendedClient as ApiClient,
   type GetEmployeesParams,
   type AddEmployeeRequest,
@@ -73,6 +75,7 @@ interface Client {
   mobile?: string;
   email?: string;
   isEmailVerified?: boolean;
+  isActive?: boolean;
   caresId?: string;
   language?: string;
   country?: string;
@@ -448,6 +451,9 @@ export default function ClientsPage() {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [clientToDelete, setClientToDelete] = useState<Client | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isInactivateModalOpen, setIsInactivateModalOpen] = useState(false);
+  const [clientToInactivate, setClientToInactivate] = useState<Client | null>(null);
+  const [isInactivating, setIsInactivating] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
@@ -643,7 +649,7 @@ export default function ClientsPage() {
             countryCode: client.countryCode,
             email: client.email,
             isEmailVerified: client.isEmailVerified === true,
-            caresId: client.caresId || '',
+            caresId: client.caresId || client.icCard || '',
             language: client.language,
             country: client.country,
             bedNumber: client.bedNumber,
@@ -1146,6 +1152,24 @@ export default function ClientsPage() {
     );
   };
 
+  const buildAddClientPayload = (phoneOtp?: string): AddEmployeeRequest => {
+    const fullName = `${formData.firstName} ${formData.lastName}`.trim();
+    const phoneDigits = formData.phone.replace(/\D/g, '');
+    const genderValue = formData.sex === '0' ? 'male' : formData.sex === '1' ? 'female' : undefined;
+    return {
+      name: fullName,
+      departmentId: parseInt(formData.departmentId),
+      punchPwd: formData.punchPwd,
+      gender: genderValue,
+      ...(formData.shelterId && { shelterId: formData.shelterId }),
+      email: formData.email,
+      phone: phoneDigits,
+      countryCode: formData.phoneCode,
+      caresId: formData.caresId?.trim() || '',
+      ...(phoneOtp && { phoneOtp }),
+    };
+  };
+
   const performClientSave = async (phoneOtp?: string) => {
     const fullName = `${formData.firstName} ${formData.lastName}`.trim();
     const finalEnrollId = formData.enrollId;
@@ -1190,18 +1214,7 @@ export default function ClientsPage() {
       return true;
     }
 
-    const employeeData: AddEmployeeRequest = {
-      name: fullName,
-      departmentId: parseInt(formData.departmentId),
-      punchPwd: formData.punchPwd,
-      gender: genderValue,
-      ...(formData.shelterId && { shelterId: formData.shelterId }),
-      email: formData.email,
-      phone: phoneDigits,
-      countryCode: formData.phoneCode,
-      caresId: formData.caresId?.trim() || '',
-      phoneOtp,
-    };
+    const employeeData = buildAddClientPayload(phoneOtp);
 
     const response = await addEmployee(employeeData);
     if (response.error) {
@@ -1264,6 +1277,16 @@ export default function ClientsPage() {
       const needsPhoneOtp = !editingClient || isPhoneChangedForEdit(phoneDigits);
 
       if (needsPhoneOtp) {
+        if (!editingClient) {
+          const validation = await validateAddClient(buildAddClientPayload());
+          if (validation.error) {
+            toast.error(validation.error);
+            setError(validation.error);
+            setIsSubmitting(false);
+            return;
+          }
+        }
+
         const otpRes = await sendClientPhoneOtp(phoneDigits, formData.phoneCode);
         if (otpRes.error) {
           toast.error(otpRes.error);
@@ -1327,6 +1350,45 @@ export default function ClientsPage() {
     }
     setClientToDelete(client);
     setIsDeleteModalOpen(true);
+  };
+
+  const handleInactivateClick = (client: Client) => {
+    if (!client?.enrollId) {
+      setError('Cannot inactivate client: Invalid Enroll ID');
+      return;
+    }
+    setClientToInactivate(client);
+    setIsInactivateModalOpen(true);
+  };
+
+  const handleInactivateConfirm = async () => {
+    if (!clientToInactivate?.enrollId) {
+      setError('Cannot inactivate client: Invalid Enroll ID');
+      setIsInactivateModalOpen(false);
+      setClientToInactivate(null);
+      return;
+    }
+
+    setIsInactivating(true);
+    setError(null);
+    try {
+      const response = await inactivateClient(clientToInactivate.enrollId);
+      if (response.error) {
+        toast.error(response.error);
+        setError(response.error);
+        return;
+      }
+      toast.success(response.message || 'Client inactivated successfully');
+      setIsInactivateModalOpen(false);
+      setClientToInactivate(null);
+      await fetchClients();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to inactivate client';
+      toast.error(message);
+      setError(message);
+    } finally {
+      setIsInactivating(false);
+    }
   };
 
   const handleDeleteConfirm = async () => {
@@ -1841,20 +1903,21 @@ export default function ClientsPage() {
                   <SortableHeader label="Room No." field="roomNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Bed No.</th>
                   <SortableHeader label="Client Name" field="name" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                  <SortableHeader label="Client ID" field="staffNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">CARES ID</th>
+                  <SortableHeader label="Enroll ID" field="enrollId" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                  <SortableHeader label="Client Number" field="staffNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                   {user?.role === 'admin' && (
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
                   )}
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Mobile Number</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email Verified</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
                 </tr>
               </thead>
               <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                 {filteredClients.length === 0 ? (
                   <tr>
-                    <td colSpan={user?.role === 'admin' ? 11 : 10} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                    <td colSpan={user?.role === 'admin' ? 12 : 11} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                       No clients found
                     </td>
                   </tr>
@@ -1873,8 +1936,14 @@ export default function ClientsPage() {
                       <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                         {client.firstName} {client.lastName}
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400 font-mono">
+                        {client.caresId || client.icCard || '-'}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400 font-mono">
                         {client.enrollId || '-'}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400 font-mono">
+                        {client.staffNumber || '-'}
                       </td>
                       {user?.role === 'admin' && (
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
@@ -1886,20 +1955,17 @@ export default function ClientsPage() {
                           ? formatClientPhone(client.phone || client.mobile || '', client.countryCode)
                           : '-'}
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {client.email || '-'}
-                      </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm">
                         {!client.email?.trim() ? (
                           <span className="text-gray-400 dark:text-gray-500">—</span>
                         ) : client.isEmailVerified ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold rounded-full bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300">
-                            <Check className="w-3 h-3" />
-                            Verified
+                            <Check className="w-3 h-3 shrink-0" />
+                            {client.email}
                           </span>
                         ) : (
                           <span className="inline-flex px-2 py-0.5 text-xs font-semibold rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
-                            Not verified
+                            {client.email}
                           </span>
                         )}
                       </td>
@@ -1930,6 +1996,16 @@ export default function ClientsPage() {
                               title={client.enrollId ? 'Passes' : 'Cannot manage passes: No Enroll ID'}
                             >
                               <Ticket className="w-4 h-4" />
+                            </button>
+                          )}
+                          {permissions.canEditClient && (
+                            <button
+                              onClick={() => handleInactivateClick(client)}
+                              disabled={!client.enrollId || client.isActive === false}
+                              className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-orange-600 dark:text-orange-400 hover:text-orange-800 dark:hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-900/20 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                              title={client.enrollId ? 'Inactivate client' : 'Cannot inactivate: No Enroll ID'}
+                            >
+                              <UserX className="w-4 h-4" />
                             </button>
                           )}
                           {permissions.canEditClient && (
@@ -2595,6 +2671,26 @@ export default function ClientsPage() {
         cancelText="Cancel"
         confirmButtonColor="red"
         isLoading={isDeleting}
+      />
+
+      {/* Inactivate Confirmation Modal */}
+      <ConfirmationModal
+        isOpen={isInactivateModalOpen}
+        onClose={() => {
+          setIsInactivateModalOpen(false);
+          setClientToInactivate(null);
+        }}
+        onConfirm={handleInactivateConfirm}
+        title="Inactivate Client"
+        message={
+          clientToInactivate
+            ? `Inactivate ${clientToInactivate.firstName} ${clientToInactivate.lastName}? This client will be removed from the active list and cannot be reactivated.`
+            : 'Are you sure you want to inactivate this client?'
+        }
+        confirmText="Inactivate"
+        cancelText="Cancel"
+        confirmButtonColor="red"
+        isLoading={isInactivating}
       />
     </div>
   );

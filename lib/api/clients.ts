@@ -415,6 +415,67 @@ export async function sendClientPhoneOtp(phone: string, countryCode?: string): P
 }
 
 /**
+ * Validate new client data before phone OTP (active-record uniqueness for email, phone, CARES ID)
+ */
+export async function validateAddClient(employeeData: AddEmployeeRequest): Promise<{ message?: string; error?: string }> {
+    try {
+        const requestBody: Record<string, unknown> = {
+            name: employeeData.name,
+            departmentId: employeeData.departmentId,
+            ...(employeeData.enrollId != null && { enrollId: employeeData.enrollId }),
+            ...(employeeData.staffNumber && { staffNumber: employeeData.staffNumber }),
+            ...(employeeData.punchPwd && { punchPwd: employeeData.punchPwd }),
+            ...(employeeData.shelterId && { shelterId: employeeData.shelterId }),
+            email: employeeData.email,
+            phone: employeeData.phone,
+            countryCode: employeeData.countryCode || '+1',
+            caresId: employeeData.caresId || '',
+        };
+        if (employeeData.gender) {
+            requestBody.gender = employeeData.gender;
+        }
+
+        const response = await axiosInstance.post<{
+            statusCode?: number;
+            message?: string;
+            data?: { message?: string };
+            error?: string;
+        }>(API_CONFIG.ENDPOINTS.CLIENTS.VALIDATE_ADD, requestBody);
+
+        if (response.data.statusCode && response.data.statusCode >= 400) {
+            return { error: response.data.error || response.data.message || 'Validation failed' };
+        }
+        return { message: response.data.data?.message || response.data.message || 'Validation passed' };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Validation failed') };
+    }
+}
+
+/**
+ * Inactivate a client permanently (cannot be reactivated)
+ */
+export async function inactivateClient(enrollId: number | string): Promise<{ message?: string; error?: string }> {
+    try {
+        if (!enrollId) {
+            return { error: 'Enroll ID is required' };
+        }
+        const response = await axiosInstance.post<{
+            statusCode?: number;
+            message?: string;
+            data?: { message?: string };
+            error?: string;
+        }>(API_CONFIG.ENDPOINTS.CLIENTS.INACTIVATE, { enrollId });
+
+        if (response.data.statusCode && response.data.statusCode >= 400) {
+            return { error: response.data.error || response.data.message || 'Failed to inactivate client' };
+        }
+        return { message: response.data.data?.message || response.data.message || 'Client inactivated successfully' };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to inactivate client') };
+    }
+}
+
+/**
  * Verify client email via link token (public)
  */
 export async function verifyClientEmail(token: string): Promise<{ message: string; email?: string; name?: string }> {
