@@ -19,6 +19,7 @@ export interface Client {
     status: 'Checked In' | 'Checked Out' | 'AWOL' | 'checked in' | 'checked out' | 'awol';
     checkInDate?: string;
     machineId?: string;
+    isActive?: boolean;
 }
 
 export interface CreateClientRequest {
@@ -295,6 +296,7 @@ export interface ExtendedClient extends Client {
     shelterName?: string;
     countryCode?: string;
     isEmailVerified?: boolean;
+    isActive?: boolean;
 }
 
 /**
@@ -950,7 +952,7 @@ export async function getClientByEnrollId(enrollId: string | number): Promise<Ap
     }
 }
 
-export async function getAllClients(params: GetEmployeesParams & { clientId?: string; bedNumber?: string; roomNumber?: string; shelterId?: string } = {}): Promise<ApiResponse<ExtendedClient[]> & { pagination?: { total: number; page: number; limit: number; totalPages: number } }> {
+export async function getAllClients(params: GetEmployeesParams & { clientId?: string; bedNumber?: string; roomNumber?: string; shelterId?: string; isActive?: boolean } = {}): Promise<ApiResponse<ExtendedClient[]> & { pagination?: { total: number; page: number; limit: number; totalPages: number } }> {
     try {
         // Build query parameters
         const queryParams = new URLSearchParams();
@@ -996,6 +998,7 @@ export async function getAllClients(params: GetEmployeesParams & { clientId?: st
         }
         if (params.sortBy) queryParams.append('sortBy', params.sortBy);
         if (params.sortOrder) queryParams.append('sortOrder', params.sortOrder);
+        if (params.isActive === false) queryParams.append('isActive', 'false');
 
         // Call API endpoint /api/users with query parameters
         const endpoint = queryParams.toString()
@@ -1054,6 +1057,7 @@ export async function getAllClients(params: GetEmployeesParams & { clientId?: st
                 countryCode: user.countryCode,
                 email: user.email,
                 isEmailVerified: user.isEmailVerified === true,
+                isActive: user.isActive !== false,
                 caresId: user.caresId || '',
                 language: '',
                 country: '',
