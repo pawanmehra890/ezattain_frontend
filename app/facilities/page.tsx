@@ -21,7 +21,7 @@ import { formatFullDateTimeInTimezone, formatFilenameTimestamp } from '@/lib/uti
 import { getPermissions } from '@/lib/permissions';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import Pagination from '@/components/Pagination';
-import { Pencil, Lock, KeyRound, Upload, RefreshCw } from 'lucide-react';
+import { Pencil, Lock, KeyRound, Upload, RefreshCw, Trash2 } from 'lucide-react';
 import { COUNTRY_CODES, parsePhoneWithCountryCode } from '@/lib/constants/countryCodes';
 import SearchablePhoneDropdown from '@/components/SearchablePhoneDropdown';
 import SearchableTimezoneDropdown from '@/components/SearchableTimezoneDropdown';
@@ -35,6 +35,8 @@ export default function SheltersPage() {
     const { user } = useAuth();
     const timezone = useTimezone();
     const permissions = getPermissions(user);
+    const isAdmin = user?.role === 'admin';
+    const canDeleteFacility = isAdmin || permissions.canDeleteFacility;
     const [shelters, setShelters] = useState<Shelter[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
@@ -47,9 +49,9 @@ export default function SheltersPage() {
     const [isUpdatingCredentials, setIsUpdatingCredentials] = useState(false);
     const [isUpdatingToken, setIsUpdatingToken] = useState(false);
     const [syncingDeptForShelter, setSyncingDeptForShelter] = useState<string | null>(null);
+    const [deletingShelterId, setDeletingShelterId] = useState<string | null>(null);
     const [formData, setFormData] = useState<CreateShelterRequest & { phoneCode?: string }>({
         name: '',
-        code: '',
         address: '',
         city: '',
         state: '',
@@ -193,7 +195,6 @@ export default function SheltersPage() {
         setEditingShelterId(null);
         setFormData({
             name: '',
-            code: '',
             address: '',
             city: '',
             state: '',
@@ -218,7 +219,6 @@ export default function SheltersPage() {
         setEditingShelterId(null);
         setFormData({
             name: '',
-            code: '',
             address: '',
             city: '',
             state: '',
@@ -243,7 +243,6 @@ export default function SheltersPage() {
         const parsedPhone = parsePhoneWithCountryCode(shelter.phone || '', (shelter as any).countryCode);
         setFormData({
             name: shelter.name,
-            code: shelter.code,
             address: shelter.address || '',
             city: shelter.city,
             state: shelter.state || '',
@@ -424,23 +423,35 @@ export default function SheltersPage() {
         // For new shelters, we'll upload after creation via handleSubmit
     };
 
-    const handleDeleteShelter = async (shelter: Shelter) => {
-        if (!window.confirm(`Are you sure you want to delete shelter "${shelter.name}"?`)) {
-            return;
+    const handleDeleteShelter = async (shelter: Shelter): Promise<boolean> => {
+        if (!window.confirm(`Are you sure you want to delete facility "${shelter.name}"? This cannot be undone.`)) {
+            return false;
         }
 
+        setDeletingShelterId(shelter._id);
         try {
             const response = await deleteShelter(shelter._id);
             if (response.error) {
                 toast.error(response.error);
-                return;
+                return false;
             }
 
-            toast.success('Shelter deleted successfully!');
+            toast.success('Facility deleted successfully!');
             await fetchShelters();
+            return true;
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Failed to delete shelter');
+            toast.error(err instanceof Error ? err.message : 'Failed to delete facility');
+            return false;
+        } finally {
+            setDeletingShelterId(null);
         }
+    };
+
+    const handleDeleteFromModal = async () => {
+        const shelter = shelters.find((s) => resolveShelterId(s) === editingShelterId);
+        if (!shelter) return;
+        const deleted = await handleDeleteShelter(shelter);
+        if (deleted) handleCloseModal();
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -448,14 +459,6 @@ export default function SheltersPage() {
         setIsSubmitting(true);
 
         try {
-            // Validate Shelter ID: must be exactly 3 digits
-            const codeRegex = /^\d{3}$/;
-            if (!codeRegex.test(formData.code)) {
-                toast.error('Facility ID must be exactly 3 digits');
-                setIsSubmitting(false);
-                return;
-            }
-
             // Remove dashes and validate: must be exactly 10 digits
             const phoneDigits = removePhoneFormatting(formData.phone);
             const phoneRegex = /^\d{10}$/;
@@ -502,7 +505,6 @@ export default function SheltersPage() {
             // Backend will treat it as update when `id` is present.
             const payload: any = {
                 name: formData.name,
-                code: formData.code,
                 address: formData.address,
                 city: formData.city,
                 state: formData.state,
@@ -905,7 +907,7 @@ export default function SheltersPage() {
                         </svg>
                         {isExportingPDF ? 'Generating…' : 'Generate Report'}
                     </button>
-                    {permissions.canAddFacility && (user?.role === 'company' || user?.role === 'staff') && (
+                    {permissions.canAddFacility && (
                         <button
                             onClick={() => handleOpenModal()}
                             className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
@@ -1085,7 +1087,7 @@ export default function SheltersPage() {
                                             )}
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                            {shelter.code}
+                                            {shelter.code || '-'}
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {shelter.dhsid || '-'}
@@ -1157,6 +1159,16 @@ export default function SheltersPage() {
                                                 >
                                                     <RefreshCw className={`w-5 h-5 ${syncingDeptForShelter === shelter._id ? 'animate-spin' : ''}`} />
                                                 </button>
+                                                {canDeleteFacility && (
+                                                    <button
+                                                        onClick={() => { void handleDeleteShelter(shelter); }}
+                                                        disabled={deletingShelterId === shelter._id}
+                                                        className="inline-flex items-center justify-center w-5 h-5 text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                                        title="Delete Facility"
+                                                    >
+                                                        <Trash2 className="w-5 h-5" />
+                                                    </button>
+                                                )}
                                             </div>
                                         </td>
                                     </tr>
@@ -1187,7 +1199,21 @@ export default function SheltersPage() {
                 accent="blue"
                 overflowVisible={true}
                 footer={
-                    <div className="flex justify-end gap-3">
+                    <div className="flex w-full items-center justify-between gap-3">
+                        <div>
+                            {canDeleteFacility && editingShelterId && (
+                                <button
+                                    type="button"
+                                    onClick={() => { void handleDeleteFromModal(); }}
+                                    disabled={isSubmitting || !!deletingShelterId}
+                                    className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium border border-red-300 dark:border-red-700 rounded-lg text-red-600 dark:text-red-400 bg-white dark:bg-gray-800 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    <Trash2 className="w-4 h-4" />
+                                    {deletingShelterId ? 'Deleting…' : 'Delete Facility'}
+                                </button>
+                            )}
+                        </div>
+                        <div className="flex justify-end gap-3">
                         <button
                             type="button"
                             form="facility-form"
@@ -1213,6 +1239,7 @@ export default function SheltersPage() {
                                 ? (editingShelterId ? 'Updating…' : 'Creating…')
                                 : (editingShelterId ? 'Submit' : 'Submit')}
                         </button>
+                        </div>
                     </div>
                 }
             >
@@ -1237,30 +1264,8 @@ export default function SheltersPage() {
                             />
                         </div>
 
-                        {/* Facility ID */}
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Facility ID <span className="text-red-500">*</span>
-                            </label>
-                            <input
-                                type="text"
-                                required
-                                value={formData.code}
-                                onChange={(e) => {
-                                    const value = e.target.value.replace(/\D/g, '').slice(0, 3);
-                                    setFormData({ ...formData, code: value });
-                                }}
-                                placeholder="e.g., 001"
-                                maxLength={3}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
-                            />
-                            {formData.code && formData.code.length !== 3 && (
-                                <p className="mt-1 text-xs text-red-500">Must be exactly 3 digits</p>
-                            )}
-                        </div>
-
                         {/* DHS ID */}
-                        <div>
+                        <div className="sm:col-span-2">
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 DHS ID <span className="text-red-500">*</span>
                             </label>

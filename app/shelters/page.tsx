@@ -42,7 +42,6 @@ export default function SheltersPage() {
     const [isUpdatingToken, setIsUpdatingToken] = useState(false);
     const [formData, setFormData] = useState<CreateShelterRequest>({
         name: '',
-        code: '',
         address: '',
         city: '',
         state: '',
@@ -150,7 +149,6 @@ export default function SheltersPage() {
         setEditingShelterId(null);
         setFormData({
             name: '',
-            code: '',
             address: '',
             city: '',
             state: '',
@@ -168,7 +166,6 @@ export default function SheltersPage() {
         setEditingShelterId(null);
         setFormData({
             name: '',
-            code: '',
             address: '',
             city: '',
             state: '',
@@ -188,7 +185,6 @@ export default function SheltersPage() {
         setEditingShelterId(shelter._id);
         setFormData({
             name: shelter.name,
-            code: shelter.code,
             address: shelter.address || '',
             city: shelter.city,
             state: shelter.state || '',
@@ -336,14 +332,6 @@ export default function SheltersPage() {
         setIsSubmitting(true);
 
         try {
-            // Validate Shelter ID: must be exactly 3 digits
-            const codeRegex = /^\d{3}$/;
-            if (!codeRegex.test(formData.code)) {
-                toast.error('Shelter ID must be exactly 3 digits');
-                setIsSubmitting(false);
-                return;
-            }
-
             // Remove dashes and validate: must be exactly 10 digits
             const phoneDigits = removePhoneFormatting(formData.phone);
             const phoneRegex = /^\d{10}$/;
@@ -393,7 +381,6 @@ export default function SheltersPage() {
             // Backend will treat it as update when `id` is present.
             const payload: any = {
                 name: formData.name,
-                code: formData.code,
                 address: formData.address,
                 city: formData.city,
                 state: formData.state,
@@ -972,28 +959,6 @@ export default function SheltersPage() {
                             placeholder="e.g., Downtown Shelter"
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         />
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Shelter ID <span className="text-red-500">*</span>
-                        </label>
-                        <input
-                            type="text"
-                            required
-                            value={formData.code}
-                            onChange={(e) => {
-                                // Only allow numbers and limit to 3 digits
-                                const value = e.target.value.replace(/\D/g, '').slice(0, 3);
-                                setFormData({ ...formData, code: value });
-                            }}
-                            placeholder="e.g., 001"
-                            maxLength={3}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                        />
-                        {formData.code && formData.code.length !== 3 && (
-                            <p className="mt-1 text-xs text-red-500">Shelter ID must be exactly 3 digits</p>
-                        )}
                     </div>
 
                     <div>

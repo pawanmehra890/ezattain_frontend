@@ -6,7 +6,6 @@ import {
     getShelters,
     createShelter,
     deleteShelter,
-    checkShelterCode,
     resolveShelterId,
     type Shelter,
     type CreateShelterRequest,
@@ -77,13 +76,8 @@ export default function CompanySheltersPage() {
     const [isUpdatingCredentials, setIsUpdatingCredentials] = useState(false);
     const [passwordValidation, setPasswordValidation] = useState<any | null>(null);
 
-    // Facility ID duplicate check
-    const [codeCheckError, setCodeCheckError] = useState<string | null>(null);
-    const [isCheckingCode, setIsCheckingCode] = useState(false);
-
     const [formData, setFormData] = useState({
         name: '',
-        code: '',
         address: '',
         city: '',
         state: '',
@@ -177,7 +171,7 @@ export default function CompanySheltersPage() {
         editingShelterIdRef.current = null;
         isEditModeRef.current = false;
         resetLogoSession();
-        setFormData({ name: '', code: '', address: '', city: '', state: '', country: '', phone: '', phoneCode: '+1', dhsid: '', email: '', capacity: '', zipCode: '', billingEmail: '', organisationId: '', isActive: true });
+        setFormData({ name: '', address: '', city: '', state: '', country: '', phone: '', phoneCode: '+1', dhsid: '', email: '', capacity: '', zipCode: '', billingEmail: '', organisationId: '', isActive: true });
         setGeoStates([]);
         setModalLogoPreview(null);
         setIsModalOpen(true);
@@ -192,7 +186,6 @@ export default function CompanySheltersPage() {
         const parsedPhone = parsePhoneWithCountryCode(shelter.phone || '', (shelter as any).countryCode);
         setFormData({
             name: shelter.name,
-            code: shelter.code,
             address: shelter.address || '',
             city: shelter.city,
             state: shelter.state || '',
@@ -240,7 +233,6 @@ export default function CompanySheltersPage() {
         resetLogoSession();
         setModalLogoPreview(null);
         setGeoStates([]);
-        setCodeCheckError(null);
     };
 
     // ── Logo handlers ──────────────────────────────────────────────────────
@@ -290,12 +282,6 @@ export default function CompanySheltersPage() {
         e.preventDefault();
         setIsSubmitting(true);
         try {
-            if (!/^\d{3}$/.test(formData.code)) {
-                toast.error('Facility ID must be exactly 3 digits'); return;
-            }
-            if (codeCheckError) {
-                toast.error(codeCheckError); return;
-            }
             const phoneDigits = removePhoneFormatting(formData.phone);
             if (!/^\d{10}$/.test(phoneDigits)) {
                 toast.error('Phone number must contain exactly 10 digits'); return;
@@ -312,7 +298,6 @@ export default function CompanySheltersPage() {
 
             const payload: any = {
                 name: formData.name,
-                code: formData.code,
                 address: formData.address,
                 city: formData.city,
                 state: formData.state,
@@ -550,54 +535,7 @@ export default function CompanySheltersPage() {
                                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
                             />
                         </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Facility ID <span className="text-red-500">*</span>
-                            </label>
-                            <input
-                                type="text" required
-                                value={formData.code}
-                                onChange={(e) => {
-                                    setFormData({ ...formData, code: e.target.value.replace(/\D/g, '').slice(0, 3) });
-                                    setCodeCheckError(null);
-                                }}
-                                onBlur={async () => {
-                                    // Only call API when client-side validation passes
-                                    if (!/^\d{3}$/.test(formData.code)) return;
-                                    setIsCheckingCode(true);
-                                    setCodeCheckError(null);
-                                    try {
-                                        const res = await checkShelterCode(
-                                            formData.code,
-                                            editingShelter?._id,
-                                        );
-                                        if (res.error) {
-                                            // Network/server error — silently ignore, server will catch on submit
-                                        } else if (res.data && !res.data.available) {
-                                            setCodeCheckError(
-                                                res.data.conflictName
-                                                    ? `Already used by "${res.data.conflictName}"`
-                                                    : 'This Facility ID is already taken',
-                                            );
-                                        }
-                                    } finally {
-                                        setIsCheckingCode(false);
-                                    }
-                                }}
-                                placeholder="e.g., 001" maxLength={3}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
-                            />
-                            {isCheckingCode && (
-                                <p className="mt-1 text-xs text-gray-400">Checking availability…</p>
-                            )}
-                            {!isCheckingCode && codeCheckError && (
-                                <p className="mt-1 text-xs text-red-500">{codeCheckError}</p>
-                            )}
-                            {!isCheckingCode && !codeCheckError && formData.code && formData.code.length !== 3 && (
-                                <p className="mt-1 text-xs text-red-500">Must be exactly 3 digits</p>
-                            )}
-                        </div>
-                        <div>
+                        <div className="sm:col-span-2">
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 DHS ID <span className="text-red-500">*</span>
                             </label>

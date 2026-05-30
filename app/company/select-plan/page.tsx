@@ -134,7 +134,7 @@ export default function CompanySelectPlanPage() {
       }
 
       const shelter = active[0];
-      selectCompanyShelter({ id: shelter._id, name: shelter.name, code: shelter.code });
+      selectCompanyShelter({ id: shelter._id, name: shelter.name, code: shelter.code ?? undefined });
       router.replace(routes.dashboard);
     } catch {
       router.replace(routes.dashboard);
