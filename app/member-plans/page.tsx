@@ -44,8 +44,6 @@ interface Subscription {
   startDate?: string; endDate?: string;
 }
 
-interface Shelter { id: string; name: string; companyId?: string; company_id?: string; }
-
 const INTERVALS = ['weekly', 'monthly', 'quarterly', 'semi_annual', 'yearly'];
 const INTERVAL_LABELS: Record<string, string> = {
   weekly: 'Weekly', monthly: 'Monthly', quarterly: 'Quarterly (3 months)',
@@ -494,43 +492,30 @@ function PlanModal({ plan, masterFeatures, onClose, onSave }: {
   );
 }
 
-// ─── Subscribe Shelter Modal ──────────────────────────────────────────────────
+// ─── Subscribe Company Modal ──────────────────────────────────────────────────
 function SubscribeModal({ plans, onClose, onSave }: {
   plans: Plan[]; onClose: () => void;
-  onSave: (data: { shelterId: string; shelterName: string; planId: string }) => Promise<void>;
+  onSave: (data: { companyId: string; companyName: string; planId: string }) => Promise<void>;
 }) {
-  const [shelters, setShelters] = useState<Shelter[]>([]);
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
-  const [shelterId, setShelterId] = useState('');
   const [planId, setPlanId] = useState('');
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    apiFetch<Shelter[] | { data?: Shelter[] }>('/shelters?noPagination=true')
-      .then(data => setShelters(Array.isArray(data) ? data : data.data ?? []))
-      .catch(() => toast.error('Could not load shelters'));
-  }, []);
-
   const handleSave = async () => {
-    if (!shelterId) { toast.error('Please select a shelter'); return; }
+    if (!selectedCompany) { toast.error('Please select a company'); return; }
     if (!planId) { toast.error('Please select a plan'); return; }
-    const shelter = shelters.find(s => s.id === shelterId || (s as any)._id === shelterId);
     setSaving(true);
-    try { await onSave({ shelterId, shelterName: shelter?.name ?? '', planId }); onClose(); }
+    try { await onSave({ companyId: selectedCompany.id, companyName: selectedCompany.companyName, planId }); onClose(); }
     catch { /* toast shown by caller */ }
     finally { setSaving(false); }
   };
-
-  const filteredShelters = selectedCompany
-    ? shelters.filter(s => s.companyId === selectedCompany.id || s.company_id === selectedCompany.id)
-    : shelters;
 
   return (
     <Modal
       isOpen={true}
       onClose={onClose}
       title="Subscribe Company to Plan"
-      description="Select a shelter and plan to create a new subscription"
+      description="Select a company and plan to create a new subscription"
       maxWidth="md"
       accent="blue"
       overflowVisible={true}
@@ -554,12 +539,11 @@ function SubscribeModal({ plans, onClose, onSave }: {
     >
       <div className="space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Company</label>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Company <span className="text-red-500">*</span></label>
           <CompanyDropdown
             value={selectedCompany?.id}
             onChange={(company) => {
               setSelectedCompany(company);
-              setShelterId('');
             }}
             placeholder="Select a company"
           />
@@ -655,9 +639,20 @@ export default function MemberPlansPage() {
     catch { toast.error('Failed to delete plan'); }
   };
 
-  const handleSubscribe = async (data: { shelterId: string; shelterName: string; planId: string }) => {
-    try { await apiFetch('/member-plans/subscriptions', { method: 'POST', body: JSON.stringify(data) }); toast.success('Subscription created'); loadAll(); }
-    catch { toast.error('Failed to create subscription'); throw new Error(); }
+  const handleSubscribe = async (data: { companyId: string; companyName: string; planId: string }) => {
+    try {
+      await apiFetch('/member-plans/subscriptions', {
+        method: 'POST',
+        body: JSON.stringify({ companyId: data.companyId, planId: data.planId, shelterName: data.companyName }),
+      });
+      toast.success('Subscription created'); loadAll();
+    }
+    catch (e: any) {
+      let msg = 'Failed to create subscription';
+      try { const parsed = JSON.parse(e.message); msg = parsed.message || msg; } catch { }
+      toast.error(msg);
+      throw new Error(msg);
+    }
   };
 
   const filtered = subs.filter(s => {

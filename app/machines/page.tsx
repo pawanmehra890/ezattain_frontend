@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { SortableHeader, SortOrder } from '@/components/SortableHeader';
 import toast from 'react-hot-toast';
-import { addDevice, getDevices, getDeviceStatus, updateDevice, deleteDevice, requestDeviceDeletion, getDeviceDeleteRequests, approveDeviceDeleteRequest, rejectDeviceDeleteRequest, type AddDeviceRequest, type UpdateDeviceRequest, type Device, getDeviceTypeLabel } from '@/lib/api/machines';
+import { addDevice, getDevices, getDeviceStatus, updateDevice, deleteDevice, requestDeviceDeletion, getDeviceDeleteRequests, getDeletedDevices, approveDeviceDeleteRequest, rejectDeviceDeleteRequest, type AddDeviceRequest, type UpdateDeviceRequest, type Device, type DeletedDevice, getDeviceTypeLabel } from '@/lib/api/machines';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { getDepartments, syncDepartments } from '@/lib/api/departments';
 import { getShelters, getShelterById, getCurrentShelter } from '@/lib/api/shelters';
@@ -39,9 +39,11 @@ export default function MachinesPage() {
     const [currentPage, setCurrentPage] = useState(1);
     const [totalDevices, setTotalDevices] = useState(0);
     const [pageSize, setPageSize] = useState(15);
-    const [activeTab, setActiveTab] = useState<'devices' | 'deleteRequests'>('devices');
+    const [activeTab, setActiveTab] = useState<'devices' | 'deleteRequests' | 'deletedDevices'>('devices');
     const [deleteRequests, setDeleteRequests] = useState<Device[]>([]);
     const [totalDeleteRequests, setTotalDeleteRequests] = useState(0);
+    const [deletedDevices, setDeletedDevices] = useState<DeletedDevice[]>([]);
+    const [totalDeletedDevices, setTotalDeletedDevices] = useState(0);
     const [deleteRequestToAction, setDeleteRequestToAction] = useState<Device | null>(null);
     const [deleteRequestActionType, setDeleteRequestActionType] = useState<'approve' | 'reject' | null>(null);
     const [isDeleteRequestActionLoading, setIsDeleteRequestActionLoading] = useState(false);
@@ -124,6 +126,8 @@ export default function MachinesPage() {
     useEffect(() => {
         if (activeTab === 'deleteRequests' && user?.role === 'admin') {
             fetchDeleteRequests();
+        } else if (activeTab === 'deletedDevices' && user?.role === 'admin') {
+            fetchDeletedDevices();
         } else {
             fetchDevices();
         }
@@ -194,6 +198,28 @@ export default function MachinesPage() {
             setTotalDeleteRequests(response.pagination?.total ?? list.length);
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Failed to fetch delete requests');
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const fetchDeletedDevices = async () => {
+        setIsLoading(true);
+        try {
+            const response = await getDeletedDevices({
+                shelterId: selectedShelterId || undefined,
+                page: currentPage,
+                limit: pageSize,
+            });
+            if (response.error) {
+                toast.error(response.error);
+                return;
+            }
+            const list = Array.isArray(response.data) ? response.data : [];
+            setDeletedDevices(list);
+            setTotalDeletedDevices(response.pagination?.total ?? list.length);
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to fetch deleted devices');
         } finally {
             setIsLoading(false);
         }
@@ -840,7 +866,7 @@ export default function MachinesPage() {
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
                 {user?.role === 'admin' && (
                     <div className="flex border-b border-gray-200 dark:border-gray-700">
-                        {(['devices', 'deleteRequests'] as const).map((tab) => (
+                        {(['devices', 'deleteRequests', 'deletedDevices'] as const).map((tab) => (
                             <button
                                 key={tab}
                                 onClick={() => {
@@ -852,7 +878,7 @@ export default function MachinesPage() {
                                     : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
                                     }`}
                             >
-                                {tab === 'devices' ? 'Devices' : 'Delete Requests'}
+                                {tab === 'devices' ? 'Devices' : tab === 'deleteRequests' ? 'Delete Requests' : 'Deleted Devices'}
                             </button>
                         ))}
                     </div>
@@ -861,10 +887,10 @@ export default function MachinesPage() {
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                         <div>
                             <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-                                {activeTab === 'deleteRequests' ? 'Delete Requests' : 'Devices'}
+                                {activeTab === 'deleteRequests' ? 'Delete Requests' : activeTab === 'deletedDevices' ? 'Deleted Devices' : 'Devices'}
                             </h2>
                             <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                                Total: {activeTab === 'deleteRequests' ? totalDeleteRequests : totalDevices} records | Page {currentPage} of {Math.ceil((activeTab === 'deleteRequests' ? totalDeleteRequests : totalDevices) / pageSize) || 1}
+                                Total: {activeTab === 'deleteRequests' ? totalDeleteRequests : activeTab === 'deletedDevices' ? totalDeletedDevices : totalDevices} records | Page {currentPage} of {Math.ceil((activeTab === 'deleteRequests' ? totalDeleteRequests : activeTab === 'deletedDevices' ? totalDeletedDevices : totalDevices) / pageSize) || 1}
                             </p>
                         </div>
                         <div className="flex items-center gap-2">
@@ -887,7 +913,77 @@ export default function MachinesPage() {
                 </div>
 
                 <div className="overflow-x-auto">
-                    {activeTab === 'deleteRequests' && user?.role === 'admin' ? (
+                    {activeTab === 'deletedDevices' && user?.role === 'admin' ? (
+                        <table className="w-full">
+                            <thead className="bg-gray-50 dark:bg-gray-900">
+                                <tr>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Serial No.</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Name</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Type</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Model</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Location</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Device Type</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Departments</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Deleted At</th>
+                                </tr>
+                            </thead>
+                            <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                                {isLoading ? (
+                                    <tr>
+                                        <td colSpan={10} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                            Loading deleted devices...
+                                        </td>
+                                    </tr>
+                                ) : deletedDevices.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={10} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                            No deleted devices found
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    deletedDevices.map((device, index) => (
+                                        <tr key={device.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {(currentPage - 1) * pageSize + index + 1}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                                                {device.series}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {device.name}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {getDeviceTypeLabel(device.type)}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {device.modelname || '-'}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {device.location || '-'}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {device.machineType || '-'}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {device.departmentIds && device.departmentIds.length > 0 ? device.departmentIds.join(', ') : '-'}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {device.shelterName || (() => {
+                                                    const shelter = shelters.find(s => s.customerId === device.customerId || s._id === device.customerId?.toString());
+                                                    return shelter ? shelter.name : (device.customerId ? `Customer ID: ${device.customerId}` : '-');
+                                                })()}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {device.createdAt ? formatDateMDY(device.createdAt, timezone) : '-'}
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    ) : activeTab === 'deleteRequests' && user?.role === 'admin' ? (
                         <table className="w-full">
                             <thead className="bg-gray-50 dark:bg-gray-900">
                                 <tr>
@@ -1138,10 +1234,10 @@ export default function MachinesPage() {
                     )}
                 </div>
                 {/* Pagination */}
-                {(activeTab === 'deleteRequests' ? totalDeleteRequests : totalDevices) > 0 && (
+                {(activeTab === 'deleteRequests' ? totalDeleteRequests : activeTab === 'deletedDevices' ? totalDeletedDevices : totalDevices) > 0 && (
                     <Pagination
                         currentPage={currentPage}
-                        total={activeTab === 'deleteRequests' ? totalDeleteRequests : totalDevices}
+                        total={activeTab === 'deleteRequests' ? totalDeleteRequests : activeTab === 'deletedDevices' ? totalDeletedDevices : totalDevices}
                         pageSize={pageSize}
                         onPageChange={setCurrentPage}
                     />
