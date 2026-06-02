@@ -209,6 +209,40 @@ export async function getShelters(params?: GetSheltersParams): Promise<ApiRespon
     }
 }
 
+/**
+ * Staff only — fetch the facilities assigned to the logged-in staff user
+ * (mapped via the employee_facilities table). GET /shelters/my-facilities
+ */
+export async function getMyFacilities(
+    params?: { requireCredentials?: boolean },
+): Promise<ApiResponse<ShelterApiResponse>> {
+    try {
+        const queryParams: Record<string, string> = {};
+        if (params?.requireCredentials) queryParams.requireCredentials = 'true';
+
+        const response = await axiosInstance.get<ShelterApiResponse>(
+            getApiUrl(API_CONFIG.ENDPOINTS.SHELTERS.MY_FACILITIES),
+            { params: queryParams },
+        );
+
+        if (response.data.statusCode !== 200) {
+            return { error: response.data.message || 'Failed to fetch assigned facilities' };
+        }
+
+        const payloadData = normalisePayload(response.data.data);
+        return { data: { ...response.data, data: payloadData } };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to fetch assigned facilities',
+        };
+    }
+}
+
 export interface GetSheltersByCompanyParams {
     companyId: string;
     search?: string;

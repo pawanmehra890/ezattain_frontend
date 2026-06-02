@@ -79,17 +79,21 @@ export interface NavItem {
  * Used to decide which nav items to show for team_member role.
  */
 const PERMISSION_KEY_TO_NAV_LABELS: Record<string, string[]> = {
-    employees: ['Employees', 'Employee Report'],
-    clients: ['Clients', 'Clients Report'],
-    rooms_beds: ['Rooms', 'Rooms & Beds', 'Beds Report'],
-    manual_punch: ['Manual Punch', 'Manual Punch In/Out'],
+    // Operational pages — these must NOT include the Reports-menu labels, otherwise a
+    // report item would be unlocked by its operational permission instead of its report_* one.
+    employees: ['Employees'],
+    clients: ['Clients'],
+    rooms_beds: ['Rooms', 'Rooms & Beds'],
+    manual_punch: ['Manual Punch'],
     check_in_out: ['Check In / Out'],
-    attendance_daily: ['Daily Punch-in/out', 'Attendance Report'],
-    attendance_meals: ['Meals Punch-in', 'Meals Report'],
-    attendance_curfew: ['Curfew Violations', 'Late Comes (Curfew)'],
-    work_orders: ['Work Orders', 'Work Order Report'],
+    attendance_daily: ['Daily Punch-in/out'],
+    attendance_meals: ['Meals Punch-in'],
+    attendance_curfew: ['Curfew Violations'],
+    work_orders: ['Work Orders'],
     work_order_categories: ['Categories'],
     work_order_email_settings: ['Email Settings'],
+    // Reports menu — each gated solely by its own report_* permission.
+    report_daily: ['Daily Report'],
     report_occupancy: ['Occupancy Report'],
     report_beds: ['Beds Report'],
     report_clients: ['Clients Report'],
@@ -105,7 +109,7 @@ const PERMISSION_KEY_TO_NAV_LABELS: Record<string, string[]> = {
     facilities: ['Facilities'],
     organisations: ['Organisations'],
     devices: ['Devices'],
-    announcements: ['Announcements', 'Announcement Report'],
+    announcements: ['Announcements'],
     departments: ['Departments'],
     roles_permissions: ['Roles & Permissions'],
     nightly_roster: ['Nightly Signature Roster'],
@@ -131,22 +135,27 @@ function isNavLabelAllowed(
 // Filter navigation items based on user role
 export function getFilteredNavigationItems(
     role: string | undefined,
-    permissions?: Record<string, { add: boolean; view: boolean; edit: boolean; delete: boolean }>
+    permissions?: Record<string, { add: boolean; view: boolean; edit: boolean; delete: boolean }>,
+    customRole?: string,
 ): NavItem[] {
     if (!role) return [];
 
-    // team_member: filter by their assigned role's permissions
-    if (role === 'team_member') {
+    // Permission-driven roles:
+    //  - team_member / sub_admin: always filtered by their assigned role's permissions
+    //  - staff WITH a customRole: filtered by that role's permissions. We enter this branch
+    //    whenever a customRole exists (even if permissions are empty or still loading) so that
+    //    removing all permissions hides items instead of falling back to the full menu.
+    //  Staff WITHOUT a customRole fall through to the default role-based visibility below.
+    const hasPermissions = !!permissions && Object.keys(permissions).length > 0;
+    if (role === 'team_member' || (role === 'staff' && !!customRole)) {
         // If permissions haven't loaded yet, show nothing except Dashboard
-        // (avoids flash of all items before permissions resolve)
-        const hasPermissions = !!permissions && Object.keys(permissions).length > 0;
-
+        // (avoids flash of all items before permissions resolve).
         return navigationItems
             .filter((item) => {
                 // Always show Dashboard
                 if (item.label === 'Dashboard') return true;
                 // Strip items explicitly restricted to other roles only
-                if (item.roles && item.roles.length > 0 && !item.roles.includes('team_member')) return false;
+                if (item.roles && item.roles.length > 0 && !item.roles.includes(role)) return false;
                 // If permissions not loaded yet, hide everything else
                 if (!hasPermissions) return false;
                 // For parent group items: evaluate after child filtering below
@@ -158,7 +167,7 @@ export function getFilteredNavigationItems(
                 if (!item.children) return item;
                 const filteredChildren = item.children.filter((child) => {
                     // Drop children restricted to other roles only
-                    if (child.roles && child.roles.length > 0 && !child.roles.includes('team_member')) return false;
+                    if (child.roles && child.roles.length > 0 && !child.roles.includes(role)) return false;
                     if (!hasPermissions) return false;
                     return isNavLabelAllowed(child.label, permissions);
                 });
@@ -362,7 +371,7 @@ export const navigationItems: NavItem[] = [
         label: 'Devices',
         path: routes.machines,
         icon: 'cpu',
-        roles: ['admin', 'shelter', 'team_member', 'company'],
+        roles: ['admin', 'shelter', 'team_member', 'company', 'staff'],
     },
     // {
     //     label: 'Stock Management',

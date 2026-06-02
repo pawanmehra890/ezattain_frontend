@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { getAdminLogo, getShelterLogo } from '@/lib/api/logos';
 import { getAdminProfile } from '@/lib/api/profile';
-import { getShelters, type Shelter } from '@/lib/api/shelters';
+import { getShelters, getMyFacilities, type Shelter } from '@/lib/api/shelters';
 import Sidebar from './Sidebar';
 import ProfileButton from './ProfileButton';
 import { ThemeToggle } from './ThemeToggle';
@@ -21,8 +21,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const [dropdownOpen, setDropdownOpen] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
 
-    // Show shelter dropdown on every page for company role
+    // Show facility dropdown on every page for company role; staff get their
+    // assigned facilities (from employee_facilities) with the same UI.
     const isCompany = user?.role === 'company';
+    const isStaff = user?.role === 'staff';
+    const showFacilityDropdown = isCompany || isStaff;
 
     // Reset to "All Facilities" when navigating between pages (not on initial mount)
     const prevPathnameRef = useRef<string | null>(null);
@@ -92,10 +95,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         return () => window.removeEventListener('logo-updated', handler);
     }, [fetchLogo]);
 
-    // Fetch shelters list for company dropdown — only those with token+customerId
+    // Fetch facility list for the header dropdown.
+    // Company → all their facilities with token+customerId.
+    // Staff → only facilities assigned to them (employee_facilities mapping).
     useEffect(() => {
-        if (!isCompany) return;
-        getShelters({ noPagination: true, requireCredentials: true }).then((res) => {
+        if (!showFacilityDropdown) return;
+        const request = isStaff
+            ? getMyFacilities()
+            : getShelters({ noPagination: true, requireCredentials: true });
+        request.then((res) => {
             const raw = res.data?.data as any;
             const list: Shelter[] = Array.isArray(raw)
                 ? raw
@@ -104,7 +112,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     : raw ? [raw] : [];
             setShelterList(list.filter((s) => s.isActive !== false));
         }).catch(() => { });
-    }, [isCompany]);
+    }, [showFacilityDropdown, isStaff]);
 
     // Close dropdown on outside click
     useEffect(() => {
@@ -117,17 +125,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         return () => document.removeEventListener('mousedown', handler);
     }, []);
 
-    // The currently selected shelter (from user context)
-    const selectedShelter = isCompany && user?.shelterId
+    // The currently selected facility (from user context)
+    const selectedShelter = showFacilityDropdown && user?.shelterId
         ? shelterList.find((s) => s._id === user.shelterId) ?? { _id: user.shelterId, name: user.shelterName ?? 'Selected Facility', code: user.shelterCode ?? '' } as Shelter
         : null;
 
     const handleShelterSelect = (shelter: Shelter | null) => {
         setDropdownOpen(false);
-        if (!isCompany) return;
+        if (!showFacilityDropdown) return;
         if (shelter) {
             selectCompanyShelter({ id: shelter._id, name: shelter.name, code: shelter.code ?? undefined });
-        } else {
+        } else if (isCompany) {
+            // "All Facilities" is a company-only option; staff are always scoped to a facility.
             selectCompanyShelter(null);
         }
     };
@@ -153,8 +162,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                             </svg>
                         </button>
 
-                        {/* Facility dropdown — shown on every page for company role */}
-                        {isCompany && (
+                        {/* Facility dropdown — shown for company (all facilities) and staff (assigned facilities) */}
+                        {showFacilityDropdown && (
                             <div className="relative ml-2 lg:ml-0" ref={dropdownRef}>
                                 <button
                                     onClick={() => setDropdownOpen((o) => !o)}
@@ -170,7 +179,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                     </span>
                                     {/* Label */}
                                     <span className="text-sm text-gray-200 font-medium max-w-[140px] truncate">
-                                        {selectedShelter ? selectedShelter.name : 'All Facilities'}
+                                        {selectedShelter ? selectedShelter.name : (isCompany ? 'All Facilities' : 'Select Facility')}
                                     </span>
                                     <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${dropdownOpen ? 'rotate-180' : ''}`} />
                                 </button>
@@ -178,14 +187,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                 {/* Dropdown list */}
                                 {dropdownOpen && (
                                     <div className="absolute left-0 top-full mt-2 w-64 rounded-xl border border-gray-700 bg-gray-900 shadow-xl z-50 overflow-hidden">
-                                        <button
-                                            type="button"
-                                            onClick={() => handleShelterSelect(null)}
-                                            className="w-full flex items-center justify-between px-4 py-2.5 text-sm text-gray-300 hover:bg-gray-800 transition-colors border-b border-gray-800"
-                                        >
-                                            <span className="truncate">All Facilities</span>
-                                            {isAllFacilities && <Check className="w-4 h-4 text-[#ff2d78] flex-shrink-0 ml-2" />}
-                                        </button>
+                                        {/* "All Facilities" is company-only; staff are always scoped to a specific facility */}
+                                        {isCompany && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleShelterSelect(null)}
+                                                className="w-full flex items-center justify-between px-4 py-2.5 text-sm text-gray-300 hover:bg-gray-800 transition-colors border-b border-gray-800"
+                                            >
+                                                <span className="truncate">All Facilities</span>
+                                                {isAllFacilities && <Check className="w-4 h-4 text-[#ff2d78] flex-shrink-0 ml-2" />}
+                                            </button>
+                                        )}
 
                                         {shelterList.length === 0 ? (
                                             <p className="px-4 py-3 text-xs text-gray-500">No facilities found</p>
@@ -216,7 +228,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
                 {/* Page content */}
                 <main className="relative p-4 lg:p-6 min-h-[calc(100vh-4.5rem)]">
-                    {isCompany && isFacilitySwitching && (
+                    {showFacilityDropdown && isFacilitySwitching && (
                         <div className="absolute inset-0 z-20 flex items-center justify-center bg-background/75 backdrop-blur-[2px]">
                             <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-card px-8 py-6 shadow-lg">
                                 <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary" />
@@ -226,7 +238,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     )}
                     <div
                         key={user?.shelterId ?? 'all-facilities'}
-                        className={isCompany && isFacilitySwitching ? 'pointer-events-none select-none opacity-60' : undefined}
+                        className={showFacilityDropdown && isFacilitySwitching ? 'pointer-events-none select-none opacity-60' : undefined}
                     >
                         {children}
                     </div>

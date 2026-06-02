@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { getAttendanceRecords, type AttendanceRecord } from '@/lib/api/attendance';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
@@ -79,6 +79,14 @@ export default function DailyReportPage() {
     const [selectedShelterId, setSelectedShelterId] = useState<string>(user?.shelterId || '');
     const [shelterList, setShelterList] = useState<Array<{ _id: string; name: string }>>([]);
     const [shelterListLoaded, setShelterListLoaded] = useState(false);
+
+    // Staff/shelter/company scope by their own facility — keep the selection aligned with the
+    // header dropdown (which only updates the auth user, so the JWT token is unchanged).
+    useEffect(() => {
+        if (user?.role !== 'admin' && user?.shelterId) {
+            setSelectedShelterId(user.shelterId);
+        }
+    }, [user?.role, user?.shelterId]);
 
     // Fetch shelter list once for admin
     const loadShelterList = useCallback(async () => {
