@@ -269,11 +269,26 @@ export default function SheltersPage() {
                     countriesList = res.data;
                 }
             }
-            const matched = countriesList.find((c) => c.name === shelter.country);
+            const matched = countriesList.find(
+                (c) => c.name.toLowerCase().trim() === shelter.country.toLowerCase().trim() ||
+                  c.code.toLowerCase().trim() === shelter.country.toLowerCase().trim()
+            );
             if (matched) {
+                setFormData((prev) => ({ ...prev, country: matched.name }));
                 setIsLoadingGeoStates(true);
                 const statesRes = await getStatesByCountry(matched.id);
-                if (statesRes.data) setGeoStates(statesRes.data);
+                if (statesRes.data) {
+                    setGeoStates(statesRes.data);
+                    if (shelter.state) {
+                        const matchedState = statesRes.data.find(
+                            (s) => s.name.toLowerCase().trim() === shelter.state.toLowerCase().trim() ||
+                              (s.code && s.code.toLowerCase().trim() === shelter.state.toLowerCase().trim())
+                        );
+                        if (matchedState) {
+                            setFormData((prev) => ({ ...prev, state: matchedState.name }));
+                        }
+                    }
+                }
                 setIsLoadingGeoStates(false);
             }
         }
@@ -1372,8 +1387,7 @@ export default function SheltersPage() {
                                     required
                                     value={formData.state}
                                     onChange={(e) => {
-                                        const value = e.target.value.replace(/[^a-zA-Z\s'-]/g, '');
-                                        setFormData({ ...formData, state: value });
+                                        setFormData({ ...formData, state: e.target.value });
                                     }}
                                     placeholder={formData.country ? 'Enter state / province' : 'Select a country first'}
                                     disabled={!formData.country}
@@ -1392,8 +1406,7 @@ export default function SheltersPage() {
                                 required
                                 value={formData.city}
                                 onChange={(e) => {
-                                    const value = e.target.value.replace(/[^a-zA-Z\s'-]/g, '');
-                                    setFormData({ ...formData, city: value });
+                                    setFormData({ ...formData, city: e.target.value });
                                 }}
                                 placeholder="e.g., New York"
                                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"

@@ -48,18 +48,31 @@ export default function WorkOrderCategoriesPage() {
         isActive: true,
     });
 
-    // Fetch shelters for admin create modal only
+    // Fetch shelters for admin or company write modals
     useEffect(() => {
-        if (!isAdmin) return;
-        getShelters({ noPagination: true })
-            .then((res) => {
+        if (!isAdmin && !isCompany) return;
+        const fetchShelterList = async () => {
+            try {
+                let res;
+                if (isCompany && user?.companyId) {
+                    const { getSheltersByCompanyId } = await import('@/lib/api/shelters');
+                    res = await getSheltersByCompanyId({
+                        companyId: user.companyId,
+                        noPagination: true,
+                    });
+                } else {
+                    res = await getShelters({ noPagination: true });
+                }
                 if (res.data?.data) {
                     const list = Array.isArray(res.data.data) ? res.data.data : [];
-                    setShelters(list);
+                    setShelters(list.filter((s) => s.isActive !== false));
                 }
-            })
-            .catch(() => console.error('Failed to fetch shelters'));
-    }, [isAdmin]);
+            } catch (err) {
+                console.error('Failed to fetch shelters:', err);
+            }
+        };
+        fetchShelterList();
+    }, [isAdmin, isCompany, user?.companyId]);
 
     // Load categories from header-selected facility (company) or JWT shelter
     useEffect(() => {
@@ -90,10 +103,10 @@ export default function WorkOrderCategoriesPage() {
     };
 
     const resolveShelterIdForWrite = () =>
-        isAdmin ? (createShelterId || undefined) : (activeShelterId || undefined);
+        (isAdmin || isCompany) ? (createShelterId || undefined) : (activeShelterId || undefined);
 
     const handleOpenCreateModal = () => {
-        setCreateShelterId('');
+        setCreateShelterId(activeShelterId || '');
         setFormData({
             name: '',
             description: '',
@@ -266,9 +279,7 @@ export default function WorkOrderCategoriesPage() {
                     </div>
                     <button
                         onClick={handleOpenCreateModal}
-                        disabled={isCompany && !activeShelterId}
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                        title={isCompany && !activeShelterId ? 'Select a facility in the header first' : ''}
+                        className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -379,7 +390,7 @@ export default function WorkOrderCategoriesPage() {
                 description={selectedCategory ? 'Update the category information below' : 'Enter the category information below'}
             >
                 <form onSubmit={handleSubmit} className="space-y-4">
-                    {isAdmin && !selectedCategory && (
+                    {(isAdmin || isCompany) && !selectedCategory && (
                         <div className="mb-6 flex flex-wrap items-end gap-4">
                             <div className="w-full">
                                 <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -396,11 +407,6 @@ export default function WorkOrderCategoriesPage() {
                                     ))}
                                 </select>
                             </div>
-                        </div>
-                    )}
-                    {isCompany && activeShelterId && (
-                        <div className="rounded-md border border-gray-200 dark:border-gray-600 px-3 py-2 text-sm text-gray-600 dark:text-gray-300">
-                            Facility: <span className="font-medium text-gray-900 dark:text-white">{user?.shelterName || 'Selected facility'}</span>
                         </div>
                     )}
                     <div>

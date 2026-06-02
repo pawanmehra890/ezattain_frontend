@@ -203,15 +203,34 @@ export default function OrganisationsPage() {
     }
   };
 
-  const handleEditOrganisation = (org: Organisation) => {
+  const handleEditOrganisation = async (org: Organisation) => {
     setEditingOrganisation(org);
     setNewOrganisation({ name: org.name, country: org.country || '', state: org.state || '', logo: org.logo || '' });
     // Pre-load states for the org's existing country
     if (org.country) {
       const matchedCountry = countries.find(
-        (c) => c.name === org.country || c.id === org.country || c.code === org.country
+        (c) => c.name.toLowerCase().trim() === org.country!.toLowerCase().trim() ||
+          c.id.toLowerCase().trim() === org.country!.toLowerCase().trim() ||
+          c.code.toLowerCase().trim() === org.country!.toLowerCase().trim()
       );
-      if (matchedCountry) fetchStatesByCountry(matchedCountry.id);
+      if (matchedCountry) {
+        setNewOrganisation((prev) => ({ ...prev, country: matchedCountry.name }));
+        setIsLoadingStates(true);
+        const res = await getStatesByCountry(matchedCountry.id);
+        if (res.data) {
+          setStates(res.data);
+          if (org.state) {
+            const matchedState = res.data.find(
+              (s) => s.name.toLowerCase().trim() === org.state!.toLowerCase().trim() ||
+                (s.code && s.code.toLowerCase().trim() === org.state!.toLowerCase().trim())
+            );
+            if (matchedState) {
+              setNewOrganisation((prev) => ({ ...prev, state: matchedState.name }));
+            }
+          }
+        }
+        setIsLoadingStates(false);
+      }
     }
     setIsOrganisationModalOpen(true);
   };

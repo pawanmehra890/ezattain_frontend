@@ -207,11 +207,26 @@ export default function CompanySheltersPage() {
                 const res = await getCountries();
                 if (res.data) { setGeoCountries(res.data); countriesList = res.data; }
             }
-            const matched = countriesList.find((c) => c.name === shelter.country);
+            const matched = countriesList.find(
+                (c) => c.name.toLowerCase().trim() === shelter.country.toLowerCase().trim() ||
+                  c.code.toLowerCase().trim() === shelter.country.toLowerCase().trim()
+            );
             if (matched) {
+                setFormData((prev) => ({ ...prev, country: matched.name }));
                 setIsLoadingGeoStates(true);
                 const statesRes = await getStatesByCountry(matched.id);
-                if (statesRes.data) setGeoStates(statesRes.data);
+                if (statesRes.data) {
+                    setGeoStates(statesRes.data);
+                    if (shelter.state) {
+                        const matchedState = statesRes.data.find(
+                            (s) => s.name.toLowerCase().trim() === shelter.state.toLowerCase().trim() ||
+                              (s.code && s.code.toLowerCase().trim() === shelter.state.toLowerCase().trim())
+                        );
+                        if (matchedState) {
+                            setFormData((prev) => ({ ...prev, state: matchedState.name }));
+                        }
+                    }
+                }
                 setIsLoadingGeoStates(false);
             }
         }
@@ -612,7 +627,7 @@ export default function CompanySheltersPage() {
                                 <input
                                     type="text" required
                                     value={formData.state}
-                                    onChange={(e) => setFormData({ ...formData, state: e.target.value.replace(/[^a-zA-Z\s'-]/g, '') })}
+                                    onChange={(e) => setFormData({ ...formData, state: e.target.value })}
                                     placeholder={formData.country ? 'Enter state / province' : 'Select a country first'}
                                     disabled={!formData.country}
                                     className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition disabled:opacity-50"
@@ -626,7 +641,7 @@ export default function CompanySheltersPage() {
                             <input
                                 type="text" required
                                 value={formData.city}
-                                onChange={(e) => setFormData({ ...formData, city: e.target.value.replace(/[^a-zA-Z\s'-]/g, '') })}
+                                onChange={(e) => setFormData({ ...formData, city: e.target.value })}
                                 placeholder="e.g., New York"
                                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
                             />
