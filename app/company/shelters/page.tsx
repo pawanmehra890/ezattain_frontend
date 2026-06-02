@@ -201,15 +201,17 @@ export default function CompanySheltersPage() {
             isActive: shelter.isActive ?? true,
         });
         setGeoStates([]);
-        if (shelter.country) {
+        const shelterCountry = shelter.country;
+        const shelterState = shelter.state;
+        if (shelterCountry) {
             let countriesList = geoCountries;
             if (countriesList.length === 0) {
                 const res = await getCountries();
                 if (res.data) { setGeoCountries(res.data); countriesList = res.data; }
             }
             const matched = countriesList.find(
-                (c) => c.name.toLowerCase().trim() === shelter.country.toLowerCase().trim() ||
-                  c.code.toLowerCase().trim() === shelter.country.toLowerCase().trim()
+                (c) => c.name.toLowerCase().trim() === shelterCountry.toLowerCase().trim() ||
+                  c.code.toLowerCase().trim() === shelterCountry.toLowerCase().trim()
             );
             if (matched) {
                 setFormData((prev) => ({ ...prev, country: matched.name }));
@@ -217,10 +219,10 @@ export default function CompanySheltersPage() {
                 const statesRes = await getStatesByCountry(matched.id);
                 if (statesRes.data) {
                     setGeoStates(statesRes.data);
-                    if (shelter.state) {
+                    if (shelterState) {
                         const matchedState = statesRes.data.find(
-                            (s) => s.name.toLowerCase().trim() === shelter.state.toLowerCase().trim() ||
-                              (s.code && s.code.toLowerCase().trim() === shelter.state.toLowerCase().trim())
+                            (s) => s.name.toLowerCase().trim() === shelterState.toLowerCase().trim() ||
+                              (s.code && s.code.toLowerCase().trim() === shelterState.toLowerCase().trim())
                         );
                         if (matchedState) {
                             setFormData((prev) => ({ ...prev, state: matchedState.name }));
