@@ -63,3 +63,12 @@ export function usesTeamMemberPermissions(user?: { role?: string; customRole?: s
   return user?.role === 'team_member' || isSubAdminUser(user);
 }
 
+/**
+ * Accounts whose granular permissions are loaded from /roles/my-permissions based on
+ * their assigned customRole. Includes team_member, sub_admin, and staff. Staff sidebar
+ * visibility is driven by these permissions (their customRole is stored in the roles table).
+ */
+export function loadsCustomRolePermissions(user?: { role?: string; customRole?: string }): boolean {
+  return usesTeamMemberPermissions(user) || (user?.role === 'staff' && !!user?.customRole);
+}
+

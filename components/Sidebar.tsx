@@ -265,9 +265,9 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
     const permissions = (user as any)?.permissions as AuthUser['permissions'] | undefined;
     const permissionsKey = permissions ? JSON.stringify(permissions) : null;
     const filteredNavigationItems = useMemo(() => {
-        return getFilteredNavigationItems(user?.role, permissions);
+        return getFilteredNavigationItems(user?.role, permissions, user?.customRole);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user?.role, permissionsKey]);
+    }, [user?.role, user?.customRole, permissionsKey]);
 
     const toggleItem = (label: string) => {
         setExpandedItems(prev => ({ ...prev, [label]: !prev[label] }));

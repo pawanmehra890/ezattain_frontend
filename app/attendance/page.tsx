@@ -99,7 +99,7 @@ export default function AttendancePage() {
       const stored = localStorage.getItem('user');
       if (stored) {
         const parsed = JSON.parse(stored);
-        if ((parsed.role === 'shelter' || parsed.role === 'employee' || parsed.role === 'company') && parsed.shelterId) {
+        if ((parsed.role === 'shelter' || parsed.role === 'employee' || parsed.role === 'company' || parsed.role === 'staff') && parsed.shelterId) {
           return parsed.shelterId;
         }
       }
@@ -109,9 +109,9 @@ export default function AttendancePage() {
   const [selectedShelterLogo, setSelectedShelterLogo] = useState<string | null>(null);
   const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
 
-  /** Company: header facility or all (empty); admin/shelter: page dropdown */
+  /** Company/staff: header facility; admin/shelter: page dropdown */
   const getEffectiveShelterId = useCallback(() => {
-    if (user?.role === 'company') return user.shelterId || selectedShelterId || '';
+    if (user?.role === 'company' || user?.role === 'staff') return user.shelterId || selectedShelterId || '';
     return selectedShelterId;
   }, [user?.role, user?.shelterId, selectedShelterId]);
 
@@ -134,9 +134,10 @@ export default function AttendancePage() {
     }
   };
 
-  // Fetch shelters on mount — only needed for admin (shelter/employee/company use shelterId directly)
+  // Fetch shelters on mount — only needed for admin
+  // (shelter/employee/company/staff scope by their own shelterId and must not list all facilities)
   useEffect(() => {
-    if (user?.role !== 'shelter' && user?.role !== 'employee' && user?.role !== 'company') {
+    if (user?.role !== 'shelter' && user?.role !== 'employee' && user?.role !== 'company' && user?.role !== 'staff') {
       fetchShelters();
     }
   }, [user?.role, user?.name, user?.shelterId]);
@@ -144,7 +145,7 @@ export default function AttendancePage() {
   // For shelter/employee/company: set selectedShelterId directly from user object on mount
   // For admin: auto-select by shelterId or shelterName once the shelter list loads
   useEffect(() => {
-    if (user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'company') {
+    if (user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'company' || user?.role === 'staff') {
       if (user?.shelterId && !selectedShelterId) {
         setSelectedShelterId(user.shelterId);
       }
@@ -263,16 +264,16 @@ export default function AttendancePage() {
     fetchShelterDetails();
   }, [selectedShelterId, user?.shelterId, user?.role, shelters, getEffectiveShelterId]);
 
-  // Company header dropdown: keep page state aligned with auth facility
+  // Company/staff header dropdown: keep page state aligned with auth facility
   useEffect(() => {
-    if (user?.role !== 'company') return;
+    if (user?.role !== 'company' && user?.role !== 'staff') return;
     setSelectedShelterId(user?.shelterId || '');
   }, [user?.shelterId, user?.role]);
 
   // Fetch when user, facility (incl. company header / all facilities), page, or page size changes
   useEffect(() => {
     if (!user) return;
-    const rolesRequiringShelter = ['shelter', 'employee'];
+    const rolesRequiringShelter = ['shelter', 'employee', 'staff'];
     const effectiveShelterId = getEffectiveShelterId();
     if (rolesRequiringShelter.includes(user.role) && !effectiveShelterId) return;
 
@@ -534,9 +535,10 @@ export default function AttendancePage() {
     };
     setFilters(defaultFilters);
     setCurrentPage(1);
-    // Preserve shelter ID for shelter/employee users — they can't change it
-    const resetShelterId = (user?.role !== 'shelter' && user?.role !== 'employee') ? '' : selectedShelterId;
-    if (user?.role !== 'shelter' && user?.role !== 'employee') {
+    // Preserve shelter ID for shelter/employee/staff users — they scope by their own facility
+    const scopedRoles = user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff';
+    const resetShelterId = scopedRoles ? selectedShelterId : '';
+    if (!scopedRoles) {
       setSelectedShelterId('');
       setRooms([]);
     }
@@ -1277,7 +1279,7 @@ export default function AttendancePage() {
                     <SortableHeader label="Room no." field="roomNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Bed no.</th>
                     <SortableHeader label="Client Name" field="staffName" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                    {user?.role === 'admin' && (
+                    {(user?.role === 'admin' || user?.role === 'staff') && (
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
                     )}
                     <SortableHeader label="Arrive Date" field="arriveTime" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
@@ -1335,7 +1337,7 @@ export default function AttendancePage() {
                         <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                           {record.staffName}
                         </td>
-                        {user?.role === 'admin' && (
+                        {(user?.role === 'admin' || user?.role === 'staff') && (
                           <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                             {record.shelterName || '-'}
                           </td>

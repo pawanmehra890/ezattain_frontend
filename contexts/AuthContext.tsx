@@ -8,7 +8,7 @@ import { getShelterLogo } from '@/lib/api/logos';
 import { getShelterProfile, getEmployeeProfile } from '@/lib/api/profile';
 import { verifyLoginOTP } from '@/lib/api/auth';
 import type { LoginRequest, LoginResponse, AuthUser } from '@/types/auth';
-import { usesTeamMemberPermissions } from '@/types/auth';
+import { loadsCustomRolePermissions } from '@/types/auth';
 import { beginFacilitySwitch, getFacilitySwitchState, subscribeFacilitySwitch } from '@/lib/facilitySwitch';
 
 interface AuthContextType {
@@ -68,7 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     try {
                         const parsedUser = JSON.parse(userData) as AuthUser;
                         // Restore team_member permissions from localStorage
-                        if (usesTeamMemberPermissions(parsedUser)) {
+                        if (loadsCustomRolePermissions(parsedUser)) {
                             const storedPerms = localStorage.getItem('team_member_permissions');
                             if (storedPerms) {
                                 try { parsedUser.permissions = JSON.parse(storedPerms); } catch { /* ignore */ }
@@ -92,8 +92,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                         setAccessToken(token);
                         setIsLoading(false);
 
-                        // If team_member still has no permissions after restore, re-fetch from API
-                        if (usesTeamMemberPermissions(parsedUser) && !parsedUser.permissions) {
+                        // Always re-fetch granular permissions from the API on restore so that
+                        // role permission changes propagate on reload (not only after re-login).
+                        // Cached perms (restored above) are used as the initial value to avoid a flash.
+                        if (loadsCustomRolePermissions(parsedUser)) {
                             fetchAndStoreTeamMemberPermissions().then((perms) => {
                                 if (perms) {
                                     const updated = { ...parsedUser, permissions: perms };
@@ -195,8 +197,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                         localStorage.setItem('shelter_name', apiUser.shelterName);
                     }
 
-                    // Fetch and store permissions for team_member
-                    if (usesTeamMemberPermissions(apiUser)) {
+                    // Fetch and store permissions for team_member / sub_admin / staff (customRole)
+                    if (loadsCustomRolePermissions(apiUser)) {
                         const perms = await fetchAndStoreTeamMemberPermissions();
                         if (perms) {
                             userData.permissions = perms;
@@ -339,8 +341,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     localStorage.setItem('shelter_name', apiUser.shelterName);
                 }
 
-                // Fetch and store permissions for team_member
-                if (usesTeamMemberPermissions(apiUser)) {
+                // Fetch and store permissions for team_member / sub_admin / staff (customRole)
+                if (loadsCustomRolePermissions(apiUser)) {
                     const perms = await fetchAndStoreTeamMemberPermissions();
                     if (perms) {
                         userData.permissions = perms;
@@ -460,8 +462,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             localStorage.setItem('access_token', access_token);
             if (apiUser.shelterName) localStorage.setItem('shelter_name', apiUser.shelterName);
 
-            // Fetch and store permissions for team_member
-            if (usesTeamMemberPermissions(apiUser)) {
+            // Fetch and store permissions for team_member / sub_admin / staff (customRole)
+            if (loadsCustomRolePermissions(apiUser)) {
                 const perms = await fetchAndStoreTeamMemberPermissions();
                 if (perms) {
                     userData.permissions = perms;
@@ -548,14 +550,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
     };
 
-    /** Company-only: set the active shelter so all pages scope data to it */
+    /** Company & staff: set the active facility so pages scope data to it */
     const selectCompanyShelter = (shelter: { id: string; name: string; code?: string } | null) => {
         let shouldBeginSwitch = false;
 
         setUser((prev) => {
             if (!prev) return prev;
             const nextShelterId = shelter?.id ?? undefined;
-            shouldBeginSwitch = prev.role === 'company' && prev.shelterId !== nextShelterId;
+            shouldBeginSwitch = (prev.role === 'company' || prev.role === 'staff') && prev.shelterId !== nextShelterId;
 
             const updated: AuthUser = {
                 ...prev,

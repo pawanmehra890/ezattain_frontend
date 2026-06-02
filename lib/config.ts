@@ -65,6 +65,7 @@ export const API_CONFIG = {
     SHELTERS: {
       BASE: '/shelters',
       BY_COMPANY: '/shelters/by-company',
+      MY_FACILITIES: '/shelters/my-facilities',
       CREDENTIALS: (id: string) => `/shelters/${id}/credentials`,
       ME: '/shelters/me',
       CHECK_CODE: (code: string) => `/shelters/check-code/${encodeURIComponent(code)}`,

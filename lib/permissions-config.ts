@@ -30,6 +30,7 @@ export const PERMISSION_PAGES: PermissionPage[] = [
   { key: 'attendance_curfew', label: 'Curfew Violations',   group: 'Attendance' },
 
   // Reports
+  { key: 'report_daily',         label: 'Daily Report',           group: 'Reports' },
   { key: 'report_occupancy',     label: 'Occupancy Report',       group: 'Reports' },
   { key: 'report_beds',          label: 'Beds Report',            group: 'Reports' },
   { key: 'report_clients',       label: 'Clients Report',         group: 'Reports' },
