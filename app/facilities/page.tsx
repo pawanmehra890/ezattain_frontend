@@ -259,7 +259,9 @@ export default function SheltersPage() {
         // Pre-load states for the shelter's existing country
         // Guard against race condition: countries may not be loaded yet
         setGeoStates([]);
-        if (shelter.country) {
+        const shelterCountry = shelter.country;
+        const shelterState = shelter.state;
+        if (shelterCountry) {
             // Use already-loaded countries list or fetch fresh
             let countriesList = geoCountries;
             if (countriesList.length === 0) {
@@ -270,8 +272,8 @@ export default function SheltersPage() {
                 }
             }
             const matched = countriesList.find(
-                (c) => c.name.toLowerCase().trim() === shelter.country.toLowerCase().trim() ||
-                  c.code.toLowerCase().trim() === shelter.country.toLowerCase().trim()
+                (c) => c.name.toLowerCase().trim() === shelterCountry.toLowerCase().trim() ||
+                  c.code.toLowerCase().trim() === shelterCountry.toLowerCase().trim()
             );
             if (matched) {
                 setFormData((prev) => ({ ...prev, country: matched.name }));
@@ -279,10 +281,10 @@ export default function SheltersPage() {
                 const statesRes = await getStatesByCountry(matched.id);
                 if (statesRes.data) {
                     setGeoStates(statesRes.data);
-                    if (shelter.state) {
+                    if (shelterState) {
                         const matchedState = statesRes.data.find(
-                            (s) => s.name.toLowerCase().trim() === shelter.state.toLowerCase().trim() ||
-                              (s.code && s.code.toLowerCase().trim() === shelter.state.toLowerCase().trim())
+                            (s) => s.name.toLowerCase().trim() === shelterState.toLowerCase().trim() ||
+                              (s.code && s.code.toLowerCase().trim() === shelterState.toLowerCase().trim())
                         );
                         if (matchedState) {
                             setFormData((prev) => ({ ...prev, state: matchedState.name }));

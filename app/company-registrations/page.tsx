@@ -420,7 +420,6 @@ export default function CompanyRegistrationsPage() {
                                 setFilterState('');
                                 setFilterCity('');
                                 setFilterStatesList([]);
-                                setFilterCitiesList([]);
                             }}
                             className="inline-flex items-center justify-center gap-2 px-4 border border-gray-300 dark:border-gray-600 rounded-md text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 h-10 transition-colors"
                         >
