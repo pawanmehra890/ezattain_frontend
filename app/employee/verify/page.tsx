@@ -4,7 +4,7 @@ import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import toast, { Toaster } from 'react-hot-toast';
 import { validatePasswordStrength } from '@/lib/utils/password';
-import { GetCountries, GetState, GetCity } from 'react-country-state-city';
+import { getCountries, getStatesByCountry, type Country, type State } from '@/lib/api/geo';
 import { routes } from '@/lib/routes';
 import axios from 'axios';
 import { getApiUrl } from '@/lib/config';
@@ -54,15 +54,15 @@ function EmployeeVerifyComponent() {
   const [acceptTerms, setAcceptTerms] = useState(false);
 
   // Geo data states
-  const [geoCountries, setGeoCountries] = useState<any[]>([]);
-  const [geoStates, setGeoStates] = useState<any[]>([]);
-  const [geoCities, setGeoCities] = useState<any[]>([]);
+  const [geoCountries, setGeoCountries] = useState<Country[]>([]);
+  const [geoStates, setGeoStates] = useState<State[]>([]);
   const [isLoadingGeoStates, setIsLoadingGeoStates] = useState(false);
-  const [isLoadingGeoCities, setIsLoadingGeoCities] = useState(false);
 
   useEffect(() => {
-    GetCountries().then((res) => {
-      setGeoCountries(res);
+    getCountries().then((res) => {
+      if (res.data) {
+        setGeoCountries(res.data);
+      }
     });
   }, []);
 
@@ -71,33 +71,19 @@ function EmployeeVerifyComponent() {
     setState('');
     setCity('');
     setGeoStates([]);
-    setGeoCities([]);
     const matched = geoCountries.find((c) => c.name === selectedName);
     if (!matched) return;
     setIsLoadingGeoStates(true);
-    GetState(matched.id).then((res) => {
-      setGeoStates(res);
+    getStatesByCountry(matched.id).then((res) => {
+      if (res.data) {
+        setGeoStates(res.data);
+      }
       setIsLoadingGeoStates(false);
     });
   };
 
   const handleStateChange = (selectedName: string) => {
     setState(selectedName);
-    setCity('');
-    setGeoCities([]);
-
-    // Find the matched country and state to fetch cities
-    const matchedCountry = geoCountries.find((c) => c.name === country);
-    if (!matchedCountry) return;
-
-    const matchedState = geoStates.find((s) => s.name === selectedName);
-    if (!matchedState) return;
-
-    setIsLoadingGeoCities(true);
-    GetCity(matchedCountry.id, matchedState.id).then((res) => {
-      setGeoCities(res);
-      setIsLoadingGeoCities(false);
-    });
   };
 
   // OTP Flow States
@@ -255,52 +241,32 @@ function EmployeeVerifyComponent() {
         setCountryCode(mappedData.country_code);
         if (mappedData.country) {
           setCountry(mappedData.country);
-          GetCountries().then((countriesList) => {
+          getCountries().then((res) => {
+            const countriesList = res.data;
             if (countriesList) {
               const matched = countriesList.find(
                 (c) => c.name.toLowerCase().trim() === mappedData.country.toLowerCase().trim() ||
-                  c.iso2.toLowerCase().trim() === mappedData.country.toLowerCase().trim() ||
-                  c.iso3.toLowerCase().trim() === mappedData.country.toLowerCase().trim()
+                  c.code.toLowerCase().trim() === mappedData.country.toLowerCase().trim()
               );
               if (matched) {
                 // Normalize country name to what matches in geo API
                 setCountry(matched.name);
                 setIsLoadingGeoStates(true);
-                GetState(matched.id).then((statesList) => {
+                getStatesByCountry(matched.id).then((stateRes) => {
+                  const statesList = stateRes.data;
                   if (statesList) {
                     setGeoStates(statesList);
 
                     if (mappedData.state) {
                       const matchedState = statesList.find(
                         (s) => s.name.toLowerCase().trim() === mappedData.state.toLowerCase().trim() ||
-                          s.state_code.toLowerCase().trim() === mappedData.state.toLowerCase().trim()
+                          (s.code && s.code.toLowerCase().trim() === mappedData.state.toLowerCase().trim())
                       );
                       if (matchedState) {
                         // Normalize state name to what matches in geo API
                         setState(matchedState.name);
-
-                        // Load cities for this state
-                        setIsLoadingGeoCities(true);
-                        GetCity(matched.id, matchedState.id).then((citiesList) => {
-                          if (citiesList) {
-                            setGeoCities(citiesList);
-
-                            if (mappedData.city) {
-                              const matchedCity = citiesList.find(
-                                (ct) => ct.name.toLowerCase().trim() === mappedData.city.toLowerCase().trim()
-                              );
-                              if (matchedCity) {
-                                setCity(matchedCity.name);
-                              } else {
-                                setCity(mappedData.city);
-                              }
-                            }
-                          }
-                          setIsLoadingGeoCities(false);
-                        });
                       } else {
                         setState(mappedData.state);
-                        if (mappedData.city) setCity(mappedData.city);
                       }
                     }
                   }
@@ -311,8 +277,8 @@ function EmployeeVerifyComponent() {
           });
         } else {
           if (mappedData.state) setState(mappedData.state);
-          if (mappedData.city) setCity(mappedData.city);
         }
+        if (mappedData.city) setCity(mappedData.city);
         if (mappedData.address) setAddress(mappedData.address);
         if (mappedData.zipcode) setZipcode(mappedData.zipcode);
 
@@ -342,27 +308,7 @@ function EmployeeVerifyComponent() {
 
 
 
-  // Disable browser autofill on geo dropdown inputs (they are searchable text inputs internally)
-  useEffect(() => {
-    if (isLoading) return;
-    const disableGeoAutofill = () => {
-      document.querySelectorAll('.react-country-state-city-wrapper input').forEach((el) => {
-        el.setAttribute('autocomplete', 'off');
-        el.setAttribute('autocorrect', 'off');
-        el.setAttribute('autocapitalize', 'off');
-        el.setAttribute('spellcheck', 'false');
-        el.setAttribute('data-lpignore', 'true');
-        el.setAttribute('data-form-type', 'other');
-      });
-    };
-    disableGeoAutofill();
-    const t1 = setTimeout(disableGeoAutofill, 100);
-    const t2 = setTimeout(disableGeoAutofill, 500);
-    return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-    };
-  }, [isLoading, showOtpScreen]);
+
 
   // Live password validation
   useEffect(() => {
@@ -810,34 +756,14 @@ function EmployeeVerifyComponent() {
                     <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1">
                       City <span className="text-red-500">*</span>
                     </label>
-                    {isLoadingGeoCities ? (
-                      <div className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-500 flex items-center gap-2 text-sm">
-                        <span className="w-3.5 h-3.5 border-2 border-[#ff2d78] border-t-transparent rounded-full animate-spin" />
-                        Loading cities...
-                      </div>
-                    ) : geoCities.length > 0 ? (
-                      <select
-                        required
-                        value={city}
-                        onChange={(e) => setCity(e.target.value)}
-                        className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition text-sm cursor-pointer"
-                      >
-                        <option value="">— Select City —</option>
-                        {geoCities.map((ct) => (
-                          <option key={ct.id} value={ct.name}>{ct.name}</option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        type="text"
-                        required
-                        value={city}
-                        onChange={(e) => setCity(e.target.value)}
-                        placeholder={state ? 'Enter city' : 'Select state first'}
-                        disabled={!state}
-                        className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition text-sm disabled:opacity-50"
-                      />
-                    )}
+                    <input
+                      type="text"
+                      required
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      placeholder="Enter city"
+                      className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition text-sm"
+                    />
                   </div>
 
                   <div>

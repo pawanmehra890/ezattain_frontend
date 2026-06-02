@@ -63,9 +63,7 @@ export default function CompanyRegistrationsPage() {
     // Geo API states
     const [geoCountries, setGeoCountries] = useState<Country[]>([]);
     const [geoStates, setGeoStates] = useState<State[]>([]);
-    const [geoCities, setGeoCities] = useState<City[]>([]);
     const [isLoadingGeoStates, setIsLoadingGeoStates] = useState(false);
-    const [isLoadingGeoCities, setIsLoadingGeoCities] = useState(false);
 
     // Text search states
     const [searchQuery, setSearchQuery] = useState('');
@@ -77,9 +75,7 @@ export default function CompanyRegistrationsPage() {
     const [filterCity, setFilterCity] = useState('');
 
     const [filterStatesList, setFilterStatesList] = useState<State[]>([]);
-    const [filterCitiesList, setFilterCitiesList] = useState<City[]>([]);
     const [isFilterStatesLoading, setIsFilterStatesLoading] = useState(false);
-    const [isFilterCitiesLoading, setIsFilterCitiesLoading] = useState(false);
 
     const fetchRequests = useCallback(async () => {
         setIsLoading(true);
@@ -132,7 +128,6 @@ export default function CompanyRegistrationsPage() {
     const handleOpenEdit = async (row: CompanyRegistrationRequest) => {
         setEditForm({ ...row });
         setGeoStates([]);
-        setGeoCities([]);
         setIsEditOpen(true);
 
         let countriesList = geoCountries;
@@ -144,21 +139,23 @@ export default function CompanyRegistrationsPage() {
             }
         }
 
-        const matchedCountry = countriesList.find((c) => c.name.toLowerCase() === row.country.toLowerCase());
+        const matchedCountry = countriesList.find(
+            (c) => c.name.toLowerCase().trim() === row.country.toLowerCase().trim() ||
+              c.code.toLowerCase().trim() === row.country.toLowerCase().trim()
+        );
         if (matchedCountry) {
+            setEditForm((prev) => prev ? { ...prev, country: matchedCountry.name } : null);
             setIsLoadingGeoStates(true);
             const statesRes = await getStatesByCountry(matchedCountry.id);
             if (statesRes.data) {
                 setGeoStates(statesRes.data);
 
-                const matchedState = statesRes.data.find((s) => s.name.toLowerCase() === row.state.toLowerCase());
+                const matchedState = statesRes.data.find(
+                    (s) => s.name.toLowerCase().trim() === row.state.toLowerCase().trim() ||
+                      (s.code && s.code.toLowerCase().trim() === row.state.toLowerCase().trim())
+                );
                 if (matchedState) {
-                    setIsLoadingGeoCities(true);
-                    const citiesRes = await getCitiesByState(matchedState.id, matchedCountry.id);
-                    if (citiesRes.data) {
-                        setGeoCities(citiesRes.data);
-                    }
-                    setIsLoadingGeoCities(false);
+                    setEditForm((prev) => prev ? { ...prev, state: matchedState.name } : null);
                 }
             }
             setIsLoadingGeoStates(false);
@@ -169,7 +166,6 @@ export default function CompanyRegistrationsPage() {
         if (!editForm) return;
         setEditForm((prev) => prev ? { ...prev, country: selectedName, state: '', city: '' } : null);
         setGeoStates([]);
-        setGeoCities([]);
 
         const matched = geoCountries.find((c) => c.name === selectedName);
         if (matched) {
@@ -180,19 +176,9 @@ export default function CompanyRegistrationsPage() {
         }
     };
 
-    const handleStateChange = async (selectedName: string) => {
+    const handleStateChange = (selectedName: string) => {
         if (!editForm) return;
         setEditForm((prev) => prev ? { ...prev, state: selectedName, city: '' } : null);
-        setGeoCities([]);
-
-        const matchedCountry = geoCountries.find((c) => c.name === editForm.country);
-        const matchedState = geoStates.find((s) => s.name === selectedName);
-        if (matchedCountry && matchedState) {
-            setIsLoadingGeoCities(true);
-            const res = await getCitiesByState(matchedState.id, matchedCountry.id);
-            if (res.data) setGeoCities(res.data);
-            setIsLoadingGeoCities(false);
-        }
     };
 
     // Filter Change Handlers
@@ -201,7 +187,6 @@ export default function CompanyRegistrationsPage() {
         setFilterState('');
         setFilterCity('');
         setFilterStatesList([]);
-        setFilterCitiesList([]);
 
         const matched = geoCountries.find((c) => c.name === selectedName);
         if (matched) {
@@ -212,19 +197,9 @@ export default function CompanyRegistrationsPage() {
         }
     };
 
-    const handleFilterStateChange = async (selectedName: string) => {
+    const handleFilterStateChange = (selectedName: string) => {
         setFilterState(selectedName);
         setFilterCity('');
-        setFilterCitiesList([]);
-
-        const matchedCountry = geoCountries.find((c) => c.name === filterCountry);
-        const matchedState = filterStatesList.find((s) => s.name === selectedName);
-        if (matchedCountry && matchedState) {
-            setIsFilterCitiesLoading(true);
-            const res = await getCitiesByState(matchedState.id, matchedCountry.id);
-            if (res.data) setFilterCitiesList(res.data);
-            setIsFilterCitiesLoading(false);
-        }
     };
 
     const handleSaveEdit = async (e: React.FormEvent) => {
@@ -393,32 +368,13 @@ export default function CompanyRegistrationsPage() {
                         <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
                             City
                         </label>
-                        {isFilterCitiesLoading ? (
-                            <div className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-400 flex items-center gap-2 text-sm">
-                                <div className="w-3 h-3 border-2 border-[#ff2d78] border-t-transparent rounded-full animate-spin" />
-                                Loading...
-                            </div>
-                        ) : filterCitiesList.length > 0 ? (
-                            <select
-                                value={filterCity}
-                                onChange={(e) => setFilterCity(e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition text-sm cursor-pointer"
-                            >
-                                <option value="">All Cities</option>
-                                {filterCitiesList.map((c) => (
-                                    <option key={c.id} value={c.name}>{c.name}</option>
-                                ))}
-                            </select>
-                        ) : (
-                            <input
-                                type="text"
-                                value={filterCity}
-                                onChange={(e) => setFilterCity(e.target.value)}
-                                placeholder={filterState ? 'Enter city' : 'Select state first'}
-                                disabled={!filterState}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-750 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition disabled:opacity-50 text-sm text-ellipsis overflow-hidden whitespace-nowrap"
-                            />
-                        )}
+                        <input
+                            type="text"
+                            value={filterCity}
+                            onChange={(e) => setFilterCity(e.target.value)}
+                            placeholder="Enter city"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-750 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition disabled:opacity-50 text-sm text-ellipsis overflow-hidden whitespace-nowrap"
+                        />
                     </div>
                     {/* Search Input Box */}
                     <div className="w-[300px]">
@@ -754,7 +710,7 @@ export default function CompanyRegistrationsPage() {
                                         type="text"
                                         required
                                         value={editForm.state}
-                                        onChange={(e) => setEditForm({ ...editForm, state: e.target.value.replace(/[^a-zA-Z\s'-]/g, '') })}
+                                        onChange={(e) => setEditForm({ ...editForm, state: e.target.value })}
                                         placeholder={editForm.country ? 'Enter state' : 'Select country first'}
                                         disabled={!editForm.country}
                                         className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition disabled:opacity-50"
@@ -762,38 +718,20 @@ export default function CompanyRegistrationsPage() {
                                 )}
                             </div>
 
-                            {/* City Dropdown */}
+                            {/* City */}
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                     City <span className="text-red-500">*</span>
                                 </label>
-                                {isLoadingGeoCities ? (
-                                    <div className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-400 flex items-center gap-2">
-                                        <div className="w-3 h-3 border-2 border-[#ff2d78] border-t-transparent rounded-full animate-spin" />
-                                        Loading...
-                                    </div>
-                                ) : geoCities.length > 0 ? (
-                                    <select
-                                        value={editForm.city}
-                                        onChange={(e) => setEditForm({ ...editForm, city: e.target.value })}
-                                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition"
-                                    >
-                                        <option value="">-- Select City --</option>
-                                        {geoCities.map((c) => (
-                                            <option key={c.id} value={c.name}>{c.name}</option>
-                                        ))}
-                                    </select>
-                                ) : (
-                                    <input
-                                        type="text"
-                                        required
-                                        value={editForm.city}
-                                        onChange={(e) => setEditForm({ ...editForm, city: e.target.value.replace(/[^a-zA-Z\s'-]/g, '') })}
-                                        placeholder={editForm.state ? 'Enter city' : 'Select state first'}
-                                        disabled={!editForm.state}
-                                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition disabled:opacity-50"
-                                    />
-                                )}
+                                <input
+                                    type="text"
+                                    required
+                                    value={editForm.city}
+                                    onChange={(e) => setEditForm({ ...editForm, city: e.target.value })}
+                                    placeholder={editForm.state ? 'Enter city' : 'Select state first'}
+                                    disabled={!editForm.state}
+                                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition disabled:opacity-50"
+                                />
                             </div>
                         </div>
 
