@@ -1892,9 +1892,7 @@ export default function ClientsPage() {
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">CARES ID</th>
                   <SortableHeader label="Enroll ID" field="enrollId" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                   <SortableHeader label="Client Number" field="staffNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                  {(user?.role === 'admin' || user?.role === 'staff') && (
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
-                  )}
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Mobile Number</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
@@ -1903,7 +1901,7 @@ export default function ClientsPage() {
               <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                 {filteredClients.length === 0 ? (
                   <tr>
-                    <td colSpan={(user?.role === 'admin' || user?.role === 'staff') ? 12 : 11} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                    <td colSpan={11} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                       No {activeTab === 'inactive' ? 'inactive ' : ''}clients found
                     </td>
                   </tr>
@@ -1931,11 +1929,9 @@ export default function ClientsPage() {
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400 font-mono">
                         {client.staffNumber || '-'}
                       </td>
-                      {(user?.role === 'admin' || user?.role === 'staff') && (
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {client.shelterName || '-'}
                         </td>
-                      )}
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         {client.phone || client.mobile
                           ? formatClientPhone(client.phone || client.mobile || '', client.countryCode)

@@ -1362,9 +1362,7 @@ export default function MealsPage() {
                                         <SortableHeader label="Room no." field="roomNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Bed no.</th>
                                         <SortableHeader label="Client Name" field="staffName" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                                        {user?.role === 'admin' && (
-                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
-                                        )}
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
                                         <SortableHeader label="Meal Type" field="remark" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                                         <SortableHeader label="Meal Arrive Date" field="arriveTime" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Meal Arrive Time</th>
@@ -1418,11 +1416,9 @@ export default function MealsPage() {
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                                                     {record.staffName}
                                                 </td>
-                                                {user?.role === 'admin' && (
-                                                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                        {record.shelterName || '-'}
-                                                    </td>
-                                                )}
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                    {record.shelterName || ''}
+                                                </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {record.event === 1 ? 'Breakfast' : record.event === 2 ? 'Lunch' : record.event === 3 ? 'Dinner' : '-'}
                                                 </td>

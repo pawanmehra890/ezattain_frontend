@@ -1243,9 +1243,7 @@ export default function RoomsBedsPage() {
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Client Name</th>
                       <SortableHeader label="Floor" field="floor" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
-                      {user?.role === 'admin' && (
-                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
-                      )}
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
                     </tr>
                   </thead>
@@ -1296,11 +1294,9 @@ export default function RoomsBedsPage() {
                                 {bedStatus}
                               </span>
                             </td>
-                            {user?.role === 'admin' && (
                               <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
                                 {shelterName}
                               </td>
-                            )}
                             {(user?.role === 'company' || user?.role === 'staff') && (
                               <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
                                 {permissions.canManageRooms && (
