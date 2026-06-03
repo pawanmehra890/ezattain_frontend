@@ -22,7 +22,9 @@ export interface CreateAnnouncementRequest {
     shelterId?: string;
     sendEmail?: boolean;
     sendSms?: boolean;
+    sendWhatsapp?: boolean;
     phones?: string[];
+    whatsappPhones?: string[];
 }
 
 export interface UpdateAnnouncementRequest {

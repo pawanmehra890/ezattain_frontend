@@ -36,6 +36,12 @@ export default function VerificationWizardModal({
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
+  const handleStepSwitch = (step: Step) => {
+    setCurrentStep(step);
+    setError('');
+    setSuccess('');
+  };
+
   // Form states
   const [smsPhoneCode, setSmsPhoneCode] = useState('+1');
   const [smsPhone, setSmsPhone] = useState('');
@@ -238,24 +244,24 @@ export default function VerificationWizardModal({
 
           return (
             <div key={s.key} className="flex items-center">
-              <div className="flex flex-col items-center relative">
+              <button
+                type="button"
+                onClick={() => handleStepSwitch(s.key)}
+                className="flex flex-col items-center relative focus:outline-none group cursor-pointer"
+              >
                 <div
-                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 border-2 ${
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 border-2 group-hover:scale-105 active:scale-95 ${
                     isActive
                       ? 'bg-blue-600 border-blue-600 text-white shadow-md shadow-blue-500/20 scale-110'
                       : isCompleted
                       ? 'bg-green-500 border-green-500 text-white'
-                      : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-gray-400 dark:text-gray-500'
+                      : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-gray-400 dark:text-gray-500 group-hover:border-gray-400 dark:group-hover:border-gray-600'
                   }`}
                 >
-                  {isCompleted ? (
-                    <CheckCircle2 className="w-5 h-5" />
-                  ) : (
-                    <StepIcon className="w-5 h-5" />
-                  )}
+                  <StepIcon className="w-5 h-5" />
                 </div>
                 <span
-                  className={`absolute -bottom-6 text-xs font-semibold whitespace-nowrap transition-colors duration-300 ${
+                  className={`absolute -bottom-6 text-xs font-semibold whitespace-nowrap transition-colors duration-300 group-hover:text-blue-500 ${
                     isActive
                       ? 'text-blue-600 dark:text-blue-400'
                       : isCompleted
@@ -265,7 +271,7 @@ export default function VerificationWizardModal({
                 >
                   {s.label}
                 </span>
-              </div>
+              </button>
               {index < steps.length - 1 && (
                 <div
                   className={`w-16 sm:w-24 h-0.5 mx-2 transition-colors duration-300 ${
