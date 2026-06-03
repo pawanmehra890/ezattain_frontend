@@ -576,6 +576,7 @@ export default function NightlyRosterPage() {
                                     <tr>
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Location Details</th>
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Unit/Bed</th>
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Client Name</th>
@@ -591,6 +592,7 @@ export default function NightlyRosterPage() {
                                         const clientName = isOccupied ? (bed.assignedClientName || bed.assignedUser?.name || '-') : '-';
                                         const caresId = isOccupied ? (bed.assignedUser?.staffNumber || '-') : '-';
                                         const displayIndex = indexOfFirstRow + index + 1;
+                                        const shelterName = room.shelter?.name || (room.shelterId && shelters.find(s => s._id === room.shelterId)?.name) || '-';
 
                                         return (
                                             <tr key={`${room.id || room.roomNumber}-${bed.bedNumber}`} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
@@ -599,6 +601,9 @@ export default function NightlyRosterPage() {
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white font-medium">
                                                     FLOOR {room.floor || '-'}
+                                                </td>
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                    {shelterName}
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {bed.bedNumber}
