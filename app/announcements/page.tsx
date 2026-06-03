@@ -21,6 +21,7 @@ import Modal from '@/components/Modal';
 import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
 import type { Company } from '@/lib/api/companies';
 import { formatPhoneNumber } from '@/lib/utils/phone';
+import { Mail, Phone, MessageCircle } from 'lucide-react';
 
 interface Recipient {
   id: string;
@@ -69,6 +70,7 @@ export default function AnnouncementsPage() {
     selectedShelterId: '', // New field for shelter selection
     sendEmail: true,
     sendSms: false,
+    sendWhatsapp: false,
   });
   const [sending, setSending] = useState(false);
   const [recipientView, setRecipientView] = useState<'client' | 'employee'>('client');
@@ -290,6 +292,7 @@ export default function AnnouncementsPage() {
       selectedShelterId: defaultShelterId,
       sendEmail: true,
       sendSms: false,
+      sendWhatsapp: false,
     });
     setRecipientView('client');
     setRecipients([]);
@@ -311,6 +314,7 @@ export default function AnnouncementsPage() {
       selectedShelterId: '',
       sendEmail: true,
       sendSms: false,
+      sendWhatsapp: false,
     });
   };
 
@@ -393,8 +397,8 @@ export default function AnnouncementsPage() {
       return;
     }
 
-    if (!formData.sendEmail && !formData.sendSms) {
-      toast.error('Select at least one delivery method (Email or SMS)');
+    if (!formData.sendEmail && !formData.sendSms && !formData.sendWhatsapp) {
+      toast.error('Select at least one delivery method (Email, SMS or WhatsApp)');
       return;
     }
 
@@ -426,8 +430,22 @@ export default function AnnouncementsPage() {
         .filter((phone): phone is string => !!phone),
     )];
 
+    const whatsappPhones = [...new Set(
+      finalRecipients
+        .map((email) => {
+          const recipient = recipientDirectory[email];
+          return recipient ? buildSmsPhone(recipient.phone, recipient.countryCode) : null;
+        })
+        .filter((phone): phone is string => !!phone),
+    )];
+
     if (formData.sendSms && phones.length === 0) {
       toast.error('Selected recipients do not have phone numbers for SMS delivery');
+      return;
+    }
+
+    if (formData.sendWhatsapp && whatsappPhones.length === 0) {
+      toast.error('Selected recipients do not have phone numbers for WhatsApp delivery');
       return;
     }
 
@@ -446,13 +464,19 @@ export default function AnnouncementsPage() {
         shelterId: formData.selectedShelterId,
         sendEmail: formData.sendEmail,
         sendSms: formData.sendSms,
+        sendWhatsapp: formData.sendWhatsapp,
         phones: formData.sendSms ? phones : undefined,
+        whatsappPhones: formData.sendWhatsapp ? whatsappPhones : undefined,
       });
 
       if (response.error) {
         toast.error(response.error);
       } else {
-        const channels = [formData.sendEmail && 'email', formData.sendSms && 'SMS'].filter(Boolean).join(' and ');
+        const channels = [
+          formData.sendEmail && 'email',
+          formData.sendSms && 'SMS',
+          formData.sendWhatsapp && 'WhatsApp'
+        ].filter(Boolean).join(', ');
         toast.success(`Announcement sent successfully via ${channels}!`);
         handleCloseModal();
         fetchData(); // Refresh list
@@ -1125,8 +1149,8 @@ export default function AnnouncementsPage() {
               <label className="flex items-center gap-2 cursor-pointer text-sm text-gray-700 dark:text-gray-300">
                 <input
                   type="checkbox"
-                  //checked={formData.sendSms}
-                  //onChange={(e) => setFormData({ ...formData, sendSms: e.target.checked })}
+                  checked={formData.sendWhatsapp}
+                  onChange={(e) => setFormData({ ...formData, sendWhatsapp: e.target.checked })}
                   className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
                 />
                 Whatsapp
@@ -1202,14 +1226,41 @@ export default function AnnouncementsPage() {
                         className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500 shrink-0"
                       />
                       <span className="text-sm font-medium text-gray-900 dark:text-white">{recipient.name}</span>
-                      <div className="flex flex-col items-end text-right ml-auto shrink-0">
-                        <span className="text-xs text-gray-500 dark:text-gray-300 font-medium">{recipient.email}</span>
-                        {recipient.phone ? (
-                          <span className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5">
-                            {formatRecipientPhone(recipient.phone, recipient.countryCode)}
-                          </span>
-                        ) : (
-                          <span className="text-[10px] text-yellow-600 dark:text-yellow-500/80 mt-0.5 italic">No phone number</span>
+                      <div className="flex flex-col items-end text-right ml-auto shrink-0 gap-1.5">
+                        {formData.sendEmail && (
+                          <div className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-300 font-medium">
+                            <span>{recipient.email}</span>
+                            <Mail className="w-3.5 h-3.5 text-gray-400 dark:text-gray-500" />
+                          </div>
+                        )}
+                        {formData.sendSms && (
+                          <div className="flex items-center gap-1 text-[11px] text-gray-400 dark:text-gray-500">
+                            {recipient.phone ? (
+                              <>
+                                <span>{formatRecipientPhone(recipient.phone, recipient.countryCode)}</span>
+                                <Phone className="w-3.5 h-3.5 text-gray-400 dark:text-gray-500" />
+                              </>
+                            ) : (
+                              <span className="text-[10px] text-yellow-600 dark:text-yellow-500/80 italic">No phone number</span>
+                            )}
+                          </div>
+                        )}
+                        {formData.sendWhatsapp && (
+                          <div className="flex items-center gap-1 text-[11px] text-gray-400 dark:text-gray-500">
+                            {recipient.phone ? (
+                              <>
+                                <span>{formatRecipientPhone(recipient.phone, recipient.countryCode)}</span>
+                                <svg className="w-3.5 h-3.5 text-green-500 fill-current shrink-0" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                  <path d="M12.011 2c-5.502 0-9.982 4.48-9.982 9.982 0 1.911.537 3.707 1.478 5.247L2 22l4.909-1.291c1.512.825 3.228 1.29 5.099 1.29 5.502 0 9.981-4.48 9.981-9.982 0-2.671-1.04-5.183-2.926-7.071C17.185 3.061 14.673 2 12.011 2zM17.75 16.2c-.25.7-.95 1.25-1.45 1.35-.45.1-1.05.1-3.05-.75-2.55-1.05-4.15-3.65-4.3-3.8-.15-.15-1.05-1.4-1.05-2.65 0-1.25.65-1.85.9-2.1.25-.25.5-.3.65-.3h.45c.15 0 .35-.05.55.45.2.5.7 1.7.75 1.8.05.1.1.25 0 .4-.1.15-.15.25-.25.4-.1.15-.25.25-.35.35-.1.1-.2.25-.1.5.15.25.65 1.05 1.4 1.7.95.85 1.75 1.1 2 1.2.25.1.4.1.55-.05.15-.15.65-.75.8-1 .15-.25.3-.2.55-.1.25.1 1.5.7 1.75.8.25.1.4.2.45.3.05.1.05.65-.2 1.35z"/>
+                                </svg>
+                              </>
+                            ) : (
+                              <span className="text-[10px] text-yellow-600 dark:text-yellow-500/80 italic">No phone number</span>
+                            )}
+                          </div>
+                        )}
+                        {!formData.sendEmail && !formData.sendSms && !formData.sendWhatsapp && (
+                          <span className="text-xs text-gray-400 dark:text-gray-500 italic">Select channel above</span>
                         )}
                       </div>
                     </label>
