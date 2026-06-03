@@ -339,6 +339,7 @@ export default function AnnouncementsPage() {
       selectedShelterId: defaultShelterId,
       sendEmail: true,
       sendSms: false,
+      sendWhatsapp: false,
     });
     setRecipientView('client');
     setRecipients([]);
