@@ -1278,7 +1278,7 @@ export default function AttendancePage() {
                 <thead className="bg-gray-50 dark:bg-gray-900">
                   <tr>
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
-                    <SortableHeader label="Room No / Bed No" field="roomNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Bed no.</th>
                     <SortableHeader label="Client Name" field="staffName" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">CARES ID</th>
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Client ID</th>
@@ -1330,7 +1330,7 @@ export default function AttendancePage() {
                           {(currentPage - 1) * pageSize + index + 1}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                          {`${record.assignedRoomNumber || '-'} / ${record.assignedBedNumber || '-'}`}
+                          {record.assignedBedNumber || '-'}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                           {record.staffName}

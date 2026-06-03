@@ -121,6 +121,7 @@ export default function MealsPage() {
         enddate: undefined,
         enrollId: undefined,
         staffNumber: '',
+        caresId: '',
         staffName: '',
         series: '',
         pageNum: 1,
@@ -606,6 +607,7 @@ export default function MealsPage() {
             enddate: undefined,
             enrollId: undefined,
             staffNumber: '',
+            caresId: '',
             staffName: '',
             series: '',
             pageNum: 1,
@@ -952,7 +954,7 @@ export default function MealsPage() {
                     : '-';
 
                 const clientName = record.staffName || '-';
-                const caresId = record.staffNumber || '-';
+                const caresId = record.caresId || record.staffNumber || '-';
 
                 const arrivalDateTime = (isArrival && formattedDate !== '-' && formattedTime !== '-')
                     ? `${formattedDate} ${formattedTime}`
@@ -1185,8 +1187,8 @@ export default function MealsPage() {
                         <input
                             type="text"
                             placeholder="CARES ID"
-                            value={filters.staffNumber || ''}
-                            onChange={(e) => handleFilterChange('staffNumber', e.target.value)}
+                            value={filters.caresId || ''}
+                            onChange={(e) => handleFilterChange('caresId', e.target.value)}
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
                         />
                     </div>
@@ -1359,10 +1361,14 @@ export default function MealsPage() {
                                 <thead className="bg-gray-50 dark:bg-gray-900">
                                     <tr>
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
-                                        <SortableHeader label="Room no." field="roomNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Bed no.</th>
                                         <SortableHeader label="Client Name" field="staffName" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">CARES ID</th>
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Client ID</th>
+                                        {user?.role === 'admin' && (
+                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
+                                        )}
                                         <SortableHeader label="Meal Type" field="remark" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                                         <SortableHeader label="Meal Arrive Date" field="arriveTime" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Meal Arrive Time</th>
@@ -1408,9 +1414,6 @@ export default function MealsPage() {
                                                     {(currentPage - 1) * pageSize + index + 1}
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                    {record.assignedRoomNumber || '-'}
-                                                </td>
-                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {record.assignedBedNumber || '-'}
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
@@ -1419,6 +1422,16 @@ export default function MealsPage() {
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {record.shelterName || ''}
                                                 </td>
+                                                    {record.caresId || record.staffNumber || '-'}
+                                                </td>
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                    {record.enrollId || '-'}
+                                                </td>
+                                                {user?.role === 'admin' && (
+                                                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                        {record.shelterName || '-'}
+                                                    </td>
+                                                )}
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {record.event === 1 ? 'Breakfast' : record.event === 2 ? 'Lunch' : record.event === 3 ? 'Dinner' : '-'}
                                                 </td>
