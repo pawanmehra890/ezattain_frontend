@@ -17,7 +17,7 @@ import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp, getTodayISOInTimezone, formatDateInTimezone, formatTimeInTimezone, formatDateTimeInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import { getShelterProfile } from '@/lib/api/profile';
-import { Upload, Plus, Search, X, RefreshCw, FileDown, Loader2, ClipboardList, Ticket, Pencil, Trash2, Download, FileText, Check, UserX } from 'lucide-react';
+import { Upload, Plus, Search, X, RefreshCw, FileDown, Loader2, ClipboardList, Ticket, Pencil, Trash2, Download, FileText, Check, UserX, ShieldCheck } from 'lucide-react';
 import {
   getAllClients,
   addEmployee,
@@ -34,6 +34,7 @@ import {
   type UpdateUserRequest,
 } from '@/lib/api/clients';
 import OTPVerifyScreen from '@/components/OTPVerifyScreen';
+import VerificationWizardModal from '@/components/VerificationWizardModal';
 import { createPass, getPassesByClient, type PassRecord } from '@/lib/api/passes';
 import { getDepartments, syncDepartments } from '@/lib/api/departments';
 import { getShelters, getShelterById, getCurrentShelter, type Shelter as ShelterApi } from '@/lib/api/shelters';
@@ -449,6 +450,8 @@ export default function ClientsPage() {
   const [modalCompanyId, setModalCompanyId] = useState<string>('');
   const [selectedShelterDetails, setSelectedShelterDetails] = useState<ShelterApi | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
+  const [clientToVerify, setClientToVerify] = useState<Client | null>(null);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [clientToDelete, setClientToDelete] = useState<Client | null>(null);
@@ -1274,8 +1277,6 @@ export default function ClientsPage() {
         firstName: formData.firstName,
         lastName: formData.lastName,
         sex: String(formData.sex),
-        email: formData.email,
-        phone: formData.phone,
         departmentId: String(formData.departmentId),
         punchPwd: formData.punchPwd,
         caresId: formData.caresId || '',
@@ -1292,33 +1293,6 @@ export default function ClientsPage() {
 
       if (Object.keys(errors).length > 0) {
         setFieldErrors(errors);
-        setIsSubmitting(false);
-        return;
-      }
-
-      const phoneDigits = formData.phone.replace(/\D/g, '');
-      const needsPhoneOtp = !editingClient || isPhoneChangedForEdit(phoneDigits);
-
-      if (needsPhoneOtp) {
-        if (!editingClient) {
-          const validation = await validateAddClient(buildAddClientPayload());
-          if (validation.error) {
-            toast.error(validation.error);
-            setError(validation.error);
-            setIsSubmitting(false);
-            return;
-          }
-        }
-
-        const otpRes = await sendClientPhoneOtp(phoneDigits, formData.phoneCode);
-        if (otpRes.error) {
-          toast.error(otpRes.error);
-          setError(otpRes.error);
-          setIsSubmitting(false);
-          return;
-        }
-        setOtpSuccess(otpRes.message || 'OTP sent to phone number');
-        setShowPhoneOtpModal(true);
         setIsSubmitting(false);
         return;
       }
@@ -1364,6 +1338,11 @@ export default function ClientsPage() {
     } finally {
       setOtpLoading(false);
     }
+  };
+
+  const handleVerifyClick = (client: Client) => {
+    setClientToVerify(client);
+    setIsVerifyModalOpen(true);
   };
 
   const handleDeleteClick = (client: Client) => {
@@ -2015,6 +1994,16 @@ export default function ClientsPage() {
                               <UserX className="w-4 h-4" />
                             </button>
                           )}
+                          {activeTab === 'active' && (
+                            <button
+                              onClick={() => handleVerifyClick(client)}
+                              disabled={!client.enrollId}
+                              className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-emerald-600 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                              title={client.enrollId ? 'Verify Client (SMS, WhatsApp, Email)' : 'Cannot verify: No Enroll ID'}
+                            >
+                              <ShieldCheck className="w-4 h-4" />
+                            </button>
+                          )}
                           {activeTab === 'active' && permissions.canEditClient && (
                             <button
                               onClick={() => handleOpenModal(client)}
@@ -2360,47 +2349,7 @@ export default function ClientsPage() {
             </div>
           </div>
 
-          {/* ── Section: Contact ── */}
-          <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Contact</p>
-          <div className="space-y-4 mb-5">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Email <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="email" required
-                value={formData.email}
-                onChange={(e) => { setFormData({ ...formData, email: e.target.value }); setFieldError('email', e.target.value); }}
-                placeholder="client@example.com"
-                className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition ${fieldErrors.email ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
-              />
-              {fieldErrors.email && <p className="mt-1 text-xs text-red-500">{fieldErrors.email}</p>}
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Phone <span className="text-red-500">*</span>
-              </label>
-              <div className="flex gap-2">
-                <SearchablePhoneDropdown
-                  value={formData.phoneCode}
-                  onChange={(code) => setFormData({ ...formData, phoneCode: code })}
-                />
-                <input
-                  type="text"
-                  id="phone"
-                  value={formData.phone}
-                  onChange={(e) => {
-                    const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
-                    setFormData({ ...formData, phone: digits });
-                    setFieldError('phone', digits);
-                  }}
-                  placeholder="Enter phone number"
-                  className={`flex-1 px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition ${fieldErrors.phone ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
-                />
-              </div>
-              {fieldErrors.phone && <p className="mt-1 text-xs text-red-500">{fieldErrors.phone}</p>}
-            </div>
-          </div>
+
 
           {/* ── Section: Facility Settings ── */}
           <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Facility Settings</p>
@@ -2698,6 +2647,18 @@ export default function ClientsPage() {
         cancelText="Cancel"
         confirmButtonColor="red"
         isLoading={isInactivating}
+      />
+
+      <VerificationWizardModal
+        isOpen={isVerifyModalOpen}
+        onClose={() => {
+          setIsVerifyModalOpen(false);
+          setClientToVerify(null);
+        }}
+        client={clientToVerify}
+        onVerificationComplete={async () => {
+          await fetchClients();
+        }}
       />
     </div>
   );

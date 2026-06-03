@@ -21,6 +21,11 @@ export const API_CONFIG = {
       BY_ID: (id: string) => `/clients/${id}`,
       SYNC: '/users/sync-now',
       SEND_PHONE_OTP: '/users/client-phone-otp/send',
+      VERIFY_SMS_OTP: '/users/client-phone-otp/verify',
+      SEND_WHATSAPP_OTP: '/users/whatsapp-otp/send',
+      VERIFY_WHATSAPP_OTP: '/users/whatsapp-otp/verify',
+      SEND_EMAIL_OTP: '/users/email-otp/send',
+      VERIFY_EMAIL_OTP: '/users/email-otp/verify',
       VERIFY_EMAIL: '/users/verify-email',
     },
     DEVICES: {

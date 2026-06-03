@@ -1283,3 +1283,124 @@ export async function getBedHistory(enrollId: string): Promise<ApiResponse<BedHi
         };
     }
 }
+
+/**
+ * Verify client phone OTP (SMS)
+ */
+export async function verifyClientSmsOtp(enrollId: string | number, otp: string): Promise<{ message?: string; error?: string }> {
+    try {
+        const response = await axiosInstance.post<{
+            statusCode?: number;
+            message?: string;
+            data?: { message?: string };
+            error?: string;
+        }>(API_CONFIG.ENDPOINTS.CLIENTS.VERIFY_SMS_OTP, {
+            enrollId,
+            otp,
+        });
+        const msg = response.data.data?.message || response.data.message;
+        if (response.data.statusCode && response.data.statusCode >= 400) {
+            return { error: response.data.error || msg || 'Failed to verify OTP' };
+        }
+        return { message: msg || 'SMS OTP verified successfully' };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to verify OTP') };
+    }
+}
+
+/**
+ * Send OTP to client WhatsApp
+ */
+export async function sendClientWhatsappOtp(enrollId: string | number, phone: string, countryCode?: string): Promise<{ message?: string; error?: string }> {
+    try {
+        const response = await axiosInstance.post<{
+            statusCode?: number;
+            message?: string;
+            data?: { message?: string };
+            error?: string;
+        }>(API_CONFIG.ENDPOINTS.CLIENTS.SEND_WHATSAPP_OTP, {
+            enrollId,
+            phone,
+            countryCode: countryCode || '+1',
+        });
+        const msg = response.data.data?.message || response.data.message;
+        if (response.data.statusCode && response.data.statusCode >= 400) {
+            return { error: response.data.error || msg || 'Failed to send WhatsApp OTP' };
+        }
+        return { message: msg || 'WhatsApp OTP sent successfully' };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to send WhatsApp OTP') };
+    }
+}
+
+/**
+ * Verify client WhatsApp OTP
+ */
+export async function verifyClientWhatsappOtp(enrollId: string | number, otp: string): Promise<{ message?: string; error?: string }> {
+    try {
+        const response = await axiosInstance.post<{
+            statusCode?: number;
+            message?: string;
+            data?: { message?: string };
+            error?: string;
+        }>(API_CONFIG.ENDPOINTS.CLIENTS.VERIFY_WHATSAPP_OTP, {
+            enrollId,
+            otp,
+        });
+        const msg = response.data.data?.message || response.data.message;
+        if (response.data.statusCode && response.data.statusCode >= 400) {
+            return { error: response.data.error || msg || 'Failed to verify WhatsApp OTP' };
+        }
+        return { message: msg || 'WhatsApp OTP verified successfully' };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to verify WhatsApp OTP') };
+    }
+}
+
+/**
+ * Send OTP to client Email
+ */
+export async function sendClientEmailOtp(enrollId: string | number, email: string): Promise<{ message?: string; error?: string }> {
+    try {
+        const response = await axiosInstance.post<{
+            statusCode?: number;
+            message?: string;
+            data?: { message?: string };
+            error?: string;
+        }>(API_CONFIG.ENDPOINTS.CLIENTS.SEND_EMAIL_OTP, {
+            enrollId,
+            email,
+        });
+        const msg = response.data.data?.message || response.data.message;
+        if (response.data.statusCode && response.data.statusCode >= 400) {
+            return { error: response.data.error || msg || 'Failed to send Email OTP' };
+        }
+        return { message: msg || 'Email OTP sent successfully' };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to send Email OTP') };
+    }
+}
+
+/**
+ * Verify client Email OTP
+ */
+export async function verifyClientEmailOtp(enrollId: string | number, otp: string): Promise<{ message?: string; error?: string }> {
+    try {
+        const response = await axiosInstance.post<{
+            statusCode?: number;
+            message?: string;
+            data?: { message?: string };
+            error?: string;
+        }>(API_CONFIG.ENDPOINTS.CLIENTS.VERIFY_EMAIL_OTP, {
+            enrollId,
+            otp,
+        });
+        const msg = response.data.data?.message || response.data.message;
+        if (response.data.statusCode && response.data.statusCode >= 400) {
+            return { error: response.data.error || msg || 'Failed to verify Email OTP' };
+        }
+        return { message: msg || 'Email OTP verified successfully' };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to verify Email OTP') };
+    }
+}
