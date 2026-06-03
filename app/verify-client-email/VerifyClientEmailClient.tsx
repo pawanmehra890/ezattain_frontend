@@ -74,10 +74,10 @@ function VerifyEmailContent() {
             <p className="text-green-600 dark:text-green-400 text-sm">{success}</p>
             {clientName && (
               <p className="text-gray-600 dark:text-gray-400 text-sm">
-                Thank you, <strong>{clientName}</strong>. Your email is verified successfully.
+                Thank you, <strong>{clientName}</strong>. Your email has been verified successfully.
               </p>
             )}
-            <Link href={routes.login} className="text-blue-600 hover:underline text-sm font-medium">
+            <Link href={routes.home} className="text-blue-600 hover:underline text-sm font-medium">
               Go to Home
             </Link>
           </div>
