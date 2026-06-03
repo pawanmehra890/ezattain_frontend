@@ -7,6 +7,7 @@ export interface AttendanceRecord {
     id: number;
     staffId: number;
     staffNumber: string;
+    caresId?: string | null;
     enrollId: number;
     staffName: string;
     type: 0 | 1 | 2 | 3; // 0: Equipment check-in, 1: Geographic check-in, 2: Supplementary check-in, 3: Field check-in
@@ -56,6 +57,7 @@ export interface GetAttendanceRecordsParams {
     enddate?: string; // Format: YYYY-MM-DD
     enrollId?: number;
     staffNumber?: string;
+    caresId?: string;
     staffName?: string;
     series?: string;
     pageNum?: number;
@@ -318,6 +320,9 @@ export async function getAttendanceRecords(
         if (params.staffNumber) {
             queryString += `&staffNumber=${encodeURIComponent(params.staffNumber)}`;
         }
+        if (params.caresId) {
+            queryString += `&caresId=${encodeURIComponent(params.caresId)}`;
+        }
         if (params.staffName) {
             queryString += `&clientName=${encodeURIComponent(params.staffName)}`;
         }
@@ -399,6 +404,7 @@ export async function getAttendanceRecords(
             id: row.id || 0,
             staffId: row.staffId || 0,
             staffNumber: row.staffNumber || '',
+            caresId: row.caresId ?? null,
             enrollId: row.enrollId || 0,
             staffName: row.staffName || '',
             type: (row.type !== undefined ? row.type : 0) as 0 | 1 | 2 | 3,
