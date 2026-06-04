@@ -79,8 +79,8 @@ export default function CompanyFacilityFilters({
         fetchFacilities();
     }, [fetchFacilities]);
 
-    // Do not render anything for roles that don't select companies/facilities (like shelter, staff)
-    if (!isAdmin && !isCompany) return null;
+    // Show only for admin role, hide for company and other roles
+    if (!isAdmin) return null;
 
     return (
         <>
