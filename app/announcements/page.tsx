@@ -29,6 +29,9 @@ interface Recipient {
   email: string;
   phone?: string;
   countryCode?: string;
+  whatsappNumber?: string;
+  whatsappCountryCode?: string;
+  isWhatsappVerified?: boolean;
   type: 'client' | 'employee';
 }
 
@@ -49,6 +52,14 @@ const buildSmsPhone = (phone?: string, countryCode?: string): string | null => {
   const normalizedCode = rawCode.startsWith('+') ? rawCode : `+${rawCode.replace(/\D/g, '')}`;
   return `${normalizedCode}${digits}`;
 };
+
+const buildWhatsappPhone = (recipient: Recipient): string | null => {
+  if (!recipient.isWhatsappVerified || !recipient.whatsappNumber?.trim()) return null;
+  return buildSmsPhone(recipient.whatsappNumber, recipient.whatsappCountryCode || recipient.countryCode);
+};
+
+const hasVerifiedWhatsapp = (recipient: Recipient) =>
+  recipient.isWhatsappVerified === true && !!recipient.whatsappNumber?.trim();
 
 export default function AnnouncementsPage() {
   const { user } = useAuth();
@@ -172,6 +183,9 @@ export default function AnnouncementsPage() {
                 email: emp.email,
                 phone: emp.phone?.trim() || undefined,
                 countryCode: emp.countryCode || '+1',
+                whatsappNumber: emp.isWhatsappVerified ? emp.whatsappNumber?.trim() : undefined,
+                whatsappCountryCode: emp.isWhatsappVerified ? (emp.whatsappCountryCode || emp.countryCode || '+1') : undefined,
+                isWhatsappVerified: emp.isWhatsappVerified === true,
                 type: 'employee',
               });
             }
@@ -188,6 +202,11 @@ export default function AnnouncementsPage() {
                 email: client.email,
                 phone: client.phone?.trim() || undefined,
                 countryCode: client.countryCode || '+1',
+                whatsappNumber: client.isWhatsappVerified ? client.whatsappNumber?.trim() : undefined,
+                whatsappCountryCode: client.isWhatsappVerified
+                  ? (client.whatsappCountryCode || client.countryCode || '+1')
+                  : undefined,
+                isWhatsappVerified: client.isWhatsappVerified === true,
                 type: 'client',
               });
             }
@@ -431,24 +450,34 @@ export default function AnnouncementsPage() {
         .filter((phone): phone is string => !!phone),
     )];
 
-    const whatsappPhones = [...new Set(
-      finalRecipients
-        .map((email) => {
-          const recipient = recipientDirectory[email];
-          return recipient ? buildSmsPhone(recipient.phone, recipient.countryCode) : null;
-        })
-        .filter((phone): phone is string => !!phone),
-    )];
+    const whatsappRecipientMap = new Map<string, { phone: string; recipientName: string }>();
+    finalRecipients.forEach((email) => {
+      const recipient = recipientDirectory[email];
+      const phone = recipient ? buildWhatsappPhone(recipient) : null;
+      if (phone && recipient) {
+        whatsappRecipientMap.set(phone, { phone, recipientName: recipient.name });
+      }
+    });
+    const whatsappRecipients = [...whatsappRecipientMap.values()];
 
     if (formData.sendSms && phones.length === 0) {
       toast.error('Selected recipients do not have phone numbers for SMS delivery');
       return;
     }
 
-    if (formData.sendWhatsapp && whatsappPhones.length === 0) {
-      toast.error('Selected recipients do not have phone numbers for WhatsApp delivery');
+    if (formData.sendWhatsapp && whatsappRecipients.length === 0) {
+      toast.error('Selected recipients do not have verified WhatsApp numbers for WhatsApp delivery');
       return;
     }
+
+    const facilityName =
+      selectedShelterDetails?.name ||
+      shelters.find((s) => s.id === formData.selectedShelterId)?.name ||
+      '';
+    const companyName =
+      (selectedShelterDetails as Shelter & { companyName?: string })?.companyName ||
+      selectedCompany?.companyName ||
+      'Management Team';
 
     if (formData.sendEmail && finalRecipients.length === 0) {
       toast.error('Please select at least one recipient for email delivery');
@@ -467,20 +496,23 @@ export default function AnnouncementsPage() {
         sendSms: formData.sendSms,
         sendWhatsapp: formData.sendWhatsapp,
         phones: formData.sendSms ? phones : undefined,
-        whatsappPhones: formData.sendWhatsapp ? whatsappPhones : undefined,
+        whatsappRecipients: formData.sendWhatsapp ? whatsappRecipients : undefined,
+        facilityName: formData.sendWhatsapp ? facilityName : undefined,
+        companyName: formData.sendWhatsapp ? companyName : undefined,
       });
 
       if (response.error) {
         toast.error(response.error);
       } else {
-        const channels = [
-          formData.sendEmail && 'email',
-          formData.sendSms && 'SMS',
-          formData.sendWhatsapp && 'WhatsApp'
-        ].filter(Boolean).join(', ');
-        toast.success(`Announcement sent successfully via ${channels}!`);
+        const msg = response.message || 'Announcement sent successfully.';
+        const delivery = (response as { delivery?: { whatsappFailed?: number } }).delivery;
+        if (delivery?.whatsappFailed && delivery.whatsappFailed > 0) {
+          toast.error(msg, { duration: 8000 });
+        } else {
+          toast.success(msg);
+        }
         handleCloseModal();
-        fetchData(); // Refresh list
+        fetchData();
       }
     } catch (error) {
       toast.error('An error occurred while sending the announcement.');
@@ -1158,6 +1190,11 @@ export default function AnnouncementsPage() {
               </label>
 
             </div>
+            {formData.sendWhatsapp && (
+              <p className="mt-2 text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-md px-3 py-2">
+                WhatsApp announcements require an approved UTILITY template on Zavu/Meta. If delivery fails, also enable SMS — the system will send SMS automatically when WhatsApp cannot be delivered.
+              </p>
+            )}
             {/* {formData.sendSms && (
               <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
                 SMS will be sent to phone numbers of selected recipients. Both channels can be used together.
@@ -1246,18 +1283,14 @@ export default function AnnouncementsPage() {
                             )}
                           </div>
                         )}
-                        {formData.sendWhatsapp && (
+                        {formData.sendWhatsapp && hasVerifiedWhatsapp(recipient) && (
                           <div className="flex items-center gap-1 text-[11px] text-gray-400 dark:text-gray-500">
-                            {recipient.phone ? (
-                              <>
-                                <span>{formatRecipientPhone(recipient.phone, recipient.countryCode)}</span>
-                                <svg className="w-3.5 h-3.5 text-green-500 fill-current shrink-0" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                                  <path d="M12.011 2c-5.502 0-9.982 4.48-9.982 9.982 0 1.911.537 3.707 1.478 5.247L2 22l4.909-1.291c1.512.825 3.228 1.29 5.099 1.29 5.502 0 9.981-4.48 9.981-9.982 0-2.671-1.04-5.183-2.926-7.071C17.185 3.061 14.673 2 12.011 2zM17.75 16.2c-.25.7-.95 1.25-1.45 1.35-.45.1-1.05.1-3.05-.75-2.55-1.05-4.15-3.65-4.3-3.8-.15-.15-1.05-1.4-1.05-2.65 0-1.25.65-1.85.9-2.1.25-.25.5-.3.65-.3h.45c.15 0 .35-.05.55.45.2.5.7 1.7.75 1.8.05.1.1.25 0 .4-.1.15-.15.25-.25.4-.1.15-.25.25-.35.35-.1.1-.2.25-.1.5.15.25.65 1.05 1.4 1.7.95.85 1.75 1.1 2 1.2.25.1.4.1.55-.05.15-.15.65-.75.8-1 .15-.25.3-.2.55-.1.25.1 1.5.7 1.75.8.25.1.4.2.45.3.05.1.05.65-.2 1.35z"/>
-                                </svg>
-                              </>
-                            ) : (
-                              <span className="text-[10px] text-yellow-600 dark:text-yellow-500/80 italic">No phone number</span>
-                            )}
+                            <span>
+                              {formatRecipientPhone(recipient.whatsappNumber, recipient.whatsappCountryCode)}
+                            </span>
+                            <svg className="w-3.5 h-3.5 text-green-500 fill-current shrink-0" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                              <path d="M12.011 2c-5.502 0-9.982 4.48-9.982 9.982 0 1.911.537 3.707 1.478 5.247L2 22l4.909-1.291c1.512.825 3.228 1.29 5.099 1.29 5.502 0 9.981-4.48 9.981-9.982 0-2.671-1.04-5.183-2.926-7.071C17.185 3.061 14.673 2 12.011 2zM17.75 16.2c-.25.7-.95 1.25-1.45 1.35-.45.1-1.05.1-3.05-.75-2.55-1.05-4.15-3.65-4.3-3.8-.15-.15-1.05-1.4-1.05-2.65 0-1.25.65-1.85.9-2.1.25-.25.5-.3.65-.3h.45c.15 0 .35-.05.55.45.2.5.7 1.7.75 1.8.05.1.1.25 0 .4-.1.15-.15.25-.25.4-.1.15-.25.25-.35.35-.1.1-.2.25-.1.5.15.25.65 1.05 1.4 1.7.95.85 1.75 1.1 2 1.2.25.1.4.1.55-.05.15-.15.65-.75.8-1 .15-.25.3-.2.55-.1.25.1 1.5.7 1.75.8.25.1.4.2.45.3.05.1.05.65-.2 1.35z"/>
+                            </svg>
                           </div>
                         )}
                         {!formData.sendEmail && !formData.sendSms && !formData.sendWhatsapp && (

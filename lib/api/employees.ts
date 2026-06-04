@@ -112,6 +112,9 @@ export interface ActiveEmployeeEmail {
     fullName: string;
     phone?: string;
     countryCode?: string;
+    whatsappNumber?: string;
+    whatsappCountryCode?: string;
+    isWhatsappVerified?: boolean;
 }
 
 export interface ActiveEmployeeEmailsResponse {
