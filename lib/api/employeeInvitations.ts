@@ -10,6 +10,11 @@ export interface EmployeeInvitation {
   mobile?: string;
   countryCode?: string;
   mobileVerified: boolean;
+  isPhoneVerified?: boolean;
+  isWhatsappVerified?: boolean;
+  isEmailVerified?: boolean;
+  whatsappNumber?: string;
+  whatsappCountryCode?: string;
   country?: string;
   state?: string;
   city?: string;

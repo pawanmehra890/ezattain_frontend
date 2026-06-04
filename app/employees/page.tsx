@@ -40,6 +40,8 @@ import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
 import { type Company } from '@/lib/api/companies';
 import { supabase } from '@/integrations/supabase/client';
 import { ReviewInvitationDialog } from '@/components/ReviewInvitationDialog';
+import VerificationWizardModal, { type VerificationSubject } from '@/components/VerificationWizardModal';
+import { ShieldCheck, Phone, MessageCircle, Check } from 'lucide-react';
 
 const COUNTRY_CODES = [
   { code: '+1', flag: '🇺🇸', name: 'United States' },
@@ -272,6 +274,51 @@ const formatEmployeePhone = (phone: string, countryCode?: string) => {
   return formatPhoneNumber(phone);
 };
 
+const renderEmployeeMobileCell = (
+  phone?: string,
+  countryCode?: string,
+  whatsappNumber?: string,
+  whatsappCountryCode?: string,
+) => {
+  const phoneNumber = phone || '';
+  const hasPhone = !!phoneNumber.trim();
+  const hasWhatsapp = !!whatsappNumber?.trim();
+  if (!hasPhone && !hasWhatsapp) return <span className="text-gray-400 dark:text-gray-500">—</span>;
+  return (
+    <div className="flex flex-col gap-1">
+      {hasPhone && (
+        <span className="inline-flex items-center gap-1.5" title="Phone number">
+          <Phone className="w-3.5 h-3.5 shrink-0 text-blue-500" />
+          {formatEmployeePhone(phoneNumber, countryCode)}
+        </span>
+      )}
+      {hasWhatsapp && (
+        <span className="inline-flex items-center gap-1.5" title="WhatsApp number">
+          <MessageCircle className="w-3.5 h-3.5 shrink-0 text-green-500" />
+          {formatEmployeePhone(whatsappNumber || '', whatsappCountryCode)}
+        </span>
+      )}
+    </div>
+  );
+};
+
+const renderEmployeeEmailCell = (email?: string, isEmailVerified?: boolean) => {
+  if (!email?.trim()) return <span className="text-gray-400 dark:text-gray-500">—</span>;
+  if (isEmailVerified) {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold rounded-full bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300">
+        <Check className="w-3 h-3 shrink-0" />
+        {email}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex px-2 py-0.5 text-xs font-semibold rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+      {email}
+    </span>
+  );
+};
+
 export default function EmployeesPage() {
   const { user } = useAuth();
   const timezone = useTimezone();
@@ -327,6 +374,8 @@ export default function EmployeesPage() {
   });
   const [departments, setDepartments] = useState<DepartmentApi[]>([]);
   const [activeTab, setActiveTab] = useState<'active' | 'invited' | 'deleted'>('active');
+  const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
+  const [employeeToVerify, setEmployeeToVerify] = useState<VerificationSubject | null>(null);
   const [invitations, setInvitations] = useState<any[]>([]);
   const [isLoadingInvitations, setIsLoadingInvitations] = useState(false);
   const [selectedInvitation, setSelectedInvitation] = useState<any | null>(null);
@@ -444,6 +493,11 @@ export default function EmployeesPage() {
         mobile: x.mobile,
         country_code: x.countryCode,
         mobile_verified: x.mobileVerified,
+        is_phone_verified: x.isPhoneVerified === true,
+        is_whatsapp_verified: x.isWhatsappVerified === true,
+        is_email_verified: x.isEmailVerified === true,
+        whatsapp_number: x.whatsappNumber,
+        whatsapp_country_code: x.whatsappCountryCode,
         country: x.country,
         state: x.state,
         city: x.city,
@@ -820,6 +874,35 @@ export default function EmployeesPage() {
     } finally {
       setIsUpdatingPassword(false);
     }
+  };
+
+  const handleVerifyClick = (employee: Employee) => {
+    setEmployeeToVerify({
+      id: employee.id,
+      displayName: employee.fullName,
+      phone: employee.phone,
+      countryCode: employee.countryCode,
+      email: employee.email,
+    });
+    setIsVerifyModalOpen(true);
+  };
+
+  const handleVerifyInvitationClick = (invite: {
+    id: string;
+    first_name?: string;
+    last_name?: string;
+    invited_email?: string;
+    mobile?: string;
+    country_code?: string;
+  }) => {
+    setEmployeeToVerify({
+      id: invite.id,
+      displayName: `${invite.first_name || ''} ${invite.last_name || ''}`.trim(),
+      phone: invite.mobile,
+      countryCode: invite.country_code,
+      email: invite.invited_email,
+    });
+    setIsVerifyModalOpen(true);
   };
 
   const handleOpenUpdateModal = async (employee: Employee) => {
@@ -1454,8 +1537,8 @@ export default function EmployeesPage() {
                 <tr>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S. No</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Name</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Mobile Number</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Phone</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
                 </tr>
@@ -1487,10 +1570,15 @@ export default function EmployeesPage() {
                         {invite.first_name} {invite.last_name}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {invite.invited_email}
+                        {renderEmployeeMobileCell(
+                          invite.mobile,
+                          invite.country_code,
+                          invite.whatsapp_number,
+                          invite.whatsapp_country_code,
+                        )}
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {invite.mobile ? `${invite.country_code || ''} ${invite.mobile}` : ''}
+                      <td className="px-4 py-3 whitespace-nowrap text-sm">
+                        {renderEmployeeEmailCell(invite.invited_email, invite.is_email_verified)}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span
@@ -1512,6 +1600,13 @@ export default function EmployeesPage() {
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
                         <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => handleVerifyInvitationClick(invite)}
+                            className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600"
+                            title="Verify Employee (SMS, WhatsApp, Email)"
+                          >
+                            <ShieldCheck className="w-5 h-5" />
+                          </button>
                           {invite.status === 'submitted' || invite.status === 'pending' ? (
                             <>
                               <button
@@ -1547,8 +1642,8 @@ export default function EmployeesPage() {
                 <tr>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S. No</th>
                   <SortableHeader label="Employee Name" field="fullName" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Phone</th>
-                  <SortableHeader label="Login Email" field="email" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Mobile Number</th>
+                  <SortableHeader label="Email" field="email" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                   <SortableHeader label="Department" field="department" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Role</th>
                   {user?.role === 'admin' && (
@@ -1585,10 +1680,15 @@ export default function EmployeesPage() {
                         {employee.fullName}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {formatEmployeePhone(employee.phone, employee.countryCode)}
+                        {renderEmployeeMobileCell(
+                          employee.phone,
+                          employee.countryCode,
+                          employee.whatsappNumber,
+                          employee.whatsappCountryCode,
+                        )}
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {employee.email}
+                      <td className="px-4 py-3 whitespace-nowrap text-sm">
+                        {renderEmployeeEmailCell(employee.email, employee.isEmailVerified)}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         {employee.departmentName}
@@ -1625,6 +1725,15 @@ export default function EmployeesPage() {
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
                         <div className="flex items-center gap-2">
+                          {activeTab === 'active' && permissions.canUpdateEmployee && (
+                            <button
+                              onClick={() => handleVerifyClick(employee)}
+                              className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600"
+                              title="Verify Employee (SMS, WhatsApp, Email)"
+                            >
+                              <ShieldCheck className="w-5 h-5" />
+                            </button>
+                          )}
                           {permissions.canUpdateEmployee && !noDepartments && (
                             <button
                               onClick={() => handleOpenUpdateModal(employee)}
@@ -2498,6 +2607,28 @@ export default function EmployeesPage() {
           </div>
         </form>
       </Modal>
+
+      <VerificationWizardModal
+        isOpen={isVerifyModalOpen}
+        onClose={() => {
+          setIsVerifyModalOpen(false);
+          setEmployeeToVerify(null);
+        }}
+        subject={employeeToVerify}
+        targetType="employee"
+        onVerificationComplete={async () => {
+          if (activeTab === 'invited') {
+            await fetchInvitations();
+          } else {
+            await fetchEmployees({
+              shelterId: selectedShelterId || undefined,
+              departmentId: selectedDepartmentId ? Number(selectedDepartmentId) : undefined,
+              search: searchQuery || undefined,
+              isDeleted: activeTab === 'deleted',
+            });
+          }
+        }}
+      />
 
       {/* Review Invitation Dialog */}
       {selectedInvitation && (

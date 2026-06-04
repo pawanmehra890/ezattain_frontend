@@ -81,6 +81,12 @@ export const API_CONFIG = {
       BULK_UPLOAD: '/employees/bulk-upload',
       UPDATE: (employeeId: string) => `/employees/${employeeId}`,
       ME: '/employees/me',
+      SEND_PHONE_OTP: '/employees/phone-otp/send',
+      VERIFY_SMS_OTP: '/employees/phone-otp/verify',
+      SEND_WHATSAPP_OTP: '/employees/whatsapp-otp/send',
+      VERIFY_WHATSAPP_OTP: '/employees/whatsapp-otp/verify',
+      SEND_EMAIL_VERIFICATION: '/employees/email-verification/send',
+      VERIFY_EMAIL: '/employees/verify-email',
     },
     USERS: {
       BASE: '/users',
