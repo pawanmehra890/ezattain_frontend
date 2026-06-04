@@ -11,14 +11,34 @@ import {
   sendClientWhatsappOtp,
   verifyClientWhatsappOtp,
   sendClientEmailOtp,
-  type ExtendedClient
+  type ExtendedClient,
 } from '@/lib/api/clients';
+import {
+  sendEmployeePhoneOtp,
+  verifyEmployeeSmsOtp,
+  sendEmployeeWhatsappOtp,
+  verifyEmployeeWhatsappOtp,
+  sendEmployeeEmailVerification,
+} from '@/lib/api/employees';
 import toast from 'react-hot-toast';
+
+export type VerificationTargetType = 'client' | 'employee';
+
+export interface VerificationSubject {
+  id: string | number;
+  displayName?: string;
+  phone?: string;
+  countryCode?: string;
+  email?: string;
+}
 
 export interface VerificationWizardModalProps {
   isOpen: boolean;
   onClose: () => void;
-  client: ExtendedClient | null;
+  /** @deprecated Use subject + targetType instead */
+  client?: ExtendedClient | null;
+  subject?: VerificationSubject | null;
+  targetType?: VerificationTargetType;
   onVerificationComplete?: () => void;
 }
 
@@ -28,8 +48,25 @@ export default function VerificationWizardModal({
   isOpen,
   onClose,
   client,
+  subject: subjectProp,
+  targetType: targetTypeProp,
   onVerificationComplete,
 }: VerificationWizardModalProps) {
+  const targetType: VerificationTargetType =
+    targetTypeProp ?? (client ? 'client' : 'employee');
+  const subject: VerificationSubject | null =
+    subjectProp ??
+    (client
+      ? {
+          id: client.enrollId || client.id || client._id || '',
+          displayName: `${client.firstName || ''} ${client.lastName || ''}`.trim(),
+          phone: client.phone,
+          countryCode: client.countryCode,
+          email: client.email,
+        }
+      : null);
+  const entityLabel = targetType === 'employee' ? 'Employee' : 'Client';
+  const personLabel = targetType === 'employee' ? 'employee' : 'client';
   const [currentStep, setCurrentStep] = useState<Step>('sms');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -54,10 +91,9 @@ export default function VerificationWizardModal({
   const [email, setEmail] = useState('');
   const [emailOtpSent, setEmailOtpSent] = useState(false);
 
-  // Initialize form fields when client changes
+  // Initialize form fields when subject changes
   useEffect(() => {
-    if (client) {
-      // Clean up previous state
+    if (subject) {
       setCurrentStep('sms');
       setError('');
       setSuccess('');
@@ -66,22 +102,19 @@ export default function VerificationWizardModal({
       setEmailOtpSent(false);
       setIsWhatsappSameAsSms(true);
 
-      // Parse phone number
-      const fullPhone = client.phone || '';
+      const fullPhone = subject.phone || '';
       const phoneDigits = fullPhone.replace(/\D/g, '').slice(0, 10);
       setSmsPhone(phoneDigits);
       setWhatsappPhone(phoneDigits);
-      setSmsPhoneCode(client.countryCode || '+1');
-      setWhatsappPhoneCode(client.countryCode || '+1');
-
-      // Set email
-      setEmail(client.email || '');
+      setSmsPhoneCode(subject.countryCode || '+1');
+      setWhatsappPhoneCode(subject.countryCode || '+1');
+      setEmail(subject.email || '');
     }
-  }, [client, isOpen]);
+  }, [subject, isOpen]);
 
-  if (!client) return null;
+  if (!subject) return null;
 
-  const clientId = client.enrollId || client.id || client._id;
+  const subjectId = String(subject.id);
 
   // ── Step 1: SMS Verification handlers ──────────────────────────────────────
   const handleSendSmsOtp = async () => {
@@ -93,7 +126,10 @@ export default function VerificationWizardModal({
     setError('');
     setSuccess('');
     try {
-      const res = await sendClientPhoneOtp(smsPhone, smsPhoneCode);
+      const res =
+        targetType === 'employee'
+          ? await sendEmployeePhoneOtp(smsPhone, smsPhoneCode)
+          : await sendClientPhoneOtp(smsPhone, smsPhoneCode);
       if (res.error) {
         setError(res.error);
         return;
@@ -117,7 +153,10 @@ export default function VerificationWizardModal({
     setError('');
     setSuccess('');
     try {
-      const res = await verifyClientSmsOtp(clientId as string | number, smsPhone, otpString, smsPhoneCode);
+      const res =
+        targetType === 'employee'
+          ? await verifyEmployeeSmsOtp(subjectId, smsPhone, otpString, smsPhoneCode)
+          : await verifyClientSmsOtp(subjectId, smsPhone, otpString, smsPhoneCode);
       if (res.error) {
         setError(res.error);
         return;
@@ -153,7 +192,10 @@ export default function VerificationWizardModal({
     setError('');
     setSuccess('');
     try {
-      const res = await sendClientWhatsappOtp(activePhone, activeCode);
+      const res =
+        targetType === 'employee'
+          ? await sendEmployeeWhatsappOtp(activePhone, activeCode)
+          : await sendClientWhatsappOtp(activePhone, activeCode);
       if (res.error) {
         setError(res.error);
         return;
@@ -179,7 +221,10 @@ export default function VerificationWizardModal({
     setError('');
     setSuccess('');
     try {
-      const res = await verifyClientWhatsappOtp(clientId as string | number, activePhone, otpString, activeCode);
+      const res =
+        targetType === 'employee'
+          ? await verifyEmployeeWhatsappOtp(subjectId, activePhone, otpString, activeCode)
+          : await verifyClientWhatsappOtp(subjectId, activePhone, otpString, activeCode);
       if (res.error) {
         setError(res.error);
         return;
@@ -209,7 +254,10 @@ export default function VerificationWizardModal({
     setError('');
     setSuccess('');
     try {
-      const res = await sendClientEmailOtp(clientId as string | number, email);
+      const res =
+        targetType === 'employee'
+          ? await sendEmployeeEmailVerification(subjectId, email)
+          : await sendClientEmailOtp(subjectId, email);
       if (res.error) {
         setError(res.error);
         return;
@@ -293,7 +341,7 @@ export default function VerificationWizardModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={`Verify Client: ${client.firstName || ''} ${client.lastName || ''}`}
+      title={`Verify ${entityLabel}: ${subject.displayName || ''}`}
       description={currentStep === 'success' ? '' : 'Complete the verification steps for SMS, WhatsApp, and Email.'}
       maxWidth="xl"
       accent={currentStep === 'success' ? 'green' : 'blue'}
@@ -326,7 +374,7 @@ export default function VerificationWizardModal({
                     SMS Verification
                   </h3>
                   <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                    Enter the client's mobile number to send a verification code.
+                    Enter the {personLabel}&apos;s mobile number to send a verification code.
                   </p>
                 </div>
 
@@ -485,7 +533,7 @@ export default function VerificationWizardModal({
                   Email Verification
                 </h3>
                 <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                  Enter the client's email address. A verification link will be sent — the client verifies by clicking the link in their inbox.
+                  Enter the {personLabel}&apos;s email address. A verification link will be sent — the {personLabel} verifies by clicking the link in their inbox.
                 </p>
               </div>
 
@@ -525,7 +573,7 @@ export default function VerificationWizardModal({
               Verification Complete!
             </h3>
             <p className="text-sm text-gray-500 dark:text-gray-400 max-w-sm">
-              The client's SMS and WhatsApp numbers have been verified, and a verification email has been sent. Email is confirmed once the client clicks the link in their inbox.
+              The {personLabel}&apos;s SMS and WhatsApp numbers have been verified, and a verification email has been sent. Email is confirmed once the {personLabel} clicks the link in their inbox.
             </p>
 
             <button

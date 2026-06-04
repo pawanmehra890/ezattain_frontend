@@ -24,7 +24,9 @@ export interface CreateAnnouncementRequest {
     sendSms?: boolean;
     sendWhatsapp?: boolean;
     phones?: string[];
-    whatsappPhones?: string[];
+    whatsappRecipients?: Array<{ phone: string; recipientName: string }>;
+    facilityName?: string;
+    companyName?: string;
 }
 
 export interface UpdateAnnouncementRequest {
