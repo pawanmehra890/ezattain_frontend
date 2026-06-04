@@ -11,7 +11,6 @@ import {
   sendClientWhatsappOtp,
   verifyClientWhatsappOtp,
   sendClientEmailOtp,
-  verifyClientEmailOtp,
   type ExtendedClient
 } from '@/lib/api/clients';
 import toast from 'react-hot-toast';
@@ -94,11 +93,14 @@ export default function VerificationWizardModal({
     setError('');
     setSuccess('');
     try {
-      // Simulate API call delay
-      await new Promise((resolve) => setTimeout(resolve, 800));
+      const res = await sendClientPhoneOtp(smsPhone, smsPhoneCode);
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
       setSmsOtpSent(true);
-      setSuccess('OTP sent successfully to your mobile number (Simulated - enter any 6 digits).');
-      toast.success('SMS OTP Sent (Simulated)');
+      setSuccess(res.message || 'OTP sent successfully to the mobile number.');
+      toast.success('SMS OTP Sent');
     } catch (err) {
       setError('Failed to send SMS OTP');
     } finally {
@@ -107,17 +109,22 @@ export default function VerificationWizardModal({
   };
 
   const handleVerifySmsOtp = async (otpString: string) => {
+    if (otpString.length !== 6) {
+      setError('Please enter a 6-digit code');
+      return;
+    }
     setLoading(true);
     setError('');
     setSuccess('');
     try {
-      // Simulate API call delay
-      await new Promise((resolve) => setTimeout(resolve, 800));
-      if (otpString.length !== 6) {
-        setError('Please enter a 6-digit code');
+      const res = await verifyClientSmsOtp(clientId as string | number, smsPhone, otpString, smsPhoneCode);
+      if (res.error) {
+        setError(res.error);
         return;
       }
-      toast.success('SMS Verified Successfully! (Simulated)');
+      toast.success('SMS Verified Successfully!');
+      // Refresh the parent table so the verified phone/status shows up immediately
+      onVerificationComplete?.();
       // If Whatsapp is set to be the same number, prefill it with SMS details
       if (isWhatsappSameAsSms) {
         setWhatsappPhone(smsPhone);
@@ -135,6 +142,7 @@ export default function VerificationWizardModal({
   // ── Step 2: WhatsApp Verification handlers ──────────────────────────────────
   const handleSendWhatsappOtp = async () => {
     const activePhone = isWhatsappSameAsSms ? smsPhone : whatsappPhone;
+    const activeCode = isWhatsappSameAsSms ? smsPhoneCode : whatsappPhoneCode;
 
     if (!activePhone || activePhone.length !== 10) {
       setError('Please enter a valid 10-digit WhatsApp number');
@@ -145,11 +153,14 @@ export default function VerificationWizardModal({
     setError('');
     setSuccess('');
     try {
-      // Simulate API call delay
-      await new Promise((resolve) => setTimeout(resolve, 800));
+      const res = await sendClientWhatsappOtp(activePhone, activeCode);
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
       setWhatsappOtpSent(true);
-      setSuccess('WhatsApp OTP sent successfully (Simulated - enter any 6 digits).');
-      toast.success('WhatsApp OTP Sent (Simulated)');
+      setSuccess(res.message || 'WhatsApp OTP sent successfully.');
+      toast.success('WhatsApp OTP Sent');
     } catch (err) {
       setError('Failed to send WhatsApp OTP');
     } finally {
@@ -158,17 +169,24 @@ export default function VerificationWizardModal({
   };
 
   const handleVerifyWhatsappOtp = async (otpString: string) => {
+    if (otpString.length !== 6) {
+      setError('Please enter a 6-digit code');
+      return;
+    }
+    const activePhone = isWhatsappSameAsSms ? smsPhone : whatsappPhone;
+    const activeCode = isWhatsappSameAsSms ? smsPhoneCode : whatsappPhoneCode;
     setLoading(true);
     setError('');
     setSuccess('');
     try {
-      // Simulate API call delay
-      await new Promise((resolve) => setTimeout(resolve, 800));
-      if (otpString.length !== 6) {
-        setError('Please enter a 6-digit code');
+      const res = await verifyClientWhatsappOtp(clientId as string | number, activePhone, otpString, activeCode);
+      if (res.error) {
+        setError(res.error);
         return;
       }
-      toast.success('WhatsApp Verified Successfully! (Simulated)');
+      toast.success('WhatsApp Verified Successfully!');
+      // Refresh the parent table so the verified WhatsApp number/status shows up immediately
+      onVerificationComplete?.();
       setCurrentStep('email');
       setSuccess('');
     } catch (err) {
@@ -178,8 +196,10 @@ export default function VerificationWizardModal({
     }
   };
 
-  // ── Step 3: Email Verification handlers ──────────────────────────────────
-  const handleSendEmailOtp = async () => {
+  // ── Step 3: Email Verification handler (link-based) ───────────────────────
+  // The client receives a verification link by email; verification completes when
+  // they click that link, so the wizard only needs to trigger the send.
+  const handleSendEmailVerification = async () => {
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setError('Please enter a valid email address');
       return;
@@ -189,36 +209,19 @@ export default function VerificationWizardModal({
     setError('');
     setSuccess('');
     try {
-      // Simulate API call delay
-      await new Promise((resolve) => setTimeout(resolve, 800));
-      setEmailOtpSent(true);
-      setSuccess('Email verification OTP sent successfully (Simulated - enter any 6 digits).');
-      toast.success('Email OTP Sent (Simulated)');
-    } catch (err) {
-      setError('Failed to send Email OTP');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleVerifyEmailOtp = async (otpString: string) => {
-    setLoading(true);
-    setError('');
-    setSuccess('');
-    try {
-      // Simulate API call delay
-      await new Promise((resolve) => setTimeout(resolve, 800));
-      if (otpString.length !== 6) {
-        setError('Please enter a 6-digit code');
+      const res = await sendClientEmailOtp(clientId as string | number, email);
+      if (res.error) {
+        setError(res.error);
         return;
       }
-      toast.success('Email Verified Successfully! (Simulated)');
+      setEmailOtpSent(true);
+      toast.success('Verification email sent');
       setCurrentStep('success');
       if (onVerificationComplete) {
         onVerificationComplete();
       }
     } catch (err) {
-      setError('Failed to verify Email OTP');
+      setError('Failed to send verification email');
     } finally {
       setLoading(false);
     }
@@ -472,63 +475,43 @@ export default function VerificationWizardModal({
           </div>
         )}
 
-        {/* ── Step 3: Email Verification UI ── */}
+        {/* ── Step 3: Email Verification UI (link-based) ── */}
         {currentStep === 'email' && (
           <div className="space-y-6">
-            {!emailOtpSent ? (
-              <div className="space-y-4">
-                <div>
-                  <h3 className="text-base font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-                    <Mail className="w-5 h-5 text-blue-600" />
-                    Email Verification
-                  </h3>
-                  <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                    Enter the client's email address to send a verification code.
-                  </p>
-                </div>
-
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="client@example.com"
-                  className="w-full px-3 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
-                />
-
-                <button
-                  type="button"
-                  onClick={handleSendEmailOtp}
-                  disabled={loading || !email}
-                  className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                >
-                  {loading && (
-                    <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                    </svg>
-                  )}
-                  Send Email OTP
-                </button>
-              </div>
-            ) : (
+            <div className="space-y-4">
               <div>
-                <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
-                  Verification OTP sent to email: {email}
-                </h4>
-                <OTPVerifyScreen
-                  email={email}
-                  destinationLabel={email}
-                  onSubmit={handleVerifyEmailOtp}
-                  onResend={handleSendEmailOtp}
-                  onBack={() => setEmailOtpSent(false)}
-                  loading={loading}
-                  error={error}
-                  success={success}
-                  submitLabel="Verify Email & Finish"
-                  inputIdPrefix="email-verify-otp"
-                />
+                <h3 className="text-base font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+                  <Mail className="w-5 h-5 text-blue-600" />
+                  Email Verification
+                </h3>
+                <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                  Enter the client's email address. A verification link will be sent — the client verifies by clicking the link in their inbox.
+                </p>
               </div>
-            )}
+
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="client@example.com"
+                className="w-full px-3 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+              />
+
+              <button
+                type="button"
+                onClick={handleSendEmailVerification}
+                disabled={loading || !email}
+                className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              >
+                {loading && (
+                  <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                  </svg>
+                )}
+                Send Verification Email & Finish
+              </button>
+            </div>
           </div>
         )}
 
@@ -539,10 +522,10 @@ export default function VerificationWizardModal({
               <ShieldCheck className="w-10 h-10" />
             </div>
             <h3 className="text-xl font-bold text-gray-900 dark:text-white">
-              All Verifications Complete!
+              Verification Complete!
             </h3>
             <p className="text-sm text-gray-500 dark:text-gray-400 max-w-sm">
-              The client's SMS mobile number, WhatsApp, and Email address have all been successfully verified.
+              The client's SMS and WhatsApp numbers have been verified, and a verification email has been sent. Email is confirmed once the client clicks the link in their inbox.
             </p>
 
             <button

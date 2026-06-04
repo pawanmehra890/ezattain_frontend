@@ -17,7 +17,7 @@ import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp, getTodayISOInTimezone, formatDateInTimezone, formatTimeInTimezone, formatDateTimeInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import { getShelterProfile } from '@/lib/api/profile';
-import { Upload, Plus, Search, X, RefreshCw, FileDown, Loader2, ClipboardList, Ticket, Pencil, Trash2, Download, FileText, Check, UserX, ShieldCheck } from 'lucide-react';
+import { Upload, Plus, Search, X, RefreshCw, FileDown, Loader2, ClipboardList, Ticket, Pencil, Trash2, Download, FileText, Check, UserX, ShieldCheck, Phone, MessageCircle } from 'lucide-react';
 import {
   getAllClients,
   addEmployee,
@@ -75,6 +75,10 @@ interface Client {
   phone: string;
   countryCode?: string;
   mobile?: string;
+  whatsappNumber?: string;
+  whatsappCountryCode?: string;
+  isPhoneVerified?: boolean;
+  isWhatsappVerified?: boolean;
   email?: string;
   isEmailVerified?: boolean;
   isActive?: boolean;
@@ -656,6 +660,10 @@ export default function ClientsPage() {
             lastName: client.lastName,
             phone: client.phone,
             countryCode: client.countryCode,
+            whatsappNumber: (client as any).whatsappNumber,
+            whatsappCountryCode: (client as any).whatsappCountryCode,
+            isPhoneVerified: (client as any).isPhoneVerified === true,
+            isWhatsappVerified: (client as any).isWhatsappVerified === true,
             email: client.email,
             isEmailVerified: client.isEmailVerified === true,
             caresId: client.caresId || client.icCard || '',
@@ -1933,9 +1941,28 @@ export default function ClientsPage() {
                           {client.shelterName || '-'}
                         </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {client.phone || client.mobile
-                          ? formatClientPhone(client.phone || client.mobile || '', client.countryCode)
-                          : '-'}
+                        {(() => {
+                          const phoneNumber = client.phone || client.mobile || '';
+                          const hasPhone = !!phoneNumber.trim();
+                          const hasWhatsapp = !!client.whatsappNumber?.trim();
+                          if (!hasPhone && !hasWhatsapp) return '-';
+                          return (
+                            <div className="flex flex-col gap-1">
+                              {hasPhone && (
+                                <span className="inline-flex items-center gap-1.5" title="Phone number">
+                                  <Phone className="w-3.5 h-3.5 shrink-0 text-blue-500" />
+                                  {formatClientPhone(phoneNumber, client.countryCode)}
+                                </span>
+                              )}
+                              {hasWhatsapp && (
+                                <span className="inline-flex items-center gap-1.5" title="WhatsApp number">
+                                  <MessageCircle className="w-3.5 h-3.5 shrink-0 text-green-500" />
+                                  {formatClientPhone(client.whatsappNumber || '', client.whatsappCountryCode)}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm">
                         {!client.email?.trim() ? (

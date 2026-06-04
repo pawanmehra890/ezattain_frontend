@@ -45,8 +45,8 @@ export interface AddEmployeeRequest {
     sex?: number; // 0 for male, 1 for female (kept for backward compatibility)
     gender?: 'male' | 'female'; // Gender as string: "male" or "female"
     shelterId?: string; // Shelter ID for the client
-    email: string; // Email address (required)
-    phone: string; // Phone number (required, local digits only)
+    email?: string; // Email address (optional)
+    phone?: string; // Phone number (optional, local digits only)
     countryCode?: string; // Phone country code (e.g. +1)
     caresId?: string; // CARES ID
     phoneOtp?: string; // OTP verified on phone before save
@@ -295,6 +295,10 @@ export interface ExtendedClient extends Client {
     shelterId?: string;
     shelterName?: string;
     countryCode?: string;
+    whatsappNumber?: string;
+    whatsappCountryCode?: string;
+    isPhoneVerified?: boolean;
+    isWhatsappVerified?: boolean;
     isEmailVerified?: boolean;
     isActive?: boolean;
 }
@@ -514,9 +518,8 @@ export async function addEmployee(employeeData: AddEmployeeRequest): Promise<Api
             ...(employeeData.staffNumber && { staffNumber: employeeData.staffNumber }),
             ...(employeeData.punchPwd && { punchPwd: employeeData.punchPwd }),
             ...(employeeData.shelterId && { shelterId: employeeData.shelterId }),
-            email: employeeData.email,
-            phone: employeeData.phone,
-            countryCode: employeeData.countryCode || '+1',
+            ...(employeeData.email?.trim() && { email: employeeData.email.trim() }),
+            ...(employeeData.phone?.trim() && { phone: employeeData.phone.trim(), countryCode: employeeData.countryCode || '+1' }),
         };
 
         // Always include gender if provided (as "male" or "female" string)
@@ -1055,6 +1058,10 @@ export async function getAllClients(params: GetEmployeesParams & { clientId?: st
                 lastName,
                 phone: user.mobile || user.phone || '',
                 countryCode: user.countryCode,
+                whatsappNumber: user.whatsappNumber,
+                whatsappCountryCode: user.whatsappCountryCode,
+                isPhoneVerified: user.isPhoneVerified === true,
+                isWhatsappVerified: user.isWhatsappVerified === true,
                 email: user.email,
                 isEmailVerified: user.isEmailVerified === true,
                 isActive: user.isActive !== false,
@@ -1287,7 +1294,7 @@ export async function getBedHistory(enrollId: string): Promise<ApiResponse<BedHi
 /**
  * Verify client phone OTP (SMS)
  */
-export async function verifyClientSmsOtp(enrollId: string | number, otp: string): Promise<{ message?: string; error?: string }> {
+export async function verifyClientSmsOtp(enrollId: string | number, phone: string, otp: string, countryCode?: string): Promise<{ message?: string; error?: string }> {
     try {
         const response = await axiosInstance.post<{
             statusCode?: number;
@@ -1296,6 +1303,8 @@ export async function verifyClientSmsOtp(enrollId: string | number, otp: string)
             error?: string;
         }>(API_CONFIG.ENDPOINTS.CLIENTS.VERIFY_SMS_OTP, {
             enrollId,
+            phone,
+            countryCode: countryCode || '+1',
             otp,
         });
         const msg = response.data.data?.message || response.data.message;
@@ -1311,7 +1320,7 @@ export async function verifyClientSmsOtp(enrollId: string | number, otp: string)
 /**
  * Send OTP to client WhatsApp
  */
-export async function sendClientWhatsappOtp(enrollId: string | number, phone: string, countryCode?: string): Promise<{ message?: string; error?: string }> {
+export async function sendClientWhatsappOtp(phone: string, countryCode?: string): Promise<{ message?: string; error?: string }> {
     try {
         const response = await axiosInstance.post<{
             statusCode?: number;
@@ -1319,7 +1328,6 @@ export async function sendClientWhatsappOtp(enrollId: string | number, phone: st
             data?: { message?: string };
             error?: string;
         }>(API_CONFIG.ENDPOINTS.CLIENTS.SEND_WHATSAPP_OTP, {
-            enrollId,
             phone,
             countryCode: countryCode || '+1',
         });
@@ -1336,7 +1344,7 @@ export async function sendClientWhatsappOtp(enrollId: string | number, phone: st
 /**
  * Verify client WhatsApp OTP
  */
-export async function verifyClientWhatsappOtp(enrollId: string | number, otp: string): Promise<{ message?: string; error?: string }> {
+export async function verifyClientWhatsappOtp(enrollId: string | number, phone: string, otp: string, countryCode?: string): Promise<{ message?: string; error?: string }> {
     try {
         const response = await axiosInstance.post<{
             statusCode?: number;
@@ -1345,6 +1353,8 @@ export async function verifyClientWhatsappOtp(enrollId: string | number, otp: st
             error?: string;
         }>(API_CONFIG.ENDPOINTS.CLIENTS.VERIFY_WHATSAPP_OTP, {
             enrollId,
+            phone,
+            countryCode: countryCode || '+1',
             otp,
         });
         const msg = response.data.data?.message || response.data.message;
