@@ -71,7 +71,7 @@ export default function NightlyRosterPage() {
 
                     if (userObj) {
                         employeeName = `${userObj.firstName || ''} ${userObj.lastName || ''}`.trim() || userObj.name || userObj.email || employeeName;
-                    } else if (typeof roster.uploadedBy === 'string' && roster.uploadedBy === user?.id) {
+                    } else if (typeof roster.uploadedBy === 'string' && (roster.uploadedBy === (user as any)?.id || roster.uploadedBy === (user as any)?._id || roster.uploadedBy === user?.companyId)) {
                         employeeName = user?.name || employeeName;
                     }
 
