@@ -327,6 +327,7 @@ export default function EmployeesPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isExportingPDF, setIsExportingPDF] = useState(false);
   const [shelters, setShelters] = useState<Shelter[]>([]);
+  const [allShelters, setAllShelters] = useState<Shelter[]>([]);
   // For company users, do not select a shelter by default
   const [selectedShelterId, setSelectedShelterId] = useState<string>('');
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
@@ -506,6 +507,7 @@ export default function EmployeesPage() {
         status: x.status,
         token: x.token,
         created_at: x.createdAt,
+        shelterId: x.shelterId || x.shelter_id,
       }));
       setInvitations(mapped);
     } catch (err) {
@@ -661,6 +663,7 @@ export default function EmployeesPage() {
       const sheltersData = response.data?.data;
       if (sheltersData && Array.isArray(sheltersData)) {
         const all = sheltersData as Shelter[];
+        setAllShelters(all);
         // Only show facilities that have both token and customerId configured
         const withDepartments = all.filter(
           (s) => s.token && s.token.trim() !== '' && s.customerId
@@ -824,11 +827,14 @@ export default function EmployeesPage() {
     }
   };
 
-  const getShelterName = (shelterId: Employee['shelterId']): string => {
+  const getShelterName = (shelterId: Employee['shelterId'] | string | undefined | null): string => {
+    if (!shelterId) return '-';
     if (typeof shelterId === 'object' && shelterId !== null) {
       return shelterId.name || '-';
     }
-    return '-';
+    const idStr = typeof shelterId === 'string' ? shelterId : '';
+    const matched = allShelters.find(s => s._id === idStr || s.id === idStr);
+    return matched ? matched.name : '-';
   };
 
   const handleOpenPasswordModal = (employee: Employee) => {
@@ -1240,46 +1246,33 @@ export default function EmployeesPage() {
       yPos += 8;
 
       // Prepare table data (excluding Status and Action columns)
-      const isAdmin = user?.role === 'admin';
       const tableData = employees.map((employee, index) => {
-        const baseRow = [
+        return [
           index + 1, // S. No
           employee.fullName || '-', // Employee Name
           formatEmployeePhone(employee.phone, employee.countryCode) || '-', // Phone
           employee.email || '-', // Login Email
           employee.departmentName || '-', // Department
+          getShelterName(employee.shelterId) || '-', // Facility
         ];
-        // Add shelter name for admin users
-        if (isAdmin) {
-          // Facility column excluded from PDF export
-        }
-        return baseRow;
       });
 
       // Table spans full page width with 10mm margins on each side
       const pageMargin = 10;
       const maxTableWidth = pageWidth - pageMargin * 2;
-      const rawWidthsAdmin = [18, 40, 30, 40, 35];
-      const rawWidthsNonAdmin = [18, 40, 30, 40, 35];
-      const rawSum = isAdmin ? rawWidthsAdmin.reduce((a, b) => a + b, 0) : rawWidthsNonAdmin.reduce((a, b) => a + b, 0);
+      const rawWidths = [15, 35, 25, 35, 30, 30];
+      const rawSum = rawWidths.reduce((a, b) => a + b, 0);
       const scale = maxTableWidth / rawSum;
-      const colWidths = isAdmin
-        ? rawWidthsAdmin.map((w) => Math.round(w * scale * 10) / 10)
-        : rawWidthsNonAdmin.map((w) => Math.round(w * scale * 10) / 10);
+      const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
       const equalMargin = pageMargin;
       const tableFontSize = 7;
 
-      // Headers based on user role
-      const headers = isAdmin
-        ? [['S. No', 'Employee Name', 'Phone', 'Login Email', 'Department']]
-        : [['S. No', 'Employee Name', 'Phone', 'Login Email', 'Department']];
+      // Headers
+      const headers = [['S. No', 'Employee Name', 'Phone', 'Login Email', 'Department', 'Facility']];
 
-      const columnStylesAdmin: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
-      const columnStylesNonAdmin: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
+      const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
       colWidths.forEach((w, i) => {
-        const style = { cellWidth: w, halign: (i === 0 ? 'center' : 'left') as 'left' | 'center' };
-        if (isAdmin) columnStylesAdmin[i] = style;
-        else columnStylesNonAdmin[i] = style;
+        columnStyles[i] = { cellWidth: w, halign: (i === 0 ? 'center' : 'left') as 'left' | 'center' };
       });
 
       // Add table: small text, max width, centered; bottom margin to avoid footer overlap
@@ -1317,9 +1310,8 @@ export default function EmployeesPage() {
           lineWidth: 0.5,
           overflow: 'linebreak',
         },
-        columnStyles: (isAdmin ? columnStylesAdmin : columnStylesNonAdmin) as any,
+        columnStyles: columnStyles as any,
       });
-
 
       // Add Footer with column format
       addPDFFooter(doc, {
@@ -1546,7 +1538,7 @@ export default function EmployeesPage() {
               <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                 {isLoadingInvitations ? (
                   <tr>
-                    <td colSpan={6} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                    <td colSpan={7} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                       <svg className="animate-spin h-8 w-8 mx-auto mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                         <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                         <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -1556,7 +1548,7 @@ export default function EmployeesPage() {
                   </tr>
                 ) : invitations.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                    <td colSpan={7} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                       No invitations found
                     </td>
                   </tr>
@@ -1579,6 +1571,9 @@ export default function EmployeesPage() {
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm">
                         {renderEmployeeEmailCell(invite.invited_email, invite.is_email_verified)}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                        {getShelterName(invite.shelterId)}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span
@@ -1646,9 +1641,7 @@ export default function EmployeesPage() {
                   <SortableHeader label="Email" field="email" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                   <SortableHeader label="Department" field="department" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Role</th>
-                  {user?.role === 'admin' && (
-                    <SortableHeader label="Facility" field="shelterId" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                  )}
+                  <SortableHeader label="Facility" field="shelterId" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                   <SortableHeader label="Status" field="status" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
                 </tr>
@@ -1656,7 +1649,7 @@ export default function EmployeesPage() {
               <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={user?.role === 'admin' ? 9 : 8} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                    <td colSpan={9} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                       <svg className="animate-spin h-8 w-8 mx-auto mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                         <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                         <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -1666,7 +1659,7 @@ export default function EmployeesPage() {
                   </tr>
                 ) : employees.length === 0 ? (
                   <tr>
-                    <td colSpan={user?.role === 'admin' ? 9 : 8} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                    <td colSpan={9} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                       No employees found
                     </td>
                   </tr>
@@ -1702,11 +1695,9 @@ export default function EmployeesPage() {
                           <span className="text-gray-400 dark:text-gray-500 text-xs italic">No role</span>
                         )}
                       </td>
-                      {user?.role === 'admin' && (
-                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                          {getShelterName(employee.shelterId)}
-                        </td>
-                      )}
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                        {getShelterName(employee.shelterId)}
+                      </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span
                           className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${employee.status === 'deleted' || employee.isDeleted === true

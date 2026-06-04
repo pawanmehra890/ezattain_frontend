@@ -924,27 +924,22 @@ export default function WorkOrdersPage() {
                     priority, // Priority
                     requestDate, // Request Date
                     getRequesterDisplay(order), // Requester
+                    getShelterName(order), // Facility
                 ];
 
                 return row;
             });
 
             // Define column headers
-            const headers = ['S. No', 'Work Order ID', 'Work Order Title', 'Location', 'Status', 'Priority', 'Request Date', 'Requested By'];
-            // if (isAdmin) {
-            //     headers.push('Shelter');
-            // }
+            const headers = ['S. No', 'Work Order ID', 'Work Order Title', 'Location', 'Status', 'Priority', 'Request Date', 'Requested By', 'Facility'];
 
             // Table spans full page width with 10mm margins on each side
             const pageMargin = 10;
             const maxTableWidth = pageWidth - pageMargin * 2;
-            const rawWidthsAdmin = [12, 22, 35, 28, 22, 18, 22, 28];
-            const rawWidthsNonAdmin = [12, 22, 35, 28, 22, 18, 22, 28];
-            const rawSum = isAdmin ? rawWidthsAdmin.reduce((a, b) => a + b, 0) : rawWidthsNonAdmin.reduce((a, b) => a + b, 0);
+            const rawWidths = [10, 20, 30, 22, 18, 16, 20, 24, 25];
+            const rawSum = rawWidths.reduce((a, b) => a + b, 0);
             const scale = maxTableWidth / rawSum;
-            const colWidths = isAdmin
-                ? rawWidthsAdmin.map((w) => Math.round(w * scale * 10) / 10)
-                : rawWidthsNonAdmin.map((w) => Math.round(w * scale * 10) / 10);
+            const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
             const equalMargin = pageMargin;
             const tableFontSize = 7;
 
