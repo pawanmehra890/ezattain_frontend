@@ -21,8 +21,21 @@ export default function SearchablePhoneDropdown({
   const containerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Find currently selected country code
-  const selectedCountry = COUNTRY_CODES.find((c) => c.code === value) || COUNTRY_CODES[0];
+  // Maintain selected country object as state to resolve selection ambiguity
+  // when multiple countries share the same dial code (e.g. US and Canada (+1))
+  const [selectedCountry, setSelectedCountry] = useState(() => {
+    return COUNTRY_CODES.find((c) => c.code === value) || COUNTRY_CODES[0];
+  });
+
+  // Sync state if value changes from outside
+  useEffect(() => {
+    if (value !== selectedCountry.code) {
+      const found = COUNTRY_CODES.find((c) => c.code === value);
+      if (found) {
+        setSelectedCountry(found);
+      }
+    }
+  }, [value, selectedCountry.code]);
 
   // Filter country codes by search query (name, code, flag)
   const filteredCountries = COUNTRY_CODES.filter(
@@ -58,8 +71,9 @@ export default function SearchablePhoneDropdown({
     if (!disabled) setIsOpen(!isOpen);
   };
 
-  const handleSelect = (code: string) => {
-    onChange(code);
+  const handleSelect = (country: typeof COUNTRY_CODES[0]) => {
+    setSelectedCountry(country);
+    onChange(country.code);
     setIsOpen(false);
   };
 
@@ -120,7 +134,7 @@ export default function SearchablePhoneDropdown({
                 spellCheck={false}
                 data-lpignore="true"
                 data-form-type="other"
-                className="w-full pl-8 pr-3 py-1.5 text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition"
+                className="w-full pl-8 pr-3 py-1.5 text-sm rounded-md border border-gray-250 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition"
               />
             </div>
           </div>
@@ -133,12 +147,12 @@ export default function SearchablePhoneDropdown({
               </li>
             ) : (
               filteredCountries.map((c) => {
-                const isSelected = c.code === value;
+                const isSelected = c.name === selectedCountry.name && c.code === selectedCountry.code;
                 return (
                   <li key={`${c.flag}-${c.code}-${c.name}`}>
                     <button
                       type="button"
-                      onClick={() => handleSelect(c.code)}
+                      onClick={() => handleSelect(c)}
                       className={`w-full px-3 py-2 flex items-center justify-between text-left transition-colors hover:bg-blue-50 dark:hover:bg-blue-900/30 ${
                         isSelected
                           ? 'bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 font-semibold'

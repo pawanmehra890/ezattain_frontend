@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import Modal from '@/components/Modal';
 import OTPVerifyScreen from '@/components/OTPVerifyScreen';
 import SearchablePhoneDropdown from '@/components/SearchablePhoneDropdown';
@@ -54,17 +54,20 @@ export default function VerificationWizardModal({
 }: VerificationWizardModalProps) {
   const targetType: VerificationTargetType =
     targetTypeProp ?? (client ? 'client' : 'employee');
-  const subject: VerificationSubject | null =
-    subjectProp ??
-    (client
-      ? {
-          id: client.enrollId || client.id || client._id || '',
-          displayName: `${client.firstName || ''} ${client.lastName || ''}`.trim(),
-          phone: client.phone,
-          countryCode: client.countryCode,
-          email: client.email,
-        }
-      : null);
+  const subject: VerificationSubject | null = useMemo(() => {
+    return (
+      subjectProp ??
+      (client
+        ? {
+            id: client.enrollId || client.id || client._id || '',
+            displayName: `${client.firstName || ''} ${client.lastName || ''}`.trim(),
+            phone: client.phone,
+            countryCode: client.countryCode,
+            email: client.email,
+          }
+        : null)
+    );
+  }, [subjectProp, client]);
   const entityLabel = targetType === 'employee' ? 'Employee' : 'Client';
   const personLabel = targetType === 'employee' ? 'employee' : 'client';
   const [currentStep, setCurrentStep] = useState<Step>('sms');
