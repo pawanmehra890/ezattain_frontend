@@ -19,7 +19,7 @@ export interface PDFHeaderOptions {
   useShelterLogoOnLeft?: boolean; // Optional: use shelter logo on left instead of admin logo (for employees PDF when shelter user)
   customLeftLogo?: string | null; // Optional: explicit URL or base64 for left logo
   customRightLogo?: string | null; // Optional: explicit URL or base64 for right logo
-  customOrganisationName?: string | null; // Optional: organisation name to show below left logo (e.g. "NYC DHS")
+  customOrganisationName?: string | null; // Optional: organisation name to show below left-side company logo
   shelterName?: string; // Optional: explicit shelter name to display
 }
 
@@ -230,7 +230,12 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
   const rightLogoX = pageWidth - 10;
   const maxLogoHeight = 18; // max height in mm — keeps logos compact and clear of centre text
   const maxLogoWidth = 28;  // cap width so wide/landscape logos don't encroach on title
+  const sideGap = 5; // mm between logo edge and centre content
   let yPos = headerY;
+  let leftLogoW = 0;
+  let leftLogoH = 0;
+  let rightLogoW = 0;
+  let rightLogoH = 0;
 
   // Helper to get image natural dimensions and compute scaled size
   const getScaledLogoDimensions = async (base64: string): Promise<{ w: number; h: number }> => {
@@ -268,47 +273,56 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
     return { dataUri: `data:${mime};base64,${raw}`, format: fmt };
   };
 
-  // Render LEFT Logo and organisation name
+  // Render LEFT logo (company / organisation)
+  let leftColumnBottom = yPos + maxLogoHeight / 2;
   if (leftSideLogoBase64) {
     try {
       const { dataUri, format } = normaliseBase64(leftSideLogoBase64);
       const { w, h } = await getScaledLogoDimensions(dataUri);
-      doc.addImage(dataUri, format, leftLogoX, yPos - h / 2, w, h);
+      leftLogoW = w;
+      leftLogoH = h;
+      const logoTopY = yPos - h / 2;
+      doc.addImage(dataUri, format, leftLogoX, logoTopY, w, h);
+      leftColumnBottom = logoTopY + h;
+
+      // Organisation name below left logo — left-aligned, clear of image
+      if (customOrganisationName && customOrganisationName.trim()) {
+        doc.setFontSize(8);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(50, 50, 50);
+        const orgName = customOrganisationName.trim();
+        const maxOrgWidth = Math.max(w, 24);
+        const orgLines = doc.splitTextToSize(orgName, maxOrgWidth).slice(0, 2);
+        const orgLineHeight = 3.5;
+        orgLines.forEach((line: string, i: number) => {
+          doc.text(line, leftLogoX, leftColumnBottom + 3 + i * orgLineHeight);
+        });
+        leftColumnBottom += 3 + orgLines.length * orgLineHeight;
+        doc.setTextColor(0, 0, 0);
+      }
     } catch (error) {
       console.error('Failed to add left logo to PDF:', error);
       doc.setDrawColor(200, 200, 200);
       doc.setLineWidth(0.5);
       doc.circle(leftLogoX + maxLogoHeight / 2, yPos, maxLogoHeight / 2, 'S');
     }
-    // Organisation name below left logo (e.g. "NYC DHS") – clean, readable
-    // if (customOrganisationName && customOrganisationName.trim()) {
-    //   doc.setFontSize(9);
-    //   doc.setFont('helvetica', 'bold');
-    //   doc.setTextColor(50, 50, 50);
-    //   const orgName = customOrganisationName.trim();
-    //   const maxWidth = 36; // mm – enough for "NYC DHS" and similar; wrap if longer
-    //   if (doc.getTextWidth(orgName) <= maxWidth) {
-    //     doc.text(orgName, leftLogoX, yPos + logoSize / 2 + 5);
-    //   } else {
-    //     const lines = doc.splitTextToSize(orgName, maxWidth);
-    //     lines.slice(0, 2).forEach((line: string, i: number) => {
-    //       doc.text(line, leftLogoX, yPos + logoSize / 2 + 5 + i * 4);
-    //     });
-    //   }
-    //   doc.setTextColor(0, 0, 0);
-    // }
   } else if (!hideAdminLogo && !useShelterLogoOnLeft) {
     doc.setDrawColor(200, 200, 200);
     doc.setLineWidth(0.5);
     doc.circle(leftLogoX + maxLogoHeight / 2, yPos, maxLogoHeight / 2, 'S');
   }
 
-  // Render RIGHT Logo
+  // Render RIGHT logo (facility)
+  let rightColumnBottom = yPos + maxLogoHeight / 2;
   if (shelterLogoBase64) {
     try {
       const { dataUri, format } = normaliseBase64(shelterLogoBase64);
       const { w, h } = await getScaledLogoDimensions(dataUri);
-      doc.addImage(dataUri, format, rightLogoX - w, yPos - h / 2, w, h);
+      rightLogoW = w;
+      rightLogoH = h;
+      const logoTopY = yPos - h / 2;
+      doc.addImage(dataUri, format, rightLogoX - w, logoTopY, w, h);
+      rightColumnBottom = logoTopY + h;
     } catch (error) {
       console.error('Failed to add right logo to PDF:', error);
       doc.setDrawColor(200, 200, 200);
@@ -317,7 +331,24 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
     }
   }
 
-  // Title and shelter info – vertically aligned with logo, horizontally centered (same as before)
+  // Centre content zone — keep text between logos so it does not overlap either side
+  const contentLeft = leftLogoX + (leftLogoW || maxLogoWidth) + sideGap;
+  const contentRight = rightLogoX - (rightLogoW || maxLogoWidth) - sideGap;
+  const contentWidth = Math.max(80, contentRight - contentLeft);
+
+  const drawCenteredInZone = (text: string, startY: number, fontSize: number, bold = false, lineHeight = 5): number => {
+    doc.setFontSize(fontSize);
+    doc.setFont('helvetica', bold ? 'bold' : 'normal');
+    const lines: string[] = doc.splitTextToSize(text, contentWidth);
+    lines.forEach((line: string, i: number) => {
+      const lineWidth = doc.getTextWidth(line);
+      const x = contentLeft + (contentWidth - lineWidth) / 2;
+      doc.text(line, x, startY + i * lineHeight);
+    });
+    return startY + Math.max(1, lines.length) * lineHeight;
+  };
+
+  // Title and shelter info – centred within zone between logos
   if (currentShelter) {
     const contentStartY = yPos - maxLogoHeight / 2 + 5;
 
@@ -326,14 +357,8 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
     const code = currentShelter.code || '';
     const shelterTitle = [shelterName, dhsId ? `(${dhsId})` : '', code ? `- ${code}` : ''].filter(Boolean).join(' ');
 
-    doc.setFontSize(14);
-    doc.setFont('helvetica', 'bold');
-    const titleWidth = doc.getTextWidth(shelterTitle);
-    doc.text(shelterTitle, (pageWidth - titleWidth) / 2, contentStartY);
-    let shelterY = contentStartY + 6;
+    let shelterY = drawCenteredInZone(shelterTitle, contentStartY, 14, true, 6);
 
-    doc.setFontSize(10);
-    doc.setFont('helvetica', 'normal');
     const addressParts = [];
     if (currentShelter.address) addressParts.push(currentShelter.address);
     if (currentShelter.city) addressParts.push(currentShelter.city);
@@ -342,39 +367,38 @@ export async function setupPDFHeader(options: PDFHeaderOptions): Promise<PDFHead
     const addressLine = addressParts.join(', ');
 
     if (addressLine) {
-      const addressWidth = doc.getTextWidth(addressLine);
-      doc.text(addressLine, (pageWidth - addressWidth) / 2, shelterY);
-      shelterY += 5;
+      shelterY = drawCenteredInZone(addressLine, shelterY, 10, false, 5);
     }
 
     if (currentShelter.phone) {
       const formattedPhone = formatPhoneNumber(currentShelter.phone);
-      const phoneLine = `+1 ${formattedPhone}`;
-      const phoneWidth = doc.getTextWidth(phoneLine);
-      doc.text(phoneLine, (pageWidth - phoneWidth) / 2, shelterY);
-      shelterY += 5;
+      shelterY = drawCenteredInZone(`+1 ${formattedPhone}`, shelterY, 10, false, 5);
     }
 
     if (currentShelter.email) {
-      const emailWidth = doc.getTextWidth(currentShelter.email);
-      doc.text(currentShelter.email, (pageWidth - emailWidth) / 2, shelterY);
-      shelterY += 5;
+      shelterY = drawCenteredInZone(currentShelter.email, shelterY, 10, false, 5);
     }
 
-    yPos = shelterY;
+    yPos = Math.max(shelterY, leftColumnBottom, rightColumnBottom);
   } else {
-    // Title centered and underlined for admin
+    // Title centered and underlined for admin — constrained to centre zone
     doc.setFontSize(16);
     doc.setFont('helvetica', 'bold');
-    const titleWidth = doc.getTextWidth(reportTitle);
-    const titleX = (pageWidth - titleWidth) / 2;
-    doc.text(reportTitle, titleX, yPos);
+    const titleLines: string[] = doc.splitTextToSize(reportTitle, contentWidth);
+    titleLines.forEach((line: string, i: number) => {
+      const lineWidth = doc.getTextWidth(line);
+      const x = contentLeft + (contentWidth - lineWidth) / 2;
+      doc.text(line, x, yPos + i * 6);
+    });
+    const titleBlockBottom = yPos + titleLines.length * 6;
+    const lastLine = titleLines[titleLines.length - 1] || reportTitle;
+    const lastLineWidth = doc.getTextWidth(lastLine);
+    const lastLineX = contentLeft + (contentWidth - lastLineWidth) / 2;
 
-    // Underline the title
     doc.setLineWidth(0.5);
     doc.setDrawColor(0, 0, 0);
-    doc.line(titleX, yPos + 2, titleX + titleWidth, yPos + 2);
-    yPos += 6;
+    doc.line(lastLineX, titleBlockBottom + 2, lastLineX + lastLineWidth, titleBlockBottom + 2);
+    yPos = Math.max(titleBlockBottom + 6, leftColumnBottom, rightColumnBottom);
   }
 
   // Admin logo at bottom removed for shelter users

@@ -41,6 +41,7 @@ export default function ClockListPage() {
         startdate: undefined,
         enddate: undefined,
         enrollId: undefined,
+        caresId: '',
         staffNumber: '',
         staffName: '',
         series: '',
@@ -367,7 +368,7 @@ export default function ClockListPage() {
             }
 
             // Convert dates from MM-DD-YYYY to YYYY-MM-DD for API (only if user set them)
-            const params: any = {
+            const params: GetAttendanceRecordsParams = {
                 ...activeFilters,
                 startdate: activeFilters.startdate ? convertDateForAPI(activeFilters.startdate) : undefined,
                 enddate: activeFilters.enddate ? convertDateForAPI(activeFilters.enddate) : undefined,
@@ -376,6 +377,15 @@ export default function ClockListPage() {
                 shelterId: shelterId || undefined,
                 sortBy: sortByOverride ?? sortBy,
                 sortOrder: sortOrderOverride ?? sortOrder,
+                enrollId: activeFilters.enrollId != null && !Number.isNaN(activeFilters.enrollId)
+                    ? activeFilters.enrollId
+                    : undefined,
+                caresId: activeFilters.caresId?.trim() || undefined,
+                staffName: activeFilters.staffName?.trim() || undefined,
+                bedNumber: activeFilters.bedNumber?.trim() || undefined,
+                roomNumber: activeFilters.roomNumber?.trim() || undefined,
+                phone: activeFilters.phone?.trim() || undefined,
+                machineType: activeFilters.machineType?.trim() || undefined,
             };
 
             console.log('[Manual Punch Page] Fetching records with params:', params);
@@ -478,6 +488,7 @@ export default function ClockListPage() {
             startdate: undefined,
             enddate: undefined,
             enrollId: undefined,
+            caresId: '',
             staffNumber: '',
             staffName: '',
             series: '',
@@ -1081,8 +1092,9 @@ export default function ClockListPage() {
 
                 const row: (string | number)[] = [
                     index + 1, // Srno
-                    record.assignedRoomNumber || '-', // Room number
                     record.assignedBedNumber || '-', // Bed number
+                    record.caresId || '-', // CARES ID
+                    record.enrollId || '-', // Client ID
                     clientName, // Client Name
                 ];
 
@@ -1102,8 +1114,8 @@ export default function ClockListPage() {
             // Table spans full page width with 10mm margins on each side
             const pageMargin = 10;
             const maxTableWidth = pageWidth - pageMargin * 2;
-            const rawWidthsWithCreatedBy = [10, 12, 12, 28, 25, 16, 12, 18]; // with Created By column
-            const rawWidthsStaff = [10, 12, 12, 28, 16, 12, 18]; // staff: no Created By
+            const rawWidthsWithCreatedBy = [10, 12, 14, 14, 26, 25, 16, 12, 18]; // with Created By column
+            const rawWidthsStaff = [10, 12, 14, 14, 26, 16, 12, 18]; // staff: no Created By
             const rawWidths = showCreatedByColumn ? rawWidthsWithCreatedBy : rawWidthsStaff;
             const rawSum = rawWidths.reduce((a, b) => a + b, 0);
             const scale = maxTableWidth / rawSum;
@@ -1111,7 +1123,7 @@ export default function ClockListPage() {
             const equalMargin = pageMargin;
             const tableFontSize = 7;
 
-            const headerArray = ['Sr no.', 'Room no.', 'Bed no.', 'Client Name'];
+            const headerArray = ['Sr no.', 'Bed no.', 'CARES ID', 'Client ID', 'Client Name'];
             headerArray.push('Date', 'Time', 'Device Type', 'Mode');
             if (showCreatedByColumn) headerArray.push('Created By');
 
@@ -1332,8 +1344,8 @@ export default function ClockListPage() {
                         <input
                             type="text"
                             placeholder="CARES ID"
-                            value={filters.staffNumber || ''}
-                            onChange={(e) => setFilters(prev => ({ ...prev, staffNumber: e.target.value }))}
+                            value={filters.caresId || ''}
+                            onChange={(e) => setFilters(prev => ({ ...prev, caresId: e.target.value.replace(/\D/g, '') }))}
                             onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
                         />
@@ -1503,8 +1515,9 @@ export default function ClockListPage() {
                                 <thead className="bg-gray-50 dark:bg-gray-900">
                                     <tr>
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
-                                        <SortableHeader label="Room no." field="roomNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Bed no.</th>
+                                        <SortableHeader label="Bed no." field="bedNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">CARES ID</th>
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Client ID</th>
                                         <SortableHeader label="Client Name" field="staffName" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                                         <SortableHeader label="Date" field="arriveTime" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Time</th>
@@ -1539,10 +1552,13 @@ export default function ClockListPage() {
                                                     {(currentPage - 1) * pageSize + index + 1}
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                    {record.assignedRoomNumber || '-'}
+                                                    {record.assignedBedNumber || '-'}
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                    {record.assignedBedNumber || '-'}
+                                                    {record.caresId || '-'}
+                                                </td>
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                    {record.enrollId || '-'}
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                                                     {record.staffName}

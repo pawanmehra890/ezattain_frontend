@@ -8,7 +8,7 @@
  */
 
 import { AuthUser } from '@/types/auth';
-import { usesTeamMemberPermissions } from '@/types/auth';
+import { loadsCustomRolePermissions } from '@/types/auth';
 
 export type UserRole = 'admin' | 'shelter' | 'staff' | 'team_member' | 'company';
 
@@ -162,11 +162,11 @@ function getTeamMemberPermissions(perms: AuthUser['permissions']): Permissions {
     canViewAttendance: tp(perms, 'attendance_daily', 'view') || tp(perms, 'attendance_meals', 'view') || tp(perms, 'attendance_curfew', 'view'),
     canManualPunch: tp(perms, 'manual_punch', 'add') || tp(perms, 'manual_punch', 'view'),
 
-    // Work Orders
+    // Work Orders — main list actions use work_orders only (categories/email are separate pages)
     canViewWorkOrders: tp(perms, 'work_orders', 'view') || tp(perms, 'work_order_categories', 'view') || tp(perms, 'work_order_email_settings', 'view'),
-    canAddWorkOrder: tp(perms, 'work_orders', 'add') || tp(perms, 'work_order_categories', 'add'),
-    canEditWorkOrder: tp(perms, 'work_orders', 'edit') || tp(perms, 'work_order_categories', 'edit') || tp(perms, 'work_order_email_settings', 'edit'),
-    canDeleteWorkOrder: tp(perms, 'work_orders', 'delete') || tp(perms, 'work_order_categories', 'delete'),
+    canAddWorkOrder: tp(perms, 'work_orders', 'add'),
+    canEditWorkOrder: tp(perms, 'work_orders', 'edit'),
+    canDeleteWorkOrder: tp(perms, 'work_orders', 'delete'),
 
     // Announcements
     canViewAnnouncements: tp(perms, 'announcements', 'view'),
@@ -199,13 +199,13 @@ function getTeamMemberPermissions(perms: AuthUser['permissions']): Permissions {
 
 /**
  * Get permissions based on user role.
- * For team_member, uses granular permissions from their assigned custom role.
+ * For team_member, sub_admin, and staff with a customRole, uses granular
+ * permissions from their assigned custom role (loaded at login).
  */
 export function getPermissions(user: AuthUser | null): Permissions {
   const role = user?.role as UserRole | undefined;
 
-  // team_member / sub_admin: use their granular permissions object
-  if (usesTeamMemberPermissions(user ?? undefined)) {
+  if (loadsCustomRolePermissions(user ?? undefined)) {
     return getTeamMemberPermissions((user as any)?.permissions);
   }
 

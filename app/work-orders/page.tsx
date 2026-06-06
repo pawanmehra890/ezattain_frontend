@@ -11,6 +11,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatDateTimeMMDDYYYYHHmmInTimezone, formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateTimeLocalInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
+import { loadsCustomRolePermissions } from '@/types/auth';
 import {
     getWorkOrders,
     createWorkOrder,
@@ -30,7 +31,7 @@ import {
 } from '@/lib/api/workOrders';
 import { getRooms, type Room } from '@/lib/api/rooms';
 import { getRoomBeds, type BedUser } from '@/lib/api/checkInOut';
-import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
+import { getShelters, getShelterById, getCurrentShelter, getMyFacilities, type Shelter } from '@/lib/api/shelters';
 import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
 import { getMe } from '@/lib/api/employees';
 import jsPDF from 'jspdf';
@@ -43,6 +44,16 @@ export default function WorkOrdersPage() {
     const { user } = useAuth();
     const timezone = useTimezone();
     const permissions = getPermissions(user);
+    const staffUsesCustomPermissions = loadsCustomRolePermissions(user ?? undefined);
+    const canCreateWorkOrder = staffUsesCustomPermissions
+        ? !!(user?.permissions?.work_orders?.add)
+        : permissions.canAddWorkOrder;
+    const canEditWorkOrderAction = staffUsesCustomPermissions
+        ? !!(user?.permissions?.work_orders?.edit)
+        : permissions.canEditWorkOrder;
+    const canDeleteWorkOrderAction = staffUsesCustomPermissions
+        ? !!(user?.permissions?.work_orders?.delete)
+        : permissions.canDeleteWorkOrder;
     const router = useRouter();
     const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -74,6 +85,7 @@ export default function WorkOrdersPage() {
     // Shelter filter state (for admin)
     const [shelters, setShelters] = useState<Shelter[]>([]);
     const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+    const [createModalShelterId, setCreateModalShelterId] = useState<string>('');
     const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
     const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
 
@@ -169,16 +181,21 @@ export default function WorkOrdersPage() {
         return formatDateTimeMMDDYYYYHHmmInTimezone(dateStr, timezone);
     };
 
-    // Fetch shelters on mount (for admin, company, shelter, and staff users)
+    // Fetch facilities for filters and create modal
     useEffect(() => {
         if (isAdmin || user?.role === 'company' || isShelter || Staff) {
             const fetchShelters = async () => {
                 try {
-                    const response = await getShelters({ noPagination: true });
+                    const response = Staff
+                        ? await getMyFacilities()
+                        : await getShelters({ noPagination: true });
                     if (response.error) {
                         console.error('Failed to fetch shelters:', response.error);
                     } else if (response.data?.data) {
-                        const sheltersData = Array.isArray(response.data.data) ? response.data.data : [];
+                        const raw = response.data.data as Shelter[] | { data: Shelter[] };
+                        const sheltersData = (Array.isArray(raw) ? raw : Array.isArray((raw as any)?.data) ? (raw as any).data : [])
+                            .map((s: Shelter) => ({ ...s, _id: s._id || s.id || '' }))
+                            .filter((s: Shelter) => s._id && s.isActive !== false);
                         setShelters(sheltersData);
                     }
                 } catch (error) {
@@ -228,13 +245,9 @@ export default function WorkOrdersPage() {
         })();
     }, [selectedShelterId, user?.role]);
 
-    // Fetch rooms and categories when create modal opens
+    // Fetch rooms when create modal facility changes
     useEffect(() => {
-        if (isCreateModalOpen) {
-            fetchRooms();
-            // fetchCategories(); // commented out to avoid calling /api/work-orders/categories when the create modal opens
-        } else {
-            // Reset when modal closes
+        if (!isCreateModalOpen) {
             setRooms([]);
             setBeds([]);
             setSelectedRoom('');
@@ -243,13 +256,23 @@ export default function WorkOrdersPage() {
             setSelectedCategoryId('');
             setCategoryEmails([]);
             setSelectedEmails([]);
+            return;
         }
-    }, [isCreateModalOpen]);
+        if (createModalShelterId) {
+            fetchRooms(createModalShelterId);
+        } else {
+            setRooms([]);
+            setBeds([]);
+            setSelectedRoom('');
+            setSelectedBed('');
+        }
+    }, [isCreateModalOpen, createModalShelterId]);
 
     // Fetch beds when room is selected
     useEffect(() => {
         if (selectedRoom) {
-            fetchBeds(selectedRoom, editShelterId);
+            const shelterIdForBeds = isCreateModalOpen ? createModalShelterId : editShelterId;
+            fetchBeds(selectedRoom, shelterIdForBeds || undefined);
             // Update form data with room number and floor
             const room = rooms.find(r => r.roomNumber === selectedRoom);
             if (room) {
@@ -266,7 +289,7 @@ export default function WorkOrdersPage() {
             setBeds([]);
             setSelectedBed('');
         }
-    }, [selectedRoom, rooms]);
+    }, [selectedRoom, rooms, isCreateModalOpen, createModalShelterId, editShelterId]);
 
     // Update form data when bed is selected
     useEffect(() => {
@@ -416,6 +439,10 @@ export default function WorkOrdersPage() {
     };
 
     const handleCreate = async () => {
+        if (!createModalShelterId) {
+            toast.error('Please select a facility');
+            return;
+        }
         if (!formData.title || !firstName || !lastName || !selectedRoom || !formData.description) {
             toast.error('Please fill in all required fields');
             return;
@@ -428,7 +455,7 @@ export default function WorkOrdersPage() {
                 firstName: firstName.trim(),
                 lastName: lastName.trim(),
                 requestDate: new Date().toISOString(), // Send current date/time
-                shelterId: selectedShelterId || undefined,
+                shelterId: createModalShelterId,
                 ...(selectedCategoryId && {
                     categoryId: selectedCategoryId,
                     emails: categoryEmails.filter(email => selectedEmails.includes(email._id)).map(email => email.email),
@@ -693,6 +720,7 @@ export default function WorkOrdersPage() {
         setSelectedCategoryId('');
         setCategoryEmails([]);
         setSelectedEmails([]);
+        setCreateModalShelterId('');
     };
 
     const getPriorityColor = (priority: string) => {
@@ -1030,9 +1058,12 @@ export default function WorkOrdersPage() {
                         </svg>
                         Work Order History
                     </button>
-                    {permissions.canAddWorkOrder && (
+                    {canCreateWorkOrder && (
                         <button
-                            onClick={() => setIsCreateModalOpen(true)}
+                            onClick={() => {
+                                setCreateModalShelterId('');
+                                setIsCreateModalOpen(true);
+                            }}
                             className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
                         >
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1291,7 +1322,7 @@ export default function WorkOrdersPage() {
                                                                 />
                                                             </svg>
                                                         </button>
-                                                        {permissions.canEditWorkOrder && (
+                                                        {canEditWorkOrderAction && (
                                                             <button
                                                                 onClick={() => openFullEditModal(order)}
                                                                 className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-purple-600 dark:text-purple-400 hover:text-purple-800 dark:hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-900/20 rounded-md transition-colors cursor-pointer"
@@ -1302,7 +1333,7 @@ export default function WorkOrdersPage() {
                                                                 </svg>
                                                             </button>
                                                         )}
-                                                        {permissions.canEditWorkOrder && (
+                                                        {canEditWorkOrderAction && (
                                                             <button
                                                                 onClick={() => openEditModal(order)}
                                                                 className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-md transition-colors cursor-pointer"
@@ -1327,7 +1358,7 @@ export default function WorkOrdersPage() {
                                                                 />
                                                             </svg>
                                                         </button>
-                                                        {permissions.canDeleteWorkOrder && (
+                                                        {canDeleteWorkOrderAction && (
                                                             <button
                                                                 onClick={() => openDeleteModal(order)}
                                                                 className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors cursor-pointer"
@@ -1377,15 +1408,23 @@ export default function WorkOrdersPage() {
             >
                 <div className="space-y-4">
                     <div className="flex-1 min-w-[130px]">
-                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Facility</label>
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Facility <span className="text-red-500">*</span>
+                        </label>
                         <select
-                            value={selectedShelterId}
-                            onChange={(e) => { setSelectedShelterId(e.target.value); setCurrentPage(1); }}
+                            value={createModalShelterId}
+                            onChange={(e) => {
+                                setCreateModalShelterId(e.target.value);
+                                setSelectedRoom('');
+                                setSelectedBed('');
+                                setBeds([]);
+                            }}
+                            required
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                         >
-                            <option value="">All Facilities</option>
+                            <option value="">Select Facility</option>
                             {shelters.map((shelter) => (
-                                <option key={shelter._id} value={shelter._id}>
+                                <option key={shelter._id || shelter.id} value={shelter._id || shelter.id}>
                                     {shelter.name}
                                 </option>
                             ))}
@@ -1428,7 +1467,7 @@ export default function WorkOrdersPage() {
                             <select
                                 value={selectedRoom}
                                 onChange={(e) => setSelectedRoom(e.target.value)}
-                                disabled={isLoadingRooms}
+                                disabled={isLoadingRooms || !createModalShelterId}
                                 required
                                 className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                             >

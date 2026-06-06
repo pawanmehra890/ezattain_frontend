@@ -579,6 +579,9 @@ export async function getManualAttendanceRecords(
         if (params.staffNumber) {
             queryParams.append('staffNumber', params.staffNumber);
         }
+        if (params.caresId) {
+            queryParams.append('caresId', params.caresId);
+        }
         if (params.staffName) {
             queryParams.append('clientName', params.staffName);
         }
@@ -635,6 +638,7 @@ export async function getManualAttendanceRecords(
                 id: row.id || row._id || 0,
                 staffId: row.staffId || 0,
                 staffNumber: row.staffNumber || '',
+                caresId: row.caresId ?? null,
                 enrollId: row.enrollId || 0,
                 staffName: row.staffName || '',
                 type: (row.type !== undefined ? row.type : 0) as 0 | 1 | 2 | 3,

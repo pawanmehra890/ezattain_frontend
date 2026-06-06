@@ -1497,11 +1497,13 @@ export default function ClientsPage() {
       let employeeOrganisationLogo: string | null = null;
       let employeeOrganisationName: string | null = null;
       let employeeShelterDetails: ShelterApi | null = null;
+      let staffShelterId: string | null = user?.shelterId || null;
       if (user?.role === 'employee' || user?.role === 'staff') {
         try {
           const employeeProfileResponse = await getMe();
           if (employeeProfileResponse.data?.shelterId && typeof employeeProfileResponse.data.shelterId === 'object') {
             const shelterId = employeeProfileResponse.data.shelterId as any;
+            staffShelterId = shelterId._id || staffShelterId;
             employeeShelterLogo = shelterId.logo || null;
             employeeOrganisationLogo = shelterId.organisationId?.logo || null;
             employeeOrganisationName = shelterId.organisationId?.name || null;
@@ -1517,6 +1519,18 @@ export default function ClientsPage() {
             } else if (shelterId.name) {
               employeeShelterDetails = shelterId as ShelterApi;
             }
+          } else if (employeeProfileResponse.data?.shelterId) {
+            staffShelterId = String(employeeProfileResponse.data.shelterId);
+          }
+          // getShelterLogo returns both facility and organisation logos reliably
+          if (staffShelterId) {
+            const { getShelterLogo } = await import('@/lib/api/logos');
+            const logoRes = await getShelterLogo(staffShelterId);
+            if (logoRes.data) {
+              employeeShelterLogo = employeeShelterLogo || logoRes.data.logo || logoRes.data.file || null;
+              employeeOrganisationLogo = employeeOrganisationLogo || logoRes.data.organisationLogo || null;
+              employeeOrganisationName = employeeOrganisationName || logoRes.data.organisationName || null;
+            }
           }
         } catch (error) {
           console.error('Failed to fetch employee profile for logo:', error);
@@ -1526,17 +1540,23 @@ export default function ClientsPage() {
       let adminOrganisationLogo: string | null = null;
       let adminShelterLogo: string | null = null;
       let adminOrganisationName: string | null = null;
-      if (user?.role === 'admin' && selectedShelterId) {
+      let pdfShelterDetails: ShelterApi | null = selectedShelterDetails;
+      const pdfShelterId = reportFacilityId || selectedShelterId || user?.shelterId || '';
+      if ((user?.role === 'admin' || user?.role === 'company') && pdfShelterId) {
         try {
           const { getShelterLogo } = await import('@/lib/api/logos');
-          const shelterLogoResponse = await getShelterLogo(selectedShelterId);
+          const shelterLogoResponse = await getShelterLogo(pdfShelterId);
           if (shelterLogoResponse.data) {
-            adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
+            adminOrganisationLogo = shelterLogoResponse.data.organisationLogo || null;
             adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
-            adminOrganisationName = (shelterLogoResponse.data as any).organisationName || null;
+            adminOrganisationName = shelterLogoResponse.data.organisationName || null;
+          }
+          if (!pdfShelterDetails) {
+            const shelterRes = await getShelterById(pdfShelterId);
+            if (shelterRes.data) pdfShelterDetails = shelterRes.data as ShelterApi;
           }
         } catch (error) {
-          console.error('Failed to fetch shelter logos for admin:', error);
+          console.error('Failed to fetch shelter logos for PDF:', error);
         }
       }
 
@@ -1578,11 +1598,11 @@ export default function ClientsPage() {
         headerY: 30,
         hideAdminLogo: true,
         useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
-        customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,
-        customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || adminOrganisationLogo || null,
+        customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null,
+        customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || null,
         customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
-        selectedShelterId: selectedShelterId || undefined,
-        customShelter: selectedShelterDetails || shelterUserDetails || employeeShelterDetails || undefined,
+        selectedShelterId: pdfShelterId || undefined,
+        customShelter: pdfShelterDetails || shelterUserDetails || employeeShelterDetails || undefined,
       });
 
       // Get organization name for footer
@@ -1747,7 +1767,7 @@ export default function ClientsPage() {
               Upload Excel
             </button>
           )}
-          {user?.role === 'company' && (
+          {permissions.canAddClient && (
             <button
               onClick={() => handleOpenModal()}
               className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
@@ -2037,7 +2057,7 @@ export default function ClientsPage() {
                               <Pencil className="w-4 h-4" />
                             </button>
                           )}
-                          {activeTab === 'active' && permissions.canDeleteClient && (user?.role === 'company' || user?.role === 'staff') && (
+                          {activeTab === 'active' && permissions.canDeleteClient && (
                             <button
                               onClick={() => handleDeleteClick(client)}
                               disabled={!client.enrollId}

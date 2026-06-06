@@ -576,7 +576,7 @@ export default function VerificationWizardModal({
               Verification Complete!
             </h3>
             <p className="text-sm text-gray-500 dark:text-gray-400 max-w-sm">
-              The {personLabel}&apos;s SMS and WhatsApp numbers have been verified, and a verification email has been sent. Email is confirmed once the {personLabel} clicks the link in their inbox.
+              The {personLabel}&apos;s SMS and WhatsApp numbers have been successfully verified. A verification email has also been sent and will be confirmed once the {personLabel} clicks the verification link in their inbox.
             </p>
 
             <button
