@@ -8,7 +8,7 @@ import toast from 'react-hot-toast';
 import Modal from '@/components/Modal';
 import { getRooms, createRoomWithBeds, updateBedStatus, updateRoomStatus, uploadRoomsExcel, deleteRoom, deleteBed, assignBed, unassignBed, getUnassignedClients, type Room, type Bed, type GetRoomsFilters } from '@/lib/api/rooms';
 import { type ExtendedClient } from '@/lib/api/clients';
-import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
+import { getShelters, getShelterById, getCurrentShelter, getMyFacilities, type Shelter } from '@/lib/api/shelters';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import Pagination from '@/components/Pagination';
 import { useAuth } from '@/contexts/AuthContext';
@@ -83,31 +83,20 @@ export default function RoomsBedsPage() {
   const [filterRoomNumber, setFilterRoomNumber] = useState<string>('');
   const [filterStatus, setFilterStatus] = useState<string>('');
 
-  // Fetch shelters on mount (for admin)
+  // Fetch facilities for dropdowns (add room modal, assign bed modal, etc.)
   useEffect(() => {
-    // if (user?.role === 'admin') {
-    //   const fetchShelters = async () => {
-    //     try {
-    //       const response = await getShelters({ noPagination: true });
-    //       if (response.data?.data) {
-    //         const sheltersData = Array.isArray(response.data.data) ? response.data.data : [];
-    //         setShelters(sheltersData);
-    //       }
-    //     } catch (error) {
-    //       console.error('Failed to fetch facilities:', error);
-    //     }
-    //   };
-    //   fetchShelters();
-    // }
-    //  else if ((user?.role === 'shelter' || user?.role === 'staff' || user?.role === 'company') && user?.shelterId) {
-    //   // For shelter, staff and company users, set their shelter ID
-    //   setSelectedShelterId(user.shelterId);
-    // }
+    if (!user) return;
+
     const fetchShelters = async () => {
       try {
-        const response = await getShelters({ noPagination: true });
+        const response = user.role === 'staff'
+          ? await getMyFacilities()
+          : await getShelters({ noPagination: true });
         if (response.data?.data) {
-          const sheltersData = Array.isArray(response.data.data) ? response.data.data : [];
+          const raw = response.data.data as Shelter[] | { data: Shelter[] };
+          const sheltersData = (Array.isArray(raw) ? raw : Array.isArray((raw as any)?.data) ? (raw as any).data : [])
+            .map((s: Shelter) => ({ ...s, _id: s._id || s.id || '' }))
+            .filter((s: Shelter) => s._id && s.isActive !== false);
           setShelters(sheltersData);
         }
       } catch (error) {
@@ -115,7 +104,7 @@ export default function RoomsBedsPage() {
       }
     };
     fetchShelters();
-  }, [user?.role, user?.shelterId]);
+  }, [user?.role, user?.shelterId, user?.email]);
 
 
 
@@ -253,7 +242,7 @@ export default function RoomsBedsPage() {
   const handleOpenModal = () => {
     setFormData({
       roomNumber: '',
-      shelterId: "",
+      shelterId: selectedShelterId || user?.shelterId || '',
       floor: '',
       beds: [{ bedNumber: '', isActive: true }],
     });
@@ -856,14 +845,42 @@ export default function RoomsBedsPage() {
       let employeeShelterLogo: string | null = null;
       let employeeOrganisationLogo: string | null = null;
       let employeeOrganisationName: string | null = null;
+      let employeeShelterDetails: Shelter | null = null;
+      let staffShelterId: string | null = selectedShelterId || user?.shelterId || null;
       if (user?.role === 'employee' || user?.role === 'staff') {
         try {
           const employeeProfileResponse = await getMe();
           if (employeeProfileResponse.data?.shelterId && typeof employeeProfileResponse.data.shelterId === 'object') {
             const shelterId = employeeProfileResponse.data.shelterId as any;
+            staffShelterId = staffShelterId || shelterId._id || null;
             employeeShelterLogo = shelterId.logo || null;
             employeeOrganisationLogo = shelterId.organisationId?.logo || null;
             employeeOrganisationName = shelterId.organisationId?.name || null;
+            if (shelterId._id) {
+              try {
+                const shelterRes = await getShelterById(shelterId._id);
+                if (shelterRes.data) employeeShelterDetails = shelterRes.data;
+              } catch {
+                if (shelterId.name) employeeShelterDetails = shelterId as Shelter;
+              }
+            } else if (shelterId.name) {
+              employeeShelterDetails = shelterId as Shelter;
+            }
+          } else if (employeeProfileResponse.data?.shelterId) {
+            staffShelterId = staffShelterId || String(employeeProfileResponse.data.shelterId);
+          }
+          if (staffShelterId) {
+            const { getShelterLogo } = await import('@/lib/api/logos');
+            const logoRes = await getShelterLogo(staffShelterId);
+            if (logoRes.data) {
+              employeeShelterLogo = employeeShelterLogo || logoRes.data.logo || logoRes.data.file || null;
+              employeeOrganisationLogo = employeeOrganisationLogo || logoRes.data.organisationLogo || null;
+              employeeOrganisationName = employeeOrganisationName || logoRes.data.organisationName || null;
+            }
+            if (!employeeShelterDetails) {
+              const shelterRes = await getShelterById(staffShelterId);
+              if (shelterRes.data) employeeShelterDetails = shelterRes.data;
+            }
           }
         } catch (error) {
           console.error('Failed to fetch employee profile for logo:', error);
@@ -873,17 +890,23 @@ export default function RoomsBedsPage() {
       let adminOrganisationLogo: string | null = null;
       let adminShelterLogo: string | null = null;
       let adminOrganisationName: string | null = null;
-      if (user?.role === 'admin' && selectedShelterId) {
+      let pdfShelterDetails: Shelter | null = selectedShelterDetails;
+      const pdfShelterId = selectedShelterId || user?.shelterId || '';
+      if ((user?.role === 'admin' || user?.role === 'company') && pdfShelterId) {
         try {
           const { getShelterLogo } = await import('@/lib/api/logos');
-          const shelterLogoResponse = await getShelterLogo(selectedShelterId);
+          const shelterLogoResponse = await getShelterLogo(pdfShelterId);
           if (shelterLogoResponse.data) {
-            adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
+            adminOrganisationLogo = shelterLogoResponse.data.organisationLogo || null;
             adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
-            adminOrganisationName = (shelterLogoResponse.data as any).organisationName || null;
+            adminOrganisationName = shelterLogoResponse.data.organisationName || null;
+          }
+          if (!pdfShelterDetails) {
+            const shelterRes = await getShelterById(pdfShelterId);
+            if (shelterRes.data) pdfShelterDetails = shelterRes.data;
           }
         } catch (error) {
-          console.error('Failed to fetch shelter logos for admin:', error);
+          console.error('Failed to fetch shelter logos for PDF:', error);
         }
       }
 
@@ -925,11 +948,11 @@ export default function RoomsBedsPage() {
         headerY: 30,
         hideAdminLogo: true,
         useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
-        customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,
-        customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || adminOrganisationLogo || null,
+        customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null,
+        customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || null,
         customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
-        selectedShelterId: selectedShelterId || undefined,
-        customShelter: selectedShelterDetails || shelterUserDetails || undefined,
+        selectedShelterId: pdfShelterId || undefined,
+        customShelter: pdfShelterDetails || shelterUserDetails || employeeShelterDetails || undefined,
       });
 
       // Get organization name for footer
@@ -1254,9 +1277,10 @@ export default function RoomsBedsPage() {
                         const serialNo = (currentPage - 1) * pageSize + index + 1;
                         const { room, bed } = item;
                         // Status logic: Occupied if assigned, otherwise use status from API (vacant or out of order)
-                        const bedStatus = bed.status === 'occupied'
+                        const effectiveStatus = bed.status || (bed.isActive ? 'vacant' : 'out of order');
+                        const bedStatus = effectiveStatus === 'occupied'
                           ? 'Occupied'
-                          : bed.status === 'vacant'
+                          : effectiveStatus === 'vacant'
                             ? 'Vacant'
                             : 'Out of Order';
                         const roomStatus = room.beds.filter((b) => b.isActive).length > 0 ? 'Active' : 'Inactive';
@@ -1331,7 +1355,7 @@ export default function RoomsBedsPage() {
                                     })()}
 
                                     {/* Bed-level actions */}
-                                    {bed.assignedUserId || bed.status === 'occupied' ? (
+                                    {bed.assignedUserId || effectiveStatus === 'occupied' ? (
                                       <button
                                         onClick={() => handleUnassignBedClick(room, bed)}
                                         className="text-orange-600 dark:text-orange-400 hover:text-orange-800 dark:hover:text-orange-600"
@@ -1346,7 +1370,7 @@ export default function RoomsBedsPage() {
                                           />
                                         </svg>
                                       </button>
-                                    ) : (
+                                    ) : effectiveStatus === 'vacant' ? (
                                       <button
                                         onClick={() => handleOpenAssignModal(room, bed)}
                                         className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-600"
@@ -1361,7 +1385,7 @@ export default function RoomsBedsPage() {
                                           />
                                         </svg>
                                       </button>
-                                    )}
+                                    ) : null}
                                     <button
                                       onClick={() => handleOpenBedStatusModal(room, bed)}
                                       className="text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
