@@ -8,7 +8,7 @@ import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/
 import { getShelterLogo } from '@/lib/api/logos';
 import { type Company } from '@/lib/api/companies';
 import { getPermissions } from '@/lib/permissions';
-import { formatFullDateTimeInTimezone, formatFilenameTimestamp } from '@/lib/utils/timezone';
+import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatTimeInTimezone } from '@/lib/utils/timezone';
 import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
 import Pagination from '@/components/Pagination';
 import toast from 'react-hot-toast';
@@ -490,8 +490,9 @@ export default function NightlyRosterPage() {
             // Map all beds rows to array format
             const tableBody = allBedRows.map((item, index) => {
                 const { room, bed } = item;
-                const locationDetails = `FLOOR ${room.floor || '-'}`;
+                const sNo = index + 1;
                 const unitBed = bed.bedNumber || '-';
+                const floorVal = `FLOOR ${room.floor || '-'}`;
                 const isOccupied = bed.status === 'occupied' || bed.assignedUserId;
                 const status = isOccupied ? 'Occupied' : 'Available';
                 const clientName = isOccupied ? (bed.assignedClientName || bed.assignedUser?.name || '-') : '-';
@@ -499,8 +500,9 @@ export default function NightlyRosterPage() {
                 const attendance = isOccupied ? 'Pass' : ''; // Default occupied beds as 'Pass' to match signature roster pattern
 
                 return [
-                    locationDetails,
+                    sNo,
                     unitBed,
+                    floorVal,
                     status,
                     clientName,
                     caresId,
@@ -510,7 +512,7 @@ export default function NightlyRosterPage() {
             });
 
             autoTable(doc, {
-                head: [['Location Details', 'Unit/Bed', 'Status', 'Client Name', 'CARES ID', 'Attendance', 'Signature']],
+                head: [['S.No.', 'Unit/Bed', 'Floor', 'Status', 'Client Name', 'CARES ID', 'Attendance', 'Signature Space']],
                 body: tableBody,
                 theme: 'grid',
                 startY: tableStartY, // Space out table dynamically based on actual header height
@@ -533,13 +535,14 @@ export default function NightlyRosterPage() {
                     cellPadding: 3
                 },
                 columnStyles: {
-                    0: { cellWidth: 26, halign: 'center' }, // Location
-                    1: { cellWidth: 20, halign: 'center' }, // Bed
-                    2: { cellWidth: 20, halign: 'center' }, // Status
-                    3: { cellWidth: 42, halign: 'left' },   // Name
-                    4: { cellWidth: 22, halign: 'center' }, // CARES ID
-                    5: { cellWidth: 20, halign: 'center' }, // Attendance
-                    6: { cellWidth: 40, halign: 'center' }  // Signature
+                    0: { cellWidth: 12, halign: 'center' }, // S.No.
+                    1: { cellWidth: 20, halign: 'center' }, // Unit/Bed
+                    2: { cellWidth: 20, halign: 'center' }, // Floor
+                    3: { cellWidth: 20, halign: 'center' }, // Status
+                    4: { cellWidth: 40, halign: 'left' },   // Client Name
+                    5: { cellWidth: 20, halign: 'center' }, // CARES ID
+                    6: { cellWidth: 20, halign: 'center' }, // Attendance
+                    7: { cellWidth: 38, halign: 'center' }  // Signature Space
                 },
                 didDrawPage: (data) => {
                     const currentPageIndex = data.pageNumber;
@@ -588,11 +591,6 @@ export default function NightlyRosterPage() {
                     doc.text(pageText, pageWidth - margin - doc.getTextWidth(pageText), headerStartY);
 
                     // Print date timestamp
-                    const stampText = `Generated: ${generatedDateTime}`;
-                    doc.setFont('helvetica', 'normal');
-                    doc.setFontSize(6.5);
-                    doc.setTextColor(156, 163, 175);
-                    doc.text(stampText, pageWidth - margin - doc.getTextWidth(stampText), headerStartY + 4.5);
 
                     // Draw thin separator line
                     doc.setDrawColor(229, 231, 235);
@@ -606,7 +604,7 @@ export default function NightlyRosterPage() {
 
                     doc.text('Staff Person Name: _______________________', margin, headerStartY + 15);
                     doc.text('Supervisor Name: _______________________', margin + 70, headerStartY + 15);
-                    doc.text('Time: _______________________', margin + 140, headerStartY + 15);
+                    doc.text('Time: ' + moment().format('hh:mm A'), margin + 140, headerStartY + 15);
 
                     doc.text('Facility Name: ' + (currentShelterDetails?.name || 'All Managed Facilities'), margin, headerStartY + 22);
                     doc.text('Night Of: ' + printDateStr, margin + 140, headerStartY + 22);
@@ -736,7 +734,7 @@ export default function NightlyRosterPage() {
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                             </svg>
-                            {isExportingPDF ? 'Generating…' : 'Export PDF'}
+                            {isExportingPDF ? 'Generating…' : 'Download Daily Roaster'}
                         </button>
                     )}
                 </div>
@@ -911,9 +909,9 @@ export default function NightlyRosterPage() {
                                         <thead className="bg-gray-50 dark:bg-gray-900">
                                             <tr>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
-                                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Location Details</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Unit/Bed</th>
+                                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Floor</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Client Name</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">CARES ID</th>
@@ -935,14 +933,16 @@ export default function NightlyRosterPage() {
                                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                             {displayIndex}
                                                         </td>
-                                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white font-medium">
-                                                            FLOOR {room.floor || '-'}
-                                                        </td>
                                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                             {shelterName}
                                                         </td>
+
+
                                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                             {bed.bedNumber}
+                                                        </td>
+                                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white font-medium">
+                                                            FLOOR {room.floor || '-'}
                                                         </td>
                                                         <td className="px-4 py-3 whitespace-nowrap text-sm">
                                                             {isOccupied ? (

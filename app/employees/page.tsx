@@ -26,7 +26,8 @@ import { formatFullDateTimeInTimezone, formatFilenameTimestamp } from '@/lib/uti
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 import { filterNumbersFromName } from '@/lib/utils/nameValidation';
 import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
-import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
+import { setupPDFHeader, addPDFFooter, convertImageUrlToBase64, drawDetailedPDFHeader, preparePDFHeaderData } from '@/lib/utils/pdfHelpers';
+import moment from 'moment';
 import Modal from '@/components/Modal';
 import SearchablePhoneDropdown from '@/components/SearchablePhoneDropdown';
 import { useAuth } from '@/contexts/AuthContext';
@@ -1136,114 +1137,43 @@ export default function EmployeesPage() {
       // Get user name from context
       const generatedByName = user?.name || 'Admin';
 
-      // Fetch shelter details for PDF header center (same as attendance) and logos
-      let customShelter: Shelter | undefined;
-      let adminOrganisationLogo: string | null = null;
-      let adminShelterLogo: string | null = null;
-      let adminOrganisationName: string | null = null;
-      let employeeOrganisationLogo: string | null = null;
-      let employeeShelterLogo: string | null = null;
-      let employeeOrganisationName: string | null = null;
-      let shelterUserLogo: string | null = null;
-      let shelterOrganisationName: string | null = null;
-
-      if (selectedShelterId) {
-        try {
-          const shelterRes = await getShelterById(selectedShelterId);
-          if (shelterRes.data) customShelter = shelterRes.data;
-          const { getShelterLogo } = await import('@/lib/api/logos');
-          const shelterLogoResponse = await getShelterLogo(selectedShelterId);
-          if (shelterLogoResponse.data) {
-            adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
-            adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
-            adminOrganisationName = (shelterLogoResponse.data as any).organisationName || null;
-          }
-        } catch (error) {
-          console.error('Failed to fetch shelter details/logos for PDF:', error);
-        }
-      } else if (user?.role === 'shelter' && user?.shelterId) {
-        try {
-          const shelterResponse = await getCurrentShelter();
-          if (shelterResponse.data) {
-            customShelter = shelterResponse.data;
-            shelterUserLogo = (shelterResponse.data as any).logo || null;
-            shelterOrganisationName = (shelterResponse.data as any).organisationId?.name || null;
-          }
-          // Always call getShelterLogo — returns both shelter logo AND organisation logo
-          const { getShelterLogo } = await import('@/lib/api/logos');
-          const logoRes = await getShelterLogo(user.shelterId);
-          if (logoRes.data) {
-            shelterUserLogo = shelterUserLogo || logoRes.data.logo || logoRes.data.file || null;
-            shelterOrganisationName = shelterOrganisationName || (logoRes.data as any).organisationName || null;
-            // Capture org logo for left side
-            if (!(adminOrganisationLogo || employeeOrganisationLogo)) {
-              adminOrganisationLogo = (logoRes.data as any).organisationLogo || null;
-            }
-          }
-        } catch (error) {
-          console.error('Failed to fetch shelter for PDF:', error);
-        }
-      } else if (user?.role === 'employee' || user?.role === 'staff') {
-        try {
-          const meRes = await getMe();
-          if (meRes.data?.shelterId && typeof meRes.data.shelterId === 'object') {
-            const shelterId = meRes.data.shelterId as any;
-            customShelter = shelterId; // may have full details
-            employeeOrganisationLogo = shelterId.organisationId?.logo || null;
-            employeeShelterLogo = shelterId.logo || null;
-            employeeOrganisationName = shelterId.organisationId?.name || null;
-          }
-          if (!customShelter?.address && meRes.data?.shelterId) {
-            const sid = typeof meRes.data.shelterId === 'object' ? (meRes.data.shelterId as any)._id : meRes.data.shelterId;
-            const shelterRes = await getShelterById(sid);
-            if (shelterRes.data) customShelter = shelterRes.data;
-          }
-        } catch (error) {
-          console.error('Failed to fetch employee profile for PDF:', error);
-        }
-      }
-
-      // Setup PDF header with logos and shelter info (same as attendance)
-      const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
-        doc,
+      const headerData = await preparePDFHeaderData({
         user,
-        reportTitle: 'Employees Report',
-        pageWidth,
-        pageHeight,
-        headerY: 30,
-        hideAdminLogo: true,
-        useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
-        customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,
-        customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || adminOrganisationLogo || null,
-        customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
         selectedShelterId: selectedShelterId || undefined,
-        customShelter: customShelter || undefined,
       });
 
-      let companyName = currentShelter?.name || 'Company';
-
-      // Get organization name for footer
+      const currentShelterDetails = headerData.currentShelter;
       const organizationName = user?.role === 'admin'
         ? 'Ezattain'
-        : (currentShelter?.name || companyName || 'Ezattain');
+        : (currentShelterDetails?.name || 'Ezattain');
 
-      // Report details section - small text, real-PDF style (same as attendance)
-      let yPos = headerYPos;
-      doc.setFontSize(8);
-      doc.setFont('helvetica', 'normal');
+      const margin = 10;
+      const tableWidth = pageWidth - margin * 2;
 
-      const rightX = pageWidth - 10;
-      doc.text(`Report type: Employees Report`, rightX, yPos, { align: 'right' });
-      yPos += 5;
+      const totalPdfPages = Math.ceil(employees.length / 22) || 1; // estimate rows per page
 
-      doc.text(`Total Records: ${employees.length}`, rightX, yPos, { align: 'right' });
-      yPos += 5;
+      const drawHeader = (docInstance: jsPDF, currentPageIndex: number) => {
+        drawDetailedPDFHeader({
+          doc: docInstance,
+          reportTitle: 'Employees Report',
+          subText: headerData.organisationName || 'Department of Homeless Services',
+          pageWidth,
+          margin,
+          headerStartY: headerData.headerStartY,
+          generatedByName,
+          currentShelterDetails,
+          leftLogoBase64: headerData.leftLogoBase64,
+          leftLogoFormat: headerData.leftLogoFormat,
+          leftLogoWidth: headerData.leftLogoWidth,
+          leftLogoHeight: headerData.leftLogoHeight,
+          rightLogoBase64: headerData.rightLogoBase64,
+          rightLogoFormat: headerData.rightLogoFormat,
+          rightLogoWidth: headerData.rightLogoWidth,
+          rightLogoHeight: headerData.rightLogoHeight,
+        });
+      };
 
-      doc.text(`Generated: ${formatFullDateTimeInTimezone(new Date(), timezone)}`, rightX, yPos, { align: 'right' });
-      yPos += 5;
-
-      doc.text(`Generated by: ${generatedByName}`, rightX, yPos, { align: 'right' });
-      yPos += 8;
+      let yPos = headerData.tableStartY;
 
       // Prepare table data (excluding Status and Action columns)
       const tableData = employees.map((employee, index) => {
@@ -1260,7 +1190,7 @@ export default function EmployeesPage() {
       // Table spans full page width with 10mm margins on each side
       const pageMargin = 10;
       const maxTableWidth = pageWidth - pageMargin * 2;
-      const rawWidths = [15, 35, 25, 35, 30, 30];
+      const rawWidths = [10, 35, 25, 35, 30, 30];
       const rawSum = rawWidths.reduce((a, b) => a + b, 0);
       const scale = maxTableWidth / rawSum;
       const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
@@ -1268,11 +1198,11 @@ export default function EmployeesPage() {
       const tableFontSize = 7;
 
       // Headers
-      const headers = [['S. No', 'Employee Name', 'Phone', 'Login Email', 'Department', 'Facility']];
+      const headers = [['S. No', 'Employee Name', 'Phone', 'Email ID', 'Department', 'Facility']];
 
       const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
       colWidths.forEach((w, i) => {
-        columnStyles[i] = { cellWidth: w, halign: (i === 0 ? 'center' : 'left') as 'left' | 'center' };
+        columnStyles[i] = { cellWidth: w, halign: 'left' };
       });
 
       // Add table: small text, max width, centered; bottom margin to avoid footer overlap
@@ -1282,9 +1212,9 @@ export default function EmployeesPage() {
         body: tableData,
         theme: 'grid',
         tableWidth: maxTableWidth,
-        margin: { left: equalMargin, right: equalMargin, bottom: 25 },
+        margin: { top: headerData.tableStartY, left: equalMargin, right: equalMargin, bottom: 25 },
         headStyles: {
-          fillColor: [12, 95, 242],
+          fillColor: [0, 0, 0],
           textColor: [255, 255, 255],
           fontStyle: 'bold',
           fontSize: tableFontSize,
@@ -1311,6 +1241,9 @@ export default function EmployeesPage() {
           overflow: 'linebreak',
         },
         columnStyles: columnStyles as any,
+        didDrawPage: (data) => {
+          drawHeader(doc, data.pageNumber);
+        }
       });
 
       // Add Footer with column format
