@@ -19,6 +19,7 @@ import autoTable from 'jspdf-autotable';
 import moment from 'moment';
 import Modal from '@/components/Modal';
 import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
+import { formatFacilityDisplay, formatFacilityFromRecord } from '@/lib/utils/facilityDisplay';
 import type { Company } from '@/lib/api/companies';
 import { formatPhoneNumber } from '@/lib/utils/phone';
 import { Mail, Phone, MessageCircle } from 'lucide-react';
@@ -630,10 +631,9 @@ export default function AnnouncementsPage() {
       const headers: string[] = ['S. No', 'Date & Time', 'Subject'];
       headers.push('Message', 'Created By');
 
-      // Table spans full page width with 10mm margins on each side
       const pageMargin = 10;
       const maxTableWidth = pageWidth - pageMargin * 2;
-      const rawWidths = [15, 35, 35, 60, 25]; // S.No, Date, Subject, Message, Created By
+      const rawWidths = [15, 35, 35, 60, 25];
       const rawSum = rawWidths.reduce((a, b) => a + b, 0);
       const scale = maxTableWidth / rawSum;
       const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
@@ -706,17 +706,19 @@ export default function AnnouncementsPage() {
   };
 
   const getAnnouncementShelterName = (announcement: Announcement): string => {
-    if (announcement.shelterName) return announcement.shelterName;
+    if (announcement.shelterName || (announcement as { shelterCode?: string }).shelterCode) {
+      return formatFacilityDisplay(announcement.shelterName, (announcement as { shelterCode?: string }).shelterCode);
+    }
     if (typeof announcement.shelterId === 'object' && announcement.shelterId?.name) {
-      return announcement.shelterId.name;
+      return formatFacilityDisplay(announcement.shelterId.name, (announcement.shelterId as { code?: string }).code);
     }
     const shelterId = typeof announcement.shelterId === 'string' ? announcement.shelterId : undefined;
     if (shelterId) {
       const shelter = shelters.find((s) => s._id === shelterId);
-      if (shelter?.name) return shelter.name;
+      if (shelter?.name) return formatFacilityDisplay(shelter.name, shelter.code);
     }
     if (isCompany && user?.shelterName && shelterId === user?.shelterId) {
-      return user.shelterName;
+      return formatFacilityDisplay(user.shelterName, user.shelterCode);
     }
     return '-';
   };

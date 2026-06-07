@@ -9,6 +9,7 @@ import { getPermissions } from '@/lib/permissions';
 import { getAllClients, type ExtendedClient } from '@/lib/api/clients';
 import { getPassesByClient, type PassRecord } from '@/lib/api/passes';
 import moment from 'moment';
+import { formatFacilityDisplay } from '@/lib/utils/facilityDisplay';
 
 type FilterStatus = 'all' | 'active' | 'expired';
 
@@ -81,12 +82,12 @@ export default function PassHistoryPage() {
         ? p.clientId
         : '—';
 
-  const shelterName = (p: PassRecord) =>
-    typeof p.shelterId === 'object' && p.shelterId?.name
-      ? p.shelterId.name
-      : typeof p.shelterId === 'string'
-        ? p.shelterId
-        : '—';
+  const shelterName = (p: PassRecord) => {
+    if (typeof p.shelterId === 'object' && p.shelterId?.name) {
+      return formatFacilityDisplay(p.shelterId.name, (p.shelterId as { code?: string }).code);
+    }
+    return typeof p.shelterId === 'string' ? p.shelterId : '—';
+  };
 
   const formatDate = (iso: string) =>
     iso ? formatDateInTimezone(iso, timezone) : '—';

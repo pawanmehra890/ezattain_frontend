@@ -20,6 +20,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateInTimezone, parseArriveTimeInTimezone } from '@/lib/utils/timezone';
 import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
+import { formatFacilityFromRecord } from '@/lib/utils/facilityDisplay';
 import { type Company } from '@/lib/api/companies';
 
 export default function MealsPage() {
@@ -900,18 +901,16 @@ export default function MealsPage() {
                 return baseRow;
             });
 
-            // Max table width, centered on page
             const pageMargin = 10;
             const maxTableWidth = pageWidth - pageMargin * 2;
             const rawWidths = [12, 45, 25, 20, 20, 35, 35];
             const rawSum = rawWidths.reduce((a, b) => a + b, 0);
             const scale = maxTableWidth / rawSum;
-            const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
+            const tableWidth = maxTableWidth;
             const equalMargin = pageMargin;
-            const tableFontSize = 7;
-
+            const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
             const headers = [['Sr. No.', 'Client Name', 'Cares ID', 'Room No.', 'Bed No.', 'Arrival Date & Time', 'Departure Date & Time']];
-
+            const tableFontSize = 7;
             const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
             colWidths.forEach((w, i) => {
                 columnStyles[i] = { cellWidth: w, halign: (i === 1 || i === 2 ? 'left' : 'center') as 'left' | 'center' };
@@ -922,7 +921,7 @@ export default function MealsPage() {
                 head: headers,
                 body: tableData,
                 theme: 'grid',
-                tableWidth: maxTableWidth,
+                tableWidth,
                 margin: { top: headerData.tableStartY, left: equalMargin, right: equalMargin, bottom: 25 },
                 headStyles: {
                     fillColor: [0, 0, 0],
@@ -1343,7 +1342,7 @@ export default function MealsPage() {
                                                     {record.staffName}
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                    {record.shelterName || ''}
+                                                    {formatFacilityFromRecord(record)}
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {record.caresId || record.staffNumber || '-'}

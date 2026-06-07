@@ -19,6 +19,7 @@ import 'react-datepicker/dist/react-datepicker.css';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
+import { formatFacilityFromRecord } from '@/lib/utils/facilityDisplay';
 import { type Company } from '@/lib/api/companies';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
@@ -1042,21 +1043,20 @@ export default function ClockListPage() {
                 return row;
             });
 
-            // Table spans full page width with 10mm margins on each side
+            const headerArray = ['Sr no.', 'Bed no.', 'CARES ID', 'Client ID', 'Client Name'];
+            headerArray.push('Date', 'Time', 'Device Type', 'Mode');
+            if (showCreatedByColumn) headerArray.push('Created By');
+
             const pageMargin = 10;
             const maxTableWidth = pageWidth - pageMargin * 2;
-            const rawWidthsWithCreatedBy = [10, 12, 14, 14, 26, 25, 16, 12, 18]; // with Created By column
-            const rawWidthsStaff = [10, 12, 14, 14, 26, 16, 12, 18]; // staff: no Created By
+            const rawWidthsWithCreatedBy = [10, 12, 14, 14, 26, 25, 16, 12, 18];
+            const rawWidthsStaff = [10, 12, 14, 14, 26, 16, 12, 18];
             const rawWidths = showCreatedByColumn ? rawWidthsWithCreatedBy : rawWidthsStaff;
             const rawSum = rawWidths.reduce((a, b) => a + b, 0);
             const scale = maxTableWidth / rawSum;
             const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
             const equalMargin = pageMargin;
             const tableFontSize = 7;
-
-            const headerArray = ['Sr no.', 'Bed no.', 'CARES ID', 'Client ID', 'Client Name'];
-            headerArray.push('Date', 'Time', 'Device Type', 'Mode');
-            if (showCreatedByColumn) headerArray.push('Created By');
 
             const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
             colWidths.forEach((w, i) => {
@@ -1515,7 +1515,7 @@ export default function ClockListPage() {
                                                     {record.entryType || '-'}
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                    {record.shelterName || '-'}
+                                                    {formatFacilityFromRecord(record)}
                                                 </td>
                                                 {user?.role !== 'staff' && (
                                                     <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">

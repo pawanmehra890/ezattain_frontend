@@ -10,16 +10,14 @@ import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp } from '@/lib/utils/timezone';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
-import { getAdminLogo } from '@/lib/api/logos';
 import { uploadRoomsExcelAdmin } from '@/lib/api/rooms';
 import Modal from '@/components/Modal';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
 import { navigationItems } from '@/lib/routes';
-import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
+import { setupPDFHeader, addPDFFooter, drawPDFReportMeta, renderPDFReportTable } from '@/lib/utils/pdfHelpers';
 import Pagination from '@/components/Pagination';
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import moment from 'moment';
 
 export default function SheltersPage() {
@@ -481,102 +479,30 @@ export default function SheltersPage() {
                 return;
             }
 
-            // Helper function to convert image URL to base64
-            const convertImageUrlToBase64 = async (imageUrl: string): Promise<string | null> => {
-                try {
-                    const response = await fetch(imageUrl);
-                    const blob = await response.blob();
-                    return new Promise((resolve, reject) => {
-                        const reader = new FileReader();
-                        reader.onloadend = () => {
-                            const base64String = reader.result as string;
-                            resolve(base64String);
-                        };
-                        reader.onerror = reject;
-                        reader.readAsDataURL(blob);
-                    });
-                } catch (error) {
-                    console.error('Failed to convert image URL to base64:', error);
-                    return null;
-                }
-            };
-
-            // Fetch admin logo
-            let adminLogoBase64: string | null = null;
-            try {
-                const adminLogoResponse = await getAdminLogo();
-                if (adminLogoResponse.data) {
-                    if (adminLogoResponse.data.logo) {
-                        adminLogoBase64 = await convertImageUrlToBase64(adminLogoResponse.data.logo);
-                    } else if (adminLogoResponse.data.file) {
-                        adminLogoBase64 = adminLogoResponse.data.file;
-                    }
-                }
-            } catch (error) {
-                console.error('Failed to fetch admin logo:', error);
-            }
-
-            // Create PDF in portrait mode
             const doc = new jsPDF('portrait', 'mm', 'a4');
             const pageWidth = doc.internal.pageSize.getWidth();
             const pageHeight = doc.internal.pageSize.getHeight();
 
-            // Get user name from context
             const generatedByName = user?.name || 'Admin';
 
-            // Header section with logo
-            const headerY = 30;
-            const leftLogoX = 10;
-            const logoSize = 18; // mm — matches pdfHelpers maxLogoHeight
+            const { yPos: headerYPos } = await setupPDFHeader({
+                doc,
+                user,
+                reportTitle: 'Shelters Report',
+                pageWidth,
+                pageHeight,
+                headerY: 30,
+            });
 
-            // Add admin logo on the left side if available
-            if (adminLogoBase64) {
-                try {
-                    doc.addImage(adminLogoBase64, 'PNG', leftLogoX, headerY - logoSize / 2, logoSize, logoSize);
-                } catch (error) {
-                    console.error('Failed to add admin logo to PDF:', error);
-                    doc.setDrawColor(200, 200, 200);
-                    doc.setLineWidth(0.5);
-                    doc.circle(leftLogoX + logoSize / 2, headerY, logoSize / 2, 'S');
-                }
-            } else {
-                doc.setDrawColor(200, 200, 200);
-                doc.setLineWidth(0.5);
-                doc.circle(leftLogoX + logoSize / 2, headerY, logoSize / 2, 'S');
-            }
-
-            // Title centered
-            doc.setFontSize(16);
-            doc.setFont('helvetica', 'bold');
-            const title = 'Shelters Report';
-            const titleWidth = doc.getTextWidth(title);
-            const titleX = (pageWidth - titleWidth) / 2;
-            doc.text(title, titleX, headerY);
-
-            // Underline the title
-            doc.setLineWidth(0.5);
-            doc.setDrawColor(0, 0, 0);
-            doc.line(titleX, headerY + 2, titleX + titleWidth, headerY + 2);
-
-            // Report details section - small text, real-PDF style
-            let yPos = headerY + 15;
-            doc.setFontSize(8);
-            doc.setFont('helvetica', 'normal');
-
-            doc.text(`Report type: Shelters Report`, 20, yPos);
-            yPos += 5;
-
-            doc.text(`Total Records: ${filteredShelters.length}`, 20, yPos);
-
-            // Generated timestamp on the same line, aligned right
-            const generatedText = `Generated: ${formatFullDateTimeInTimezone(new Date(), timezone)}`;
-            const generatedTextWidth = doc.getTextWidth(generatedText);
-            doc.text(generatedText, pageWidth - 20 - generatedTextWidth, yPos);
-            yPos += 5;
-
-            // Generated by user name (small text)
-            doc.text(`Generated by: ${generatedByName}`, 20, yPos);
-            yPos += 8;
+            const yPos = drawPDFReportMeta({
+                doc,
+                startY: headerYPos,
+                pageWidth,
+                reportType: 'Shelters Report',
+                totalRecords: filteredShelters.length,
+                generatedAt: formatFullDateTimeInTimezone(new Date(), timezone),
+                generatedBy: generatedByName,
+            });
 
             // Prepare table data
             const tableData = filteredShelters.map((shelter, index) => {
@@ -595,62 +521,14 @@ export default function SheltersPage() {
                 ];
             });
 
-            // Max table width (real-PDF style), centered on page
-            const pageMargin = 10;
-            const maxTableWidth = pageWidth - pageMargin * 2;
-            const rawWidths = [15, 35, 15, 20, 25, 20, 20, 35];
-            const rawSum = rawWidths.reduce((a, b) => a + b, 0);
-            const scale = maxTableWidth / rawSum;
-            const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
-            const equalMargin = pageMargin;
-
-            const tableFontSize = 7;
-
-            // Add table: small text, max width, centered
-            autoTable(doc, {
+            renderPDFReportTable({
+                doc,
                 startY: yPos,
-                head: [['S.no', 'Shelter Name', 'SID', 'DHS ID', 'Phone', 'City', 'State', 'Email Login']],
+                pageWidth,
+                headers: ['S.no', 'Shelter Name', 'SID', 'DHS ID', 'Phone', 'City', 'State', 'Email Login'],
                 body: tableData,
-                theme: 'grid',
-                tableWidth: maxTableWidth,
-                margin: { left: equalMargin, right: equalMargin },
-                headStyles: {
-                    fillColor: [12, 95, 242],
-                    textColor: [255, 255, 255],
-                    fontStyle: 'bold',
-                    fontSize: tableFontSize,
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.5,
-                    cellPadding: 2,
-                },
-                bodyStyles: {
-                    fillColor: [255, 255, 255],
-                    textColor: [75, 85, 99],
-                    fontSize: tableFontSize,
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.5,
-                    cellPadding: 2,
-                },
-                alternateRowStyles: {
-                    fillColor: [255, 255, 255],
-                },
-                styles: {
-                    fontSize: tableFontSize,
-                    cellPadding: 2,
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.5,
-                    overflow: 'linebreak',
-                },
-                columnStyles: {
-                    0: { cellWidth: colWidths[0], halign: 'center' },
-                    1: { cellWidth: colWidths[1], halign: 'left' },
-                    2: { cellWidth: colWidths[2], halign: 'center' },
-                    3: { cellWidth: colWidths[3], halign: 'center' },
-                    4: { cellWidth: colWidths[4], halign: 'center' },
-                    5: { cellWidth: colWidths[5], halign: 'center' },
-                    6: { cellWidth: colWidths[6], halign: 'center' },
-                    7: { cellWidth: colWidths[7], halign: 'left' },
-                },
+                rawColWidths: [15, 35, 15, 20, 25, 20, 20, 35],
+                centerColumns: [0, 2, 3, 4, 5, 6],
             });
 
             // Add Footer

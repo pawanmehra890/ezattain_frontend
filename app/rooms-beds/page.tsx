@@ -16,10 +16,10 @@ import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import { setupPDFHeader, addPDFFooter, drawDetailedPDFHeader, preparePDFHeaderData } from '@/lib/utils/pdfHelpers';
-import { getMe } from '@/lib/api/employees';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
+import { formatFacilityDisplay, formatFacilityById } from '@/lib/utils/facilityDisplay';
 import { type Company } from '@/lib/api/companies';
 import moment from 'moment';
 
@@ -810,6 +810,10 @@ export default function RoomsBedsPage() {
     } catch { } finally { setIsLoading(false); }
   };
 
+  const reportShelterId = selectedShelterId || user?.shelterId || '';
+  const needsHeaderFacility = user?.role === 'admin' || user?.role === 'company' || user?.role === 'staff';
+  const canGenerateReport = totalBeds > 0 && !!reportShelterId;
+
   const handleExportPDF = async () => {
     try {
       setIsExportingPDF(true);
@@ -820,9 +824,14 @@ export default function RoomsBedsPage() {
         return;
       }
 
+      const pdfShelterId = selectedShelterId || user?.shelterId || '';
+      if (!pdfShelterId) {
+        toast.error('Please select a facility first', { id: 'pdf-export' });
+        return;
+      }
+
       // Fetch all beds for PDF export (no pagination)
-      const pdfFilters: GetRoomsFilters = { noPagination: true };
-      if (selectedShelterId) pdfFilters.shelterId = selectedShelterId;
+      const pdfFilters: GetRoomsFilters = { noPagination: true, shelterId: pdfShelterId };
       if (filterRoomNumber.trim()) pdfFilters.room = filterRoomNumber.trim();
       if (filterStatus === 'Vacant') pdfFilters.status = 'vacant';
       else if (filterStatus === 'Out of Order') pdfFilters.status = 'out of order';
@@ -844,7 +853,7 @@ export default function RoomsBedsPage() {
 
       const headerData = await preparePDFHeaderData({
         user,
-        selectedShelterId: selectedShelterId || undefined,
+        selectedShelterId: pdfShelterId || undefined,
       });
 
       // Get organization name for footer
@@ -885,11 +894,14 @@ export default function RoomsBedsPage() {
             : 'Out of Order';
         const assignedClient = bed.assignedClientName || bed.assignedUser?.name || '-';
 
+        const caresId = bed.assignedUser?.caresId || '-';
+
         const row: any[] = [
           index + 1, // S. No
           room.roomNumber, // Room no.
           bed.bedNumber, // Bed num
           assignedClient, // Client Name
+          caresId, // Client CARES ID
           room.floor, // Floor
           bedStatus, // Status
         ];
@@ -897,23 +909,15 @@ export default function RoomsBedsPage() {
         return row;
       });
 
-      {
-        console.log(shelters, 'shelters')
-      }
       // Define column headers
-      const headers: string[] = ['S. No', 'Room no.', 'Bed no.', 'Client Name', 'Floor', 'Status'];
+      const headers: string[] = ['S. No', 'Room no.', 'Bed no.', 'Client Name', 'Client CARES ID', 'Floor', 'Status'];
 
-      // Table spans full page width with 10mm margins on each side
-      const isAdmin = user?.role === 'admin';
       const pageMargin = 10;
       const maxTableWidth = pageWidth - pageMargin * 2;
-      const rawWidthsAdmin = [15, 25, 25, 40, 20, 30];
-      const rawWidthsNonAdmin = [15, 25, 25, 40, 20, 30];
-      const rawSum = isAdmin ? rawWidthsAdmin.reduce((a, b) => a + b, 0) : rawWidthsNonAdmin.reduce((a, b) => a + b, 0);
+      const rawWidths = [12, 20, 20, 35, 28, 15, 25];
+      const rawSum = rawWidths.reduce((a, b) => a + b, 0);
       const scale = maxTableWidth / rawSum;
-      const colWidths = isAdmin
-        ? rawWidthsAdmin.map((w) => Math.round(w * scale * 10) / 10)
-        : rawWidthsNonAdmin.map((w) => Math.round(w * scale * 10) / 10);
+      const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
       const equalMargin = pageMargin;
       const tableFontSize = 7;
 
@@ -921,7 +925,7 @@ export default function RoomsBedsPage() {
       colWidths.forEach((w, i) => {
         columnStyles[i] = {
           cellWidth: w,
-          halign: (i === 0 || i === 4 || i === 5 ? 'center' : 'left') as 'left' | 'center',
+          halign: (i === 0 || i === 5 || i === 6 ? 'center' : 'left') as 'left' | 'center',
         };
       });
 
@@ -996,9 +1000,9 @@ export default function RoomsBedsPage() {
           <div className="flex gap-3">
             <button
               onClick={handleExportPDF}
-              disabled={isExportingPDF || totalBeds === 0 || (user?.role === 'admin' && !selectedShelterId)}
+              disabled={isExportingPDF || !canGenerateReport}
               className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
+              title={needsHeaderFacility && !reportShelterId ? 'Please select a facility first' : totalBeds === 0 ? 'No rooms/beds to export' : ''}
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -1185,7 +1189,10 @@ export default function RoomsBedsPage() {
                         // Show assignedClientName if available, otherwise fallback to assignedUser.name, or show "-"
                         const assignedClient = bed.assignedClientName || bed.assignedUser?.name || '-';
                         // Get shelter name
-                        const shelterName = room.shelter?.name || (room.shelterId && shelters.find(s => s._id === room.shelterId)?.name) || '-';
+                        const shelter = room.shelter || (room.shelterId ? shelters.find(s => s._id === room.shelterId) : undefined);
+                        const shelterName = shelter
+                          ? formatFacilityDisplay(shelter.name, (shelter as { code?: string }).code ?? (room as { shelterCode?: string }).shelterCode)
+                          : formatFacilityById(room.shelterId || '', shelters);
                         console.log("Bed", bed)
                         return (
                           <tr key={`${room.id}-${bed.bedNumber}-${serialNo}`} className="hover:bg-gray-50 dark:hover:bg-gray-700">

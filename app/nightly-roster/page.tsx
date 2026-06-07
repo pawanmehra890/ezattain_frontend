@@ -10,11 +10,18 @@ import { type Company } from '@/lib/api/companies';
 import { getPermissions } from '@/lib/permissions';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatTimeInTimezone } from '@/lib/utils/timezone';
 import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
+import { formatFacilityDisplay, formatFacilityById } from '@/lib/utils/facilityDisplay';
 import Pagination from '@/components/Pagination';
 import toast from 'react-hot-toast';
 import moment from 'moment';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import {
+    PDF_THEME,
+    drawPDFTopAccentBar,
+    addPDFFooter,
+    getPDFAutoTableStyles,
+} from '@/lib/utils/pdfHelpers';
 import axiosInstance from '@/lib/api/interceptor';
 import { API_CONFIG } from '@/lib/config';
 import Modal from '@/components/Modal';
@@ -514,25 +521,18 @@ export default function NightlyRosterPage() {
             autoTable(doc, {
                 head: [['S.No.', 'Unit/Bed', 'Floor', 'Status', 'Client Name', 'CARES ID', 'Attendance', 'Signature Space']],
                 body: tableBody,
-                theme: 'grid',
-                startY: tableStartY, // Space out table dynamically based on actual header height
-                margin: { left: margin, right: margin, bottom: 42 }, // Leaves space at bottom for facility metadata card
+                startY: tableStartY,
+                margin: { left: margin, right: margin, bottom: 42 },
+                ...getPDFAutoTableStyles(7.5),
                 headStyles: {
-                    fillColor: [31, 41, 55], // charcoal/dark gray header
-                    textColor: [255, 255, 255],
-                    fontStyle: 'bold',
-                    fontSize: 7.5,
+                    ...getPDFAutoTableStyles(7.5).headStyles,
+                    fillColor: PDF_THEME.primary,
                     halign: 'center',
                     valign: 'middle',
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.2
                 },
                 bodyStyles: {
-                    fontSize: 7.5,
-                    textColor: [55, 65, 81],
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.2,
-                    cellPadding: 3
+                    ...getPDFAutoTableStyles(7.5).bodyStyles,
+                    cellPadding: 3,
                 },
                 columnStyles: {
                     0: { cellWidth: 12, halign: 'center' }, // S.No.
@@ -546,6 +546,8 @@ export default function NightlyRosterPage() {
                 },
                 didDrawPage: (data) => {
                     const currentPageIndex = data.pageNumber;
+
+                    drawPDFTopAccentBar(doc, pageWidth);
 
                     const leftLogoX = 10;
                     const rightLogoX = pageWidth - 10;
@@ -687,12 +689,13 @@ export default function NightlyRosterPage() {
                     doc.setFontSize(7.5);
                     doc.text(printDateStr, margin + 123, boxY + 19);
 
-                    // Footer brand notice
-                    doc.setFontSize(6.5);
-                    doc.setFont('helvetica', 'normal');
-                    doc.setTextColor(156, 163, 175);
-                    doc.text('Ezattain Signature Roster Renders • DHSRegistered Signature Forms', margin, pageHeight - 6);
                 }
+            });
+
+            addPDFFooter(doc, {
+                organizationName: currentShelterDetails?.name || 'Ezattain',
+                reportType: 'Nightly Signature Roster',
+                format: 'column',
             });
 
             // Save the generated document
@@ -926,7 +929,10 @@ export default function NightlyRosterPage() {
                                                 const clientName = isOccupied ? (bed.assignedClientName || bed.assignedUser?.name || '-') : '-';
                                                 const caresId = isOccupied ? (bed.assignedUser?.staffNumber || '-') : '-';
                                                 const displayIndex = indexOfFirstRow + index + 1;
-                                                const shelterName = room.shelter?.name || (room.shelterId && shelters.find(s => s._id === room.shelterId)?.name) || '-';
+                                                const shelter = room.shelter || (room.shelterId ? shelters.find(s => s._id === room.shelterId) : undefined);
+                                                const shelterName = shelter
+                                                    ? formatFacilityDisplay(shelter.name, (shelter as { code?: string }).code ?? (room as { shelterCode?: string }).shelterCode)
+                                                    : formatFacilityById(room.shelterId || '', shelters);
 
                                                 return (
                                                     <tr key={`${room.id || room.roomNumber}-${bed.bedNumber}`} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">

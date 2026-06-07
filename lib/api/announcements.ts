@@ -10,6 +10,7 @@ export interface Announcement {
     emails: string[];
     shelterId?: string | { _id: string; name: string; code?: string };
     shelterName?: string;
+    shelterCode?: string;
     createdBy?: string | { _id: string; name: string; email: string };
     createdAt: string;
     updatedAt: string;

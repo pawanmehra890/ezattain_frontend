@@ -40,6 +40,7 @@ export interface ApiSyncLog {
   responseBody?: Record<string, unknown>;
   userId?: string;
   shelterName?: string | null;
+  shelterCode?: string | null;
   userName?: string | null;
   metadata?: Record<string, unknown>;
   createdAt: string;

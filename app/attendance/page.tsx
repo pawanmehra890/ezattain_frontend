@@ -8,6 +8,7 @@ import { getAllBeds } from '@/lib/api/rooms';
 import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
 import { getShelterLogo } from '@/lib/api/logos';
 import { setupPDFHeader, addPDFFooter, drawDetailedPDFHeader, preparePDFHeaderData } from '@/lib/utils/pdfHelpers';
+import { formatFacilityFromRecord } from '@/lib/utils/facilityDisplay';
 import Pagination from '@/components/Pagination';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
@@ -821,22 +822,15 @@ export default function AttendancePage() {
         return baseRow;
       });
 
-      // Max table width (real-PDF style), centered on page
       const pageMargin = 10;
-      const maxTableWidth = pageWidth - pageMargin * 2; // mm
+      const maxTableWidth = pageWidth - pageMargin * 2;
       const rawWidths = [12, 45, 25, 20, 20, 35, 35];
       const rawSum = rawWidths.reduce((a, b) => a + b, 0);
       const scale = maxTableWidth / rawSum;
       const tableWidth = maxTableWidth;
       const equalMargin = pageMargin;
-
-      // Scaled column widths so table fits max width
       const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
-
-      // Prepare headers
       const headers = [['Sr. No.', 'Client Name', 'Cares ID', 'Room No.', 'Bed No.', 'Arrival Date & Time', 'Departure Date & Time']];
-
-      // Add table: small text, max width, centered
       const tableFontSize = 7;
       const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
       colWidths.forEach((w, i) => {
@@ -849,7 +843,7 @@ export default function AttendancePage() {
         body: tableData,
         theme: 'grid',
         tableWidth,
-        margin: { top: headerData.tableStartY, left: equalMargin, right: equalMargin, bottom: 25 }, // Reserve bottom so table doesn't overlap footer
+        margin: { top: headerData.tableStartY, left: equalMargin, right: equalMargin, bottom: 25 },
         headStyles: {
           fillColor: [0, 0, 0],
           textColor: [255, 255, 255],
@@ -1264,7 +1258,7 @@ export default function AttendancePage() {
                           {record.enrollId || '-'}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                          {record.shelterName || ''}
+                          {formatFacilityFromRecord(record)}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {arriveDate}

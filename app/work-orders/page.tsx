@@ -36,7 +36,7 @@ import { setupPDFHeader, addPDFFooter, drawDetailedPDFHeader, preparePDFHeaderDa
 import { getMe } from '@/lib/api/employees';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
+import { formatFacilityDisplay, formatFacilityById } from '@/lib/utils/facilityDisplay';
 import { type Company } from '@/lib/api/companies';
 import moment from 'moment';
 
@@ -159,11 +159,15 @@ export default function WorkOrdersPage() {
 
     // Helper function to get shelter name
     const getShelterName = (order: WorkOrder): string => {
-        if (order.shelterName) {
-            return order.shelterName;
+        if (order.shelterName || order.shelterCode) {
+            return formatFacilityDisplay(order.shelterName, order.shelterCode);
         }
         if (typeof order.shelterId === 'object' && order.shelterId?.name) {
-            return order.shelterId.name;
+            return formatFacilityDisplay(order.shelterId.name, (order.shelterId as { code?: string }).code);
+        }
+        const id = typeof order.shelterId === 'string' ? order.shelterId : '';
+        if (id) {
+            return formatFacilityById(id, shelters);
         }
         return '-';
     };
@@ -889,7 +893,6 @@ export default function WorkOrdersPage() {
             // Define column headers
             const headers = ['S. No', 'Work Order ID', 'Work Order Title', 'Location', 'Status', 'Priority', 'Request Date', 'Requested By', 'Facility'];
 
-            // Table spans full page width with 10mm margins on each side
             const pageMargin = 10;
             const maxTableWidth = pageWidth - pageMargin * 2;
             const rawWidths = [10, 20, 30, 22, 18, 16, 20, 24, 25];
