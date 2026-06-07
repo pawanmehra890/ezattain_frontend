@@ -7,7 +7,8 @@ import { getMe } from '@/lib/api/employees';
 import { getAllBeds } from '@/lib/api/rooms';
 import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
 import { getShelterLogo } from '@/lib/api/logos';
-import { setupPDFHeader, addPDFFooter, drawDetailedPDFHeader, preparePDFHeaderData } from '@/lib/utils/pdfHelpers';
+import { addPDFFooter, renderPDFReportTable, setupStandardPDFReportSection } from '@/lib/utils/pdfHelpers';
+import { formatFacilityFromRecord } from '@/lib/utils/facilityDisplay';
 import Pagination from '@/components/Pagination';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
@@ -15,7 +16,6 @@ import moment from 'moment';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateTimeInTimezone, formatDateInTimezone, getTodayInTimezone, parseArriveTimeInTimezone } from '@/lib/utils/timezone';
@@ -740,43 +740,24 @@ export default function AttendancePage() {
       const startDateFormatted = formatDateForDisplay(filters.startdate);
       const endDateFormatted = formatDateForDisplay(filters.enddate);
 
-      const headerData = await preparePDFHeaderData({
-        user,
-        selectedShelterId: pdfShelterId,
-      });
-
-      // Get organization name for footer
-      const organizationName = user?.role === 'admin'
-        ? 'Ezattain'
-        : (headerData.currentShelter?.name || selectedShelter?.name || 'Ezattain');
-
       const hasDateRange = filters.startdate && filters.enddate && startDateFormatted !== 'N/A' && endDateFormatted !== 'N/A';
-      const dateRangeStr = hasDateRange ? ` | Date Range: ${startDateFormatted} - ${endDateFormatted}` : '';
-      const orgSubText = headerData.organisationName || 'Department of Homeless Services';
-      const subTextVal = `${orgSubText}${dateRangeStr}`;
 
-      const drawHeader = (docInstance: jsPDF, currentPageIndex: number) => {
-        drawDetailedPDFHeader({
-          doc: docInstance,
-          reportTitle: 'Attendance Report',
-          subText: subTextVal,
-          pageWidth,
-          margin: 10,
-          headerStartY: headerData.headerStartY,
-          generatedByName,
-          currentShelterDetails: headerData.currentShelter,
-          leftLogoBase64: headerData.leftLogoBase64,
-          leftLogoFormat: headerData.leftLogoFormat,
-          leftLogoWidth: headerData.leftLogoWidth,
-          leftLogoHeight: headerData.leftLogoHeight,
-          rightLogoBase64: headerData.rightLogoBase64,
-          rightLogoFormat: headerData.rightLogoFormat,
-          rightLogoWidth: headerData.rightLogoWidth,
-          rightLogoHeight: headerData.rightLogoHeight,
-        });
-      };
-
-      let yPos = headerData.tableStartY;
+      const { tableStartY: yPos, organizationName } = await setupStandardPDFReportSection({
+        doc,
+        user,
+        pageWidth,
+        pageHeight,
+        reportTitle: 'Attendance Report',
+        reportType: 'Attendance Report',
+        totalRecords: allRecords.length,
+        generatedAt: formatFullDateTimeInTimezone(new Date(), timezone),
+        generatedBy: generatedByName,
+        selectedShelterId: pdfShelterId,
+        prefetchedShelterDetails: selectedShelter || selectedShelterDetails,
+        extraFields: hasDateRange
+          ? [{ label: 'Date Range', value: `${startDateFormatted} - ${endDateFormatted}` }]
+          : undefined,
+      });
 
       // Prepare table data - matching the mock-up format
       const tableData = allRecords.map((record, index) => {
@@ -821,66 +802,14 @@ export default function AttendancePage() {
         return baseRow;
       });
 
-      // Max table width (real-PDF style), centered on page
-      const pageMargin = 10;
-      const maxTableWidth = pageWidth - pageMargin * 2; // mm
-      const rawWidths = [12, 45, 25, 20, 20, 35, 35];
-      const rawSum = rawWidths.reduce((a, b) => a + b, 0);
-      const scale = maxTableWidth / rawSum;
-      const tableWidth = maxTableWidth;
-      const equalMargin = pageMargin;
-
-      // Scaled column widths so table fits max width
-      const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
-
-      // Prepare headers
-      const headers = [['Sr. No.', 'Client Name', 'Cares ID', 'Room No.', 'Bed No.', 'Arrival Date & Time', 'Departure Date & Time']];
-
-      // Add table: small text, max width, centered
-      const tableFontSize = 7;
-      const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
-      colWidths.forEach((w, i) => {
-        columnStyles[i] = { cellWidth: w, halign: (i === 1 || i === 2 ? 'left' : 'center') as 'left' | 'center' };
-      });
-
-      autoTable(doc, {
+      renderPDFReportTable({
+        doc,
         startY: yPos,
-        head: headers,
+        pageWidth,
+        headers: ['Sr. No.', 'Client Name', 'Cares ID', 'Room No.', 'Bed No.', 'Arrival Date & Time', 'Departure Date & Time'],
         body: tableData,
-        theme: 'grid',
-        tableWidth,
-        margin: { top: headerData.tableStartY, left: equalMargin, right: equalMargin, bottom: 25 }, // Reserve bottom so table doesn't overlap footer
-        headStyles: {
-          fillColor: [0, 0, 0],
-          textColor: [255, 255, 255],
-          fontStyle: 'bold',
-          fontSize: tableFontSize,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          cellPadding: 2,
-        },
-        bodyStyles: {
-          fillColor: [255, 255, 255],
-          textColor: [75, 85, 99],
-          fontSize: tableFontSize,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          cellPadding: 2,
-        },
-        alternateRowStyles: {
-          fillColor: [255, 255, 255],
-        },
-        styles: {
-          fontSize: tableFontSize,
-          cellPadding: 2,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          overflow: 'linebreak',
-        },
-        columnStyles: columnStyles,
-        didDrawPage: (data) => {
-          drawHeader(doc, data.pageNumber);
-        }
+        rawColWidths: [12, 45, 25, 20, 20, 35, 35],
+        centerColumns: [0, 3, 4, 5, 6],
       });
 
       // Add Footer with column format
@@ -1264,7 +1193,7 @@ export default function AttendancePage() {
                           {record.enrollId || '-'}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                          {record.shelterName || ''}
+                          {formatFacilityFromRecord(record)}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {arriveDate}

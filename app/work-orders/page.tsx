@@ -32,11 +32,11 @@ import {
 import { getRooms, type Room } from '@/lib/api/rooms';
 import { getRoomBeds, type BedUser } from '@/lib/api/checkInOut';
 import { getShelters, getShelterById, getCurrentShelter, getMyFacilities, type Shelter } from '@/lib/api/shelters';
-import { setupPDFHeader, addPDFFooter, drawDetailedPDFHeader, preparePDFHeaderData } from '@/lib/utils/pdfHelpers';
+import { addPDFFooter, renderPDFReportTable, setupStandardPDFReportSection } from '@/lib/utils/pdfHelpers';
 import { getMe } from '@/lib/api/employees';
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
+import { formatFacilityDisplay, formatFacilityById } from '@/lib/utils/facilityDisplay';
 import { type Company } from '@/lib/api/companies';
 import moment from 'moment';
 
@@ -159,11 +159,15 @@ export default function WorkOrdersPage() {
 
     // Helper function to get shelter name
     const getShelterName = (order: WorkOrder): string => {
-        if (order.shelterName) {
-            return order.shelterName;
+        if (order.shelterName || order.shelterCode) {
+            return formatFacilityDisplay(order.shelterName, order.shelterCode);
         }
         if (typeof order.shelterId === 'object' && order.shelterId?.name) {
-            return order.shelterId.name;
+            return formatFacilityDisplay(order.shelterId.name, (order.shelterId as { code?: string }).code);
+        }
+        const id = typeof order.shelterId === 'string' ? order.shelterId : '';
+        if (id) {
+            return formatFacilityById(id, shelters);
         }
         return '-';
     };
@@ -828,38 +832,18 @@ export default function WorkOrdersPage() {
             // Get user name from context
             const generatedByName = user?.name || 'Admin';
 
-            const headerData = await preparePDFHeaderData({
+            const { tableStartY: yPos, organizationName } = await setupStandardPDFReportSection({
+                doc,
                 user,
+                pageWidth,
+                pageHeight,
+                reportTitle: 'Work Orders Report',
+                reportType: 'Work Orders Report',
+                totalRecords: allWorkOrdersForPDF.length,
+                generatedAt: formatFullDateTimeInTimezone(new Date(), timezone),
+                generatedBy: generatedByName,
                 selectedShelterId: selectedShelterId || undefined,
             });
-
-            // Get organization name for footer
-            const organizationName = user?.role === 'admin'
-                ? 'Ezattain'
-                : (headerData.currentShelter?.name || 'Ezattain');
-
-            const drawHeader = (docInstance: jsPDF, currentPageIndex: number) => {
-                drawDetailedPDFHeader({
-                    doc: docInstance,
-                    reportTitle: 'Work Orders Report',
-                    subText: headerData.organisationName || 'Department of Homeless Services',
-                    pageWidth,
-                    margin: 10,
-                    headerStartY: headerData.headerStartY,
-                    generatedByName,
-                    currentShelterDetails: headerData.currentShelter,
-                    leftLogoBase64: headerData.leftLogoBase64,
-                    leftLogoFormat: headerData.leftLogoFormat,
-                    leftLogoWidth: headerData.leftLogoWidth,
-                    leftLogoHeight: headerData.leftLogoHeight,
-                    rightLogoBase64: headerData.rightLogoBase64,
-                    rightLogoFormat: headerData.rightLogoFormat,
-                    rightLogoWidth: headerData.rightLogoWidth,
-                    rightLogoHeight: headerData.rightLogoHeight,
-                });
-            };
-
-            let yPos = headerData.tableStartY;
 
             // Prepare table data
             const tableData = allWorkOrdersForPDF.map((order: any, index: number) => {
@@ -889,57 +873,14 @@ export default function WorkOrdersPage() {
             // Define column headers
             const headers = ['S. No', 'Work Order ID', 'Work Order Title', 'Location', 'Status', 'Priority', 'Request Date', 'Requested By', 'Facility'];
 
-            // Table spans full page width with 10mm margins on each side
-            const pageMargin = 10;
-            const maxTableWidth = pageWidth - pageMargin * 2;
-            const rawWidths = [10, 20, 30, 22, 18, 16, 20, 24, 25];
-            const rawSum = rawWidths.reduce((a, b) => a + b, 0);
-            const scale = maxTableWidth / rawSum;
-            const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
-            const equalMargin = pageMargin;
-            const tableFontSize = 7;
-
-            const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
-            colWidths.forEach((w, i) => {
-                columnStyles[i] = { cellWidth: w, halign: (i === 0 ? 'center' : 'left') as 'left' | 'center' };
-            });
-
-            autoTable(doc, {
+            renderPDFReportTable({
+                doc,
                 startY: yPos,
-                head: [headers],
+                pageWidth,
+                headers,
                 body: tableData,
-                theme: 'grid',
-                tableWidth: maxTableWidth,
-                margin: { top: headerData.tableStartY, left: equalMargin, right: equalMargin, bottom: 25 },
-                headStyles: {
-                    fillColor: [0, 0, 0],
-                    textColor: [255, 255, 255],
-                    fontStyle: 'bold',
-                    fontSize: tableFontSize,
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.5,
-                    cellPadding: 2,
-                },
-                bodyStyles: {
-                    fillColor: [255, 255, 255],
-                    textColor: [75, 85, 99],
-                    fontSize: tableFontSize,
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.5,
-                    cellPadding: 2,
-                },
-                alternateRowStyles: { fillColor: [255, 255, 255] },
-                styles: {
-                    fontSize: tableFontSize,
-                    cellPadding: 2,
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.5,
-                    overflow: 'linebreak',
-                },
-                columnStyles,
-                didDrawPage: (data) => {
-                    drawHeader(doc, data.pageNumber);
-                },
+                rawColWidths: [10, 20, 30, 22, 18, 16, 20, 24, 25],
+                centerColumns: [0],
             });
 
             addPDFFooter(doc, {

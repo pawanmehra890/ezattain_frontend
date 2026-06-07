@@ -201,6 +201,7 @@ export interface ShelterBreakdown {
   _id: string;
   shelterId: string;
   name: string;
+  code?: string | null;
   totalCapacity: number;
   occupied: number;
   outOfOrder: number;

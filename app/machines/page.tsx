@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { SortableHeader, SortOrder } from '@/components/SortableHeader';
 import toast from 'react-hot-toast';
-import { addDevice, getDevices, getDeviceStatus, updateDevice, deleteDevice, requestDeviceDeletion, getDeviceDeleteRequests, getDeletedDevices, approveDeviceDeleteRequest, rejectDeviceDeleteRequest, type AddDeviceRequest, type UpdateDeviceRequest, type Device, type DeletedDevice, getDeviceTypeLabel } from '@/lib/api/machines';
+import { addDevice, getDevices, getDeviceStatus, getDeviceModelNames, updateDevice, deleteDevice, requestDeviceDeletion, getDeviceDeleteRequests, getDeletedDevices, approveDeviceDeleteRequest, rejectDeviceDeleteRequest, type AddDeviceRequest, type UpdateDeviceRequest, type Device, type DeletedDevice, type DeviceModelNameOption, getDeviceTypeLabel } from '@/lib/api/machines';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { getDepartments, syncDepartments } from '@/lib/api/departments';
 import { getShelters, getShelterById, getCurrentShelter } from '@/lib/api/shelters';
@@ -15,10 +15,10 @@ import { getPermissions } from '@/lib/permissions';
 import { formatDateMDY } from '@/lib/utils/date';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp } from '@/lib/utils/timezone';
-import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
+import { setupPDFHeader, addPDFFooter, drawPDFReportMeta, renderPDFReportTable } from '@/lib/utils/pdfHelpers';
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
+import { formatFacilityDisplay, formatFacilityFromRecord, formatFacilityById } from '@/lib/utils/facilityDisplay';
 import { type Company } from '@/lib/api/companies';
 import moment from 'moment';
 
@@ -68,6 +68,8 @@ export default function MachinesPage() {
     // Facility selected inside the Add Device modal (company role only)
     const [addModalFacilityId, setAddModalFacilityId] = useState<string>('');
     const [addModalFacilityError, setAddModalFacilityError] = useState<string>('');
+    const [deviceModelNames, setDeviceModelNames] = useState<DeviceModelNameOption[]>([]);
+    const [deviceModelNamesLoading, setDeviceModelNamesLoading] = useState(false);
     const [formData, setFormData] = useState<AddDeviceRequest>({
         series: '',
         type: 9, // Default to AI dynamic face machine
@@ -300,6 +302,29 @@ export default function MachinesPage() {
         }
     };
 
+    // Fetch device model names when Add Device modal opens
+    useEffect(() => {
+        if (!isModalOpen) return;
+        const fetchModelNames = async () => {
+            setDeviceModelNamesLoading(true);
+            try {
+                const res = await getDeviceModelNames();
+                if (res.error) {
+                    toast.error(res.error);
+                    setDeviceModelNames([]);
+                } else {
+                    setDeviceModelNames(res.data?.data ?? []);
+                }
+            } catch {
+                toast.error('Failed to load device model names');
+                setDeviceModelNames([]);
+            } finally {
+                setDeviceModelNamesLoading(false);
+            }
+        };
+        fetchModelNames();
+    }, [isModalOpen]);
+
     const fetchShelters = async () => {
         try {
             const response = await getShelters({ noPagination: true, requireCredentials: true });
@@ -312,6 +337,15 @@ export default function MachinesPage() {
         }
     };
 
+
+    const getDeviceFacilityDisplay = (item: { shelterName?: string | null; shelterCode?: string | null; customerId?: number | string | null }) => {
+        if (item.shelterName || item.shelterCode) {
+            return formatFacilityDisplay(item.shelterName, item.shelterCode);
+        }
+        const shelter = shelters.find((s) => s.customerId === item.customerId || s._id === item.customerId?.toString());
+        if (shelter) return formatFacilityDisplay(shelter.name, (shelter as { code?: string }).code);
+        return item.customerId ? `Customer ID: ${item.customerId}` : '-';
+    };
 
     const handleOpenModal = () => {
         setFormData({
@@ -702,26 +736,15 @@ export default function MachinesPage() {
                 ? 'Ezattain'
                 : (currentShelter?.name || 'Ezattain');
 
-            const rightMargin = 10;
-            let yPos = headerYPos;
-            doc.setFontSize(8);
-            doc.setFont('helvetica', 'normal');
-
-            const reportTypeText = 'Report type: Devices Report';
-            doc.text(reportTypeText, pageWidth - rightMargin - doc.getTextWidth(reportTypeText), yPos);
-            yPos += 5;
-
-            const totalText = `Total Records: ${allDevices.length}`;
-            doc.text(totalText, pageWidth - rightMargin - doc.getTextWidth(totalText), yPos);
-            yPos += 5;
-
-            const generatedText = `Generated: ${formatFullDateTimeInTimezone(new Date(), timezone)}`;
-            doc.text(generatedText, pageWidth - rightMargin - doc.getTextWidth(generatedText), yPos);
-            yPos += 5;
-
-            const generatedByText = `Generated by: ${generatedByName}`;
-            doc.text(generatedByText, pageWidth - rightMargin - doc.getTextWidth(generatedByText), yPos);
-            yPos += 8;
+            const yPos = drawPDFReportMeta({
+                doc,
+                startY: headerYPos,
+                pageWidth,
+                reportType: 'Devices Report',
+                totalRecords: allDevices.length,
+                generatedAt: formatFullDateTimeInTimezone(new Date(), timezone),
+                generatedBy: generatedByName,
+            });
 
             const headers = ['#', 'Series', 'Name', 'Type', 'Model', 'Location', 'Device Type', 'Status', 'Created At'];
 
@@ -743,44 +766,14 @@ export default function MachinesPage() {
                 ];
             });
 
-            autoTable(doc, {
+            renderPDFReportTable({
+                doc,
                 startY: yPos,
-                head: [headers],
+                pageWidth,
+                headers,
                 body: tableData,
-                theme: 'grid',
-                tableWidth: pageWidth - 20,
-                margin: { left: 10, right: 10, bottom: 25 },
-                headStyles: {
-                    fillColor: [12, 95, 242],
-                    textColor: [255, 255, 255],
-                    fontStyle: 'bold',
-                    fontSize: 7,
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.5,
-                    cellPadding: 2,
-                },
-                bodyStyles: {
-                    fillColor: [255, 255, 255],
-                    textColor: [75, 85, 99],
-                    fontSize: 7,
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.5,
-                    cellPadding: 2,
-                },
-                alternateRowStyles: { fillColor: [255, 255, 255] },
-                styles: {
-                    fontSize: 7,
-                    cellPadding: 2,
-                    overflow: 'linebreak',
-                },
-                columnStyles: (() => {
-                    const machinesTableWidth = pageWidth - 20;
-                    const rawW = [8, 28, 28, 22, 22, 28, 22, 35, 18, 22];
-                    const rawTotal = rawW.reduce((a, b) => a + b, 0);
-                    const s = machinesTableWidth / rawTotal;
-                    const scaled = rawW.map((w) => Math.round(w * s * 10) / 10);
-                    return Object.fromEntries(scaled.map((w, i) => [i, { cellWidth: w }]));
-                })(),
+                rawColWidths: [8, 28, 28, 22, 22, 28, 22, 35, 18],
+                centerColumns: [0],
             });
 
             addPDFFooter(doc, {
@@ -970,10 +963,7 @@ export default function MachinesPage() {
                                                 {device.departmentIds && device.departmentIds.length > 0 ? device.departmentIds.join(', ') : '-'}
                                             </td>
                                             <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                {device.shelterName || (() => {
-                                                    const shelter = shelters.find(s => s.customerId === device.customerId || s._id === device.customerId?.toString());
-                                                    return shelter ? shelter.name : (device.customerId ? `Customer ID: ${device.customerId}` : '-');
-                                                })()}
+                                                {getDeviceFacilityDisplay(device)}
                                             </td>
                                             <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {device.createdAt ? formatDateMDY(device.createdAt, timezone) : '-'}
@@ -1033,7 +1023,7 @@ export default function MachinesPage() {
                                                 {request.location || '-'}
                                             </td>
                                             <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                {request.shelterName || '-'}
+                                                {formatFacilityFromRecord(request)}
                                             </td>
                                             <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {request.createdAt ? formatDateMDY(request.createdAt, timezone) : '-'}
@@ -1382,13 +1372,22 @@ export default function MachinesPage() {
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 Model Name <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="text" required
+                            <select
+                                required
                                 value={formData.modelname || ''}
                                 onChange={(e) => setFormData({ ...formData, modelname: e.target.value })}
-                                placeholder="e.g., EZ08T"
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
-                            />
+                                disabled={deviceModelNamesLoading}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition appearance-none"
+                            >
+                                <option value="">
+                                    {deviceModelNamesLoading ? 'Loading models...' : 'Select model name'}
+                                </option>
+                                {deviceModelNames.map((option) => (
+                                    <option key={option.id} value={option.name}>
+                                        {option.name}
+                                    </option>
+                                ))}
+                            </select>
                         </div>
                         <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">

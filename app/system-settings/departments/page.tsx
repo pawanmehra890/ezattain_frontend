@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { getDepartments, syncDepartments, companyCreateDepartments, updateDepartment, deleteDepartment, type Department, type GetDepartmentsParams } from '@/lib/api/departments';
+import { getDepartments, syncDepartments, companyCreateDepartments, getDepartmentNames, updateDepartment, deleteDepartment, type Department, type DepartmentNameOption, type GetDepartmentsParams } from '@/lib/api/departments';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
@@ -14,17 +14,15 @@ import ConfirmationModal from '@/components/ConfirmationModal';
 
 // ── Add Department form state ─────────────────────────────────────────────────
 interface DeptRow {
-    name: string;
+    nameId: string;
     code: string;
-    phone: string;
-    remark: string;
 }
 
 interface DeptRowErrors {
     name?: string;
 }
 
-const emptyRow = (): DeptRow => ({ name: '', code: '', phone: '', remark: '' });
+const emptyRow = (): DeptRow => ({ nameId: '', code: '' });
 
 export default function DepartmentsPage() {
     const { user } = useAuth();
@@ -49,6 +47,8 @@ export default function DepartmentsPage() {
     const [rowErrors, setRowErrors] = useState<DeptRowErrors[]>([{}]);
     const [facilities, setFacilities] = useState<Shelter[]>([]);
     const [facilitiesLoading, setFacilitiesLoading] = useState(false);
+    const [departmentNames, setDepartmentNames] = useState<DepartmentNameOption[]>([]);
+    const [departmentNamesLoading, setDepartmentNamesLoading] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     // Edit Department modal state (company role, pending records only)
@@ -71,7 +71,7 @@ export default function DepartmentsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user?.shelterId, user]);
 
-    // Fetch facilities for the dropdown when modal opens
+    // Fetch facilities and department names when modal opens
     useEffect(() => {
         if (!isAddModalOpen) return;
         const fetchFacilities = async () => {
@@ -93,7 +93,25 @@ export default function DepartmentsPage() {
                 setFacilitiesLoading(false);
             }
         };
+        const fetchDepartmentNames = async () => {
+            setDepartmentNamesLoading(true);
+            try {
+                const res = await getDepartmentNames();
+                if (res.error) {
+                    toast.error(res.error);
+                    setDepartmentNames([]);
+                } else {
+                    setDepartmentNames(res.data?.data ?? []);
+                }
+            } catch {
+                toast.error('Failed to load department names');
+                setDepartmentNames([]);
+            } finally {
+                setDepartmentNamesLoading(false);
+            }
+        };
         fetchFacilities();
+        fetchDepartmentNames();
     }, [isAddModalOpen]);
     const fetchDepartments = async () => {
         setIsLoading(true);
@@ -191,14 +209,22 @@ export default function DepartmentsPage() {
 
     const handleRowChange = (
         index: number,
-        e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
+        e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
     ) => {
         const { name, value } = e.target;
         setRows((prev) => prev.map((r, i) => (i === index ? { ...r, [name]: value } : r)));
-        if (name === 'name' && rowErrors[index]?.name) {
-            setRowErrors((prev) => prev.map((e, i) => (i === index ? { ...e, name: '' } : e)));
+        if (name === 'nameId' && rowErrors[index]?.name) {
+            setRowErrors((prev) => prev.map((err, i) => (i === index ? { ...err, name: '' } : err)));
         }
     };
+
+    const getDepartmentNameById = (nameId: string) =>
+        departmentNames.find((option) => option.id === nameId)?.name ?? '';
+
+    const isDepartmentNameDisabled = (nameId: string, currentIndex: number) =>
+        rows.some((row, index) => index !== currentIndex && row.nameId === nameId);
+
+    const canAddMoreRows = rows.length < departmentNames.length;
 
     const addRow = () => {
         setRows((prev) => [...prev, emptyRow()]);
@@ -220,9 +246,19 @@ export default function DepartmentsPage() {
         }
         const newRowErrors = rows.map((r) => {
             const e: DeptRowErrors = {};
-            if (!r.name.trim()) { e.name = 'Department name is required.'; valid = false; }
+            if (!r.nameId.trim()) { e.name = 'Department name is required.'; valid = false; }
             return e;
         });
+
+        const selectedNameIds = rows.map((r) => r.nameId).filter(Boolean);
+        const hasDuplicateNames = selectedNameIds.some(
+            (nameId, index) => selectedNameIds.indexOf(nameId) !== index,
+        );
+        if (hasDuplicateNames) {
+            toast.error('Each department name can only be selected once.');
+            valid = false;
+        }
+
         setRowErrors(newRowErrors);
         return valid;
     };
@@ -236,10 +272,8 @@ export default function DepartmentsPage() {
             const result = await companyCreateDepartments({
                 facilityId,
                 departments: rows.map((r) => ({
-                    name: r.name.trim(),
+                    name: getDepartmentNameById(r.nameId).trim(),
                     ...(r.code.trim() && { code: r.code.trim() }),
-                    ...(r.phone.trim() && { phone: r.phone.trim() }),
-                    ...(r.remark.trim() && { remark: r.remark.trim() }),
                 })),
             });
 
@@ -739,18 +773,12 @@ export default function DepartmentsPage() {
                     {facilityId && (
                         <div className="space-y-3">
                             {/* Column headers */}
-                            <div className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 px-1">
+                            <div className="grid grid-cols-[1fr_1fr_auto] gap-2 px-1">
                                 <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
                                     Name <span className="text-red-500">*</span>
                                 </span>
                                 <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
                                     Code
-                                </span>
-                                <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
-                                    Phone
-                                </span>
-                                <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
-                                    Remark
                                 </span>
                                 <span className="w-7" />
                             </div>
@@ -759,21 +787,33 @@ export default function DepartmentsPage() {
                             <div className="space-y-2">
                                 {rows.map((row, idx) => (
                                     <div key={idx} className="space-y-1">
-                                        <div className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center">
+                                        <div className="grid grid-cols-[1fr_1fr_auto] gap-2 items-center">
                                             {/* Name */}
                                             <div>
-                                                <input
-                                                    type="text"
-                                                    name="name"
-                                                    value={row.name}
+                                                <select
+                                                    name="nameId"
+                                                    value={row.nameId}
                                                     onChange={(e) => handleRowChange(idx, e)}
-                                                    placeholder="Dept. name"
-                                                    className={`w-full px-2.5 py-2 text-sm border rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none ${
+                                                    disabled={departmentNamesLoading}
+                                                    className={`w-full px-2.5 py-2 text-sm border rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none appearance-none ${
                                                         rowErrors[idx]?.name
                                                             ? 'border-red-400 dark:border-red-500'
                                                             : 'border-gray-300 dark:border-gray-600'
                                                     }`}
-                                                />
+                                                >
+                                                    <option value="">
+                                                        {departmentNamesLoading ? 'Loading names...' : 'Select department'}
+                                                    </option>
+                                                    {departmentNames.map((option) => (
+                                                        <option
+                                                            key={option.id}
+                                                            value={option.id}
+                                                            disabled={isDepartmentNameDisabled(option.id, idx)}
+                                                        >
+                                                            {option.name}
+                                                        </option>
+                                                    ))}
+                                                </select>
                                             </div>
                                             {/* Code */}
                                             <input
@@ -782,24 +822,6 @@ export default function DepartmentsPage() {
                                                 value={row.code}
                                                 onChange={(e) => handleRowChange(idx, e)}
                                                 placeholder="Code"
-                                                className="w-full px-2.5 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                                            />
-                                            {/* Phone */}
-                                            <input
-                                                type="tel"
-                                                name="phone"
-                                                value={row.phone}
-                                                onChange={(e) => handleRowChange(idx, e)}
-                                                placeholder="Phone"
-                                                className="w-full px-2.5 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                                            />
-                                            {/* Remark */}
-                                            <input
-                                                type="text"
-                                                name="remark"
-                                                value={row.remark}
-                                                onChange={(e) => handleRowChange(idx, e)}
-                                                placeholder="Remark"
                                                 className="w-full px-2.5 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                                             />
                                             {/* Remove row button */}
@@ -827,7 +849,8 @@ export default function DepartmentsPage() {
                             <button
                                 type="button"
                                 onClick={addRow}
-                                className="inline-flex items-center gap-1.5 text-sm text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-medium transition-colors cursor-pointer"
+                                disabled={!canAddMoreRows || departmentNamesLoading || departmentNames.length === 0}
+                                className="inline-flex items-center gap-1.5 text-sm text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />

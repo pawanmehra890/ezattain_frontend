@@ -5,20 +5,20 @@ import { SortableHeader, SortOrder } from '@/components/SortableHeader';
 import { useSearchParams } from 'next/navigation';
 import { getAnnouncements, createAnnouncement, deleteAnnouncement, Announcement } from '@/lib/api/announcements';
 import { getActiveEmployeeEmails, getMe } from '@/lib/api/employees';
-import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
+import { getShelters, getShelterById, getCurrentShelter, getMyFacilities, type Shelter } from '@/lib/api/shelters';
 import { getAllClients } from '@/lib/api/clients';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateTimeMMDDYYYYHHmmInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
-import { setupPDFHeader, addPDFFooter, drawDetailedPDFHeader, preparePDFHeaderData } from '@/lib/utils/pdfHelpers';
+import { addPDFFooter, renderPDFReportTable, setupStandardPDFReportSection } from '@/lib/utils/pdfHelpers';
 import Pagination from '@/components/Pagination';
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import moment from 'moment';
 import Modal from '@/components/Modal';
 import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
+import { formatFacilityDisplay, formatFacilityFromRecord } from '@/lib/utils/facilityDisplay';
 import type { Company } from '@/lib/api/companies';
 import { formatPhoneNumber } from '@/lib/utils/phone';
 import { Mail, Phone, MessageCircle } from 'lucide-react';
@@ -155,12 +155,6 @@ export default function AnnouncementsPage() {
     return selectedShelterId;
   };
 
-  const getDefaultModalShelterId = (): string => {
-    if ((isCompany || isShelter || isStaff) && user?.shelterId) return user.shelterId;
-    if (isAdmin) return selectedShelterId || '';
-    return user?.shelterId || '';
-  };
-
   const fetchModalRecipients = async (shelterId: string, type: 'client' | 'employee') => {
     if (!shelterId) {
       setRecipients([]);
@@ -256,12 +250,10 @@ export default function AnnouncementsPage() {
         : null;
 
       if (sheltersRes?.data?.data) {
-        const shelterPayload = sheltersRes.data.data;
-        const shelterArr: Shelter[] = Array.isArray(shelterPayload)
-          ? shelterPayload
-          : Array.isArray((shelterPayload as any)?.data)
-            ? (shelterPayload as any).data
-            : [];
+        const raw = sheltersRes.data.data as Shelter[] | { data: Shelter[] };
+        const shelterArr = (Array.isArray(raw) ? raw : Array.isArray((raw as any)?.data) ? (raw as any).data : [])
+          .map((s: Shelter) => ({ ...s, _id: s._id || s.id || '' }))
+          .filter((s: Shelter) => s._id && s.isActive !== false);
         setShelters(shelterArr);
       }
 
@@ -303,12 +295,11 @@ export default function AnnouncementsPage() {
   };
 
   const handleOpenModal = () => {
-    const defaultShelterId = getDefaultModalShelterId();
     setFormData({
       subject: '',
       message: '',
       selectedRecipients: [],
-      selectedShelterId: defaultShelterId,
+      selectedShelterId: '',
       sendEmail: true,
       sendSms: false,
       sendWhatsapp: false,
@@ -317,9 +308,6 @@ export default function AnnouncementsPage() {
     setRecipients([]);
     setRecipientDirectory({});
     setIsModalOpen(true);
-    if (defaultShelterId) {
-      fetchModalRecipients(defaultShelterId, 'client');
-    }
   };
 
   const handleCloseModal = () => {
@@ -350,12 +338,11 @@ export default function AnnouncementsPage() {
   useEffect(() => {
     if (searchParams.get('create') !== 'true' || !shelterIdReady) return;
 
-    const defaultShelterId = getDefaultModalShelterId();
     setFormData({
       subject: '',
       message: '',
       selectedRecipients: [],
-      selectedShelterId: defaultShelterId,
+      selectedShelterId: '',
       sendEmail: true,
       sendSms: false,
       sendWhatsapp: false,
@@ -364,10 +351,7 @@ export default function AnnouncementsPage() {
     setRecipients([]);
     setRecipientDirectory({});
     setIsModalOpen(true);
-    if (defaultShelterId) {
-      fetchModalRecipients(defaultShelterId, 'client');
-    }
-  }, [searchParams, shelterIdReady, selectedShelterId, user?.role, user?.shelterId]);
+  }, [searchParams, shelterIdReady]);
 
   const handleRecipientToggle = (email: string) => {
     setFormData((prev) => ({
@@ -566,16 +550,6 @@ export default function AnnouncementsPage() {
       const generatedByName = user?.name || 'Admin';
       const pdfShelterId = getEffectiveShelterId();
 
-      const headerData = await preparePDFHeaderData({
-        user,
-        selectedShelterId: pdfShelterId || undefined,
-      });
-
-      // Get organization name for footer
-      const organizationName = user?.role === 'admin'
-        ? 'Ezattain'
-        : (headerData.currentShelter?.name || 'Ezattain');
-
       // Fetch all announcements for PDF (bypass pagination)
       const allAnnouncementsResponse = await getAnnouncements({
         page: 1,
@@ -586,33 +560,24 @@ export default function AnnouncementsPage() {
       });
       const allAnnouncements = allAnnouncementsResponse.data?.data ?? announcements;
 
-      const hasDateRange = startDate && endDate;
-      const dateRangeStr = hasDateRange ? ` | Date Range: ${moment(startDate).format('MM/DD/YYYY')} - ${moment(endDate).format('MM/DD/YYYY')}` : '';
-      const orgSubText = headerData.organisationName || 'Department of Homeless Services';
-      const subTextVal = `${orgSubText}${dateRangeStr}`;
+      const extraFields =
+        startDate || endDate
+          ? [{ label: 'Date Range', value: `${startDate ? moment(startDate).format('MM/DD/YYYY') : 'Start'} to ${endDate ? moment(endDate).format('MM/DD/YYYY') : 'Present'}` }]
+          : undefined;
 
-      const drawHeader = (docInstance: jsPDF, currentPageIndex: number) => {
-        drawDetailedPDFHeader({
-          doc: docInstance,
-          reportTitle: 'Announcements Report',
-          subText: subTextVal,
-          pageWidth,
-          margin: 10,
-          headerStartY: headerData.headerStartY,
-          generatedByName,
-          currentShelterDetails: headerData.currentShelter,
-          leftLogoBase64: headerData.leftLogoBase64,
-          leftLogoFormat: headerData.leftLogoFormat,
-          leftLogoWidth: headerData.leftLogoWidth,
-          leftLogoHeight: headerData.leftLogoHeight,
-          rightLogoBase64: headerData.rightLogoBase64,
-          rightLogoFormat: headerData.rightLogoFormat,
-          rightLogoWidth: headerData.rightLogoWidth,
-          rightLogoHeight: headerData.rightLogoHeight,
-        });
-      };
-
-      let yPos = headerData.tableStartY;
+      const { tableStartY: yPos, organizationName } = await setupStandardPDFReportSection({
+        doc,
+        user,
+        pageWidth,
+        pageHeight,
+        reportTitle: 'Announcements Report',
+        reportType: 'Announcements Report',
+        totalRecords: allAnnouncements.length,
+        generatedAt: formatFullDateTimeInTimezone(new Date(), timezone),
+        generatedBy: generatedByName,
+        selectedShelterId: pdfShelterId || undefined,
+        extraFields,
+      });
 
       const isAdmin = user?.role === 'admin';
 
@@ -641,63 +606,16 @@ export default function AnnouncementsPage() {
         return row;
       });
 
-      const headers: string[] = ['S. No', 'Date & Time', 'Subject'];
-      headers.push('Message', 'Created By');
+      const headers: string[] = ['S. No', 'Date & Time', 'Subject', 'Message', 'Created By'];
 
-      // Table spans full page width with 10mm margins on each side
-      const pageMargin = 10;
-      const maxTableWidth = pageWidth - pageMargin * 2;
-      const rawWidths = [15, 35, 35, 60, 25]; // S.No, Date, Subject, Message, Created By
-      const rawSum = rawWidths.reduce((a, b) => a + b, 0);
-      const scale = maxTableWidth / rawSum;
-      const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
-      const equalMargin = pageMargin;
-      const tableFontSize = 7;
-
-      const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
-      colWidths.forEach((w, i) => {
-        columnStyles[i] = {
-          cellWidth: w,
-          halign: (i === 0 ? 'center' : 'left') as 'left' | 'center',
-        };
-      });
-
-      autoTable(doc, {
+      renderPDFReportTable({
+        doc,
         startY: yPos,
-        head: [headers],
+        pageWidth,
+        headers,
         body: tableData,
-        theme: 'grid',
-        tableWidth: maxTableWidth,
-        margin: { top: headerData.tableStartY, left: equalMargin, right: equalMargin, bottom: 25 },
-        headStyles: {
-          fillColor: [0, 0, 0],
-          textColor: [255, 255, 255],
-          fontStyle: 'bold',
-          fontSize: tableFontSize,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          cellPadding: 2,
-        },
-        bodyStyles: {
-          fillColor: [255, 255, 255],
-          textColor: [75, 85, 99],
-          fontSize: tableFontSize,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          cellPadding: 2,
-        },
-        alternateRowStyles: { fillColor: [255, 255, 255] },
-        styles: {
-          fontSize: tableFontSize,
-          cellPadding: 2,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          overflow: 'linebreak',
-        },
-        columnStyles,
-        didDrawPage: (data) => {
-          drawHeader(doc, data.pageNumber);
-        },
+        rawColWidths: [15, 35, 35, 60, 25],
+        centerColumns: [0],
       });
 
       // Add Footer with column format
@@ -720,17 +638,19 @@ export default function AnnouncementsPage() {
   };
 
   const getAnnouncementShelterName = (announcement: Announcement): string => {
-    if (announcement.shelterName) return announcement.shelterName;
+    if (announcement.shelterName || (announcement as { shelterCode?: string }).shelterCode) {
+      return formatFacilityDisplay(announcement.shelterName, (announcement as { shelterCode?: string }).shelterCode);
+    }
     if (typeof announcement.shelterId === 'object' && announcement.shelterId?.name) {
-      return announcement.shelterId.name;
+      return formatFacilityDisplay(announcement.shelterId.name, (announcement.shelterId as { code?: string }).code);
     }
     const shelterId = typeof announcement.shelterId === 'string' ? announcement.shelterId : undefined;
     if (shelterId) {
       const shelter = shelters.find((s) => s._id === shelterId);
-      if (shelter?.name) return shelter.name;
+      if (shelter?.name) return formatFacilityDisplay(shelter.name, shelter.code);
     }
     if (isCompany && user?.shelterName && shelterId === user?.shelterId) {
-      return user.shelterName;
+      return formatFacilityDisplay(user.shelterName, user.shelterCode);
     }
     return '-';
   };
@@ -1039,12 +959,12 @@ export default function AnnouncementsPage() {
               value={formData.selectedShelterId}
               onChange={(e) => handleShelterChange(e.target.value)}
               required
-              disabled={isShelter || isStaff}
+              disabled={isShelter}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition disabled:bg-gray-100 disabled:dark:bg-gray-700 disabled:cursor-not-allowed"
             >
               <option value="">Select a facility</option>
               {shelters.map((shelter) => (
-                <option key={shelter._id} value={shelter._id}>
+                <option key={shelter._id} value={shelter._id || shelter.id}>
                   {shelter.name}
                 </option>
               ))}

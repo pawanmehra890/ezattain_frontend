@@ -7,7 +7,7 @@ import { getAllBeds, getRooms, type Room } from '@/lib/api/rooms';
 import { getRoomBeds, getBedUser, checkIn, checkOut, type BedUser } from '@/lib/api/checkInOut';
 import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
 import { getShelterLogo } from '@/lib/api/logos';
-import { setupPDFHeader, addPDFFooter, drawDetailedPDFHeader, preparePDFHeaderData } from '@/lib/utils/pdfHelpers';
+import { addPDFFooter, renderPDFReportTable, setupStandardPDFReportSection } from '@/lib/utils/pdfHelpers';
 import { getMe } from '@/lib/api/employees';
 import Modal from '@/components/Modal';
 import ConfirmationModal from '@/components/ConfirmationModal';
@@ -17,8 +17,8 @@ import moment from 'moment';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
+import { formatFacilityFromRecord } from '@/lib/utils/facilityDisplay';
 import { type Company } from '@/lib/api/companies';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
@@ -930,11 +930,9 @@ export default function ClockListPage() {
                 return;
             }
 
-            // Get shelter name
             const selectedShelter = selectedShelterId
                 ? shelters.find(s => s._id === selectedShelterId)
                 : null;
-            const shelterName = selectedShelter?.name || (user?.role === 'admin' ? 'Admin' : 'All Facilities');
 
             // Create PDF in portrait mode
             const doc = new jsPDF('portrait', 'mm', 'a4');
@@ -956,43 +954,24 @@ export default function ClockListPage() {
             const startDateFormatted = formatDateForDisplay(filters.startdate);
             const endDateFormatted = formatDateForDisplay(filters.enddate);
 
-            const headerData = await preparePDFHeaderData({
-                user,
-                selectedShelterId: selectedShelterId || undefined,
-            });
-
-            // Get organization name for footer - use the actual shelter name
-            const organizationName = shelterName || (user?.role === 'admin'
-                ? 'Ezattain'
-                : (headerData.currentShelter?.name || selectedShelter?.name || 'Ezattain'));
-
             const hasDateRange = filters.startdate && filters.enddate && startDateFormatted !== 'N/A' && endDateFormatted !== 'N/A';
-            const dateRangeStr = hasDateRange ? ` | Date Range: ${startDateFormatted} - ${endDateFormatted}` : '';
-            const orgSubText = headerData.organisationName || 'Department of Homeless Services';
-            const subTextVal = `${orgSubText}${dateRangeStr}`;
 
-            const drawHeader = (docInstance: jsPDF, currentPageIndex: number) => {
-                drawDetailedPDFHeader({
-                    doc: docInstance,
-                    reportTitle: 'Manual Punch Report',
-                    subText: subTextVal,
-                    pageWidth,
-                    margin: 10,
-                    headerStartY: headerData.headerStartY,
-                    generatedByName,
-                    currentShelterDetails: headerData.currentShelter,
-                    leftLogoBase64: headerData.leftLogoBase64,
-                    leftLogoFormat: headerData.leftLogoFormat,
-                    leftLogoWidth: headerData.leftLogoWidth,
-                    leftLogoHeight: headerData.leftLogoHeight,
-                    rightLogoBase64: headerData.rightLogoBase64,
-                    rightLogoFormat: headerData.rightLogoFormat,
-                    rightLogoWidth: headerData.rightLogoWidth,
-                    rightLogoHeight: headerData.rightLogoHeight,
-                });
-            };
-
-            let yPos = headerData.tableStartY;
+            const { tableStartY: yPos, organizationName } = await setupStandardPDFReportSection({
+                doc,
+                user,
+                pageWidth,
+                pageHeight,
+                reportTitle: 'Manual Punch Report',
+                reportType: 'Manual Punch Report',
+                totalRecords: allRecords.length,
+                generatedAt: formatFullDateTimeInTimezone(new Date(), timezone),
+                generatedBy: generatedByName,
+                selectedShelterId: selectedShelterId || undefined,
+                prefetchedShelterDetails: selectedShelter || undefined,
+                extraFields: hasDateRange
+                    ? [{ label: 'Date Range', value: `${startDateFormatted} - ${endDateFormatted}` }]
+                    : undefined,
+            });
 
             const showCreatedByColumn = user?.role !== 'staff';
             // No Shelter/Facility column in PDF — same widths for all non-staff roles
@@ -1042,64 +1021,18 @@ export default function ClockListPage() {
                 return row;
             });
 
-            // Table spans full page width with 10mm margins on each side
-            const pageMargin = 10;
-            const maxTableWidth = pageWidth - pageMargin * 2;
-            const rawWidthsWithCreatedBy = [10, 12, 14, 14, 26, 25, 16, 12, 18]; // with Created By column
-            const rawWidthsStaff = [10, 12, 14, 14, 26, 16, 12, 18]; // staff: no Created By
-            const rawWidths = showCreatedByColumn ? rawWidthsWithCreatedBy : rawWidthsStaff;
-            const rawSum = rawWidths.reduce((a, b) => a + b, 0);
-            const scale = maxTableWidth / rawSum;
-            const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
-            const equalMargin = pageMargin;
-            const tableFontSize = 7;
-
             const headerArray = ['Sr no.', 'Bed no.', 'CARES ID', 'Client ID', 'Client Name'];
             headerArray.push('Date', 'Time', 'Device Type', 'Mode');
             if (showCreatedByColumn) headerArray.push('Created By');
 
-            const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
-            colWidths.forEach((w, i) => {
-                const halign = (i <= 2 || (i >= headerArray.length - 5 && i <= headerArray.length - 1)) ? 'center' : 'left';
-                columnStyles[i] = { cellWidth: w, halign: halign as 'left' | 'center' };
-            });
-
-            autoTable(doc, {
+            renderPDFReportTable({
+                doc,
                 startY: yPos,
-                head: [headerArray],
+                pageWidth,
+                headers: headerArray,
                 body: tableData,
-                theme: 'grid',
-                tableWidth: maxTableWidth,
-                margin: { top: headerData.tableStartY, left: equalMargin, right: equalMargin, bottom: 25 },
-                headStyles: {
-                    fillColor: [0, 0, 0],
-                    textColor: [255, 255, 255],
-                    fontStyle: 'bold',
-                    fontSize: tableFontSize,
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.5,
-                    cellPadding: 2,
-                },
-                bodyStyles: {
-                    fillColor: [255, 255, 255],
-                    textColor: [75, 85, 99],
-                    fontSize: tableFontSize,
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.5,
-                    cellPadding: 2,
-                },
-                alternateRowStyles: { fillColor: [255, 255, 255] },
-                styles: {
-                    fontSize: tableFontSize,
-                    cellPadding: 2,
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.5,
-                    overflow: 'linebreak',
-                },
-                columnStyles,
-                didDrawPage: (data) => {
-                    drawHeader(doc, data.pageNumber);
-                },
+                rawColWidths: showCreatedByColumn ? [10, 12, 14, 14, 26, 25, 16, 12, 18] : [10, 12, 14, 14, 26, 16, 12, 18],
+                centerColumns: showCreatedByColumn ? [0, 1, 2, 4, 5, 6, 7, 8] : [0, 1, 2, 3, 4, 5, 6, 7],
             });
 
             // Add Footer with column format
@@ -1515,7 +1448,7 @@ export default function ClockListPage() {
                                                     {record.entryType || '-'}
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                    {record.shelterName || '-'}
+                                                    {formatFacilityFromRecord(record)}
                                                 </td>
                                                 {user?.role !== 'staff' && (
                                                     <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">

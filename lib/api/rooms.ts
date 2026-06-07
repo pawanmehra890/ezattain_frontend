@@ -112,9 +112,12 @@ export interface Room {
   floor: number;
   beds: Bed[];
   shelterId?: string | null;
+  shelterName?: string | null;
+  shelterCode?: string | null;
   shelter?: {
     _id: string;
     name: string;
+    code?: string | null;
   } | null;
   createdAt?: string;
   updatedAt?: string;

@@ -1,5 +1,7 @@
 'use client';
 
+import { formatFacilityDisplay } from '@/lib/utils/facilityDisplay';
+
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
@@ -80,8 +82,11 @@ export default function WorkOrderHistoryPage() {
     };
 
     const getShelterName = (wo: WorkOrder) => {
-        if (typeof wo.shelterId === 'object' && wo.shelterId?.name) return wo.shelterId.name;
-        return wo.shelterName || '-';
+        if (wo.shelterName || wo.shelterCode) return formatFacilityDisplay(wo.shelterName, wo.shelterCode);
+        if (typeof wo.shelterId === 'object' && wo.shelterId?.name) {
+            return formatFacilityDisplay(wo.shelterId.name, (wo.shelterId as { code?: string }).code);
+        }
+        return '-';
     };
 
     const getLocation = (wo: WorkOrder) => {

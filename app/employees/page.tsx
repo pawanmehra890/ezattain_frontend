@@ -24,9 +24,10 @@ import { formatDateMDY } from '@/lib/utils/date';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp } from '@/lib/utils/timezone';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
-import { filterNumbersFromName } from '@/lib/utils/nameValidation';
+import { formatPersonNameInput } from '@/lib/utils/nameValidation';
+import { formatFacilityDisplay } from '@/lib/utils/facilityDisplay';
 import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
-import { setupPDFHeader, addPDFFooter, convertImageUrlToBase64, drawDetailedPDFHeader, preparePDFHeaderData } from '@/lib/utils/pdfHelpers';
+import { addPDFFooter, renderPDFReportTable, setupStandardPDFReportSection } from '@/lib/utils/pdfHelpers';
 import moment from 'moment';
 import Modal from '@/components/Modal';
 import SearchablePhoneDropdown from '@/components/SearchablePhoneDropdown';
@@ -35,7 +36,6 @@ import { getPermissions } from '@/lib/permissions';
 import { getShelterProfile } from '@/lib/api/profile';
 import Pagination from '@/components/Pagination';
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import CompanyDropdown from '@/components/CompanyDropdown';
 import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
 import { type Company } from '@/lib/api/companies';
@@ -831,11 +831,11 @@ export default function EmployeesPage() {
   const getShelterName = (shelterId: Employee['shelterId'] | string | undefined | null): string => {
     if (!shelterId) return '-';
     if (typeof shelterId === 'object' && shelterId !== null) {
-      return shelterId.name || '-';
+      return formatFacilityDisplay(shelterId.name, (shelterId as { code?: string }).code);
     }
     const idStr = typeof shelterId === 'string' ? shelterId : '';
     const matched = allShelters.find(s => s._id === idStr || s.id === idStr);
-    return matched ? matched.name : '-';
+    return matched ? formatFacilityDisplay(matched.name, matched.code) : '-';
   };
 
   const handleOpenPasswordModal = (employee: Employee) => {
@@ -1137,43 +1137,18 @@ export default function EmployeesPage() {
       // Get user name from context
       const generatedByName = user?.name || 'Admin';
 
-      const headerData = await preparePDFHeaderData({
+      const { tableStartY: yPos, organizationName } = await setupStandardPDFReportSection({
+        doc,
         user,
+        pageWidth,
+        pageHeight,
+        reportTitle: 'Employees Report',
+        reportType: 'Employees Report',
+        totalRecords: employees.length,
+        generatedAt: formatFullDateTimeInTimezone(new Date(), timezone),
+        generatedBy: generatedByName,
         selectedShelterId: selectedShelterId || undefined,
       });
-
-      const currentShelterDetails = headerData.currentShelter;
-      const organizationName = user?.role === 'admin'
-        ? 'Ezattain'
-        : (currentShelterDetails?.name || 'Ezattain');
-
-      const margin = 10;
-      const tableWidth = pageWidth - margin * 2;
-
-      const totalPdfPages = Math.ceil(employees.length / 22) || 1; // estimate rows per page
-
-      const drawHeader = (docInstance: jsPDF, currentPageIndex: number) => {
-        drawDetailedPDFHeader({
-          doc: docInstance,
-          reportTitle: 'Employees Report',
-          subText: headerData.organisationName || 'Department of Homeless Services',
-          pageWidth,
-          margin,
-          headerStartY: headerData.headerStartY,
-          generatedByName,
-          currentShelterDetails,
-          leftLogoBase64: headerData.leftLogoBase64,
-          leftLogoFormat: headerData.leftLogoFormat,
-          leftLogoWidth: headerData.leftLogoWidth,
-          leftLogoHeight: headerData.leftLogoHeight,
-          rightLogoBase64: headerData.rightLogoBase64,
-          rightLogoFormat: headerData.rightLogoFormat,
-          rightLogoWidth: headerData.rightLogoWidth,
-          rightLogoHeight: headerData.rightLogoHeight,
-        });
-      };
-
-      let yPos = headerData.tableStartY;
 
       // Prepare table data (excluding Status and Action columns)
       const tableData = employees.map((employee, index) => {
@@ -1187,63 +1162,14 @@ export default function EmployeesPage() {
         ];
       });
 
-      // Table spans full page width with 10mm margins on each side
-      const pageMargin = 10;
-      const maxTableWidth = pageWidth - pageMargin * 2;
-      const rawWidths = [10, 35, 25, 35, 30, 30];
-      const rawSum = rawWidths.reduce((a, b) => a + b, 0);
-      const scale = maxTableWidth / rawSum;
-      const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
-      const equalMargin = pageMargin;
-      const tableFontSize = 7;
-
-      // Headers
-      const headers = [['S. No', 'Employee Name', 'Phone', 'Email ID', 'Department', 'Facility']];
-
-      const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
-      colWidths.forEach((w, i) => {
-        columnStyles[i] = { cellWidth: w, halign: 'left' };
-      });
-
-      // Add table: small text, max width, centered; bottom margin to avoid footer overlap
-      autoTable(doc, {
+      renderPDFReportTable({
+        doc,
         startY: yPos,
-        head: headers,
+        pageWidth,
+        headers: ['S. No', 'Employee Name', 'Phone', 'Email ID', 'Department', 'Facility'],
         body: tableData,
-        theme: 'grid',
-        tableWidth: maxTableWidth,
-        margin: { top: headerData.tableStartY, left: equalMargin, right: equalMargin, bottom: 25 },
-        headStyles: {
-          fillColor: [0, 0, 0],
-          textColor: [255, 255, 255],
-          fontStyle: 'bold',
-          fontSize: tableFontSize,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          cellPadding: 2,
-        },
-        bodyStyles: {
-          fillColor: [255, 255, 255],
-          textColor: [75, 85, 99],
-          fontSize: tableFontSize,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          cellPadding: 2,
-        },
-        alternateRowStyles: {
-          fillColor: [255, 255, 255],
-        },
-        styles: {
-          fontSize: tableFontSize,
-          cellPadding: 2,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          overflow: 'linebreak',
-        },
-        columnStyles: columnStyles as any,
-        didDrawPage: (data) => {
-          drawHeader(doc, data.pageNumber);
-        }
+        rawColWidths: [10, 35, 25, 35, 30, 30],
+        centerColumns: [],
       });
 
       // Add Footer with column format
@@ -1832,7 +1758,7 @@ export default function EmployeesPage() {
                 required
                 value={addName.first}
                 onChange={(e) => {
-                  const first = filterNumbersFromName(e.target.value);
+                  const first = formatPersonNameInput(e.target.value);
                   setAddName((prev) => ({ ...prev, first }));
                   setFormData((prev) => ({ ...prev, fullName: `${first} ${addName.last}`.trim() }));
                 }}
@@ -1849,7 +1775,7 @@ export default function EmployeesPage() {
                 required
                 value={addName.last}
                 onChange={(e) => {
-                  const last = filterNumbersFromName(e.target.value);
+                  const last = formatPersonNameInput(e.target.value);
                   setAddName((prev) => ({ ...prev, last }));
                   setFormData((prev) => ({ ...prev, fullName: `${addName.first} ${last}`.trim() }));
                 }}
@@ -2176,7 +2102,7 @@ export default function EmployeesPage() {
                 required
                 value={updateName.first}
                 onChange={(e) => {
-                  const first = filterNumbersFromName(e.target.value);
+                  const first = formatPersonNameInput(e.target.value);
                   setUpdateName((prev) => ({ ...prev, first }));
                   setUpdateFormData((prev) => ({ ...prev, fullName: `${first} ${updateName.last}`.trim() }));
                 }}
@@ -2193,7 +2119,7 @@ export default function EmployeesPage() {
                 required
                 value={updateName.last}
                 onChange={(e) => {
-                  const last = filterNumbersFromName(e.target.value);
+                  const last = formatPersonNameInput(e.target.value);
                   setUpdateName((prev) => ({ ...prev, last }));
                   setUpdateFormData((prev) => ({ ...prev, fullName: `${updateName.first} ${last}`.trim() }));
                 }}
@@ -2479,7 +2405,7 @@ export default function EmployeesPage() {
                 type="text"
                 required
                 value={inviteForm.firstName}
-                onChange={(e) => setInviteForm({ ...inviteForm, firstName: e.target.value })}
+                onChange={(e) => setInviteForm({ ...inviteForm, firstName: formatPersonNameInput(e.target.value) })}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
               />
             </div>
@@ -2491,7 +2417,7 @@ export default function EmployeesPage() {
                 type="text"
                 required
                 value={inviteForm.lastName}
-                onChange={(e) => setInviteForm({ ...inviteForm, lastName: e.target.value })}
+                onChange={(e) => setInviteForm({ ...inviteForm, lastName: formatPersonNameInput(e.target.value) })}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
               />
             </div>
