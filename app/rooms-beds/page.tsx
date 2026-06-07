@@ -873,8 +873,6 @@ export default function RoomsBedsPage() {
             : 'Out of Order';
         const assignedClient = bed.assignedClientName || bed.assignedUser?.name || '-';
 
-        const caresId = bed.assignedUser?.caresId || '-';
-
         const row: any[] = [
           index + 1, // S. No
           room.roomNumber, // Room no.
@@ -1177,9 +1175,9 @@ export default function RoomsBedsPage() {
                                 {bedStatus}
                               </span>
                             </td>
-                              <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                                {shelterName}
-                              </td>
+                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                              {shelterName}
+                            </td>
                             {(user?.role === 'company' || user?.role === 'staff') && (
                               <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
                                 {permissions.canManageRooms && (
