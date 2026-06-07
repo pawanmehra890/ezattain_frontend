@@ -191,8 +191,8 @@ export default function WorkOrdersPage() {
             const fetchShelters = async () => {
                 try {
                     const response = Staff
-                        ? await getMyFacilities()
-                        : await getShelters({ noPagination: true });
+                        ? await getMyFacilities({ requireCredentials: true })
+                        : await getShelters({ noPagination: true, requireCredentials: true });
                     if (response.error) {
                         console.error('Failed to fetch shelters:', response.error);
                     } else if (response.data?.data) {

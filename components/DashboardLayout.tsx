@@ -101,7 +101,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     useEffect(() => {
         if (!showFacilityDropdown) return;
         const request = isStaff
-            ? getMyFacilities()
+            ? getMyFacilities({ requireCredentials: true })
             : getShelters({ noPagination: true, requireCredentials: true });
         request.then((res) => {
             const raw = res.data?.data as any;

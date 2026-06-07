@@ -77,7 +77,7 @@ export default function DepartmentsPage() {
         const fetchFacilities = async () => {
             setFacilitiesLoading(true);
             try {
-                const res = await getShelters({ noPagination: true });
+                const res = await getShelters({ noPagination: true, requireCredentials: true });
                 if (res.data) {
                     const raw = res.data.data;
                     const list: Shelter[] = Array.isArray(raw)

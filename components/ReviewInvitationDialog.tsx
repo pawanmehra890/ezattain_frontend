@@ -37,7 +37,7 @@ export function ReviewInvitationDialog({ invitation, open, onOpenChange, onDone 
       .then((data) => setRoles(data || []))
       .catch((err) => console.error("Failed to load roles:", err));
 
-    getShelters({ noPagination: true })
+    getShelters({ noPagination: true, requireCredentials: true })
       .then((res) => {
         const raw = res.data?.data;
         const list: any[] = Array.isArray(raw)

@@ -57,6 +57,10 @@ export const API_CONFIG = {
       PENDING_FACILITIES: '/departments/pending-facilities',
       PENDING_BY_FACILITY: (shelterId: string) => `/departments/pending-by-facility/${shelterId}`,
     },
+    DEPARTMENT_MASTER: {
+      BASE: '/department-master',
+      BY_ID: (id: string) => `/department-master/${id}`,
+    },
     LEAVE_RECORDS: {
       BASE: '/leave-records',
       SYNC: '/leave-records/sync-now',

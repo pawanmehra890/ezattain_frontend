@@ -90,7 +90,7 @@ export default function DailyReportPage() {
     const loadShelterList = useCallback(async () => {
         if (shelterListLoaded || user?.role !== 'admin') return;
         try {
-            const res = await getShelters({ page: 1, limit: 500 });
+            const res = await getShelters({ noPagination: true, requireCredentials: true });
             const raw = res.data?.data as any;
             const list = raw && typeof raw === 'object' && 'data' in raw ? raw.data : Array.isArray(raw) ? raw : [];
             setShelterList(list);

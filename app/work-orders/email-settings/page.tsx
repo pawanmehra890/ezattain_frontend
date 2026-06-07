@@ -68,7 +68,7 @@ export default function WorkOrderEmailSettingsPage() {
 
     const fetchShelters = async () => {
         try {
-            const response = await getShelters({ noPagination: true });
+            const response = await getShelters({ noPagination: true, requireCredentials: true });
             if (response.data?.data) {
                 const shelterData = Array.isArray(response.data.data) ? response.data.data : [];
                 setShelters(shelterData);

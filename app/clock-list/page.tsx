@@ -120,7 +120,7 @@ export default function ClockListPage() {
     useEffect(() => {
         const fetchShelters = async () => {
             try {
-                const response = await getShelters({ noPagination: true });
+                const response = await getShelters({ noPagination: true, requireCredentials: true });
                 if (response.error) {
                     console.error('Failed to fetch facilities:', response.error);
                 } else if (response.data?.data) {

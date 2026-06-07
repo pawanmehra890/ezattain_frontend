@@ -245,10 +245,8 @@ export default function AnnouncementsPage() {
 
       // Load shelters for filters and create modal dropdown
       const userIsAdmin = user?.role === 'admin';
-      const userIsStaff = user?.role === 'staff';
-      const shouldLoadShelters = userIsAdmin || user?.role === 'company' || userIsStaff || user?.role === 'employee' || user?.role === 'shelter';
-      const sheltersRes = shouldLoadShelters
-        ? (userIsStaff ? await getMyFacilities() : await getShelters({ noPagination: true }))
+      const sheltersRes = (userIsAdmin || user?.role === 'company' || user?.role === 'staff' || user?.role === 'employee' || user?.role === 'shelter')
+        ? await getShelters({ noPagination: true, requireCredentials: true })
         : null;
 
       if (sheltersRes?.data?.data) {

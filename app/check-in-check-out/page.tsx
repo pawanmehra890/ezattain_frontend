@@ -92,7 +92,7 @@ export default function CheckInCheckOutPage() {
   const fetchShelters = async () => {
     setIsLoadingShelters(true);
     try {
-      const response = await getShelters({ noPagination: true });
+      const response = await getShelters({ noPagination: true, requireCredentials: true });
       if (response.error) {
         toast.error(response.error);
       } else if (response.data?.data) {
