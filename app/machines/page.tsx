@@ -338,7 +338,7 @@ export default function MachinesPage() {
     };
 
 
-    const getDeviceFacilityDisplay = (item: { shelterName?: string; shelterCode?: string; customerId?: number | string }) => {
+    const getDeviceFacilityDisplay = (item: { shelterName?: string | null; shelterCode?: string | null; customerId?: number | string | null }) => {
         if (item.shelterName || item.shelterCode) {
             return formatFacilityDisplay(item.shelterName, item.shelterCode);
         }

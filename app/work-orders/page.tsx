@@ -36,6 +36,7 @@ import { setupPDFHeader, addPDFFooter, drawDetailedPDFHeader, preparePDFHeaderDa
 import { getMe } from '@/lib/api/employees';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
 import { formatFacilityDisplay, formatFacilityById } from '@/lib/utils/facilityDisplay';
 import { type Company } from '@/lib/api/companies';
 import moment from 'moment';
