@@ -890,6 +890,7 @@ export default function RoomsBedsPage() {
           room.roomNumber, // Room no.
           bed.bedNumber, // Bed num
           assignedClient, // Client Name
+          bed.caresId || '-', // Cares ID
           room.floor, // Floor
           bedStatus, // Status
         ];
@@ -901,14 +902,14 @@ export default function RoomsBedsPage() {
         console.log(shelters, 'shelters')
       }
       // Define column headers
-      const headers: string[] = ['S. No', 'Room no.', 'Bed no.', 'Client Name', 'Floor', 'Status'];
+      const headers: string[] = ['S. No', 'Room no.', 'Bed no.', 'Client Name', 'Cares ID', 'Floor', 'Status'];
 
       // Table spans full page width with 10mm margins on each side
       const isAdmin = user?.role === 'admin';
       const pageMargin = 10;
       const maxTableWidth = pageWidth - pageMargin * 2;
-      const rawWidthsAdmin = [15, 25, 25, 40, 20, 30];
-      const rawWidthsNonAdmin = [15, 25, 25, 40, 20, 30];
+      const rawWidthsAdmin = [15, 25, 25, 40, 20, 20, 30];
+      const rawWidthsNonAdmin = [15, 25, 25, 40, 20, 20, 30];
       const rawSum = isAdmin ? rawWidthsAdmin.reduce((a, b) => a + b, 0) : rawWidthsNonAdmin.reduce((a, b) => a + b, 0);
       const scale = maxTableWidth / rawSum;
       const colWidths = isAdmin
@@ -1162,6 +1163,7 @@ export default function RoomsBedsPage() {
                       <SortableHeader label="Room No." field="roomNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Bed No.</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Client Name</th>
+                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Cares ID</th>
                       <SortableHeader label="Floor" field="floor" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
@@ -1198,12 +1200,9 @@ export default function RoomsBedsPage() {
                             <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
                               {bed.bedNumber}
                             </td>
-                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                              {assignedClient}
-                            </td>
-                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                              {room.floor}
-                            </td>
+                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">{assignedClient}</td>
+                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">{bed.caresId || '-'}</td>
+                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">{room.floor}</td>
                             <td className="px-4 py-3 whitespace-nowrap">
                               <span
                                 className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${bed.status === 'occupied'
