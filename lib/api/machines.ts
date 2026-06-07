@@ -1,6 +1,7 @@
 import { AxiosError } from 'axios';
 import { API_CONFIG, getApiUrl } from '../config';
 import axiosInstance from './interceptor';
+import { extractApiErrorMessage } from './errorHandler';
 
 export interface AddDeviceRequest {
     series: string; // Required - serial number
@@ -127,6 +128,49 @@ export async function checkDevice(series: string): Promise<ApiResponse<{ inYunat
                 axiosError.message ||
                 'Failed to check device',
         };
+    }
+}
+
+/**
+ * Device model name options (master list)
+ */
+export interface DeviceModelNameOption {
+    id: string;
+    name: string;
+    isActive?: boolean;
+    sortOrder?: number;
+}
+
+export interface DeviceModelNamesResponse {
+    statusCode: number;
+    message: string;
+    data: DeviceModelNameOption[];
+}
+
+/**
+ * GET /api/devices/model-names
+ * Returns active device model name options for the Add Device dropdown.
+ */
+export async function getDeviceModelNames(): Promise<ApiResponse<DeviceModelNamesResponse>> {
+    try {
+        const response = await axiosInstance.get<any>(
+            getApiUrl(API_CONFIG.ENDPOINTS.DEVICES.MODEL_NAMES),
+        );
+        const inner = response.data?.data ?? response.data;
+        const list: DeviceModelNameOption[] = Array.isArray(inner?.data)
+            ? inner.data
+            : Array.isArray(inner)
+                ? inner
+                : [];
+        return {
+            data: {
+                statusCode: 200,
+                message: inner?.message ?? 'OK',
+                data: list,
+            },
+        };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to fetch device model names') };
     }
 }
 

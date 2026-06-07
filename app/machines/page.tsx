@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { SortableHeader, SortOrder } from '@/components/SortableHeader';
 import toast from 'react-hot-toast';
-import { addDevice, getDevices, getDeviceStatus, updateDevice, deleteDevice, requestDeviceDeletion, getDeviceDeleteRequests, getDeletedDevices, approveDeviceDeleteRequest, rejectDeviceDeleteRequest, type AddDeviceRequest, type UpdateDeviceRequest, type Device, type DeletedDevice, getDeviceTypeLabel } from '@/lib/api/machines';
+import { addDevice, getDevices, getDeviceStatus, getDeviceModelNames, updateDevice, deleteDevice, requestDeviceDeletion, getDeviceDeleteRequests, getDeletedDevices, approveDeviceDeleteRequest, rejectDeviceDeleteRequest, type AddDeviceRequest, type UpdateDeviceRequest, type Device, type DeletedDevice, type DeviceModelNameOption, getDeviceTypeLabel } from '@/lib/api/machines';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { getDepartments, syncDepartments } from '@/lib/api/departments';
 import { getShelters, getShelterById, getCurrentShelter } from '@/lib/api/shelters';
@@ -68,6 +68,8 @@ export default function MachinesPage() {
     // Facility selected inside the Add Device modal (company role only)
     const [addModalFacilityId, setAddModalFacilityId] = useState<string>('');
     const [addModalFacilityError, setAddModalFacilityError] = useState<string>('');
+    const [deviceModelNames, setDeviceModelNames] = useState<DeviceModelNameOption[]>([]);
+    const [deviceModelNamesLoading, setDeviceModelNamesLoading] = useState(false);
     const [formData, setFormData] = useState<AddDeviceRequest>({
         series: '',
         type: 9, // Default to AI dynamic face machine
@@ -299,6 +301,29 @@ export default function MachinesPage() {
             setDepartments([]);
         }
     };
+
+    // Fetch device model names when Add Device modal opens
+    useEffect(() => {
+        if (!isModalOpen) return;
+        const fetchModelNames = async () => {
+            setDeviceModelNamesLoading(true);
+            try {
+                const res = await getDeviceModelNames();
+                if (res.error) {
+                    toast.error(res.error);
+                    setDeviceModelNames([]);
+                } else {
+                    setDeviceModelNames(res.data?.data ?? []);
+                }
+            } catch {
+                toast.error('Failed to load device model names');
+                setDeviceModelNames([]);
+            } finally {
+                setDeviceModelNamesLoading(false);
+            }
+        };
+        fetchModelNames();
+    }, [isModalOpen]);
 
     const fetchShelters = async () => {
         try {
@@ -1382,13 +1407,22 @@ export default function MachinesPage() {
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 Model Name <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="text" required
+                            <select
+                                required
                                 value={formData.modelname || ''}
                                 onChange={(e) => setFormData({ ...formData, modelname: e.target.value })}
-                                placeholder="e.g., EZ08T"
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
-                            />
+                                disabled={deviceModelNamesLoading}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition appearance-none"
+                            >
+                                <option value="">
+                                    {deviceModelNamesLoading ? 'Loading models...' : 'Select model name'}
+                                </option>
+                                {deviceModelNames.map((option) => (
+                                    <option key={option.id} value={option.name}>
+                                        {option.name}
+                                    </option>
+                                ))}
+                            </select>
                         </div>
                         <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">

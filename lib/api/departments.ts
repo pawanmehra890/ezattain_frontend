@@ -257,6 +257,48 @@ export async function getDepartmentById(id: number): Promise<ApiResponse<Departm
 }
 
 
+// ── Department name options (master list) ─────────────────────────────────────
+
+export interface DepartmentNameOption {
+    id: string;
+    name: string;
+    isActive?: boolean;
+    sortOrder?: number;
+}
+
+export interface DepartmentNamesResponse {
+    statusCode: number;
+    message: string;
+    data: DepartmentNameOption[];
+}
+
+/**
+ * GET /api/departments/names
+ * Returns active department name options for the Add Department dropdown.
+ */
+export async function getDepartmentNames(): Promise<ApiResponse<DepartmentNamesResponse>> {
+    try {
+        const response = await axiosInstance.get<any>(
+            API_CONFIG.ENDPOINTS.DEPARTMENTS.NAMES,
+        );
+        const inner = response.data?.data ?? response.data;
+        const list: DepartmentNameOption[] = Array.isArray(inner?.data)
+            ? inner.data
+            : Array.isArray(inner)
+                ? inner
+                : [];
+        return {
+            data: {
+                statusCode: 200,
+                message: inner?.message ?? 'OK',
+                data: list,
+            },
+        };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to fetch department names') };
+    }
+}
+
 // ── Company create departments ────────────────────────────────────────────────
 
 export interface DepartmentRowPayload {
