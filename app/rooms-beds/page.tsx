@@ -15,13 +15,9 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
-import {
-  setupPDFHeader,
-  addPDFFooter,
-  drawPDFReportMeta,
-  renderPDFReportTable,
-} from '@/lib/utils/pdfHelpers';
+import { setupPDFHeader, addPDFFooter, drawDetailedPDFHeader, preparePDFHeaderData } from '@/lib/utils/pdfHelpers';
 import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
 import { formatFacilityDisplay, formatFacilityById } from '@/lib/utils/facilityDisplay';
 import { type Company } from '@/lib/api/companies';
@@ -855,85 +851,38 @@ export default function RoomsBedsPage() {
       // Get user name from context
       const generatedByName = user?.name || 'Admin';
 
-      let organisationLogo: string | null = null;
-      let facilityLogo: string | null = null;
-      let organisationName: string | null = null;
-      let pdfShelterDetails: Shelter | null = selectedShelterDetails;
-
-      if (pdfShelterId) {
-        try {
-          const { getShelterLogo } = await import('@/lib/api/logos');
-          const shelterLogoResponse = await getShelterLogo(pdfShelterId);
-          if (shelterLogoResponse.data) {
-            organisationLogo = shelterLogoResponse.data.organisationLogo || null;
-            facilityLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
-            organisationName = shelterLogoResponse.data.organisationName || null;
-          }
-          if (!pdfShelterDetails) {
-            const shelterRes = await getShelterById(pdfShelterId);
-            if (shelterRes.data) pdfShelterDetails = shelterRes.data;
-          }
-        } catch (error) {
-          console.error('Failed to fetch shelter logos for PDF:', error);
-        }
-      }
-
-      // Shelter user: fallback when logo API did not return facility logo
-      let shelterUserLogo: string | null = null;
-      let shelterUserDetails: Shelter | null = null;
-      let shelterOrganisationName: string | null = null;
-      if (user?.role === 'shelter' && user?.shelterId) {
-        try {
-          const shelterRes = await getCurrentShelter();
-          if (shelterRes.data) {
-            shelterUserDetails = shelterRes.data;
-            shelterUserLogo = shelterRes.data.logo || null;
-            shelterOrganisationName = (shelterRes.data as any).organisationId?.name || null;
-          }
-          if (!organisationLogo && !facilityLogo) {
-            const { getShelterLogo } = await import('@/lib/api/logos');
-            const logoRes = await getShelterLogo(user.shelterId);
-            if (logoRes.data) {
-              organisationLogo = logoRes.data.organisationLogo || organisationLogo;
-              facilityLogo = logoRes.data.logo || logoRes.data.file || facilityLogo;
-              shelterOrganisationName = logoRes.data.organisationName || shelterOrganisationName;
-            }
-          }
-        } catch (error) {
-          console.error('Failed to fetch shelter logo for PDF:', error);
-        }
-      }
-
-      const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
-        doc,
+      const headerData = await preparePDFHeaderData({
         user,
-        reportTitle: 'Rooms & Beds Report',
-        pageWidth,
-        pageHeight,
-        headerY: 30,
-        hideAdminLogo: true,
-        useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
-        customLeftLogo: organisationLogo || null,
-        customRightLogo: facilityLogo || shelterUserLogo || null,
-        customOrganisationName: organisationName || shelterOrganisationName || null,
         selectedShelterId: pdfShelterId || undefined,
-        customShelter: pdfShelterDetails || shelterUserDetails || undefined,
       });
 
       // Get organization name for footer
       const organizationName = user?.role === 'admin'
         ? 'Ezattain'
-        : (currentShelter?.name || 'Ezattain');
+        : (headerData.currentShelter?.name || 'Ezattain');
 
-      const yPos = drawPDFReportMeta({
-        doc,
-        startY: headerYPos,
-        pageWidth,
-        reportType: 'Rooms & Beds Report',
-        totalRecords: allBeds.length,
-        generatedAt: formatFullDateTimeInTimezone(new Date(), timezone),
-        generatedBy: generatedByName,
-      });
+      const drawHeader = (docInstance: jsPDF, currentPageIndex: number) => {
+        drawDetailedPDFHeader({
+          doc: docInstance,
+          reportTitle: 'Rooms & Beds Report',
+          subText: headerData.organisationName || 'Department of Homeless Services',
+          pageWidth,
+          margin: 10,
+          headerStartY: headerData.headerStartY,
+          generatedByName,
+          currentShelterDetails: headerData.currentShelter,
+          leftLogoBase64: headerData.leftLogoBase64,
+          leftLogoFormat: headerData.leftLogoFormat,
+          leftLogoWidth: headerData.leftLogoWidth,
+          leftLogoHeight: headerData.leftLogoHeight,
+          rightLogoBase64: headerData.rightLogoBase64,
+          rightLogoFormat: headerData.rightLogoFormat,
+          rightLogoWidth: headerData.rightLogoWidth,
+          rightLogoHeight: headerData.rightLogoHeight,
+        });
+      };
+
+      let yPos = headerData.tableStartY;
 
       // Prepare table data
       const tableData = allBeds.map((item, index) => {
@@ -963,14 +912,59 @@ export default function RoomsBedsPage() {
       // Define column headers
       const headers: string[] = ['S. No', 'Room no.', 'Bed no.', 'Client Name', 'Client CARES ID', 'Floor', 'Status'];
 
-      renderPDFReportTable({
-        doc,
+      const pageMargin = 10;
+      const maxTableWidth = pageWidth - pageMargin * 2;
+      const rawWidths = [12, 20, 20, 35, 28, 15, 25];
+      const rawSum = rawWidths.reduce((a, b) => a + b, 0);
+      const scale = maxTableWidth / rawSum;
+      const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
+      const equalMargin = pageMargin;
+      const tableFontSize = 7;
+
+      const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
+      colWidths.forEach((w, i) => {
+        columnStyles[i] = {
+          cellWidth: w,
+          halign: (i === 0 || i === 5 || i === 6 ? 'center' : 'left') as 'left' | 'center',
+        };
+      });
+
+      autoTable(doc, {
         startY: yPos,
-        pageWidth,
-        headers,
+        head: [headers],
         body: tableData,
-        rawColWidths: [12, 20, 20, 35, 28, 15, 25],
-        centerColumns: [0, 5, 6],
+        theme: 'grid',
+        tableWidth: maxTableWidth,
+        margin: { top: headerData.tableStartY, left: equalMargin, right: equalMargin, bottom: 25 },
+        headStyles: {
+          fillColor: [0, 0, 0],
+          textColor: [255, 255, 255],
+          fontStyle: 'bold',
+          fontSize: tableFontSize,
+          lineColor: [229, 231, 235],
+          lineWidth: 0.5,
+          cellPadding: 2,
+        },
+        bodyStyles: {
+          fillColor: [255, 255, 255],
+          textColor: [75, 85, 99],
+          fontSize: tableFontSize,
+          lineColor: [229, 231, 235],
+          lineWidth: 0.5,
+          cellPadding: 2,
+        },
+        alternateRowStyles: { fillColor: [255, 255, 255] },
+        styles: {
+          fontSize: tableFontSize,
+          cellPadding: 2,
+          lineColor: [229, 231, 235],
+          lineWidth: 0.5,
+          overflow: 'linebreak',
+        },
+        columnStyles,
+        didDrawPage: (data) => {
+          drawHeader(doc, data.pageNumber);
+        },
       });
 
       // Generate filename with timestamp

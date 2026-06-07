@@ -12,9 +12,10 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateTimeMMDDYYYYHHmmInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
-import { setupPDFHeader, addPDFFooter, drawPDFReportMeta, renderPDFReportTable } from '@/lib/utils/pdfHelpers';
+import { setupPDFHeader, addPDFFooter, drawDetailedPDFHeader, preparePDFHeaderData } from '@/lib/utils/pdfHelpers';
 import Pagination from '@/components/Pagination';
 import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import moment from 'moment';
 import Modal from '@/components/Modal';
 import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
@@ -550,91 +551,17 @@ export default function AnnouncementsPage() {
       const pageHeight = doc.internal.pageSize.getHeight();
 
       const generatedByName = user?.name || 'Admin';
-
-      let employeeShelterLogo: string | null = null;
-      let employeeOrganisationLogo: string | null = null;
-      let employeeOrganisationName: string | null = null;
-      if (user?.role === 'employee' || user?.role === 'staff') {
-        try {
-          const employeeProfileResponse = await getMe();
-          if (employeeProfileResponse.data?.shelterId && typeof employeeProfileResponse.data.shelterId === 'object') {
-            const shelterId = employeeProfileResponse.data.shelterId as any;
-            employeeShelterLogo = shelterId.logo || null;
-            employeeOrganisationLogo = shelterId.organisationId?.logo || null;
-            employeeOrganisationName = shelterId.organisationId?.name || null;
-          }
-        } catch (error) {
-          console.error('Failed to fetch employee profile for logo:', error);
-        }
-      }
-
-      let adminOrganisationLogo: string | null = null;
-      let adminShelterLogo: string | null = null;
-      let adminOrganisationName: string | null = null;
       const pdfShelterId = getEffectiveShelterId();
-      if ((user?.role === 'admin' || isCompany) && pdfShelterId) {
-        try {
-          const { getShelterLogo } = await import('@/lib/api/logos');
-          const shelterLogoResponse = await getShelterLogo(pdfShelterId);
-          if (shelterLogoResponse.data) {
-            adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
-            adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
-            adminOrganisationName = (shelterLogoResponse.data as any).organisationName || null;
-          }
-        } catch (error) {
-          console.error('Failed to fetch shelter logos for admin:', error);
-        }
-      }
 
-      // Shelter user: fetch shelter details, right-side logo, and organisation name (from organisationId) for PDF
-      let shelterUserLogo: string | null = null;
-      let shelterUserDetails: Shelter | null = null;
-      let shelterOrganisationName: string | null = null;
-      if (user?.role === 'shelter' && user?.shelterId) {
-        try {
-          const shelterRes = await getCurrentShelter();
-          if (shelterRes.data) {
-            shelterUserDetails = shelterRes.data;
-            shelterUserLogo = shelterRes.data.logo || null;
-            shelterOrganisationName = (shelterRes.data as any).organisationId?.name || null;
-          }
-          // Always call getShelterLogo — returns shelter logo AND organisation logo
-          if (user.shelterId) {
-            const { getShelterLogo } = await import('@/lib/api/logos');
-            const logoRes = await getShelterLogo(user.shelterId);
-            if (logoRes.data) {
-              shelterUserLogo = shelterUserLogo || logoRes.data.logo || logoRes.data.file || null;
-              shelterOrganisationName = shelterOrganisationName || (logoRes.data as any).organisationName || null;
-              if (!adminOrganisationLogo && !employeeOrganisationLogo) {
-                adminOrganisationLogo = (logoRes.data as any).organisationLogo || null;
-              }
-            }
-          }
-        } catch (error) {
-          console.error('Failed to fetch shelter logo for PDF:', error);
-        }
-      }
-
-      const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
-        doc,
+      const headerData = await preparePDFHeaderData({
         user,
-        reportTitle: 'Announcements Report',
-        pageWidth,
-        pageHeight,
-        headerY: 30,
-        hideAdminLogo: true,
-        useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
-        customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,
-        customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || adminOrganisationLogo || null,
-        customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
         selectedShelterId: pdfShelterId || undefined,
-        customShelter: selectedShelterDetails || shelterUserDetails || undefined,
       });
 
       // Get organization name for footer
       const organizationName = user?.role === 'admin'
         ? 'Ezattain'
-        : (currentShelter?.name || 'Ezattain');
+        : (headerData.currentShelter?.name || 'Ezattain');
 
       // Fetch all announcements for PDF (bypass pagination)
       const allAnnouncementsResponse = await getAnnouncements({
@@ -646,18 +573,33 @@ export default function AnnouncementsPage() {
       });
       const allAnnouncements = allAnnouncementsResponse.data?.data ?? announcements;
 
-      const yPos = drawPDFReportMeta({
-        doc,
-        startY: headerYPos,
-        pageWidth,
-        reportType: 'Announcements Report',
-        totalRecords: allAnnouncements.length,
-        generatedAt: formatFullDateTimeInTimezone(new Date(), timezone),
-        generatedBy: generatedByName,
-        extraFields: (startDate || endDate)
-          ? [{ label: 'Date Range', value: `${startDate || 'Start'} to ${endDate || 'Present'}` }]
-          : undefined,
-      });
+      const hasDateRange = startDate && endDate;
+      const dateRangeStr = hasDateRange ? ` | Date Range: ${moment(startDate).format('MM/DD/YYYY')} - ${moment(endDate).format('MM/DD/YYYY')}` : '';
+      const orgSubText = headerData.organisationName || 'Department of Homeless Services';
+      const subTextVal = `${orgSubText}${dateRangeStr}`;
+
+      const drawHeader = (docInstance: jsPDF, currentPageIndex: number) => {
+        drawDetailedPDFHeader({
+          doc: docInstance,
+          reportTitle: 'Announcements Report',
+          subText: subTextVal,
+          pageWidth,
+          margin: 10,
+          headerStartY: headerData.headerStartY,
+          generatedByName,
+          currentShelterDetails: headerData.currentShelter,
+          leftLogoBase64: headerData.leftLogoBase64,
+          leftLogoFormat: headerData.leftLogoFormat,
+          leftLogoWidth: headerData.leftLogoWidth,
+          leftLogoHeight: headerData.leftLogoHeight,
+          rightLogoBase64: headerData.rightLogoBase64,
+          rightLogoFormat: headerData.rightLogoFormat,
+          rightLogoWidth: headerData.rightLogoWidth,
+          rightLogoHeight: headerData.rightLogoHeight,
+        });
+      };
+
+      let yPos = headerData.tableStartY;
 
       const isAdmin = user?.role === 'admin';
 
@@ -689,14 +631,59 @@ export default function AnnouncementsPage() {
       const headers: string[] = ['S. No', 'Date & Time', 'Subject'];
       headers.push('Message', 'Created By');
 
-      renderPDFReportTable({
-        doc,
+      const pageMargin = 10;
+      const maxTableWidth = pageWidth - pageMargin * 2;
+      const rawWidths = [15, 35, 35, 60, 25];
+      const rawSum = rawWidths.reduce((a, b) => a + b, 0);
+      const scale = maxTableWidth / rawSum;
+      const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
+      const equalMargin = pageMargin;
+      const tableFontSize = 7;
+
+      const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
+      colWidths.forEach((w, i) => {
+        columnStyles[i] = {
+          cellWidth: w,
+          halign: (i === 0 ? 'center' : 'left') as 'left' | 'center',
+        };
+      });
+
+      autoTable(doc, {
         startY: yPos,
-        pageWidth,
-        headers,
+        head: [headers],
         body: tableData,
-        rawColWidths: [15, 35, 35, 60, 25],
-        centerColumns: [0],
+        theme: 'grid',
+        tableWidth: maxTableWidth,
+        margin: { top: headerData.tableStartY, left: equalMargin, right: equalMargin, bottom: 25 },
+        headStyles: {
+          fillColor: [0, 0, 0],
+          textColor: [255, 255, 255],
+          fontStyle: 'bold',
+          fontSize: tableFontSize,
+          lineColor: [229, 231, 235],
+          lineWidth: 0.5,
+          cellPadding: 2,
+        },
+        bodyStyles: {
+          fillColor: [255, 255, 255],
+          textColor: [75, 85, 99],
+          fontSize: tableFontSize,
+          lineColor: [229, 231, 235],
+          lineWidth: 0.5,
+          cellPadding: 2,
+        },
+        alternateRowStyles: { fillColor: [255, 255, 255] },
+        styles: {
+          fontSize: tableFontSize,
+          cellPadding: 2,
+          lineColor: [229, 231, 235],
+          lineWidth: 0.5,
+          overflow: 'linebreak',
+        },
+        columnStyles,
+        didDrawPage: (data) => {
+          drawHeader(doc, data.pageNumber);
+        },
       });
 
       // Add Footer with column format
@@ -1123,11 +1110,11 @@ export default function AnnouncementsPage() {
               </label>
 
             </div>
-            {formData.sendWhatsapp && (
+            {/* {formData.sendWhatsapp && (
               <p className="mt-2 text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-md px-3 py-2">
                 WhatsApp announcements require an approved UTILITY template on Zavu/Meta. If delivery fails, also enable SMS — the system will send SMS automatically when WhatsApp cannot be delivered.
               </p>
-            )}
+            )} */}
             {/* {formData.sendSms && (
               <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
                 SMS will be sent to phone numbers of selected recipients. Both channels can be used together.
@@ -1222,7 +1209,7 @@ export default function AnnouncementsPage() {
                               {formatRecipientPhone(recipient.whatsappNumber, recipient.whatsappCountryCode)}
                             </span>
                             <svg className="w-3.5 h-3.5 text-green-500 fill-current shrink-0" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                              <path d="M12.011 2c-5.502 0-9.982 4.48-9.982 9.982 0 1.911.537 3.707 1.478 5.247L2 22l4.909-1.291c1.512.825 3.228 1.29 5.099 1.29 5.502 0 9.981-4.48 9.981-9.982 0-2.671-1.04-5.183-2.926-7.071C17.185 3.061 14.673 2 12.011 2zM17.75 16.2c-.25.7-.95 1.25-1.45 1.35-.45.1-1.05.1-3.05-.75-2.55-1.05-4.15-3.65-4.3-3.8-.15-.15-1.05-1.4-1.05-2.65 0-1.25.65-1.85.9-2.1.25-.25.5-.3.65-.3h.45c.15 0 .35-.05.55.45.2.5.7 1.7.75 1.8.05.1.1.25 0 .4-.1.15-.15.25-.25.4-.1.15-.25.25-.35.35-.1.1-.2.25-.1.5.15.25.65 1.05 1.4 1.7.95.85 1.75 1.1 2 1.2.25.1.4.1.55-.05.15-.15.65-.75.8-1 .15-.25.3-.2.55-.1.25.1 1.5.7 1.75.8.25.1.4.2.45.3.05.1.05.65-.2 1.35z"/>
+                              <path d="M12.011 2c-5.502 0-9.982 4.48-9.982 9.982 0 1.911.537 3.707 1.478 5.247L2 22l4.909-1.291c1.512.825 3.228 1.29 5.099 1.29 5.502 0 9.981-4.48 9.981-9.982 0-2.671-1.04-5.183-2.926-7.071C17.185 3.061 14.673 2 12.011 2zM17.75 16.2c-.25.7-.95 1.25-1.45 1.35-.45.1-1.05.1-3.05-.75-2.55-1.05-4.15-3.65-4.3-3.8-.15-.15-1.05-1.4-1.05-2.65 0-1.25.65-1.85.9-2.1.25-.25.5-.3.65-.3h.45c.15 0 .35-.05.55.45.2.5.7 1.7.75 1.8.05.1.1.25 0 .4-.1.15-.15.25-.25.4-.1.15-.25.25-.35.35-.1.1-.2.25-.1.5.15.25.65 1.05 1.4 1.7.95.85 1.75 1.1 2 1.2.25.1.4.1.55-.05.15-.15.65-.75.8-1 .15-.25.3-.2.55-.1.25.1 1.5.7 1.75.8.25.1.4.2.45.3.05.1.05.65-.2 1.35z" />
                             </svg>
                           </div>
                         )}
