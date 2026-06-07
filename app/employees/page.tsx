@@ -27,7 +27,7 @@ import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 import { formatPersonNameInput } from '@/lib/utils/nameValidation';
 import { formatFacilityDisplay } from '@/lib/utils/facilityDisplay';
 import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
-import { setupPDFHeader, addPDFFooter, drawDetailedPDFHeader, preparePDFHeaderData } from '@/lib/utils/pdfHelpers';
+import { addPDFFooter, renderPDFReportTable, setupStandardPDFReportSection } from '@/lib/utils/pdfHelpers';
 import moment from 'moment';
 import Modal from '@/components/Modal';
 import SearchablePhoneDropdown from '@/components/SearchablePhoneDropdown';
@@ -36,7 +36,6 @@ import { getPermissions } from '@/lib/permissions';
 import { getShelterProfile } from '@/lib/api/profile';
 import Pagination from '@/components/Pagination';
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import CompanyDropdown from '@/components/CompanyDropdown';
 import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
 import { type Company } from '@/lib/api/companies';
@@ -1138,41 +1137,18 @@ export default function EmployeesPage() {
       // Get user name from context
       const generatedByName = user?.name || 'Admin';
 
-      const headerData = await preparePDFHeaderData({
+      const { tableStartY: yPos, organizationName } = await setupStandardPDFReportSection({
+        doc,
         user,
+        pageWidth,
+        pageHeight,
+        reportTitle: 'Employees Report',
+        reportType: 'Employees Report',
+        totalRecords: employees.length,
+        generatedAt: formatFullDateTimeInTimezone(new Date(), timezone),
+        generatedBy: generatedByName,
         selectedShelterId: selectedShelterId || undefined,
       });
-
-      const currentShelterDetails = headerData.currentShelter;
-      const organizationName = user?.role === 'admin'
-        ? 'Ezattain'
-        : (currentShelterDetails?.name || 'Ezattain');
-
-      const margin = 10;
-      const tableWidth = pageWidth - margin * 2;
-
-      const drawHeader = (docInstance: jsPDF, currentPageIndex: number) => {
-        drawDetailedPDFHeader({
-          doc: docInstance,
-          reportTitle: 'Employees Report',
-          subText: headerData.organisationName || 'Department of Homeless Services',
-          pageWidth,
-          margin,
-          headerStartY: headerData.headerStartY,
-          generatedByName,
-          currentShelterDetails,
-          leftLogoBase64: headerData.leftLogoBase64,
-          leftLogoFormat: headerData.leftLogoFormat,
-          leftLogoWidth: headerData.leftLogoWidth,
-          leftLogoHeight: headerData.leftLogoHeight,
-          rightLogoBase64: headerData.rightLogoBase64,
-          rightLogoFormat: headerData.rightLogoFormat,
-          rightLogoWidth: headerData.rightLogoWidth,
-          rightLogoHeight: headerData.rightLogoHeight,
-        });
-      };
-
-      let yPos = headerData.tableStartY;
 
       // Prepare table data (excluding Status and Action columns)
       const tableData = employees.map((employee, index) => {
@@ -1186,60 +1162,14 @@ export default function EmployeesPage() {
         ];
       });
 
-      const pageMargin = 10;
-      const maxTableWidth = pageWidth - pageMargin * 2;
-      const rawWidths = [10, 35, 25, 35, 30, 30];
-      const rawSum = rawWidths.reduce((a, b) => a + b, 0);
-      const scale = maxTableWidth / rawSum;
-      const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
-      const equalMargin = pageMargin;
-      const tableFontSize = 7;
-
-      const headers = [['S. No', 'Employee Name', 'Phone', 'Email ID', 'Department', 'Facility']];
-
-      const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
-      colWidths.forEach((w, i) => {
-        columnStyles[i] = { cellWidth: w, halign: 'left' };
-      });
-
-      autoTable(doc, {
+      renderPDFReportTable({
+        doc,
         startY: yPos,
-        head: headers,
+        pageWidth,
+        headers: ['S. No', 'Employee Name', 'Phone', 'Email ID', 'Department', 'Facility'],
         body: tableData,
-        theme: 'grid',
-        tableWidth: maxTableWidth,
-        margin: { top: headerData.tableStartY, left: equalMargin, right: equalMargin, bottom: 25 },
-        headStyles: {
-          fillColor: [0, 0, 0],
-          textColor: [255, 255, 255],
-          fontStyle: 'bold',
-          fontSize: tableFontSize,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          cellPadding: 2,
-        },
-        bodyStyles: {
-          fillColor: [255, 255, 255],
-          textColor: [75, 85, 99],
-          fontSize: tableFontSize,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          cellPadding: 2,
-        },
-        alternateRowStyles: {
-          fillColor: [255, 255, 255],
-        },
-        styles: {
-          fontSize: tableFontSize,
-          cellPadding: 2,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          overflow: 'linebreak',
-        },
-        columnStyles: columnStyles as any,
-        didDrawPage: (data) => {
-          drawHeader(doc, data.pageNumber);
-        }
+        rawColWidths: [10, 35, 25, 35, 30, 30],
+        centerColumns: [],
       });
 
       // Add Footer with column format

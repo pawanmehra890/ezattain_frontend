@@ -261,7 +261,7 @@ export default function DailyReportPage() {
             if (yPos > 240) { doc.addPage(); yPos = 15; }
             addSection('curfew', yPos);
 
-            addPDFFooter(doc, { organizationName: orgName, reportType: 'Daily Report' });
+            addPDFFooter(doc, { organizationName: orgName, reportType: 'Daily Report', format: 'column' });
 
             doc.save(`daily-report-${formatFilenameTimestamp(new Date(), timezone)}.pdf`);
             toast.success('PDF exported successfully!', { id: 'daily-pdf' });

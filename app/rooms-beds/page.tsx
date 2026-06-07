@@ -15,9 +15,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
-import { setupPDFHeader, addPDFFooter, drawDetailedPDFHeader, preparePDFHeaderData } from '@/lib/utils/pdfHelpers';
+import { addPDFFooter, renderPDFReportTable, setupStandardPDFReportSection } from '@/lib/utils/pdfHelpers';
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
 import { formatFacilityDisplay, formatFacilityById } from '@/lib/utils/facilityDisplay';
 import { type Company } from '@/lib/api/companies';
@@ -851,38 +850,18 @@ export default function RoomsBedsPage() {
       // Get user name from context
       const generatedByName = user?.name || 'Admin';
 
-      const headerData = await preparePDFHeaderData({
+      const { tableStartY: yPos, organizationName } = await setupStandardPDFReportSection({
+        doc,
         user,
-        selectedShelterId: pdfShelterId || undefined,
+        pageWidth,
+        pageHeight,
+        reportTitle: 'Rooms & Beds Report',
+        reportType: 'Rooms & Beds Report',
+        totalRecords: allBeds.length,
+        generatedAt: formatFullDateTimeInTimezone(new Date(), timezone),
+        generatedBy: generatedByName,
+        selectedShelterId: pdfShelterId,
       });
-
-      // Get organization name for footer
-      const organizationName = user?.role === 'admin'
-        ? 'Ezattain'
-        : (headerData.currentShelter?.name || 'Ezattain');
-
-      const drawHeader = (docInstance: jsPDF, currentPageIndex: number) => {
-        drawDetailedPDFHeader({
-          doc: docInstance,
-          reportTitle: 'Rooms & Beds Report',
-          subText: headerData.organisationName || 'Department of Homeless Services',
-          pageWidth,
-          margin: 10,
-          headerStartY: headerData.headerStartY,
-          generatedByName,
-          currentShelterDetails: headerData.currentShelter,
-          leftLogoBase64: headerData.leftLogoBase64,
-          leftLogoFormat: headerData.leftLogoFormat,
-          leftLogoWidth: headerData.leftLogoWidth,
-          leftLogoHeight: headerData.leftLogoHeight,
-          rightLogoBase64: headerData.rightLogoBase64,
-          rightLogoFormat: headerData.rightLogoFormat,
-          rightLogoWidth: headerData.rightLogoWidth,
-          rightLogoHeight: headerData.rightLogoHeight,
-        });
-      };
-
-      let yPos = headerData.tableStartY;
 
       // Prepare table data
       const tableData = allBeds.map((item, index) => {
@@ -912,59 +891,14 @@ export default function RoomsBedsPage() {
       // Define column headers
       const headers: string[] = ['S. No', 'Room no.', 'Bed no.', 'Client Name', 'Client CARES ID', 'Floor', 'Status'];
 
-      const pageMargin = 10;
-      const maxTableWidth = pageWidth - pageMargin * 2;
-      const rawWidths = [12, 20, 20, 35, 28, 15, 25];
-      const rawSum = rawWidths.reduce((a, b) => a + b, 0);
-      const scale = maxTableWidth / rawSum;
-      const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
-      const equalMargin = pageMargin;
-      const tableFontSize = 7;
-
-      const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
-      colWidths.forEach((w, i) => {
-        columnStyles[i] = {
-          cellWidth: w,
-          halign: (i === 0 || i === 5 || i === 6 ? 'center' : 'left') as 'left' | 'center',
-        };
-      });
-
-      autoTable(doc, {
+      renderPDFReportTable({
+        doc,
         startY: yPos,
-        head: [headers],
+        pageWidth,
+        headers,
         body: tableData,
-        theme: 'grid',
-        tableWidth: maxTableWidth,
-        margin: { top: headerData.tableStartY, left: equalMargin, right: equalMargin, bottom: 25 },
-        headStyles: {
-          fillColor: [0, 0, 0],
-          textColor: [255, 255, 255],
-          fontStyle: 'bold',
-          fontSize: tableFontSize,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          cellPadding: 2,
-        },
-        bodyStyles: {
-          fillColor: [255, 255, 255],
-          textColor: [75, 85, 99],
-          fontSize: tableFontSize,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          cellPadding: 2,
-        },
-        alternateRowStyles: { fillColor: [255, 255, 255] },
-        styles: {
-          fontSize: tableFontSize,
-          cellPadding: 2,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          overflow: 'linebreak',
-        },
-        columnStyles,
-        didDrawPage: (data) => {
-          drawHeader(doc, data.pageNumber);
-        },
+        rawColWidths: [12, 20, 20, 35, 28, 15, 25],
+        centerColumns: [0, 5, 6],
       });
 
       // Generate filename with timestamp

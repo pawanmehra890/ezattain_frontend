@@ -272,7 +272,7 @@ const OccupancyReport = () => {
                 });
             }
 
-            addPDFFooter(doc, { organizationName, reportType: "Occupancy Report" });
+            addPDFFooter(doc, { organizationName, reportType: "Occupancy Report", format: 'column' });
             doc.save(`occupancy-report-${formatFilenameTimestamp(new Date(), timezone)}.pdf`);
             toast.success("PDF exported successfully!", { id: "occupancy-pdf" });
         } catch (err) {

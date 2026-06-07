@@ -12,10 +12,9 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateTimeMMDDYYYYHHmmInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
-import { setupPDFHeader, addPDFFooter, drawDetailedPDFHeader, preparePDFHeaderData } from '@/lib/utils/pdfHelpers';
+import { addPDFFooter, renderPDFReportTable, setupStandardPDFReportSection } from '@/lib/utils/pdfHelpers';
 import Pagination from '@/components/Pagination';
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import moment from 'moment';
 import Modal from '@/components/Modal';
 import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
@@ -553,16 +552,6 @@ export default function AnnouncementsPage() {
       const generatedByName = user?.name || 'Admin';
       const pdfShelterId = getEffectiveShelterId();
 
-      const headerData = await preparePDFHeaderData({
-        user,
-        selectedShelterId: pdfShelterId || undefined,
-      });
-
-      // Get organization name for footer
-      const organizationName = user?.role === 'admin'
-        ? 'Ezattain'
-        : (headerData.currentShelter?.name || 'Ezattain');
-
       // Fetch all announcements for PDF (bypass pagination)
       const allAnnouncementsResponse = await getAnnouncements({
         page: 1,
@@ -573,33 +562,24 @@ export default function AnnouncementsPage() {
       });
       const allAnnouncements = allAnnouncementsResponse.data?.data ?? announcements;
 
-      const hasDateRange = startDate && endDate;
-      const dateRangeStr = hasDateRange ? ` | Date Range: ${moment(startDate).format('MM/DD/YYYY')} - ${moment(endDate).format('MM/DD/YYYY')}` : '';
-      const orgSubText = headerData.organisationName || 'Department of Homeless Services';
-      const subTextVal = `${orgSubText}${dateRangeStr}`;
+      const extraFields =
+        startDate || endDate
+          ? [{ label: 'Date Range', value: `${startDate ? moment(startDate).format('MM/DD/YYYY') : 'Start'} to ${endDate ? moment(endDate).format('MM/DD/YYYY') : 'Present'}` }]
+          : undefined;
 
-      const drawHeader = (docInstance: jsPDF, currentPageIndex: number) => {
-        drawDetailedPDFHeader({
-          doc: docInstance,
-          reportTitle: 'Announcements Report',
-          subText: subTextVal,
-          pageWidth,
-          margin: 10,
-          headerStartY: headerData.headerStartY,
-          generatedByName,
-          currentShelterDetails: headerData.currentShelter,
-          leftLogoBase64: headerData.leftLogoBase64,
-          leftLogoFormat: headerData.leftLogoFormat,
-          leftLogoWidth: headerData.leftLogoWidth,
-          leftLogoHeight: headerData.leftLogoHeight,
-          rightLogoBase64: headerData.rightLogoBase64,
-          rightLogoFormat: headerData.rightLogoFormat,
-          rightLogoWidth: headerData.rightLogoWidth,
-          rightLogoHeight: headerData.rightLogoHeight,
-        });
-      };
-
-      let yPos = headerData.tableStartY;
+      const { tableStartY: yPos, organizationName } = await setupStandardPDFReportSection({
+        doc,
+        user,
+        pageWidth,
+        pageHeight,
+        reportTitle: 'Announcements Report',
+        reportType: 'Announcements Report',
+        totalRecords: allAnnouncements.length,
+        generatedAt: formatFullDateTimeInTimezone(new Date(), timezone),
+        generatedBy: generatedByName,
+        selectedShelterId: pdfShelterId || undefined,
+        extraFields,
+      });
 
       const isAdmin = user?.role === 'admin';
 
@@ -628,62 +608,16 @@ export default function AnnouncementsPage() {
         return row;
       });
 
-      const headers: string[] = ['S. No', 'Date & Time', 'Subject'];
-      headers.push('Message', 'Created By');
+      const headers: string[] = ['S. No', 'Date & Time', 'Subject', 'Message', 'Created By'];
 
-      const pageMargin = 10;
-      const maxTableWidth = pageWidth - pageMargin * 2;
-      const rawWidths = [15, 35, 35, 60, 25];
-      const rawSum = rawWidths.reduce((a, b) => a + b, 0);
-      const scale = maxTableWidth / rawSum;
-      const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
-      const equalMargin = pageMargin;
-      const tableFontSize = 7;
-
-      const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
-      colWidths.forEach((w, i) => {
-        columnStyles[i] = {
-          cellWidth: w,
-          halign: (i === 0 ? 'center' : 'left') as 'left' | 'center',
-        };
-      });
-
-      autoTable(doc, {
+      renderPDFReportTable({
+        doc,
         startY: yPos,
-        head: [headers],
+        pageWidth,
+        headers,
         body: tableData,
-        theme: 'grid',
-        tableWidth: maxTableWidth,
-        margin: { top: headerData.tableStartY, left: equalMargin, right: equalMargin, bottom: 25 },
-        headStyles: {
-          fillColor: [0, 0, 0],
-          textColor: [255, 255, 255],
-          fontStyle: 'bold',
-          fontSize: tableFontSize,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          cellPadding: 2,
-        },
-        bodyStyles: {
-          fillColor: [255, 255, 255],
-          textColor: [75, 85, 99],
-          fontSize: tableFontSize,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          cellPadding: 2,
-        },
-        alternateRowStyles: { fillColor: [255, 255, 255] },
-        styles: {
-          fontSize: tableFontSize,
-          cellPadding: 2,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          overflow: 'linebreak',
-        },
-        columnStyles,
-        didDrawPage: (data) => {
-          drawHeader(doc, data.pageNumber);
-        },
+        rawColWidths: [15, 35, 35, 60, 25],
+        centerColumns: [0],
       });
 
       // Add Footer with column format

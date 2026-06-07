@@ -708,6 +708,7 @@ export default function SheltersPage() {
             addPDFFooter(doc, {
                 organizationName: 'Ezattain',
                 reportType: 'Facilities Report',
+                format: 'column',
             });
 
             // Save PDF

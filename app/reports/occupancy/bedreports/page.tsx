@@ -246,6 +246,7 @@ const BedsReport = () => {
             addPDFFooter(doc, {
                 organizationName,
                 reportType: 'Complete Rooms & Beds Report',
+                format: 'column',
             });
 
             doc.save(`beds-report-${formatFilenameTimestamp(new Date(), timezone)}.pdf`);

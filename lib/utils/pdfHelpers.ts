@@ -233,6 +233,171 @@ export function drawPDFTopAccentBar(doc: jsPDF, pageWidth: number): void {
   doc.rect(0, 0, pageWidth, 2.5, 'F');
 }
 
+export interface PDFLogoContext {
+  customLeftLogo: string | null;
+  customRightLogo: string | null;
+  customOrganisationName: string | null;
+  customShelter: any;
+  pdfShelterId: string;
+}
+
+/** Resolve organisation/facility logos and shelter details for standard PDF reports */
+export async function resolvePDFLogoContext(options: {
+  user: any;
+  selectedShelterId?: string;
+  prefetchedShelterDetails?: any;
+}): Promise<PDFLogoContext> {
+  const { user, prefetchedShelterDetails } = options;
+
+  let customLeftLogo: string | null = null;
+  let customRightLogo: string | null = null;
+  let customOrganisationName: string | null = null;
+  let customShelter: any = prefetchedShelterDetails || null;
+  let pdfShelterId = options.selectedShelterId || user?.shelterId || '';
+
+  if (user?.role === 'employee' || user?.role === 'staff') {
+    try {
+      const { getMe } = await import('@/lib/api/employees');
+      const meRes = await getMe();
+      if (meRes.data?.shelterId && typeof meRes.data.shelterId === 'object') {
+        const shelterIdObj = meRes.data.shelterId as any;
+        pdfShelterId = shelterIdObj._id || pdfShelterId;
+        customRightLogo = shelterIdObj.logo || null;
+        customLeftLogo = shelterIdObj.organisationId?.logo || null;
+        customOrganisationName = shelterIdObj.organisationId?.name || null;
+        if (shelterIdObj._id) {
+          try {
+            const shelterRes = await getShelterById(shelterIdObj._id);
+            if (shelterRes.data) customShelter = shelterRes.data;
+          } catch {
+            if (shelterIdObj.name) customShelter = shelterIdObj;
+          }
+        } else if (shelterIdObj.name) {
+          customShelter = shelterIdObj;
+        }
+      } else if (meRes.data?.shelterId) {
+        pdfShelterId = String(meRes.data.shelterId);
+      }
+      if (pdfShelterId) {
+        const logoRes = await getShelterLogo(pdfShelterId);
+        if (logoRes.data) {
+          customRightLogo = customRightLogo || logoRes.data.logo || logoRes.data.file || null;
+          customLeftLogo = customLeftLogo || logoRes.data.organisationLogo || null;
+          customOrganisationName = customOrganisationName || logoRes.data.organisationName || null;
+        }
+      }
+    } catch (error) {
+      console.error('[pdfHelpers] Failed to fetch employee profile for PDF logos:', error);
+    }
+  }
+
+  if ((user?.role === 'admin' || user?.role === 'company') && pdfShelterId) {
+    try {
+      const logoRes = await getShelterLogo(pdfShelterId);
+      if (logoRes.data) {
+        customLeftLogo = logoRes.data.organisationLogo || null;
+        customRightLogo = logoRes.data.logo || logoRes.data.file || null;
+        customOrganisationName = logoRes.data.organisationName || null;
+      }
+      if (!customShelter) {
+        const shelterRes = await getShelterById(pdfShelterId);
+        if (shelterRes.data) customShelter = shelterRes.data;
+      }
+    } catch (error) {
+      console.error('[pdfHelpers] Failed to fetch shelter logos for PDF:', error);
+    }
+  }
+
+  if (user?.role === 'shelter' && user?.shelterId) {
+    try {
+      const shelterRes = await getCurrentShelter();
+      if (shelterRes.data) {
+        customShelter = shelterRes.data;
+        customRightLogo = (shelterRes.data as any).logo || null;
+        customOrganisationName = (shelterRes.data as any).organisationId?.name || null;
+      }
+      const logoRes = await getShelterLogo(user.shelterId);
+      if (logoRes.data) {
+        customRightLogo = customRightLogo || logoRes.data.logo || logoRes.data.file || null;
+        customOrganisationName = customOrganisationName || logoRes.data.organisationName || null;
+        customLeftLogo = customLeftLogo || logoRes.data.organisationLogo || null;
+      }
+      pdfShelterId = user.shelterId;
+    } catch (error) {
+      console.error('[pdfHelpers] Failed to fetch shelter logo for PDF:', error);
+    }
+  }
+
+  return {
+    customLeftLogo,
+    customRightLogo,
+    customOrganisationName,
+    customShelter,
+    pdfShelterId,
+  };
+}
+
+export interface StandardPDFReportSectionOptions {
+  doc: jsPDF;
+  user: any;
+  pageWidth: number;
+  pageHeight: number;
+  reportTitle: string;
+  reportType: string;
+  totalRecords: number;
+  generatedAt: string;
+  generatedBy: string;
+  selectedShelterId?: string;
+  prefetchedShelterDetails?: any;
+  extraFields?: { label: string; value: string }[];
+}
+
+/** Standard clients-report header: logos + facility info + metadata panel */
+export async function setupStandardPDFReportSection(
+  options: StandardPDFReportSectionOptions,
+): Promise<{ tableStartY: number; organizationName: string; currentShelter: any }> {
+  const logoCtx = await resolvePDFLogoContext({
+    user: options.user,
+    selectedShelterId: options.selectedShelterId,
+    prefetchedShelterDetails: options.prefetchedShelterDetails,
+  });
+
+  const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
+    doc: options.doc,
+    user: options.user,
+    reportTitle: options.reportTitle,
+    pageWidth: options.pageWidth,
+    pageHeight: options.pageHeight,
+    headerY: 30,
+    hideAdminLogo: true,
+    useShelterLogoOnLeft:
+      options.user?.role === 'shelter' ||
+      options.user?.role === 'employee' ||
+      options.user?.role === 'staff',
+    customLeftLogo: logoCtx.customLeftLogo,
+    customRightLogo: logoCtx.customRightLogo,
+    customOrganisationName: logoCtx.customOrganisationName,
+    selectedShelterId: logoCtx.pdfShelterId || undefined,
+    customShelter: logoCtx.customShelter || undefined,
+  });
+
+  const organizationName =
+    options.user?.role === 'admin' ? 'Ezattain' : currentShelter?.name || 'Ezattain';
+
+  const tableStartY = drawPDFReportMeta({
+    doc: options.doc,
+    startY: headerYPos,
+    pageWidth: options.pageWidth,
+    reportType: options.reportType,
+    totalRecords: options.totalRecords,
+    generatedAt: options.generatedAt,
+    generatedBy: options.generatedBy,
+    extraFields: options.extraFields,
+  });
+
+  return { tableStartY, organizationName, currentShelter };
+}
+
 export interface PDFHeaderOptions {
   doc: jsPDF;
   user: any;

@@ -247,7 +247,7 @@ export default function AttendanceReportPage() {
         pageMargin: 14,
       });
 
-      addPDFFooter(doc, { organizationName: orgName, reportType: 'Daily Attendance Report' });
+      addPDFFooter(doc, { organizationName: orgName, reportType: 'Daily Attendance Report', format: 'column' });
       doc.save(`daily-attendance-report-${formatFilenameTimestamp(new Date(), timezone)}.pdf`);
       toast.success('PDF exported!', { id: 'daily-report-pdf' });
     } catch (err) {
@@ -303,7 +303,7 @@ export default function AttendanceReportPage() {
         pageMargin: 14,
       });
 
-      addPDFFooter(doc, { organizationName: orgName, reportType: 'Monthly Attendance Report' });
+      addPDFFooter(doc, { organizationName: orgName, reportType: 'Monthly Attendance Report', format: 'column' });
       doc.save(`monthly-attendance-report-${formatFilenameTimestamp(new Date(), timezone)}.pdf`);
       toast.success('PDF exported!', { id: 'monthly-report-pdf' });
     } catch (err) {
