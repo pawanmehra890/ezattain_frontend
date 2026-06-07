@@ -174,7 +174,7 @@ export default function NightlyRosterPage() {
     useEffect(() => {
         const fetchShelters = async () => {
             try {
-                const response = await getShelters({ noPagination: true });
+                const response = await getShelters({ noPagination: true, requireCredentials: true });
                 if (response.data?.data) {
                     const sheltersData = Array.isArray(response.data.data) ? response.data.data : [];
                     setShelters(sheltersData);

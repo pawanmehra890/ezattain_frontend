@@ -302,7 +302,7 @@ export default function MachinesPage() {
 
     const fetchShelters = async () => {
         try {
-            const response = await getShelters({ noPagination: true });
+            const response = await getShelters({ noPagination: true, requireCredentials: true });
             if (response.data?.data) {
                 const sheltersData = Array.isArray(response.data.data) ? response.data.data : [];
                 setShelters(sheltersData.map(s => ({ _id: s._id, name: s.name, customerId: s.customerId, organisationId: s.organisationId })));

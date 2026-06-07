@@ -40,6 +40,7 @@ export const routes = {
     departmentRequests: '/system-settings/department-requests',
     logos: '/system-settings/logos',
     organisations: '/organisations',
+    departmentMaster: '/department-master',
     profile: '/system-settings/profile',
     sync: '/system-settings/sync',
     meals: '/attendance/meals',
@@ -222,6 +223,12 @@ export const navigationItems: NavItem[] = [
     {
         label: 'Company Requests',
         path: routes.companyRegistrations,
+        icon: 'building',
+        roles: ['admin'],
+    },
+    {
+        label: 'Department',
+        path: routes.departmentMaster,
         icon: 'building',
         roles: ['admin'],
     },

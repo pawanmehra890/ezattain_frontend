@@ -90,8 +90,8 @@ export default function RoomsBedsPage() {
     const fetchShelters = async () => {
       try {
         const response = user.role === 'staff'
-          ? await getMyFacilities()
-          : await getShelters({ noPagination: true });
+          ? await getMyFacilities({ requireCredentials: true })
+          : await getShelters({ noPagination: true, requireCredentials: true });
         if (response.data?.data) {
           const raw = response.data.data as Shelter[] | { data: Shelter[] };
           const sheltersData = (Array.isArray(raw) ? raw : Array.isArray((raw as any)?.data) ? (raw as any).data : [])

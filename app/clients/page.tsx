@@ -580,7 +580,7 @@ export default function ClientsPage() {
   const fetchShelters = async () => {
     try {
       console.log('Fetching shelters...');
-      const response = await getShelters({ noPagination: true });
+      const response = await getShelters({ noPagination: true, requireCredentials: true });
       console.log('Shelters API response:', response);
       if (response.data && response.data.data) {
         const sheltersData: ShelterApi[] = Array.isArray(response.data.data) ? response.data.data as ShelterApi[] : [response.data.data as ShelterApi];

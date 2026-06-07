@@ -112,7 +112,7 @@ const OccupancyReport = () => {
     // Fetch shelters list for admin dropdown
     useEffect(() => {
         if (!isAdmin) return;
-        getShelters({ limit: 200 }).then(res => {
+        getShelters({ limit: 200, requireCredentials: true }).then(res => {
             if (res.data) {
                 const d = res.data.data;
                 const list = Array.isArray(d) ? d : (d as any)?.data ?? [];

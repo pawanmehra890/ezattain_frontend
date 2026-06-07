@@ -656,7 +656,7 @@ export default function EmployeesPage() {
 
   const fetchShelters = async () => {
     try {
-      const response = await getShelters({ noPagination: true });
+      const response = await getShelters({ noPagination: true, requireCredentials: true });
       if (response.error) {
         toast.error(response.error);
         return;

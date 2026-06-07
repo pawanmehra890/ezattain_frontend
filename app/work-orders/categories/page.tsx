@@ -59,9 +59,10 @@ export default function WorkOrderCategoriesPage() {
                     res = await getSheltersByCompanyId({
                         companyId: user.companyId,
                         noPagination: true,
+                        requireCredentials: true,
                     });
                 } else {
-                    res = await getShelters({ noPagination: true });
+                    res = await getShelters({ noPagination: true, requireCredentials: true });
                 }
                 if (res.data?.data) {
                     const list = Array.isArray(res.data.data) ? res.data.data : [];

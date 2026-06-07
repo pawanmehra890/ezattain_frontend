@@ -64,9 +64,9 @@ export default function DepartmentRequestsPage() {
         try {
             let response;
             if (selectedCompany?.id) {
-                response = await getSheltersByCompanyId({ companyId: selectedCompany.id, noPagination: true });
+                response = await getSheltersByCompanyId({ companyId: selectedCompany.id, noPagination: true, requireCredentials: true });
             } else {
-                response = await getShelters({ noPagination: true });
+                response = await getShelters({ noPagination: true, requireCredentials: true });
             }
 
             if (response.error) {

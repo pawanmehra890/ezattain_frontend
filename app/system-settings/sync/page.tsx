@@ -220,7 +220,7 @@ export default function SyncPage() {
   useEffect(() => {
     if (!isAdmin && !isCompany) return;
     setSheltersLoading(true);
-    getShelters({ noPagination: true })
+    getShelters({ noPagination: true, requireCredentials: true })
       .then(res => {
         const raw = res.data?.data;
         // ShelterApiResponse.data is Shelter | Shelter[] | { data: Shelter[]; total: number; ... }

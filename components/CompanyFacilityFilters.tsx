@@ -40,16 +40,18 @@ export default function CompanyFacilityFilters({
                 response = await getSheltersByCompanyId({
                     companyId: selectedCompanyId,
                     noPagination: true,
+                    requireCredentials: true,
                 });
             } else if (isCompany && user?.companyId) {
                 // Fetch company's own facilities
                 response = await getSheltersByCompanyId({
                     companyId: user.companyId,
                     noPagination: true,
+                    requireCredentials: true,
                 });
             } else {
                 // Admin with no company selected: fetch all facilities
-                response = await getShelters({ noPagination: true });
+                response = await getShelters({ noPagination: true, requireCredentials: true });
             }
 
             if (response.error) {
