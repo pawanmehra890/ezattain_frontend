@@ -25,6 +25,7 @@ export interface WorkOrder {
   completedWorkInspectedDate?: string;
   shelterId?: string | { _id: string; name: string; code?: string };
   shelterName?: string;
+  shelterCode?: string;
   createdAt?: string;
   updatedAt?: string;
   history?: WorkOrderHistory[];

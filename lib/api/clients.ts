@@ -294,6 +294,7 @@ export interface ExtendedClient extends Client {
     remark?: string;
     shelterId?: string;
     shelterName?: string;
+    shelterCode?: string;
     countryCode?: string;
     whatsappNumber?: string;
     whatsappCountryCode?: string;
@@ -1109,6 +1110,7 @@ export async function getAllClients(params: GetEmployeesParams & { clientId?: st
                 remark: user.remark,
                 shelterId: user.shelterId,
                 shelterName: user.shelterName,
+                shelterCode: user.shelterCode,
             };
         });
 

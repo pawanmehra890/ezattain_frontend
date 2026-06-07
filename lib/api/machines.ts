@@ -43,6 +43,7 @@ export interface Device {
     customerId: number;
     shelterId?: string; // Shelter ID from API
     shelterName?: string; // Shelter name from API
+    shelterCode?: string | null;
     deleteRequest?: number;
     id?: string;
     createdAt: string;

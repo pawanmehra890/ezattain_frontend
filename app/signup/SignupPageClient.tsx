@@ -7,6 +7,7 @@ import { getCountries, getStatesByCountry, type Country, type State } from '@/li
 import { routes } from '@/lib/routes';
 import OTPVerifyScreen from '@/components/OTPVerifyScreen';
 import SearchablePhoneDropdown from '@/components/SearchablePhoneDropdown';
+import { formatPersonNameInput } from '@/lib/utils/nameValidation';
 
 const requiredMark = <span className="text-red-500">*</span>;
 
@@ -227,13 +228,13 @@ export default function SignupPageClient() {
                                         <label htmlFor="firstName" className="text-sm font-medium">
                                             First Name {requiredMark}
                                         </label>
-                                        <input id="firstName" type="text" value={firstName} onChange={(e) => setFirstName(e.target.value)} className={inputClass} required />
+                                        <input id="firstName" type="text" value={firstName} onChange={(e) => setFirstName(formatPersonNameInput(e.target.value))} className={inputClass} required />
                                     </div>
                                     <div>
                                         <label htmlFor="lastName" className="text-sm font-medium">
                                             Last Name {requiredMark}
                                         </label>
-                                        <input id="lastName" type="text" value={lastName} onChange={(e) => setLastName(e.target.value)} className={inputClass} required />
+                                        <input id="lastName" type="text" value={lastName} onChange={(e) => setLastName(formatPersonNameInput(e.target.value))} className={inputClass} required />
                                     </div>
                                 </div>
 
