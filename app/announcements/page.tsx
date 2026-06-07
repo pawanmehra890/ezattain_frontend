@@ -5,7 +5,7 @@ import { SortableHeader, SortOrder } from '@/components/SortableHeader';
 import { useSearchParams } from 'next/navigation';
 import { getAnnouncements, createAnnouncement, deleteAnnouncement, Announcement } from '@/lib/api/announcements';
 import { getActiveEmployeeEmails, getMe } from '@/lib/api/employees';
-import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
+import { getShelters, getShelterById, getCurrentShelter, getMyFacilities, type Shelter } from '@/lib/api/shelters';
 import { getAllClients } from '@/lib/api/clients';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '@/contexts/AuthContext';
@@ -155,12 +155,6 @@ export default function AnnouncementsPage() {
     return selectedShelterId;
   };
 
-  const getDefaultModalShelterId = (): string => {
-    if ((isCompany || isShelter || isStaff) && user?.shelterId) return user.shelterId;
-    if (isAdmin) return selectedShelterId || '';
-    return user?.shelterId || '';
-  };
-
   const fetchModalRecipients = async (shelterId: string, type: 'client' | 'employee') => {
     if (!shelterId) {
       setRecipients([]);
@@ -251,17 +245,17 @@ export default function AnnouncementsPage() {
 
       // Load shelters for filters and create modal dropdown
       const userIsAdmin = user?.role === 'admin';
-      const sheltersRes = (userIsAdmin || user?.role === 'company' || user?.role === 'staff' || user?.role === 'employee' || user?.role === 'shelter')
-        ? await getShelters({ noPagination: true })
+      const userIsStaff = user?.role === 'staff';
+      const shouldLoadShelters = userIsAdmin || user?.role === 'company' || userIsStaff || user?.role === 'employee' || user?.role === 'shelter';
+      const sheltersRes = shouldLoadShelters
+        ? (userIsStaff ? await getMyFacilities() : await getShelters({ noPagination: true }))
         : null;
 
       if (sheltersRes?.data?.data) {
-        const shelterPayload = sheltersRes.data.data;
-        const shelterArr: Shelter[] = Array.isArray(shelterPayload)
-          ? shelterPayload
-          : Array.isArray((shelterPayload as any)?.data)
-            ? (shelterPayload as any).data
-            : [];
+        const raw = sheltersRes.data.data as Shelter[] | { data: Shelter[] };
+        const shelterArr = (Array.isArray(raw) ? raw : Array.isArray((raw as any)?.data) ? (raw as any).data : [])
+          .map((s: Shelter) => ({ ...s, _id: s._id || s.id || '' }))
+          .filter((s: Shelter) => s._id && s.isActive !== false);
         setShelters(shelterArr);
       }
 
@@ -303,12 +297,11 @@ export default function AnnouncementsPage() {
   };
 
   const handleOpenModal = () => {
-    const defaultShelterId = getDefaultModalShelterId();
     setFormData({
       subject: '',
       message: '',
       selectedRecipients: [],
-      selectedShelterId: defaultShelterId,
+      selectedShelterId: '',
       sendEmail: true,
       sendSms: false,
       sendWhatsapp: false,
@@ -317,9 +310,6 @@ export default function AnnouncementsPage() {
     setRecipients([]);
     setRecipientDirectory({});
     setIsModalOpen(true);
-    if (defaultShelterId) {
-      fetchModalRecipients(defaultShelterId, 'client');
-    }
   };
 
   const handleCloseModal = () => {
@@ -350,12 +340,11 @@ export default function AnnouncementsPage() {
   useEffect(() => {
     if (searchParams.get('create') !== 'true' || !shelterIdReady) return;
 
-    const defaultShelterId = getDefaultModalShelterId();
     setFormData({
       subject: '',
       message: '',
       selectedRecipients: [],
-      selectedShelterId: defaultShelterId,
+      selectedShelterId: '',
       sendEmail: true,
       sendSms: false,
       sendWhatsapp: false,
@@ -364,10 +353,7 @@ export default function AnnouncementsPage() {
     setRecipients([]);
     setRecipientDirectory({});
     setIsModalOpen(true);
-    if (defaultShelterId) {
-      fetchModalRecipients(defaultShelterId, 'client');
-    }
-  }, [searchParams, shelterIdReady, selectedShelterId, user?.role, user?.shelterId]);
+  }, [searchParams, shelterIdReady]);
 
   const handleRecipientToggle = (email: string) => {
     setFormData((prev) => ({
@@ -1039,12 +1025,12 @@ export default function AnnouncementsPage() {
               value={formData.selectedShelterId}
               onChange={(e) => handleShelterChange(e.target.value)}
               required
-              disabled={isShelter || isStaff}
+              disabled={isShelter}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition disabled:bg-gray-100 disabled:dark:bg-gray-700 disabled:cursor-not-allowed"
             >
               <option value="">Select a facility</option>
               {shelters.map((shelter) => (
-                <option key={shelter._id} value={shelter._id}>
+                <option key={shelter._id} value={shelter._id || shelter.id}>
                   {shelter.name}
                 </option>
               ))}

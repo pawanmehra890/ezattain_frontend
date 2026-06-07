@@ -43,6 +43,10 @@ function statusBadge(status: string) {
     );
 }
 
+function canToggleRegistrationStatus(status: string) {
+    return status !== 'pending' && status !== 'rejected';
+}
+
 export default function CompanyRegistrationsPage() {
     const { user } = useAuth();
     const isAdmin = user?.role === 'admin';
@@ -100,6 +104,8 @@ export default function CompanyRegistrationsPage() {
     }, [isAdmin, fetchRequests]);
 
     const handleToggleStatus = (row: CompanyRegistrationRequest) => {
+        if (!canToggleRegistrationStatus(row.status)) return;
+
         const nextStatus = row.status === 'activated' ? 'deactive' : 'activated';
 
         setRequests((prev) =>
@@ -541,8 +547,14 @@ export default function CompanyRegistrationsPage() {
                             <button
                                 type="button"
                                 onClick={() => handleToggleStatus(selected)}
-                                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${selected.status === 'activated' ? 'bg-[#ff2d78]' : 'bg-gray-200 dark:bg-gray-700'
-                                    }`}
+                                disabled={!canToggleRegistrationStatus(selected.status)}
+                                className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                                    !canToggleRegistrationStatus(selected.status)
+                                        ? 'cursor-not-allowed opacity-50 bg-gray-200 dark:bg-gray-700'
+                                        : selected.status === 'activated'
+                                            ? 'cursor-pointer bg-[#ff2d78]'
+                                            : 'cursor-pointer bg-gray-200 dark:bg-gray-700'
+                                }`}
                             >
                                 <span
                                     aria-hidden="true"
@@ -551,7 +563,9 @@ export default function CompanyRegistrationsPage() {
                                 />
                             </button>
                             <span className="text-xs text-gray-400 font-medium italic">
-                                (Toggle to {selected.status === 'activated' ? 'Deactivate' : 'Activate'})
+                                {canToggleRegistrationStatus(selected.status)
+                                    ? `(Toggle to ${selected.status === 'activated' ? 'Deactivate' : 'Activate'})`
+                                    : '(Available after approval)'}
                             </span>
                         </div>
                         <div><span className="font-medium text-gray-500">Submitted:</span> {formatDate(selected.createdAt)}</div>

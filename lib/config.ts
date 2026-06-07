@@ -31,6 +31,7 @@ export const API_CONFIG = {
     DEVICES: {
       BASE: '/devices',
       ADD: '/devices/add',
+      MODEL_NAMES: '/devices/model-names',
       CHECK: (series: string) => `/devices/check?series=${encodeURIComponent(series)}`,
       UPDATE: (series: string) => `/devices/update/${series}`,
       STATUS: (series: string) => `/devices/status?series=${series}`,
@@ -50,6 +51,7 @@ export const API_CONFIG = {
     DEPARTMENTS: {
       BASE: '/departments',
       SYNC: '/departments/sync-now',
+      NAMES: '/departments/names',
       COMPANY_CREATE: '/departments/company',
       COMPANY_UPDATE: (id: string) => `/departments/company/${id}`,
       PENDING_FACILITIES: '/departments/pending-facilities',
