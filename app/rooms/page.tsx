@@ -12,7 +12,7 @@ import Pagination from '@/components/Pagination';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
 import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
-import { formatFacilityDisplay } from '@/lib/utils/facilityDisplay';
+import { formatFacilityFromRecord } from '@/lib/utils/facilityDisplay';
 import { type Company } from '@/lib/api/companies';
 
 export default function RoomsPage() {
@@ -509,7 +509,7 @@ export default function RoomsPage() {
                               {totalBedsCount} {totalBedsCount === 1 ? 'bed' : 'beds'}
                             </td>
                             <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                              {formatFacilityDisplay(room.shelter?.name ?? (room as { shelterName?: string }).shelterName, room.shelter?.code ?? (room as { shelterCode?: string }).shelterCode)}
+                              {formatFacilityFromRecord(room)}
                             </td>
 
 
