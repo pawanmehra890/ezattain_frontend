@@ -1031,8 +1031,8 @@ export default function ClockListPage() {
                 pageWidth,
                 headers: headerArray,
                 body: tableData,
-                rawColWidths: showCreatedByColumn ? [10, 12, 14, 14, 26, 25, 16, 12, 18] : [10, 12, 14, 14, 26, 16, 12, 18],
-                centerColumns: showCreatedByColumn ? [0, 1, 2, 4, 5, 6, 7, 8] : [0, 1, 2, 3, 4, 5, 6, 7],
+                rawColWidths: showCreatedByColumn ? [10, 12, 18, 16, 30, 18, 15, 20, 16, 25] : [10, 12, 18, 16, 30, 18, 15, 20, 16],
+                centerColumns: [0, 1, 2, 3, 5, 6, 7, 8],
             });
 
             // Add Footer with column format
