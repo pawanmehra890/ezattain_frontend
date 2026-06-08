@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { resolveCompanyFromUrlParams } from '@/lib/utils/notificationUrlParams';
 import { SortableHeader, SortOrder } from '@/components/SortableHeader';
 import toast from 'react-hot-toast';
 import { addDevice, getDevices, getDeviceStatus, getDeviceModelNames, updateDevice, deleteDevice, requestDeviceDeletion, getDeviceDeleteRequests, getDeletedDevices, approveDeviceDeleteRequest, rejectDeviceDeleteRequest, type AddDeviceRequest, type UpdateDeviceRequest, type Device, type DeletedDevice, type DeviceModelNameOption, getDeviceTypeLabel } from '@/lib/api/machines';
@@ -30,6 +32,8 @@ interface DeviceStatus {
 }
 
 export default function MachinesPage() {
+    const searchParams = useSearchParams();
+    const urlParamsAppliedRef = useRef(false);
     const { user } = useAuth();
     const timezone = useTimezone();
     const permissions = getPermissions(user);
@@ -94,6 +98,38 @@ export default function MachinesPage() {
     const [deviceToDelete, setDeviceToDelete] = useState<Device | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
     const [deleteConfirmText, setDeleteConfirmText] = useState('');
+
+    useEffect(() => {
+        if (urlParamsAppliedRef.current || user?.role !== 'admin') return;
+
+        const tab = searchParams.get('tab');
+        const shelterId = searchParams.get('shelterId');
+        const companyId = searchParams.get('companyId');
+        const companyName = searchParams.get('companyName');
+
+        if (!tab && !shelterId && !companyId) return;
+
+        urlParamsAppliedRef.current = true;
+
+        if (tab === 'deleteRequests' || tab === 'deletedDevices') {
+            setActiveTab(tab);
+            setCurrentPage(1);
+        }
+
+        if (shelterId) {
+            setSelectedShelterId(shelterId);
+            setCurrentPage(1);
+        }
+
+        if (companyId) {
+            resolveCompanyFromUrlParams(companyId, companyName).then((company) => {
+                if (company) {
+                    setSelectedCompany(company);
+                    setCurrentPage(1);
+                }
+            });
+        }
+    }, [searchParams, user?.role]);
 
     // Fetch departments, shelters and devices on mount (with auto-sync for departments)
     useEffect(() => {
