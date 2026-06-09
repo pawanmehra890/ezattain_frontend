@@ -636,7 +636,14 @@ export default function MachinesPage() {
                     : undefined
             );
             const allResponse = await getDevices(shelterIdToUse, 1, 10000);
-            const allDevices = allResponse.data?.data ?? devices;
+            const rawData = allResponse.data?.data as unknown;
+            const allDevices: Device[] = Array.isArray(rawData)
+                ? rawData
+                : Array.isArray((rawData as any)?.data)
+                    ? (rawData as any).data
+                    : Array.isArray(devices)
+                        ? devices
+                        : [];
 
             const doc = new jsPDF('landscape', 'mm', 'a4');
             const pageWidth = doc.internal.pageSize.getWidth();
