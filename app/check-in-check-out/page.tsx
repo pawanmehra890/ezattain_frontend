@@ -83,11 +83,11 @@ export default function CheckInCheckOutPage() {
   // Fetch bed user details when bed is selected
   useEffect(() => {
     if (selectedRoom && selectedBed) {
-      fetchBedUser(selectedRoom, selectedBed);
+      fetchBedUser(selectedRoom, selectedBed, effectiveShelterId);
     } else {
       setBedUserDetails(null);
     }
-  }, [selectedRoom, selectedBed]);
+  }, [selectedRoom, selectedBed, effectiveShelterId]);
 
   const fetchShelters = async () => {
     setIsLoadingShelters(true);
@@ -160,10 +160,10 @@ export default function CheckInCheckOutPage() {
     }
   };
 
-  const fetchBedUser = async (roomNumber: string, bedNumber: string) => {
+  const fetchBedUser = async (roomNumber: string, bedNumber: string, shelterId?: string) => {
     setIsLoadingBedUser(true);
     try {
-      const response = await getBedUser(roomNumber, bedNumber);
+      const response = await getBedUser(roomNumber, bedNumber, shelterId);
       if (response.error) {
         // Bed might not have a user, that's okay
         setBedUserDetails(null);
@@ -273,7 +273,7 @@ export default function CheckInCheckOutPage() {
           setSelectedUserId('');
           setBedUserDetails(null);
           // Refresh data
-          await fetchBeds(selectedRoom);
+          await fetchBeds(selectedRoom, effectiveShelterId);
           await fetchHistory();
         }
       } catch (error) {
@@ -320,7 +320,7 @@ export default function CheckInCheckOutPage() {
           setSelectedBed('');
           setBedUserDetails(null);
           // Refresh data
-          await fetchBeds(selectedRoom);
+          await fetchBeds(selectedRoom, effectiveShelterId);
           await fetchHistory();
         }
       } catch (error) {

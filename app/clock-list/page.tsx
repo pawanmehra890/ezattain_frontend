@@ -724,7 +724,7 @@ export default function ClockListPage() {
     const fetchPunchBeds = async (roomNumber: string) => {
         setIsLoadingPunchBeds(true);
         try {
-            const response = await getRoomBeds(roomNumber);
+            const response = await getRoomBeds(roomNumber, selectedPunchShelterId || undefined);
             if (response.error) {
                 toast.error(response.error);
                 setPunchBeds([]);
@@ -746,7 +746,7 @@ export default function ClockListPage() {
     const fetchPunchBedUser = async (roomNumber: string, bedNumber: string) => {
         setIsLoadingPunchBedUser(true);
         try {
-            const response = await getBedUser(roomNumber, bedNumber);
+            const response = await getBedUser(roomNumber, bedNumber, selectedPunchShelterId || undefined);
             if (response.error) {
                 setPunchBedUserDetails(null);
             } else if (response.data) {
