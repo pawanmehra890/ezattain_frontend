@@ -226,12 +226,7 @@ export const navigationItems: NavItem[] = [
         icon: 'building',
         roles: ['admin'],
     },
-    {
-        label: 'Department',
-        path: routes.departmentMaster,
-        icon: 'building',
-        roles: ['admin'],
-    },
+
 
     {
         label: 'My Facilities',
@@ -481,6 +476,12 @@ export const navigationItems: NavItem[] = [
                 label: 'Roles and Permissions',
                 path: routes.rolesPermissions,
                 icon: 'shield-check',
+                roles: ['admin'],
+            },
+            {
+                label: 'Department',
+                path: routes.departmentMaster,
+                icon: 'building',
                 roles: ['admin'],
             },
             {

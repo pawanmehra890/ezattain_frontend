@@ -5,6 +5,7 @@ import { extractApiErrorMessage } from './errorHandler';
 export interface DepartmentMaster {
   id: string; // UUID
   title: string;
+  isActive: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -18,9 +19,12 @@ export interface ApiResponse<T> {
 /**
  * Get all department master records
  */
-export async function getDepartmentMasters(): Promise<ApiResponse<DepartmentMaster[]>> {
+export async function getDepartmentMasters(params?: { isActive?: boolean }): Promise<ApiResponse<DepartmentMaster[]>> {
   try {
-    const response = await axiosInstance.get<any>(getApiUrl(API_CONFIG.ENDPOINTS.DEPARTMENT_MASTER.BASE));
+    const response = await axiosInstance.get<any>(
+      getApiUrl(API_CONFIG.ENDPOINTS.DEPARTMENT_MASTER.BASE),
+      { params }
+    );
     const payload = response.data?.data ?? response.data;
     const list = Array.isArray(payload) ? payload : [];
     return { data: list };
@@ -49,11 +53,14 @@ export async function getDepartmentMasterById(id: string): Promise<ApiResponse<D
 /**
  * Create a new department master
  */
-export async function createDepartmentMaster(title: string): Promise<ApiResponse<DepartmentMaster>> {
+export async function createDepartmentMaster(
+  title: string,
+  isActive: boolean = true
+): Promise<ApiResponse<DepartmentMaster>> {
   try {
     const response = await axiosInstance.post<any>(
       getApiUrl(API_CONFIG.ENDPOINTS.DEPARTMENT_MASTER.BASE),
-      { title }
+      { title, isActive }
     );
     const payload = response.data?.data ?? response.data;
     return { data: payload, message: 'Department master created successfully' };
@@ -65,16 +72,17 @@ export async function createDepartmentMaster(title: string): Promise<ApiResponse
 }
 
 /**
- * Update a department master title
+ * Update a department master
  */
 export async function updateDepartmentMaster(
   id: string,
-  title: string
+  title: string,
+  isActive?: boolean
 ): Promise<ApiResponse<DepartmentMaster>> {
   try {
     const response = await axiosInstance.patch<any>(
       getApiUrl(API_CONFIG.ENDPOINTS.DEPARTMENT_MASTER.BY_ID(id)),
-      { title }
+      { title, isActive }
     );
     const payload = response.data?.data ?? response.data;
     return { data: payload, message: 'Department master updated successfully' };

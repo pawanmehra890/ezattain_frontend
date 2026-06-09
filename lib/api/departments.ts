@@ -1,6 +1,6 @@
 import axios, { AxiosError } from 'axios';
 import axiosInstance from './interceptor';
-import { DEPARTMENT_API_CONFIG, API_CONFIG } from '../config';
+import { DEPARTMENT_API_CONFIG, API_CONFIG, getApiUrl } from '../config';
 import { extractApiErrorMessage } from './errorHandler';
 
 export interface Department {
@@ -279,14 +279,20 @@ export interface DepartmentNamesResponse {
 export async function getDepartmentNames(): Promise<ApiResponse<DepartmentNamesResponse>> {
     try {
         const response = await axiosInstance.get<any>(
-            API_CONFIG.ENDPOINTS.DEPARTMENTS.NAMES,
+            getApiUrl(API_CONFIG.ENDPOINTS.DEPARTMENT_MASTER.BASE),
+            { params: { isActive: true } }
         );
         const inner = response.data?.data ?? response.data;
-        const list: DepartmentNameOption[] = Array.isArray(inner?.data)
+        const rawList = Array.isArray(inner?.data)
             ? inner.data
             : Array.isArray(inner)
                 ? inner
                 : [];
+        const list: DepartmentNameOption[] = rawList.map((item: any) => ({
+            id: item.id,
+            name: item.title || item.name || '',
+            isActive: item.isActive ?? true,
+        }));
         return {
             data: {
                 statusCode: 200,

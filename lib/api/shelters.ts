@@ -142,6 +142,19 @@ function normalisePayload(payload: any): any {
     return payload;
 }
 
+function checkIfAdminUser(): boolean {
+    try {
+        if (typeof window !== 'undefined') {
+            const storedUser = localStorage.getItem('user');
+            if (storedUser) {
+                const parsedUser = JSON.parse(storedUser);
+                return parsedUser.role === 'admin';
+            }
+        }
+    } catch { /* ignore */ }
+    return false;
+}
+
 /**
  * Get all shelters from API (with optional server-side pagination, search and org filter)
  */
@@ -156,7 +169,7 @@ export async function getShelters(params?: GetSheltersParams): Promise<ApiRespon
         if (params?.noPagination) queryParams.noPagination = 'true';
         if (params?.sortBy) queryParams.sortBy = params.sortBy;
         if (params?.sortOrder) queryParams.sortOrder = params.sortOrder;
-        if (params?.requireCredentials) queryParams.requireCredentials = 'true';
+        if (params?.requireCredentials && !checkIfAdminUser()) queryParams.requireCredentials = 'true';
 
         const response = await axiosInstance.get<ShelterApiResponse>(
             getApiUrl(API_CONFIG.ENDPOINTS.SHELTERS.BASE),
@@ -218,7 +231,7 @@ export async function getMyFacilities(
 ): Promise<ApiResponse<ShelterApiResponse>> {
     try {
         const queryParams: Record<string, string> = {};
-        if (params?.requireCredentials) queryParams.requireCredentials = 'true';
+        if (params?.requireCredentials && !checkIfAdminUser()) queryParams.requireCredentials = 'true';
 
         const response = await axiosInstance.get<ShelterApiResponse>(
             getApiUrl(API_CONFIG.ENDPOINTS.SHELTERS.MY_FACILITIES),
@@ -275,7 +288,7 @@ export async function getSheltersByCompanyId(
         if (params.noPagination) queryParams.noPagination = 'true';
         if (params.sortBy) queryParams.sortBy = params.sortBy;
         if (params.sortOrder) queryParams.sortOrder = params.sortOrder;
-        if (params.requireCredentials) queryParams.requireCredentials = 'true';
+        if (params.requireCredentials && !checkIfAdminUser()) queryParams.requireCredentials = 'true';
 
         const response = await axiosInstance.get<ShelterApiResponse>(
             getApiUrl(API_CONFIG.ENDPOINTS.SHELTERS.BY_COMPANY),

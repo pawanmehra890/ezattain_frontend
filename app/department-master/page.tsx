@@ -27,6 +27,7 @@ export default function DepartmentMasterPage() {
   // Add Modal State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
+  const [newIsActive, setNewIsActive] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
 
@@ -34,6 +35,7 @@ export default function DepartmentMasterPage() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingDept, setEditingDept] = useState<DepartmentMaster | null>(null);
   const [editTitle, setEditTitle] = useState('');
+  const [editIsActive, setEditIsActive] = useState(true);
   const [isUpdating, setIsUpdating] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
@@ -87,7 +89,7 @@ export default function DepartmentMasterPage() {
     setAddError(null);
     setIsSubmitting(true);
     try {
-      const response = await createDepartmentMaster(newTitle.trim());
+      const response = await createDepartmentMaster(newTitle.trim(), newIsActive);
       if (response.error) {
         setAddError(response.error);
         toast.error(response.error);
@@ -95,6 +97,7 @@ export default function DepartmentMasterPage() {
         toast.success(response.message || 'Department created successfully');
         setIsAddModalOpen(false);
         setNewTitle('');
+        setNewIsActive(true);
         fetchDepartments();
       }
     } catch {
@@ -116,7 +119,7 @@ export default function DepartmentMasterPage() {
     setEditError(null);
     setIsUpdating(true);
     try {
-      const response = await updateDepartmentMaster(editingDept.id, editTitle.trim());
+      const response = await updateDepartmentMaster(editingDept.id, editTitle.trim(), editIsActive);
       if (response.error) {
         setEditError(response.error);
         toast.error(response.error);
@@ -125,6 +128,7 @@ export default function DepartmentMasterPage() {
         setIsEditModalOpen(false);
         setEditingDept(null);
         setEditTitle('');
+        setEditIsActive(true);
         fetchDepartments();
       }
     } catch {
@@ -183,6 +187,7 @@ export default function DepartmentMasterPage() {
         <button
           onClick={() => {
             setNewTitle('');
+            setNewIsActive(true);
             setAddError(null);
             setIsAddModalOpen(true);
           }}
@@ -283,6 +288,7 @@ export default function DepartmentMasterPage() {
                 <tr>
                   <th className="px-6 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
                   <th className="px-6 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Department Title</th>
+                  <th className="px-6 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
                   <th className="px-6 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Created Date</th>
                   <th className="px-6 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Updated Date</th>
                   <th className="px-6 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
@@ -293,6 +299,17 @@ export default function DepartmentMasterPage() {
                   <tr key={dept.id} className="hover:bg-gray-50/80 dark:hover:bg-gray-700/50 transition-colors">
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{index + 1}</td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-900 dark:text-white">{dept.title}</td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm">
+                      {dept.isActive ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
+                          Active
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400">
+                          Inactive
+                        </span>
+                      )}
+                    </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                       {dept.createdAt ? new Date(dept.createdAt).toLocaleDateString('en-US', {
                         year: 'numeric',
@@ -317,6 +334,7 @@ export default function DepartmentMasterPage() {
                           onClick={() => {
                             setEditingDept(dept);
                             setEditTitle(dept.title);
+                            setEditIsActive(dept.isActive ?? true);
                             setEditError(null);
                             setIsEditModalOpen(true);
                           }}
@@ -412,6 +430,18 @@ export default function DepartmentMasterPage() {
               <p className="text-xs text-red-500 font-medium">{addError}</p>
             )}
           </div>
+          <div className="flex items-center gap-3 pt-2">
+            <input
+              id="add-is-active"
+              type="checkbox"
+              checked={newIsActive}
+              onChange={(e) => setNewIsActive(e.target.checked)}
+              className="w-4.5 h-4.5 text-blue-600 border-gray-300 dark:border-gray-600 rounded focus:ring-blue-500 dark:bg-gray-700 dark:ring-offset-gray-800 focus:ring-2 cursor-pointer"
+            />
+            <label htmlFor="add-is-active" className="text-sm font-semibold text-gray-700 dark:text-gray-300 cursor-pointer">
+              Active Status
+            </label>
+          </div>
         </form>
       </Modal>
 
@@ -481,6 +511,18 @@ export default function DepartmentMasterPage() {
             {editError && (
               <p className="text-xs text-red-500 font-medium">{editError}</p>
             )}
+          </div>
+          <div className="flex items-center gap-3 pt-2">
+            <input
+              id="edit-is-active"
+              type="checkbox"
+              checked={editIsActive}
+              onChange={(e) => setEditIsActive(e.target.checked)}
+              className="w-4.5 h-4.5 text-blue-600 border-gray-300 dark:border-gray-600 rounded focus:ring-blue-500 dark:bg-gray-700 dark:ring-offset-gray-800 focus:ring-2 cursor-pointer"
+            />
+            <label htmlFor="edit-is-active" className="text-sm font-semibold text-gray-700 dark:text-gray-300 cursor-pointer">
+              Active Status
+            </label>
           </div>
         </form>
       </Modal>
