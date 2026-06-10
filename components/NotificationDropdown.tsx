@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { Bell, Building2, Trash2, Users, CheckCheck } from 'lucide-react';
 import { getAdminNotificationHref } from '@/lib/notificationRoutes';
+import { routes } from '@/lib/routes';
 import {
   getAdminNotifications,
   getAdminUnreadNotificationCount,
@@ -59,7 +60,7 @@ export default function NotificationDropdown() {
     setLoading(true);
     try {
       const [listRes, countRes] = await Promise.all([
-        getAdminNotifications({ page: 1, limit: 20 }),
+        getAdminNotifications({ page: 1, limit: 5 }),
         getAdminUnreadNotificationCount(),
       ]);
 
@@ -133,6 +134,11 @@ export default function NotificationDropdown() {
     }
     setIsOpen(false);
     router.push(getAdminNotificationHref(notification));
+  };
+
+  const handleViewAll = () => {
+    setIsOpen(false);
+    router.push(routes.notifications);
   };
 
   return (
@@ -210,6 +216,16 @@ export default function NotificationDropdown() {
                 </button>
               ))
             )}
+          </div>
+
+          <div className="border-t border-border">
+            <button
+              type="button"
+              onClick={handleViewAll}
+              className="w-full px-4 py-3 text-sm font-medium text-primary hover:bg-muted/50 transition-colors text-center"
+            >
+              View all
+            </button>
           </div>
         </div>
       )}

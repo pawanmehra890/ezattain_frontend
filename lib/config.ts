@@ -104,6 +104,7 @@ export const API_CONFIG = {
       BED_STATUS: (id: string) => `/rooms/${id}/beds/status`,
       UPLOAD_EXCEL: '/rooms/upload-excel',
       DELETE_ROOM: (id: string) => `/rooms/${id}/room`,
+      ADD_BED: (id: string) => `/rooms/${id}/beds`,
       DELETE_BED: (id: string, bedNumber: string) => `/rooms/${id}/beds/${bedNumber}`,
       ASSIGN_BED: (id: string, bedNumber: string) => `/rooms/${id}/beds/${bedNumber}/assign`,
       UNASSIGN_BED: (id: string, bedNumber: string) => `/rooms/${id}/beds/${bedNumber}/assign`,

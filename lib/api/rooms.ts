@@ -7,7 +7,7 @@ import type { ExtendedClient } from './clients';
 export interface Bed {
   bedNumber: string;
   isActive: boolean; // Keep for backward compatibility
-  status?: 'vacant' | 'out of order' | 'occupied'; // New status field
+  status?: 'vacant' | 'out of order' | 'occupied' | 'deleted'; // New status field
   assignedUserId?: number | null;
   assignedClientName?: string | null;
   assignedUser?: {
@@ -132,7 +132,7 @@ export interface CreateBedRequest {
 export interface CreateRoomWithBedsRequest {
   roomNumber: string;
   floor: number;
-  beds: CreateBedRequest[];
+  beds?: CreateBedRequest[];
   shelterId?: string; // optional: include shelter id when creating a room
 }
 

@@ -55,6 +55,7 @@ export const routes = {
     companyRegistrations: '/company-registrations',
     signupActivate: '/signup/activate',
     nightlyRoster: '/nightly-roster',
+    notifications: '/notifications',
 } as const;
 
 type PlanGateUser = { role?: string; hasPlan?: boolean } | null | undefined;
