@@ -51,7 +51,10 @@ export function PublicLayout({ children }: PublicLayoutProps) {
             <div className="flex items-center gap-2">
               {mounted && (
                 <button
-                  onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+                  onClick={() => {
+                    setTheme(theme === "dark" ? "light" : "dark");
+                    localStorage.setItem('theme-manually-set', 'true');
+                  }}
                   className="p-2 rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
                   aria-label="Toggle theme"
                 >

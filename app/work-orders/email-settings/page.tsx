@@ -18,6 +18,7 @@ import {
     type WorkOrderCategory,
 } from '@/lib/api/workOrders';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
+import { formatFacilityFromRecord, formatFacilityById } from '@/lib/utils/facilityDisplay';
 
 export default function WorkOrderEmailSettingsPage() {
     const { user } = useAuth();
@@ -96,7 +97,7 @@ export default function WorkOrderEmailSettingsPage() {
         }
     };
 
-   
+
 
     const fetchCategories = async () => {
         setIsLoadingCategories(true);
@@ -299,6 +300,20 @@ export default function WorkOrderEmailSettingsPage() {
         return !emailShelterId || myShelterIds.includes(emailShelterId);
     });
 
+    // Filter categories shown in the Add/Edit modal based on the selected facility in the modal
+    const modalFilteredCategories = categories.filter((cat) => {
+        if (cat.isActive === false) return false;
+
+        const catShelterId = getShelterIdString(cat.shelterId);
+        if (selectedShelterId) {
+            return !catShelterId || catShelterId === selectedShelterId;
+        }
+
+        // If "All Facilities" is selected in the modal
+        const myShelterIds = shelters.map((s) => s._id);
+        return !catShelterId || myShelterIds.includes(catShelterId);
+    });
+
     // Helper to get category name
     const getCategoryName = (email: WorkOrderEmail): string => {
         if (email.category) return email.category;
@@ -310,6 +325,13 @@ export default function WorkOrderEmailSettingsPage() {
             return category?.name || '-';
         }
         return '-';
+    };
+
+    const getFacilityDisplay = (item: any) => {
+        const fromRecord = formatFacilityFromRecord(item);
+        if (fromRecord !== '-') return fromRecord;
+        const shelterId = typeof item.shelterId === 'object' ? item.shelterId?._id : item.shelterId;
+        return formatFacilityById(shelterId, shelters);
     };
 
 
@@ -349,6 +371,7 @@ export default function WorkOrderEmailSettingsPage() {
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Email</th>
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Name</th>
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Category</th>
+                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Facility</th>
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Status</th>
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Action</th>
                             </tr>
@@ -356,13 +379,13 @@ export default function WorkOrderEmailSettingsPage() {
                         <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                             {isLoading ? (
                                 <tr key="loading">
-                                    <td colSpan={6} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={7} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         Loading emails...
                                     </td>
                                 </tr>
                             ) : filteredEmails.length === 0 ? (
                                 <tr key="empty">
-                                    <td colSpan={6} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={7} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         No Vendor. Click "Add Email" to get started.
                                     </td>
                                 </tr>
@@ -380,6 +403,9 @@ export default function WorkOrderEmailSettingsPage() {
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {getCategoryName(email)}
+                                        </td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            {getFacilityDisplay(email)}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm">
                                             <button
@@ -499,19 +525,19 @@ export default function WorkOrderEmailSettingsPage() {
                             <option value="">Select Category</option>
                             {isLoadingCategories ? (
                                 <option disabled>Loading categories...</option>
-                            ) : categories.length === 0 ? (
+                            ) : modalFilteredCategories.length === 0 ? (
                                 <option disabled>No categories available</option>
                             ) : (
-                                categories.filter(cat => cat.isActive !== false).map((category) => (
+                                modalFilteredCategories.map((category) => (
                                     <option key={category._id} value={category._id}>
                                         {category.name}
                                     </option>
                                 ))
                             )}
                         </select>
-                        {categories.length > 0 && (
+                        {modalFilteredCategories.length > 0 && (
                             <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                                {categories.filter(cat => cat.isActive !== false).length} active categor{categories.filter(cat => cat.isActive !== false).length !== 1 ? 'ies' : 'y'} available
+                                {modalFilteredCategories.length} active categor{modalFilteredCategories.length !== 1 ? 'ies' : 'y'} available
                             </p>
                         )}
                     </div>
@@ -552,7 +578,7 @@ export default function WorkOrderEmailSettingsPage() {
                                     : 'Creating...'
                                 : selectedEmail
                                     ? 'Update Email'
-                                    : 'Add Email'}
+                                    : 'Add Vendor'}
                         </button>
                     </div>
                 </form>

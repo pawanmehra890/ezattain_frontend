@@ -16,6 +16,7 @@ import {
     type UpdateWorkOrderCategoryRequest,
 } from '@/lib/api/workOrders';
 import { getShelters, type Shelter } from '@/lib/api/shelters';
+import { formatFacilityFromRecord, formatFacilityById } from '@/lib/utils/facilityDisplay';
 
 export default function WorkOrderCategoriesPage() {
     const { user } = useAuth();
@@ -118,6 +119,13 @@ export default function WorkOrderCategoriesPage() {
         const myShelterIds = shelters.map((s) => s._id);
         return !catShelterId || myShelterIds.includes(catShelterId);
     });
+
+    const getFacilityDisplay = (item: any) => {
+        const fromRecord = formatFacilityFromRecord(item);
+        if (fromRecord !== '-') return fromRecord;
+        const shelterId = typeof item.shelterId === 'object' ? item.shelterId?._id : item.shelterId;
+        return formatFacilityById(shelterId, shelters);
+    };
 
     const resolveShelterIdForWrite = () =>
         (isAdmin || isCompany) ? (createShelterId || undefined) : (activeShelterId || undefined);
@@ -312,6 +320,7 @@ export default function WorkOrderCategoriesPage() {
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">S. No</th>
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Name</th>
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Description</th>
+                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Facility</th>
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Status</th>
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Actions</th>
                             </tr>
@@ -319,13 +328,13 @@ export default function WorkOrderCategoriesPage() {
                         <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                             {isLoading ? (
                                 <tr key="loading">
-                                    <td colSpan={5} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={6} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         Loading categories...
                                     </td>
                                 </tr>
                             ) : filteredCategories.length === 0 ? (
                                 <tr key="empty">
-                                    <td colSpan={5} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={6} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         No categories configured. Click "Add Category" to get started.
                                     </td>
                                 </tr>
@@ -340,6 +349,9 @@ export default function WorkOrderCategoriesPage() {
                                         </td>
                                         <td className="px-6 py-4 text-sm text-gray-600 dark:text-gray-400">
                                             {category.description || '-'}
+                                        </td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            {getFacilityDisplay(category)}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm">
                                             <button
