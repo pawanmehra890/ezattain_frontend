@@ -78,11 +78,6 @@ export default function WorkOrderCategoriesPage() {
     // Load categories from header-selected facility (company) or JWT shelter
     useEffect(() => {
         if (!canAccess) return;
-        if (isCompany && !activeShelterId) {
-            setCategories([]);
-            setIsLoading(false);
-            return;
-        }
         const shelterId = isAdmin ? undefined : (activeShelterId || undefined);
         fetchCategories(shelterId);
     }, [canAccess, isAdmin, isCompany, activeShelterId]);
@@ -102,6 +97,27 @@ export default function WorkOrderCategoriesPage() {
             setIsLoading(false);
         }
     };
+
+    const getShelterIdString = (shelterId: string | null | { _id: string; name: string; code?: string } | undefined): string => {
+        if (!shelterId) return '';
+        if (typeof shelterId === 'string') return shelterId;
+        return shelterId._id;
+    };
+
+    // Filter categories - show global categories (shelterId is null) + those belonging to the user's facilities
+    const filteredCategories = categories.filter((category) => {
+        const catShelterId = getShelterIdString(category.shelterId);
+
+        // If a specific facility is currently selected
+        if (activeShelterId) {
+            return !catShelterId || catShelterId === activeShelterId;
+        }
+
+        // If "All Facilities" is selected (only possible for company/admin role)
+        // Show categories that belong to one of the user's facilities, or global/null shelterId categories
+        const myShelterIds = shelters.map((s) => s._id);
+        return !catShelterId || myShelterIds.includes(catShelterId);
+    });
 
     const resolveShelterIdForWrite = () =>
         (isAdmin || isCompany) ? (createShelterId || undefined) : (activeShelterId || undefined);
@@ -275,7 +291,7 @@ export default function WorkOrderCategoriesPage() {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
                         </svg>
                         <span className="text-sm text-gray-600 dark:text-gray-400">
-                            {categories.length} categor{categories.length !== 1 ? 'ies' : 'y'} configured
+                            {filteredCategories.length} categor{filteredCategories.length !== 1 ? 'ies' : 'y'} configured
                         </span>
                     </div>
                     <button
@@ -301,26 +317,20 @@ export default function WorkOrderCategoriesPage() {
                             </tr>
                         </thead>
                         <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                            {isCompany && !activeShelterId ? (
-                                <tr key="no-facility">
-                                    <td colSpan={5} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
-                                        Select a facility in the header to view its categories.
-                                    </td>
-                                </tr>
-                            ) : isLoading ? (
+                            {isLoading ? (
                                 <tr key="loading">
                                     <td colSpan={5} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         Loading categories...
                                     </td>
                                 </tr>
-                            ) : categories.length === 0 ? (
+                            ) : filteredCategories.length === 0 ? (
                                 <tr key="empty">
                                     <td colSpan={5} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         No categories configured. Click "Add Category" to get started.
                                     </td>
                                 </tr>
                             ) : (
-                                categories.map((category, index) => (
+                                filteredCategories.map((category, index) => (
                                     <tr key={category._id || (category as any).id || index} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {index + 1}

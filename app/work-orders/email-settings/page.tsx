@@ -284,13 +284,19 @@ export default function WorkOrderEmailSettingsPage() {
         }
     };
 
-    // Filter emails - shelter sees global emails (shelterId is null) + their own
+    // Filter emails - show global emails (shelterId is null) + those belonging to the user's facilities
     const filteredEmails = emails.filter((email) => {
-        if (isShelter) {
-            const emailShelterId = getShelterIdString(email.shelterId);
-            return !emailShelterId || emailShelterId === user?.shelterId;
+        const emailShelterId = getShelterIdString(email.shelterId);
+
+        // If a specific facility is currently selected
+        if (user?.shelterId) {
+            return !emailShelterId || emailShelterId === user.shelterId;
         }
-        return false;
+
+        // If "All Facilities" is selected (only possible for company/admin role)
+        // Show emails that belong to one of the user's facilities, or global/null shelterId emails
+        const myShelterIds = shelters.map((s) => s._id);
+        return !emailShelterId || myShelterIds.includes(emailShelterId);
     });
 
     // Helper to get category name
@@ -354,14 +360,14 @@ export default function WorkOrderEmailSettingsPage() {
                                         Loading emails...
                                     </td>
                                 </tr>
-                            ) : emails.length === 0 ? (
+                            ) : filteredEmails.length === 0 ? (
                                 <tr key="empty">
                                     <td colSpan={6} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         No Vendor. Click "Add Email" to get started.
                                     </td>
                                 </tr>
                             ) : (
-                                emails.map((email, index) => (
+                                filteredEmails.map((email, index) => (
                                     <tr key={email._id || email.id || index} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {index + 1}
