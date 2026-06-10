@@ -1,6 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { resolveCompanyFromUrlParams } from '@/lib/utils/notificationUrlParams';
 import {
     getPendingFacilities,
     getPendingDepartmentsByFacility,
@@ -17,6 +19,9 @@ import { getShelters, getSheltersByCompanyId, type Shelter } from '@/lib/api/she
 import toast from 'react-hot-toast';
 
 export default function DepartmentRequestsPage() {
+    const searchParams = useSearchParams();
+    const urlFiltersAppliedRef = useRef(false);
+    const pendingOpenFacilityRef = useRef<{ id: string; name: string } | null>(null);
     const { user } = useAuth();
     const permissions = getPermissions(user);
 
@@ -94,6 +99,37 @@ export default function DepartmentRequestsPage() {
         fetchShelters();
     }, [fetchShelters]);
 
+    useEffect(() => {
+        if (urlFiltersAppliedRef.current) return;
+
+        const companyId = searchParams.get('companyId');
+        const companyName = searchParams.get('companyName');
+        const shelterId = searchParams.get('shelterId');
+        const openFacility = searchParams.get('openFacility');
+        const facilityName = searchParams.get('facilityName');
+
+        if (!companyId && !shelterId && !openFacility) return;
+
+        urlFiltersAppliedRef.current = true;
+
+        if (companyId) {
+            resolveCompanyFromUrlParams(companyId, companyName).then((company) => {
+                if (company) setSelectedCompany(company);
+            });
+        }
+
+        if (shelterId) {
+            setSelectedShelterId(shelterId);
+        }
+
+        if (openFacility) {
+            pendingOpenFacilityRef.current = {
+                id: openFacility,
+                name: facilityName || '',
+            };
+        }
+    }, [searchParams]);
+
     // ── Open modal and load departments for a facility ────────────────────────
     const loadPendingDepartments = async (shelterId: string) => {
         setDeptError(null);
@@ -123,6 +159,19 @@ export default function DepartmentRequestsPage() {
         setPendingDepts([]);
         await loadPendingDepartments(shelterId);
     };
+
+    useEffect(() => {
+        const pending = pendingOpenFacilityRef.current;
+        if (!pending || isLoading) return;
+
+        const resolvedName =
+            pending.name ||
+            facilities.find((facility) => facility.shelterId === pending.id)?.facilityName ||
+            'Facility';
+
+        pendingOpenFacilityRef.current = null;
+        handleViewDepartments(pending.id, resolvedName);
+    }, [facilities, isLoading]);
 
     const closeModal = () => {
         setIsModalOpen(false);

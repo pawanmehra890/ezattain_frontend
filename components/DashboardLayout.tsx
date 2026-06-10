@@ -7,6 +7,7 @@ import { getAdminProfile } from '@/lib/api/profile';
 import { getShelters, getMyFacilities, type Shelter } from '@/lib/api/shelters';
 import Sidebar from './Sidebar';
 import ProfileButton from './ProfileButton';
+import NotificationDropdown from './NotificationDropdown';
 import { ThemeToggle } from './ThemeToggle';
 import { Building2, ChevronDown, Check } from 'lucide-react';
 import { usePathname } from 'next/navigation';
@@ -25,6 +26,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     // assigned facilities (from employee_facilities) with the same UI.
     const isCompany = user?.role === 'company';
     const isStaff = user?.role === 'staff';
+    const isAdmin = user?.role === 'admin';
     const showFacilityDropdown = isCompany || isStaff;
 
     // Reset to "All Facilities" when navigating between pages (not on initial mount)
@@ -219,6 +221,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         )}
 
                         <div className="flex-1" />
+                        {isAdmin && <NotificationDropdown />}
                         {/* Theme Toggle */}
                         <ThemeToggle />
                         {/* Profile Button with Popover */}

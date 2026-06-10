@@ -1,6 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { resolveCompanyFromUrlParams } from '@/lib/utils/notificationUrlParams';
 import { SortableHeader, SortOrder } from '@/components/SortableHeader';
 import toast from 'react-hot-toast';
 import { getShelters, createShelter, updateShelterCredentials, deleteShelter, resolveShelterId, isShelterPending, type Shelter, type CreateShelterRequest } from '@/lib/api/shelters';
@@ -31,6 +33,8 @@ import moment from 'moment';
 import { TIMEZONES } from './timezones';
 
 export default function SheltersPage() {
+    const searchParams = useSearchParams();
+    const urlParamsAppliedRef = useRef(false);
     const { user } = useAuth();
     const timezone = useTimezone();
     const permissions = getPermissions(user);
@@ -111,6 +115,28 @@ export default function SheltersPage() {
         fetchOrganisations();
         getCountries().then((r) => { if (r.data) setGeoCountries(r.data); });
     }, []);
+
+    useEffect(() => {
+        if (urlParamsAppliedRef.current || !isAdmin) return;
+
+        const companyId = searchParams.get('companyId');
+        const companyName = searchParams.get('companyName');
+        if (!companyId) return;
+
+        urlParamsAppliedRef.current = true;
+
+        resolveCompanyFromUrlParams(companyId, companyName).then((company) => {
+            if (!company) return;
+            setSelectedCompany(company);
+            setCurrentPage(1);
+            fetchShelters({
+                page: 1,
+                organisationId: selectedOrganisationId,
+                companyId: company.id,
+                search: searchQuery,
+            });
+        });
+    }, [searchParams, isAdmin]);
 
     // Re-fetch only on pageSize change — search/filter via Search button
     useEffect(() => {
