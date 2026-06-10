@@ -443,6 +443,35 @@ export async function deleteBed(roomId: string, bedNumber: string): Promise<ApiR
 }
 
 /**
+ * Restore a previously soft-deleted bed back to vacant
+ */
+export async function restoreBed(roomId: string, bedNumber: string): Promise<ApiResponse<void>> {
+  try {
+    const response = await axiosInstance.patch<{
+      statusCode: number;
+      message: string;
+      error?: string;
+    }>(API_CONFIG.ENDPOINTS.ROOMS.RESTORE_BED(roomId, bedNumber));
+
+    // Handle success response
+    if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+      return {
+        message: response.data.message || 'Bed restored successfully',
+      };
+    }
+
+    // Handle error response - prioritize message field as it contains detailed error info
+    return {
+      error: response.data.message || response.data.error || 'Failed to restore bed',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to restore bed'),
+    };
+  }
+}
+
+/**
  * Assign a bed to a client
  */
 export interface AssignBedRequest {

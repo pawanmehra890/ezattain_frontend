@@ -106,6 +106,7 @@ export const API_CONFIG = {
       DELETE_ROOM: (id: string) => `/rooms/${id}/room`,
       ADD_BED: (id: string) => `/rooms/${id}/beds`,
       DELETE_BED: (id: string, bedNumber: string) => `/rooms/${id}/beds/${bedNumber}`,
+      RESTORE_BED: (id: string, bedNumber: string) => `/rooms/${id}/beds/${bedNumber}/restore`,
       ASSIGN_BED: (id: string, bedNumber: string) => `/rooms/${id}/beds/${bedNumber}/assign`,
       UNASSIGN_BED: (id: string, bedNumber: string) => `/rooms/${id}/beds/${bedNumber}/assign`,
       ROOMS_WITH_ASSIGNMENTS: '/rooms/rooms-with-assignments',

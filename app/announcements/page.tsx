@@ -590,7 +590,8 @@ export default function AnnouncementsPage() {
       };
 
       const tableData = allAnnouncements.map((announcement, index) => {
-        const createdBy = typeof announcement.createdBy === 'object' && announcement.createdBy?.name ? announcement.createdBy.name : '-';
+        const createdBy = announcement.createdByName
+          || (typeof announcement.createdBy === 'object' && announcement.createdBy?.name ? announcement.createdBy.name : '-');
 
         const row: any[] = [
           index + 1,
@@ -867,7 +868,8 @@ export default function AnnouncementsPage() {
                           </div>
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                          {typeof announcement.createdBy === 'object' && announcement.createdBy?.name ? announcement.createdBy.name : '-'}
+                          {announcement.createdByName
+                            || (typeof announcement.createdBy === 'object' && announcement.createdBy?.name ? announcement.createdBy.name : '-')}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-right text-sm font-bold">
                           <div className="flex justify-end gap-3">
@@ -1217,7 +1219,8 @@ export default function AnnouncementsPage() {
               <div>
                 <span className="text-gray-500 dark:text-gray-400">Sent By:</span>
                 <span className="ml-2 font-medium text-gray-900 dark:text-white">
-                  {typeof viewAnnouncement.createdBy === 'object' && viewAnnouncement.createdBy?.name ? viewAnnouncement.createdBy.name : '-'}
+                  {viewAnnouncement.createdByName
+                    || (typeof viewAnnouncement.createdBy === 'object' && viewAnnouncement.createdBy?.name ? viewAnnouncement.createdBy.name : '-')}
                 </span>
               </div>
               <div>

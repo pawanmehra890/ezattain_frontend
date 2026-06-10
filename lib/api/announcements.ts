@@ -12,6 +12,7 @@ export interface Announcement {
     shelterName?: string;
     shelterCode?: string;
     createdBy?: string | { _id: string; name: string; email: string };
+    createdByName?: string | null;
     createdAt: string;
     updatedAt: string;
 }

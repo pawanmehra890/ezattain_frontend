@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import Modal from '@/components/Modal';
-import { getRooms, createRoomWithBeds, updateBedStatus, updateRoomStatus, uploadRoomsExcel, deleteRoom, deleteBed, assignBed, unassignBed, getUnassignedClients, type Room, type Bed, type GetRoomsFilters } from '@/lib/api/rooms';
+import { getRooms, createRoomWithBeds, updateBedStatus, updateRoomStatus, uploadRoomsExcel, deleteRoom, deleteBed, restoreBed, assignBed, unassignBed, getUnassignedClients, type Room, type Bed, type GetRoomsFilters } from '@/lib/api/rooms';
 import { type ExtendedClient } from '@/lib/api/clients';
 import { getShelters, getShelterById, getCurrentShelter, getMyFacilities, type Shelter } from '@/lib/api/shelters';
 import ConfirmationModal from '@/components/ConfirmationModal';
@@ -57,6 +57,9 @@ export default function RoomsBedsPage() {
   const [bedToDelete, setBedToDelete] = useState<{ room: Room; bed: Bed } | null>(null);
   const [isDeletingRoom, setIsDeletingRoom] = useState(false);
   const [isDeletingBed, setIsDeletingBed] = useState(false);
+  const [isRestoreBedModalOpen, setIsRestoreBedModalOpen] = useState(false);
+  const [bedToRestore, setBedToRestore] = useState<{ room: Room; bed: Bed } | null>(null);
+  const [isRestoringBed, setIsRestoringBed] = useState(false);
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
   const [bedToAssign, setBedToAssign] = useState<{ room: Room; bed: Bed } | null>(null);
   const [clients, setClients] = useState<ExtendedClient[]>([]);
@@ -466,6 +469,36 @@ export default function RoomsBedsPage() {
     }
   };
 
+  // Handle restore (undo delete) bed
+  const handleRestoreBedClick = (room: Room, bed: Bed) => {
+    setBedToRestore({ room, bed });
+    setIsRestoreBedModalOpen(true);
+  };
+
+  const handleRestoreBedConfirm = async () => {
+    if (!bedToRestore || !bedToRestore.room.id || !bedToRestore.bed.bedNumber) {
+      toast.error('Invalid bed selected');
+      return;
+    }
+
+    setIsRestoringBed(true);
+    try {
+      const response = await restoreBed(bedToRestore.room.id, bedToRestore.bed.bedNumber);
+      if (response.error) {
+        toast.error(response.error, { duration: 4000 });
+      } else {
+        toast.success('Bed restored successfully!');
+        setIsRestoreBedModalOpen(false);
+        setBedToRestore(null);
+        await fetchRooms();
+      }
+    } catch (error) {
+      toast.error('Failed to restore bed');
+    } finally {
+      setIsRestoringBed(false);
+    }
+  };
+
   // Handle assign bed
   const handleOpenAssignModal = async (room: Room, bed: Bed) => {
     setBedToAssign({ room, bed });
@@ -775,7 +808,18 @@ export default function RoomsBedsPage() {
     const effectiveStatus = bed.status || (bed.isActive ? 'vacant' : 'out of order');
 
     if (effectiveStatus === 'deleted') {
-      return <span className="text-xs text-gray-400 dark:text-gray-500 italic">Deleted</span>;
+      return (
+        <button
+          onClick={() => handleRestoreBedClick(room, bed)}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-green-600 dark:text-green-400 border border-green-300 dark:border-green-600 rounded-md hover:bg-green-50 dark:hover:bg-green-900/20 transition-colors cursor-pointer"
+          title="Restore bed"
+        >
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a5 5 0 015 5v2M3 10l5-5M3 10l5 5" />
+          </svg>
+          Restore
+        </button>
+      );
     }
 
     return (
@@ -1827,6 +1871,26 @@ export default function RoomsBedsPage() {
         cancelText="Cancel"
         confirmButtonColor="red"
         isLoading={isDeletingBed}
+      />
+
+      {/* Restore Bed Confirmation Modal */}
+      <ConfirmationModal
+        isOpen={isRestoreBedModalOpen}
+        onClose={() => {
+          setIsRestoreBedModalOpen(false);
+          setBedToRestore(null);
+        }}
+        onConfirm={handleRestoreBedConfirm}
+        title="Restore Bed"
+        message={
+          bedToRestore
+            ? `Are you sure you want to restore bed ${bedToRestore.bed.bedNumber} in Room ${bedToRestore.room.roomNumber}? It will be set back to vacant.`
+            : 'Are you sure you want to restore this bed?'
+        }
+        confirmText="Restore"
+        cancelText="Cancel"
+        confirmButtonColor="green"
+        isLoading={isRestoringBed}
       />
 
       {/* Unassign Bed Confirmation Modal */}
