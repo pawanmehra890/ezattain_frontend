@@ -16,6 +16,22 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const { user, selectCompanyShelter, isFacilitySwitching } = useAuth();
     const pathname = usePathname();
     const [sidebarOpen, setSidebarOpen] = useState(false);
+    const [isCollapsed, setIsCollapsed] = useState(false);
+
+    useEffect(() => {
+        const stored = localStorage.getItem('sidebar-collapsed');
+        if (stored === 'true') {
+            setIsCollapsed(true);
+        }
+    }, []);
+
+    const toggleCollapse = () => {
+        setIsCollapsed((prev) => {
+            const next = !prev;
+            localStorage.setItem('sidebar-collapsed', String(next));
+            return next;
+        });
+    };
     const [userLogo, setUserLogo] = useState<string | null>(null);
     const [isLoadingLogo, setIsLoadingLogo] = useState(false);
     const [shelterList, setShelterList] = useState<Shelter[]>([]);
@@ -147,17 +163,29 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     return (
         <div className="min-h-screen bg-background text-foreground">
-            <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+            <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} isCollapsed={isCollapsed} />
 
             {/* Main content */}
-            <div className="lg:pl-64 transition-all duration-300">
+            <div className={`transition-all duration-300 ${isCollapsed ? 'lg:pl-16' : 'lg:pl-64'}`}>
                 {/* Top bar */}
                 <header className="sticky top-0 z-30 bg-card border-b border-border">
                     <div className="flex items-center justify-between px-4 py-4 lg:px-6">
+                        {/* Mobile sidebar trigger */}
                         <button
                             onClick={() => setSidebarOpen(true)}
                             className="lg:hidden p-2 rounded-md text-foreground hover:bg-muted"
                             aria-label="Open sidebar"
+                        >
+                            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+                            </svg>
+                        </button>
+
+                        {/* Desktop collapse toggle */}
+                        <button
+                            onClick={toggleCollapse}
+                            className="hidden lg:flex p-2 rounded-md text-foreground hover:bg-muted mr-4 transition-colors"
+                            aria-label="Toggle sidebar collapse"
                         >
                             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
