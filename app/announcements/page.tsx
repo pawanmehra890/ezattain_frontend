@@ -3,7 +3,8 @@
 import { useState, useEffect } from 'react';
 import { SortableHeader, SortOrder } from '@/components/SortableHeader';
 import { useSearchParams } from 'next/navigation';
-import { getAnnouncements, createAnnouncement, deleteAnnouncement, Announcement } from '@/lib/api/announcements';
+import Link from 'next/link';
+import { getAnnouncements, createAnnouncement, deleteAnnouncement, getAnnouncementHistory, Announcement, type AnnouncementHistoryEntry } from '@/lib/api/announcements';
 import { getActiveEmployeeEmails, getMe } from '@/lib/api/employees';
 import { getShelters, getShelterById, getCurrentShelter, getMyFacilities, type Shelter } from '@/lib/api/shelters';
 import { getAllClients } from '@/lib/api/clients';
@@ -87,6 +88,8 @@ export default function AnnouncementsPage() {
   const [recipientView, setRecipientView] = useState<'client' | 'employee'>('client');
   const [viewRecipientsModalOpen, setViewRecipientsModalOpen] = useState(false);
   const [viewRecipientsList, setViewRecipientsList] = useState<string[]>([]);
+  const [viewRecipientsHistory, setViewRecipientsHistory] = useState<AnnouncementHistoryEntry[]>([]);
+  const [loadingRecipientsHistory, setLoadingRecipientsHistory] = useState(false);
 
   // View Announcement Details State
   const [viewAnnouncement, setViewAnnouncement] = useState<Announcement | null>(null);
@@ -425,14 +428,15 @@ export default function AnnouncementsPage() {
       return;
     }
 
-    const phones = [...new Set(
-      finalRecipients
-        .map((email) => {
-          const recipient = recipientDirectory[email];
-          return recipient ? buildSmsPhone(recipient.phone, recipient.countryCode) : null;
-        })
-        .filter((phone): phone is string => !!phone),
-    )];
+    const smsRecipientMap = new Map<string, { phone: string; recipientName: string }>();
+    finalRecipients.forEach((email) => {
+      const recipient = recipientDirectory[email];
+      const phone = recipient ? buildSmsPhone(recipient.phone, recipient.countryCode) : null;
+      if (phone && recipient) {
+        smsRecipientMap.set(phone, { phone, recipientName: recipient.name });
+      }
+    });
+    const smsRecipients = [...smsRecipientMap.values()];
 
     const whatsappRecipientMap = new Map<string, { phone: string; recipientName: string }>();
     finalRecipients.forEach((email) => {
@@ -444,7 +448,7 @@ export default function AnnouncementsPage() {
     });
     const whatsappRecipients = [...whatsappRecipientMap.values()];
 
-    if (formData.sendSms && phones.length === 0) {
+    if (formData.sendSms && smsRecipients.length === 0) {
       toast.error('Selected recipients do not have phone numbers for SMS delivery');
       return;
     }
@@ -470,6 +474,20 @@ export default function AnnouncementsPage() {
 
     setSending(true);
 
+    const historyRecipients = finalRecipients
+      .map((email) => {
+        const recipient = recipientDirectory[email];
+        if (!recipient) return null;
+        return {
+          recipientsType: recipient.type,
+          recipientName: recipient.name || undefined,
+          email: recipient.email || undefined,
+          phoneNumber: buildSmsPhone(recipient.phone, recipient.countryCode) || undefined,
+          whatsappNumber: buildWhatsappPhone(recipient) || undefined,
+        };
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => !!entry);
+
     try {
       const response = await createAnnouncement({
         subject: formData.subject,
@@ -479,10 +497,11 @@ export default function AnnouncementsPage() {
         sendEmail: formData.sendEmail,
         sendSms: formData.sendSms,
         sendWhatsapp: formData.sendWhatsapp,
-        phones: formData.sendSms ? phones : undefined,
+        smsRecipients: formData.sendSms ? smsRecipients : undefined,
         whatsappRecipients: formData.sendWhatsapp ? whatsappRecipients : undefined,
         facilityName: formData.sendWhatsapp ? facilityName : undefined,
         companyName: formData.sendWhatsapp ? companyName : undefined,
+        historyRecipients,
       });
 
       if (response.error) {
@@ -521,9 +540,29 @@ export default function AnnouncementsPage() {
     }
   };
 
-  const handleViewRecipients = (emails: string[]) => {
-    setViewRecipientsList(emails);
+  const handleViewRecipients = async (announcement: Announcement) => {
+    setViewRecipientsList(announcement.emails || []);
+    setViewRecipientsHistory([]);
     setViewRecipientsModalOpen(true);
+    const announcementId = announcement._id || (announcement as any).id;
+    if (!announcementId) return;
+
+    setLoadingRecipientsHistory(true);
+    try {
+      const response = await getAnnouncementHistory({
+        announcementId,
+        page: 1,
+        limit: 1000,
+        sortOrder: 'ASC',
+      });
+      if (response.data) {
+        setViewRecipientsHistory(response.data.data);
+      }
+    } catch {
+      // fall back to plain email list
+    } finally {
+      setLoadingRecipientsHistory(false);
+    }
   };
 
 
@@ -676,6 +715,15 @@ export default function AnnouncementsPage() {
           <p className="text-gray-600 dark:text-gray-400">Create and send announcements via email</p>
         </div>
         <div className="flex items-center gap-3">
+          <Link
+            href="/announcements/history"
+            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 font-medium rounded-md transition-colors"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            History
+          </Link>
           <button
             onClick={handleExportPDF}
             disabled={isExportingPDF || announcements.length === 0 || ((isAdmin || isCompany) && !getEffectiveShelterId())}
@@ -856,7 +904,7 @@ export default function AnnouncementsPage() {
                               {announcement.emails.length} recipient(s)
                             </span>
                             <button
-                              onClick={() => handleViewRecipients(announcement.emails)}
+                              onClick={() => handleViewRecipients(announcement)}
                               className="text-gray-500 hover:text-blue-600 dark:text-gray-400 dark:hover:text-blue-400"
                               title="View Recipients"
                             >
@@ -1165,14 +1213,61 @@ export default function AnnouncementsPage() {
         isOpen={viewRecipientsModalOpen}
         onClose={() => setViewRecipientsModalOpen(false)}
         title="Announcement Recipients"
-        maxWidth="md"
+        maxWidth="lg"
       >
         <div className="max-h-96 overflow-y-auto">
-          {viewRecipientsList.length > 0 ? (
+          {loadingRecipientsHistory ? (
+            <p className="py-4 text-center text-sm text-gray-500 dark:text-gray-400">Loading recipients...</p>
+          ) : viewRecipientsHistory.length > 0 ? (
+            <table className="w-full min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+              <thead className="bg-gray-50 dark:bg-gray-900 sticky top-0">
+                <tr>
+                  <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email</th>
+                  <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Phone</th>
+                  <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">WhatsApp</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
+                {viewRecipientsHistory.map((entry) => (
+                  <tr key={entry.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+                    <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-700 dark:text-gray-300">
+                      {entry.email ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Mail className="w-4 h-4 text-blue-500 shrink-0" aria-hidden />
+                          {entry.email}
+                        </span>
+                      ) : '—'}
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-700 dark:text-gray-300">
+                      {entry.phoneNumber ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Phone className="w-4 h-4 text-gray-500 dark:text-gray-400 shrink-0" aria-hidden />
+                          {entry.phoneNumber}
+                        </span>
+                      ) : '—'}
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-700 dark:text-gray-300">
+                      {entry.whatsappNumber ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <svg className="w-4 h-4 text-green-500 fill-current shrink-0" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden>
+                            <path d="M12.011 2c-5.502 0-9.982 4.48-9.982 9.982 0 1.911.537 3.707 1.478 5.247L2 22l4.909-1.291c1.512.825 3.228 1.29 5.099 1.29 5.502 0 9.981-4.48 9.981-9.982 0-2.671-1.04-5.183-2.926-7.071C17.185 3.061 14.673 2 12.011 2zM17.75 16.2c-.25.7-.95 1.25-1.45 1.35-.45.1-1.05.1-3.05-.75-2.55-1.05-4.15-3.65-4.3-3.8-.15-.15-1.05-1.4-1.05-2.65 0-1.25.65-1.85.9-2.1.25-.25.5-.3.65-.3h.45c.15 0 .35-.05.55.45.2.5.7 1.7.75 1.8.05.1.1.25 0 .4-.1.15-.15.25-.25.4-.1.15-.25.25-.35.35-.1.1-.2.25-.1.5.15.25.65 1.05 1.4 1.7.95.85 1.75 1.1 2 1.2.25.1.4.1.55-.05.15-.15.65-.75.8-1 .15-.25.3-.2.55-.1.25.1 1.5.7 1.75.8.25.1.4.2.45.3.05.1.05.65-.2 1.35z" />
+                          </svg>
+                          {entry.whatsappNumber}
+                        </span>
+                      ) : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : viewRecipientsList.length > 0 ? (
             <ul className="divide-y divide-gray-200 dark:divide-gray-700">
               {viewRecipientsList.map((email, idx) => (
                 <li key={idx} className="py-2 px-1 text-sm text-gray-700 dark:text-gray-300">
-                  {email}
+                  <span className="inline-flex items-center gap-1.5">
+                    <Mail className="w-4 h-4 text-blue-500 shrink-0" aria-hidden />
+                    {email}
+                  </span>
                 </li>
               ))}
             </ul>

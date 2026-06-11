@@ -21,12 +21,18 @@ import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
 import { formatFacilityDisplay, formatFacilityById } from '@/lib/utils/facilityDisplay';
 import { type Company } from '@/lib/api/companies';
 import moment from 'moment';
+import { Building2, BedDouble } from 'lucide-react';
+
+const MAX_BEDS_PER_ROOM = 10;
+
+const countRoomBeds = (room: Room): number => room.beds.length;
 
 export default function RoomsBedsPage() {
   const router = useRouter();
   const { user } = useAuth();
   const timezone = useTimezone();
   const permissions = getPermissions(user);
+  const showActionsColumn = (user?.role === 'company' || user?.role === 'staff') && permissions.canManageRooms;
   const [rooms, setRooms] = useState<Room[]>([]);
   const [allBedRows, setAllBedRows] = useState<{ room: Room; bed: Bed }[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
@@ -308,6 +314,10 @@ export default function RoomsBedsPage() {
   };
 
   const handleOpenAddBedModal = (room: Room) => {
+    if (countRoomBeds(room) >= MAX_BEDS_PER_ROOM) {
+      toast.error(`A room cannot have more than ${MAX_BEDS_PER_ROOM} beds`);
+      return;
+    }
     const nextLetter = getNextBedLetter(room);
     setAddBedRoom(room);
     setAddBedRows([{ bedNumber: `${room.roomNumber}-${nextLetter}`, isActive: true }]);
@@ -760,6 +770,12 @@ export default function RoomsBedsPage() {
       return;
     }
 
+    const currentBedCount = countRoomBeds(addBedRoom);
+    if (currentBedCount + addBedRows.length > MAX_BEDS_PER_ROOM) {
+      toast.error(`A room cannot have more than ${MAX_BEDS_PER_ROOM} beds`);
+      return;
+    }
+
     if (addBedRows.length === 0) {
       toast.error('Please add at least one bed');
       return;
@@ -876,9 +892,9 @@ export default function RoomsBedsPage() {
     const shelterName = getShelterNameForRoom(room);
     const nonDeletedBeds = room.beds.filter((b) => b.status !== 'deleted');
     const activeBedCount = nonDeletedBeds.length;
+    const isBedLimitReached = room.beds.length >= MAX_BEDS_PER_ROOM;
     const allOutOfOrder = nonDeletedBeds.length > 0 && nonDeletedBeds.every((b) => b.status === 'out of order');
-    const canManage = user?.role === 'company' || user?.role === 'staff';
-    const colSpan = canManage ? 9 : 8;
+    const colSpan = showActionsColumn ? 9 : 8;
     const groupBorder = 'border-gray-200 dark:border-gray-700';
     const hasBeds = room.beds.length > 0;
 
@@ -895,7 +911,7 @@ export default function RoomsBedsPage() {
           <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">{serial}</td>
           <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-gray-900 dark:text-white">
             <span className="inline-flex items-center gap-2">
-              <span className="w-1.5 h-5 rounded-full bg-gray-400 dark:bg-gray-500" />
+              <Building2 className="w-4 h-4 text-gray-600 dark:text-gray-400 shrink-0" aria-hidden />
               Room {room.roomNumber}
             </span>
           </td>
@@ -907,14 +923,15 @@ export default function RoomsBedsPage() {
             {activeBedCount > 0 ? `${activeBedCount} bed(s)` : 'No beds'}
           </td>
           <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">{shelterName}</td>
-          {canManage && (
+          {showActionsColumn && (
             <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
-              {permissions.canManageRooms && (
-                <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap">
                   <button
                     type="button"
                     onClick={() => handleOpenAddBedModal(room)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 border border-blue-300 dark:border-blue-600 rounded-md hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors cursor-pointer"
+                    disabled={isBedLimitReached}
+                    title={isBedLimitReached ? `Maximum of ${MAX_BEDS_PER_ROOM} beds per room reached` : 'Add a bed to this room'}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 border border-blue-300 dark:border-blue-600 rounded-md hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent dark:disabled:hover:bg-transparent"
                   >
                     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -956,7 +973,6 @@ export default function RoomsBedsPage() {
                     </button>
                   )}
                 </div>
-              )}
             </td>
           )}
         </tr>
@@ -985,8 +1001,16 @@ export default function RoomsBedsPage() {
               }`}
             >
               <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{bedSerial}</td>
-              <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400 pl-8"></td>
-              <td className={`px-4 py-3 whitespace-nowrap text-sm ${isDeleted ? 'text-gray-400 dark:text-gray-500 line-through' : 'text-gray-900 dark:text-white'}`}>{bed.bedNumber}</td>
+              <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400 pl-8" />
+              <td className={`px-4 py-3 whitespace-nowrap text-sm ${isDeleted ? 'text-gray-400 dark:text-gray-500 line-through' : 'text-gray-900 dark:text-white'}`}>
+                <span className="inline-flex items-center gap-2">
+                  <BedDouble
+                    className={`w-4 h-4 shrink-0 ${isDeleted ? 'text-gray-400 dark:text-gray-500' : 'text-sky-600 dark:text-sky-400'}`}
+                    aria-hidden
+                  />
+                  {bed.bedNumber}
+                </span>
+              </td>
               <td className={`px-4 py-3 whitespace-nowrap text-sm ${isDeleted ? 'text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-white'}`}>{isDeleted ? '—' : assignedClient}</td>
               <td className={`px-4 py-3 whitespace-nowrap text-sm ${isDeleted ? 'text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-white'}`}>{isDeleted ? '—' : (bed.caresId || '—')}</td>
               <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">—</td>
@@ -1005,9 +1029,9 @@ export default function RoomsBedsPage() {
                 </span>
               </td>
               <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">—</td>
-              {canManage && (
+              {showActionsColumn && (
                 <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
-                  {permissions.canManageRooms && renderBedActions(room, bed)}
+                  {renderBedActions(room, bed)}
                 </td>
               )}
             </tr>
@@ -1374,7 +1398,9 @@ export default function RoomsBedsPage() {
                       <SortableHeader label="Floor" field="floor" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
+                      {showActionsColumn && (
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="bg-white dark:bg-gray-800">
