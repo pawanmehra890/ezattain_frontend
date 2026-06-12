@@ -214,17 +214,15 @@ function NavItemComponent({ item, pathname, isOpen, onToggle, resolvedLabel, fil
                         <div className="flex-shrink-0">
                             <Icon name={item.icon} />
                         </div>
-                        <span className={`transition-all duration-300 truncate whitespace-nowrap ${
-                            isCollapsed
+                        <span className={`transition-all duration-300 truncate whitespace-nowrap ${isCollapsed
                                 ? 'lg:opacity-0 lg:group-hover:opacity-100'
                                 : ''
-                        }`}>{resolvedLabel}</span>
+                            }`}>{resolvedLabel}</span>
                     </div>
-                    <div className={`transition-all duration-300 ${
-                        isCollapsed
+                    <div className={`transition-all duration-300 ${isCollapsed
                             ? 'lg:opacity-0 lg:group-hover:opacity-100'
-                                : ''
-                    }`}>
+                            : ''
+                        }`}>
                         <Icon name="chevron" className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                     </div>
                 </button>
@@ -244,11 +242,10 @@ function NavItemComponent({ item, pathname, isOpen, onToggle, resolvedLabel, fil
                                     <div className="flex-shrink-0">
                                         <Icon name={child.icon} />
                                     </div>
-                                    <span className={`transition-all duration-300 truncate whitespace-nowrap ${
-                                        isCollapsed
+                                    <span className={`transition-all duration-300 truncate whitespace-nowrap ${isCollapsed
                                             ? 'lg:opacity-0 lg:group-hover:opacity-100'
                                             : ''
-                                    }`}>{child.label}</span>
+                                        }`}>{child.label}</span>
                                 </Link>
                             );
                         })}
@@ -269,11 +266,10 @@ function NavItemComponent({ item, pathname, isOpen, onToggle, resolvedLabel, fil
             <div className="flex-shrink-0">
                 <Icon name={item.icon} />
             </div>
-            <span className={`transition-all duration-300 truncate whitespace-nowrap ${
-                isCollapsed
+            <span className={`transition-all duration-300 truncate whitespace-nowrap ${isCollapsed
                     ? 'lg:opacity-0 lg:group-hover:opacity-100'
                     : ''
-            }`}>{resolvedLabel}</span>
+                }`}>{resolvedLabel}</span>
         </Link>
     );
 }
@@ -291,7 +287,7 @@ export default function Sidebar({ isOpen, onClose, isCollapsed }: { isOpen: bool
     const permissionsKey = permissions ? JSON.stringify(permissions) : null;
     const filteredNavigationItems = useMemo(() => {
         return getFilteredNavigationItems(user?.role, permissions, user?.customRole);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user?.role, user?.customRole, permissionsKey]);
 
     const toggleItem = (label: string) => {
@@ -357,15 +353,13 @@ export default function Sidebar({ isOpen, onClose, isCollapsed }: { isOpen: bool
 
             {/* Sidebar */}
             <aside
-                className={`fixed top-0 left-0 h-full bg-sidebar-background text-sidebar-foreground z-50 transition-all duration-300 ease-in-out lg:translate-x-0 ${
-                    isOpen ? 'translate-x-0' : '-translate-x-full'
-                } ${isCollapsed ? 'lg:w-16 lg:hover:w-64 overflow-x-hidden group' : 'w-64'} flex flex-col`}
+                className={`fixed top-0 left-0 h-full bg-sidebar-background text-sidebar-foreground z-50 transition-all duration-300 ease-in-out lg:translate-x-0 ${isOpen ? 'translate-x-0' : '-translate-x-full'
+                    } ${isCollapsed ? 'lg:w-16 lg:hover:w-64 overflow-x-hidden group' : 'w-64'} flex flex-col`}
             >
                 {/* Header */}
                 <div className="border-b border-sidebar-border overflow-hidden h-[73px] flex items-center">
-                    <div className={`py-[20px] px-[20px] transition-all duration-300 flex-shrink-0 ${
-                        isCollapsed ? 'lg:w-[60px] lg:group-hover:w-[200px]' : 'w-[200px]'
-                    }`}>
+                    <div className={`py-[20px] px-[20px] transition-all duration-300 flex-shrink-0 ${isCollapsed ? 'lg:w-[60px] lg:group-hover:w-[200px]' : 'w-[200px]'
+                        }`}>
                         <img src={'/logo.png'} alt="Facility Logo" className="min-w-[160px] h-8 w-auto" />
                     </div>
                 </div>
@@ -393,22 +387,20 @@ export default function Sidebar({ isOpen, onClose, isCollapsed }: { isOpen: bool
                             <div className="w-10 h-10 bg-sidebar-accent rounded-full flex-shrink-0 flex items-center justify-center text-sm font-medium text-sidebar-accent-foreground">
                                 {user?.initials || 'AD'}
                             </div>
-                            <div className={`min-w-0 transition-all duration-300 ${
-                                isCollapsed
+                            <div className={`min-w-0 transition-all duration-300 ${isCollapsed
                                     ? 'lg:opacity-0 lg:group-hover:opacity-100'
                                     : ''
-                            }`}>
+                                }`}>
                                 <p className="text-sm font-medium text-sidebar-foreground truncate max-w-[120px] whitespace-nowrap">{getDisplayName()}</p>
                                 <p className="text-xs text-sidebar-foreground/60 truncate max-w-[120px] whitespace-nowrap">{getDisplaySubtitle()}</p>
                             </div>
                         </div>
                         <button
                             onClick={logout}
-                            className={`p-2 hover:bg-sidebar-accent rounded transition-all duration-300 text-sidebar-foreground ${
-                                isCollapsed
+                            className={`p-2 hover:bg-sidebar-accent rounded transition-all duration-300 text-sidebar-foreground ${isCollapsed
                                     ? 'lg:opacity-0 lg:group-hover:opacity-100'
                                     : ''
-                            }`}
+                                }`}
                             aria-label="Logout"
                         >
                             <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">

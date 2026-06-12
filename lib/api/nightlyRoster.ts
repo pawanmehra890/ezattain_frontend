@@ -2,9 +2,10 @@ import { AxiosError } from 'axios';
 import axiosInstance from './interceptor';
 
 export interface NightlyRosterUploadRequest {
-  file: string; // Base64 data URI format
-  fileName: string;
-  shelterId: string;
+  file: File;
+  dailyRosterId: string;
+  staffName: string;
+  supervisorName: string;
 }
 
 export interface NightlyRosterResponse {
@@ -45,7 +46,17 @@ export async function uploadNightlyRoster(
   data: NightlyRosterUploadRequest,
 ): Promise<ApiResponse<NightlyRosterResponse>> {
   try {
-    const response = await axiosInstance.post<any>('/night-rosters/upload', data);
+    const formData = new FormData();
+    formData.append('file', data.file);
+    formData.append('dailyRosterId', data.dailyRosterId);
+    formData.append('staffName', data.staffName);
+    formData.append('supervisorName', data.supervisorName);
+
+    const response = await axiosInstance.post<any>('/night-rosters/upload', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
     const resData = response.data;
     const finalData = resData && resData.data ? resData.data : resData;
     return { data: finalData };
@@ -165,6 +176,9 @@ export interface NightlyRosterEmployeeSelection {
   confirmed?: boolean;
   createdAt?: string;
   snapshotId?: string;
+  isUploaded?: boolean;
+  fileUrl?: string;
+  fileName?: string;
 }
 
 export async function getNightlyRosterEmployeeSelections(

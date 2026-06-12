@@ -40,6 +40,7 @@ export default function NightlyRosterPage() {
         clientName: string;
         caresId: string;
         attendanceLabel: string;
+        date: string;
     };
 
     // Roster rows and pagination state
@@ -66,6 +67,9 @@ export default function NightlyRosterPage() {
     const [previewRoster, setPreviewRoster] = useState<any>(null);
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [uploadEmployeeName, setUploadEmployeeName] = useState('');
+    const [uploadDailyRosterId, setUploadDailyRosterId] = useState('');
+    const [uploadStaffName, setUploadStaffName] = useState('');
+    const [uploadSupervisorName, setUploadSupervisorName] = useState('');
     const [isUploading, setIsUploading] = useState(false);
     const [isSyncingNightRoster, setIsSyncingNightRoster] = useState(false);
     const [uploadedRosters, setUploadedRosters] = useState<any[]>([]);
@@ -391,26 +395,43 @@ export default function NightlyRosterPage() {
         const latestByBed = new Map<string, { assignment: any; ts: number; snapshot: any }>();
 
         for (const snap of snapshots || []) {
-            const snapAtTs = new Date(snap.snapshotAt || snap.createdAt || Date.now()).getTime();
-            const assignments: any[] = snap.data?.assignments || snap.assignments || [];
-            for (const a of assignments) {
-                // Derive a stable unit/bed string from various possible fields in snapshot payloads
-                const rawUnitBed = (a.unitBed || a.unit || a.unit_number || a.unitNumber || a.bed || a.bedNumber || a.unit_no || a.roomNumber || a.unit_no || '').toString();
-                const unitBedStr = rawUnitBed && rawUnitBed !== 'null' ? rawUnitBed : (a.roomNo || a.roomNumber || a.room || '').toString();
-                const normalized = (unitBedStr || '').trim().toLowerCase();
-                const bedKey = normalized || (`${(a.roomId || '')}-${(a.bedNumber || '')}`).toLowerCase();
+            if (snap.assignments || snap.data?.assignments) {
+                const snapAtTs = new Date(snap.snapshotAt || snap.createdAt || Date.now()).getTime();
+                const assignments: any[] = snap.data?.assignments || snap.assignments || [];
+                for (const a of assignments) {
+                    // Derive a stable unit/bed string from various possible fields in snapshot payloads
+                    const rawUnitBed = (a.unitBed || a.unit || a.unit_number || a.unitNumber || a.bed || a.bedNumber || a.unit_no || a.roomNumber || a.unit_no || '').toString();
+                    const unitBedStr = rawUnitBed && rawUnitBed !== 'null' ? rawUnitBed : (a.roomNo || a.roomNumber || a.room || '').toString();
+                    const normalized = (unitBedStr || '').trim().toLowerCase();
+                    const bedKey = normalized || (`${(a.roomId || '')}-${(a.bedNumber || '')}`).toLowerCase();
 
-                const assignTs = new Date(a.assignedAt || a.assignedAtDate || snap.snapshotAt || snap.createdAt || snapAtTs).getTime();
+                    const assignTs = new Date(a.assignedAt || a.assignedAtDate || snap.snapshotAt || snap.createdAt || snapAtTs).getTime();
+                    const existing = latestByBed.get(bedKey);
+                    if (!existing || assignTs > existing.ts) {
+                        latestByBed.set(bedKey, { assignment: a, ts: assignTs, snapshot: snap });
+                    }
+                }
+            } else if (snap && (snap.unitBed || snap.unit || snap.caresId || snap.clientName)) {
+                // Flat assignment item
+                const rawUnitBed = (snap.unitBed || snap.unit || snap.unitNumber || snap.roomNumber || snap.bed || snap.bedNumber || '').toString();
+                const normalized = (rawUnitBed || '').trim().toLowerCase();
+                const bedKey = normalized || `${snap.roomId || ''}-${snap.bedNumber || ''}`.toLowerCase();
+
+                const assignTs = snap.assignedAt
+                    ? new Date(snap.assignedAt).getTime()
+                    : (snap.rosterDate || snap.date || snap.createdAt
+                        ? new Date(snap.rosterDate || snap.date || snap.createdAt).getTime()
+                        : Date.now());
+
                 const existing = latestByBed.get(bedKey);
                 if (!existing || assignTs > existing.ts) {
-                    latestByBed.set(bedKey, { assignment: a, ts: assignTs, snapshot: snap });
+                    latestByBed.set(bedKey, { assignment: snap, ts: assignTs, snapshot: snap });
                 }
             }
         }
 
         const rows: NightlyRosterRow[] = Array.from(latestByBed.values()).map(({ assignment, snapshot }) => {
-            const facilityName = selectedShelterDetails?.name || snapshot?.shelterName || snapshot?.facilityName || snapshot?.shelter?.name || snapshot?.shelterId || shelterNameFallback || '-';
-            // prefer provided unitBed string, else compose from room/bed fields
+            const facilityName = selectedShelterDetails?.name || assignment.facilityName || snapshot?.shelterName || snapshot?.facilityName || snapshot?.shelter?.name || snapshot?.shelterId || shelterNameFallback || '-';
             const unitBed = assignment.unitBed || assignment.unit || assignment.unitNumber || assignment.bedNumber || assignment.bed || assignment.roomNumber || '-';
             const floorLabel = assignment.floor ? `FLOOR ${assignment.floor}` : (assignment.floorLabel || '-');
             const clientNameRaw = assignment.clientName || assignment.assignedClientName || assignment.client || '';
@@ -424,6 +445,9 @@ export default function NightlyRosterPage() {
                         : (clientName !== '-' ? 'Occupied' : 'Available');
             const attendanceLabel = assignment.attendance || (statusLabel === 'Occupied' ? 'Pass' : '-');
 
+            const rawDate = assignment.date || assignment.rosterDate || snapshot?.date || snapshot?.rosterDate || assignment.assignedAt || snapshot?.snapshotAt || snapshot?.createdAt || '';
+            const date = rawDate ? moment(rawDate).format('MM/DD/YYYY hh:mm A') : '-';
+
             return {
                 facilityName,
                 unitBed,
@@ -432,6 +456,7 @@ export default function NightlyRosterPage() {
                 clientName,
                 caresId,
                 attendanceLabel,
+                date,
             };
         });
 
@@ -547,6 +572,15 @@ export default function NightlyRosterPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [selectedShelterId, user, activeTab]);
 
+    const handleOpenUploadModalForSelection = (selection: NightlyRosterEmployeeSelection) => {
+        const dailyRosterId = selection.snapshotId || selection.id || selection._id || '';
+        setUploadDailyRosterId(dailyRosterId);
+        setUploadStaffName(selection.keyName || '');
+        setUploadSupervisorName(selection.employeeName || '');
+        setSelectedFile(null);
+        setIsUploadModalOpen(true);
+    };
+
     const handleUploadRoster = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!selectedFile) {
@@ -554,52 +588,35 @@ export default function NightlyRosterPage() {
             return;
         }
 
-        const targetShelterId = selectedShelterId || user?.shelterId;
-        if (!targetShelterId) {
-            toast.error('Please select a facility/shelter before uploading');
+        if (!uploadDailyRosterId) {
+            toast.error('Daily Roster ID is required for upload');
             return;
         }
 
         setIsUploading(true);
         try {
-            const reader = new FileReader();
-            reader.onload = async (event) => {
-                const base64 = event.target?.result as string;
+            const response = await uploadNightlyRoster({
+                file: selectedFile,
+                dailyRosterId: uploadDailyRosterId,
+                staffName: uploadStaffName,
+                supervisorName: uploadSupervisorName
+            });
 
-                try {
-                    const response = await uploadNightlyRoster({
-                        file: base64,
-                        fileName: selectedFile.name,
-                        shelterId: targetShelterId
-                    });
-
-                    if (response.error) {
-                        toast.error(response.error);
-                        setIsUploading(false);
-                    } else {
-                        toast.success('Roster uploaded successfully!');
-                        setIsUploadModalOpen(false);
-                        setSelectedFile(null);
-                        setUploadEmployeeName(user?.name || '');
-                        if (activeTab === 'uploadedRosters') {
-                            fetchUploadedRosters();
-                        }
-                        setIsUploading(false);
-                    }
-                } catch (apiErr: any) {
-                    console.error('API Upload error:', apiErr);
-                    toast.error(apiErr?.response?.data?.message || 'Failed to upload nightly roster to server');
-                    setIsUploading(false);
+            if (response.error) {
+                toast.error(response.error);
+            } else {
+                toast.success('Roster uploaded successfully!');
+                setIsUploadModalOpen(false);
+                setSelectedFile(null);
+                if (activeTab === 'uploadedRosters') {
+                    fetchUploadedRosters();
+                    fetchEmployeeSelections();
                 }
-            };
-            reader.onerror = () => {
-                toast.error('Failed to read file');
-                setIsUploading(false);
-            };
-            reader.readAsDataURL(selectedFile);
-        } catch (error) {
+            }
+        } catch (error: any) {
             console.error('Upload error:', error);
-            toast.error('Failed to upload roster');
+            toast.error(error?.message || 'Failed to upload roster');
+        } finally {
             setIsUploading(false);
         }
     };
@@ -931,7 +948,8 @@ export default function NightlyRosterPage() {
             const pageHeight = doc.internal.pageSize.getHeight();
             const margin = 10;
             const tableWidth = pageWidth - margin * 2;
-            const printDateStr = moment().format('MM/DD/YYYY');
+            const firstRowWithDate = rowsToExport.find(r => r.date && r.date !== '-');
+            const printDateStr = firstRowWithDate ? moment(firstRowWithDate.date, 'MM/DD/YYYY hh:mm A').format('MM/DD/YYYY') : moment().format('MM/DD/YYYY');
             const generatedDateTime = moment().format('MM/DD/YYYY hh:mm A');
             const totalPdfPages = Math.ceil(allRosterRows.length / 22) || 1; // estimate rows per page
             const logoY = 16; // centered vertically around Y = 16
@@ -944,6 +962,8 @@ export default function NightlyRosterPage() {
                 const sNo = index + 1;
                 return [
                     sNo,
+                    row.date,
+                    row.facilityName,
                     row.unitBed,
                     row.floorLabel,
                     row.statusLabel,
@@ -955,7 +975,7 @@ export default function NightlyRosterPage() {
             });
 
             autoTable(doc, {
-                head: [['S.No.', 'Unit/Bed', 'Floor', 'Status', 'Client Name', 'CARES ID', 'Attendance', 'Signature Space']],
+                head: [['S.No.', 'Date & Time', 'Facility', 'Unit/Bed', 'Floor', 'Status', 'Client Name', 'CARES ID', 'Attendance', 'Signature Space']],
                 body: tableBody,
                 startY: tableStartY,
                 margin: { left: margin, right: margin, bottom: 42 },
@@ -971,14 +991,16 @@ export default function NightlyRosterPage() {
                     cellPadding: 3,
                 },
                 columnStyles: {
-                    0: { cellWidth: 12, halign: 'center' }, // S.No.
-                    1: { cellWidth: 20, halign: 'center' }, // Unit/Bed
-                    2: { cellWidth: 20, halign: 'center' }, // Floor
-                    3: { cellWidth: 20, halign: 'center' }, // Status
-                    4: { cellWidth: 40, halign: 'left' },   // Client Name
-                    5: { cellWidth: 20, halign: 'center' }, // CARES ID
-                    6: { cellWidth: 20, halign: 'center' }, // Attendance
-                    7: { cellWidth: 38, halign: 'center' }  // Signature Space
+                    0: { cellWidth: 10 },
+                    1: { cellWidth: 20 },
+                    2: { cellWidth: 20 },
+                    3: { cellWidth: 15 },
+                    4: { cellWidth: 15 },
+                    5: { cellWidth: 15 },
+                    6: { cellWidth: 30 },
+                    7: { cellWidth: 15 },
+                    8: { cellWidth: 15 },
+                    9: { cellWidth: 25 }
                 },
                 didDrawPage: (data) => {
                     const currentPageIndex = data.pageNumber;
@@ -1168,15 +1190,7 @@ export default function NightlyRosterPage() {
                         </svg>
                         {isSyncingNightRoster ? 'Syncing…' : 'Sync Night Roster'}
                     </button>
-                    <button
-                        onClick={() => setIsUploadModalOpen(true)}
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
-                    >
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-                        </svg>
-                        Upload Roster
-                    </button>
+
                     {activeTab === 'activeRoster' && (
                         <button
                             onClick={handleOpenEmployeeModal}
@@ -1374,8 +1388,8 @@ export default function NightlyRosterPage() {
                                     <table className="w-full min-w-full divide-y divide-gray-200 dark:divide-gray-700">
                                         <thead className="bg-gray-50 dark:bg-gray-900">
                                             <tr>
-
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
+                                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Date & Time</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Unit/Bed</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Floor</th>
@@ -1394,9 +1408,11 @@ export default function NightlyRosterPage() {
 
                                                 return (
                                                     <tr key={`roster-${displayIndex}`} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
-
                                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                             {displayIndex}
+                                                        </td>
+                                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                            {row.date}
                                                         </td>
                                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                             {row.facilityName}
@@ -1517,104 +1533,30 @@ export default function NightlyRosterPage() {
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{selection.keyName}</td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{selection.selectedAt ? moment(selection.selectedAt).format('MM/DD/YYYY hh:mm A') : '-'}</td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{selection.confirmed ? 'Yes' : 'No'}</td>
-                                                <td className="px-4 py-3 whitespace-nowrap text-sm">
-                                                    <button
-                                                        onClick={() => handleOpenClientChecksModal(selection)}
-                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 font-medium rounded-md text-xs transition-colors cursor-pointer"
-                                                    >
-                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.477 0 8.268 2.943 9.542 7-1.274 4.057-5.065 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                                                        </svg>
-                                                        View
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            )}
-                        </div>
-                    </div>
-
-                    <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
-                        <div className="p-4 border-b border-gray-200 dark:border-gray-700">
-                            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Uploaded Nightly Rosters</h2>
-                            <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                                List of nightly signature rosters uploaded by employees
-                            </p>
-                        </div>
-
-                        <div className="overflow-x-auto">
-                            {isFetchingUploaded ? (
-                                <div className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
-                                    <svg
-                                        className="animate-spin h-8 w-8 mx-auto mb-2 text-blue-600"
-                                        xmlns="http://www.w3.org/2000/svg"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                    >
-                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                        <path
-                                            className="opacity-75"
-                                            fill="currentColor"
-                                            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                                        ></path>
-                                    </svg>
-                                    Loading uploaded rosters...
-                                </div>
-                            ) : uploadedRosters.length === 0 ? (
-                                <div className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
-                                    No uploaded rosters found.
-                                </div>
-                            ) : (
-                                <table className="w-full min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                                    <thead className="bg-gray-50 dark:bg-gray-900">
-                                        <tr>
-                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
-                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Employee Name</th>
-                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Date & Time</th>
-                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">File Name</th>
-                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                                        {uploadedRosters.map((roster, index) => (
-                                            <tr key={roster.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
-                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                    {index + 1}
-                                                </td>
-                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">-
-                                                </td>
-                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                    {roster.uploadDateTime}
-                                                </td>
-                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400 font-mono">
-                                                    {roster.fileName}
-                                                </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm flex items-center gap-2">
-                                                    <button
-                                                        onClick={() => {
-                                                            setPreviewRoster(roster);
-                                                            setIsPreviewModalOpen(true);
-                                                        }}
-                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 font-medium rounded-md text-xs transition-colors cursor-pointer"
-                                                    >
-                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.477 0 8.268 2.943 9.542 7-1.274 4.057-5.065 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                                                        </svg>
-                                                        View PDF
-                                                    </button>
-                                                    <button
-                                                        onClick={() => handleOpenClientChecksModalForRoster(roster)}
-                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400 hover:bg-green-100 dark:hover:bg-green-900/30 font-medium rounded-md text-xs transition-colors cursor-pointer"
-                                                    >
-                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-                                                        </svg>
-                                                        View Checklist
-                                                    </button>
+                                                    {(selection.isUploaded === true || (selection.isUploaded as any) === 'true') && (
+                                                        <button
+                                                            onClick={() => handleOpenClientChecksModal(selection)}
+                                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 font-medium rounded-md text-xs transition-colors cursor-pointer"
+                                                        >
+                                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.477 0 8.268 2.943 9.542 7-1.274 4.057-5.065 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                                            </svg>
+                                                            View
+                                                        </button>
+                                                    )}
+                                                    {selection.isUploaded !== true && (selection.isUploaded as any) !== 'true' && (
+                                                        <button
+                                                            onClick={() => handleOpenUploadModalForSelection(selection)}
+                                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400 hover:bg-green-100 dark:hover:bg-green-900/30 font-medium rounded-md text-xs transition-colors cursor-pointer"
+                                                        >
+                                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                                                            </svg>
+                                                            Upload Roster
+                                                        </button>
+                                                    )}
                                                 </td>
                                             </tr>
                                         ))}
@@ -1623,6 +1565,8 @@ export default function NightlyRosterPage() {
                             )}
                         </div>
                     </div>
+
+
                 </div>
             )}
 
@@ -1891,18 +1835,6 @@ export default function NightlyRosterPage() {
                     maxWidth="md"
                 >
                     <form onSubmit={handleUploadRoster} className="space-y-4">
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Employee Name
-                            </label>
-                            <input
-                                type="text"
-                                required
-                                value={uploadEmployeeName}
-                                onChange={(e) => setUploadEmployeeName(e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
-                            />
-                        </div>
 
                         <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
