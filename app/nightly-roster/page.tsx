@@ -173,8 +173,11 @@ export default function NightlyRosterPage() {
             return;
         }
 
+        const selectedSupervisor = employeeOptions.find(emp => emp.id === selectedEmployeeId);
+        const supervisorName = selectedSupervisor ? selectedSupervisor.fullName : '';
+
         setIsEmployeeModalOpen(false);
-        await handleExportPDF();
+        await handleExportPDF(undefined, supervisorName, keyName);
     };
 
     const handleOpenClientChecksModal = async (selection: NightlyRosterEmployeeSelection) => {
@@ -757,11 +760,24 @@ export default function NightlyRosterPage() {
     const totalPages = Math.ceil(allRosterRows.length / pageSize) || 1;
 
     // HIGH FIDELITY PDF ROSTER EXPORT
-    const handleExportPDF = async (rowsParam?: NightlyRosterRow[]) => {
+    const handleExportPDF = async (
+        rowsParam?: NightlyRosterRow[],
+        customSupervisorName?: string,
+        customStaffName?: string
+    ) => {
         const rowsToExport = rowsParam ?? allRosterRows;
         if (rowsToExport.length === 0) {
             toast.error('No roster records to export.');
             return;
+        }
+
+        const staffName = customStaffName || user?.name || `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() || '';
+        let supervisorName = customSupervisorName || '';
+        if (!supervisorName && selectedEmployeeId) {
+            const selectedSupervisor = employeeOptions.find(emp => emp.id === selectedEmployeeId);
+            if (selectedSupervisor) {
+                supervisorName = selectedSupervisor.fullName;
+            }
         }
 
         setIsExportingPDF(true);
@@ -1024,8 +1040,11 @@ export default function NightlyRosterPage() {
                     doc.setFontSize(7.5);
                     doc.setTextColor(55, 65, 81);
 
-                    doc.text('Staff Person Name: _______________________', margin, headerStartY + 15);
-                    doc.text('Supervisor Name: _______________________', margin + 70, headerStartY + 15);
+                    const staffText = staffName ? `Staff Person Name: ${staffName}` : 'Staff Person Name: _______________________';
+                    const supervisorText = supervisorName ? `Supervisor Name: ${supervisorName}` : 'Supervisor Name: _______________________';
+
+                    doc.text(staffText, margin, headerStartY + 15);
+                    doc.text(supervisorText, margin + 70, headerStartY + 15);
                     doc.text('Time: ' + moment().format('hh:mm A'), margin + 140, headerStartY + 15);
 
                     doc.text('Facility Name: ' + (currentShelterDetails?.name || 'All Managed Facilities'), margin, headerStartY + 22);
