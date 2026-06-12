@@ -24,7 +24,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
-
 export default function ClockListPage() {
     const { user } = useAuth();
     const timezone = useTimezone();
@@ -60,15 +59,12 @@ export default function ClockListPage() {
     // State for rooms dropdown
     const [rooms, setRooms] = useState<string[]>([]);
     const [isLoadingRooms, setIsLoadingRooms] = useState(false);
-
     // State for shelter and bed filters
     const [shelters, setShelters] = useState<Shelter[]>([]);
     const [selectedShelterId, setSelectedShelterId] = useState<string>('');
     const [selectedShelterLogo, setSelectedShelterLogo] = useState<string | null>(null);
     const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
     const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
-
-    // State for Add Manual Punch Modal
     const [isAddPunchModalOpen, setIsAddPunchModalOpen] = useState(false);
     const [actionType, setActionType] = useState<'check-in' | 'check-out'>('check-in');
     const [selectedPunchShelterId, setSelectedPunchShelterId] = useState<string>('');
