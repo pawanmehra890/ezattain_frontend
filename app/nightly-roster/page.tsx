@@ -39,6 +39,7 @@ export default function NightlyRosterPage() {
         statusLabel: string;
         clientName: string;
         caresId: string;
+        enrollId: string;
         attendanceLabel: string;
         date: string;
     };
@@ -83,6 +84,7 @@ export default function NightlyRosterPage() {
     const [isFetchingEmployees, setIsFetchingEmployees] = useState(false);
 
     const [isClientChecksModalOpen, setIsClientChecksModalOpen] = useState(false);
+    const [modalActiveTab, setModalActiveTab] = useState<'pdf' | 'checklist'>('pdf');
     const [selectedSelection, setSelectedSelection] = useState<NightlyRosterEmployeeSelection | null>(null);
     const [clientChecks, setClientChecks] = useState<ClientCheckItem[]>([]);
     const [isFetchingClientChecks, setIsFetchingClientChecks] = useState(false);
@@ -217,9 +219,9 @@ export default function NightlyRosterPage() {
                 const occupiedRows = mappedRows.filter(row => row.statusLabel === 'Occupied' && row.clientName !== '-');
 
                 snapshotClients = occupiedRows.map((row) => ({
-                    enrollId: Number(row.caresId) || 0,
+                    enrollId: Number(row.enrollId) || 0,
                     clientName: row.clientName,
-                    checked: row.attendanceLabel === 'Pass'
+                    checked: row.attendanceLabel === 'present'
                 }));
             }
 
@@ -245,7 +247,9 @@ export default function NightlyRosterPage() {
             keyName: '',
             selectedAt: roster.createdAt,
             createdAt: roster.createdAt,
+            fileUrl: roster.fileUrl || roster.url || '',
         });
+        setModalActiveTab(roster.fileUrl || roster.url ? 'pdf' : 'checklist');
 
         setIsClientChecksModalOpen(true);
         setIsFetchingClientChecks(true);
@@ -436,14 +440,27 @@ export default function NightlyRosterPage() {
             const floorLabel = assignment.floor ? `FLOOR ${assignment.floor}` : (assignment.floorLabel || '-');
             const clientNameRaw = assignment.clientName || assignment.assignedClientName || assignment.client || '';
             const clientName = clientNameRaw && clientNameRaw !== 'null' ? clientNameRaw : '-';
-            const caresIdRaw = assignment.caresId ?? assignment.enrollId ?? assignment.staffNumber;
+            const caresIdRaw = assignment.caresId ?? assignment.staffNumber;
             const caresId = caresIdRaw ? String(caresIdRaw) : '-';
+            const enrollIdRaw = assignment.enrollId;
+            const enrollId = enrollIdRaw ? String(enrollIdRaw) : '-';
             const normalizedStatus = (assignment.status || '').toString().trim().toLowerCase();
             const statusLabel = normalizedStatus === 'occupied' ? 'Occupied'
                 : normalizedStatus === 'vacant' || normalizedStatus === 'available' ? 'Available'
                     : normalizedStatus === 'out of order' ? 'Out of Order'
                         : (clientName !== '-' ? 'Occupied' : 'Available');
-            const attendanceLabel = assignment.attendance || (statusLabel === 'Occupied' ? 'Pass' : '-');
+
+            let attendanceLabel = '-';
+            if (statusLabel === 'Occupied') {
+                const att = (assignment.attendance || '').toString().trim().toLowerCase();
+                if (att === 'present') {
+                    attendanceLabel = 'present';
+                } else if (att === 'absent') {
+                    attendanceLabel = 'absent';
+                } else {
+                    attendanceLabel = 'absent'; // default null/undefined occupied beds to absent
+                }
+            }
 
             const rawDate = assignment.date || assignment.rosterDate || snapshot?.date || snapshot?.rosterDate || assignment.assignedAt || snapshot?.snapshotAt || snapshot?.createdAt || '';
             const date = rawDate ? moment(rawDate).format('MM/DD/YYYY hh:mm A') : '-';
@@ -455,6 +472,7 @@ export default function NightlyRosterPage() {
                 statusLabel,
                 clientName,
                 caresId,
+                enrollId,
                 attendanceLabel,
                 date,
             };
@@ -503,9 +521,9 @@ export default function NightlyRosterPage() {
                     const occupiedRows = mappedRows.filter(row => row.statusLabel === 'Occupied' && row.clientName !== '-');
 
                     const snapshotClients = occupiedRows.map((row) => ({
-                        enrollId: Number(row.caresId) || 0,
+                        enrollId: Number(row.enrollId) || 0,
                         clientName: row.clientName,
-                        checked: row.attendanceLabel === 'Pass'
+                        checked: row.attendanceLabel === 'present'
                     }));
                     setDailyClientChecks(snapshotClients);
                 }
@@ -966,7 +984,6 @@ export default function NightlyRosterPage() {
                     row.facilityName,
                     row.unitBed,
                     row.floorLabel,
-                    row.statusLabel,
                     row.clientName,
                     row.caresId,
                     row.attendanceLabel,
@@ -975,7 +992,7 @@ export default function NightlyRosterPage() {
             });
 
             autoTable(doc, {
-                head: [['S.No.', 'Date & Time', 'Facility', 'Unit/Bed', 'Floor', 'Status', 'Client Name', 'CARES ID', 'Attendance', 'Signature Space']],
+                head: [['S.No.', 'Date & Time', 'Facility', 'Unit/Bed', 'Floor', 'Client Name', 'CARES ID', 'Attendance', 'Signature Space']],
                 body: tableBody,
                 startY: tableStartY,
                 margin: { left: margin, right: margin, bottom: 42 },
@@ -996,11 +1013,10 @@ export default function NightlyRosterPage() {
                     2: { cellWidth: 20 },
                     3: { cellWidth: 15 },
                     4: { cellWidth: 15 },
-                    5: { cellWidth: 15 },
-                    6: { cellWidth: 30 },
-                    7: { cellWidth: 15 },
-                    8: { cellWidth: 15 },
-                    9: { cellWidth: 25 }
+                    5: { cellWidth: 35 },
+                    6: { cellWidth: 20 },
+                    7: { cellWidth: 20 },
+                    8: { cellWidth: 25 }
                 },
                 didDrawPage: (data) => {
                     const currentPageIndex = data.pageNumber;
@@ -1234,18 +1250,7 @@ export default function NightlyRosterPage() {
                     History Night Roster
                 </button>
 
-                <button
-                    onClick={() => {
-                        setActiveTab('dailyChecks');
-                        setCurrentPage(1);
-                    }}
-                    className={`px-6 py-3 text-sm font-medium transition-colors border-b-2 -mb-px ${activeTab === 'dailyChecks'
-                        ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400'
-                        : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
-                        }`}
-                >
-                    Daily Attendance
-                </button>
+
             </div>
 
             {activeTab === 'activeRoster' && (
@@ -1393,9 +1398,8 @@ export default function NightlyRosterPage() {
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Unit/Bed</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Floor</th>
-                                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Client Name</th>
-                                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">CARES ID</th>
+                                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Enroll ID</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Attendance</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Signature Space</th>
                                             </tr>
@@ -1423,21 +1427,7 @@ export default function NightlyRosterPage() {
                                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white font-medium">
                                                             {row.floorLabel}
                                                         </td>
-                                                        <td className="px-4 py-3 whitespace-nowrap text-sm">
-                                                            {row.statusLabel === 'Occupied' ? (
-                                                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300">
-                                                                    Occupied
-                                                                </span>
-                                                            ) : row.statusLabel === 'Out of Order' ? (
-                                                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300">
-                                                                    Out of Order
-                                                                </span>
-                                                            ) : (
-                                                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300">
-                                                                    Available
-                                                                </span>
-                                                            )}
-                                                        </td>
+
                                                         <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                                                             {row.clientName}
                                                         </td>
@@ -1446,9 +1436,15 @@ export default function NightlyRosterPage() {
                                                         </td>
                                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                             {isOccupied ? (
-                                                                <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300">
-                                                                    {row.attendanceLabel}
-                                                                </span>
+                                                                row.attendanceLabel === 'present' ? (
+                                                                    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300">
+                                                                        present
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300">
+                                                                        absent
+                                                                    </span>
+                                                                )
                                                             ) : '-'}
                                                         </td>
                                                         <td className="px-4 py-3 whitespace-nowrap text-xs text-gray-400 font-mono select-none">
@@ -1520,7 +1516,6 @@ export default function NightlyRosterPage() {
                                             <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
                                             <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Downloaded By</th>
                                             <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Selected At</th>
-                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Confirmed</th>
                                             <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
                                         </tr>
                                     </thead>
@@ -1532,7 +1527,6 @@ export default function NightlyRosterPage() {
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{selection.facilityName || '-'}</td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{selection.keyName}</td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{selection.selectedAt ? moment(selection.selectedAt).format('MM/DD/YYYY hh:mm A') : '-'}</td>
-                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{selection.confirmed ? 'Yes' : 'No'}</td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm flex items-center gap-2">
                                                     {(selection.isUploaded === true || (selection.isUploaded as any) === 'true') && (
                                                         <button
@@ -1705,7 +1699,7 @@ export default function NightlyRosterPage() {
                                     <thead className="bg-gray-50 dark:bg-gray-900">
                                         <tr>
                                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Client Name</th>
-                                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">CARES/Enroll ID</th>
+                                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Enroll ID</th>
                                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
                                         </tr>
                                     </thead>
@@ -1956,7 +1950,7 @@ export default function NightlyRosterPage() {
                     isOpen={isClientChecksModalOpen}
                     onClose={() => setIsClientChecksModalOpen(false)}
                     title={`Client Checks - ${selectedSelection?.employeeName || 'Night Roster'}`}
-                    maxWidth="2xl"
+                    maxWidth="5xl"
                     footer={
                         <div className="flex justify-end gap-2">
                             <button
@@ -1989,66 +1983,103 @@ export default function NightlyRosterPage() {
                     }
                 >
                     <div className="space-y-4">
-                        {isFetchingClientChecks ? (
-                            <div className="py-12 text-center text-gray-500 dark:text-gray-400">
-                                <svg
-                                    className="animate-spin h-8 w-8 mx-auto mb-2 text-blue-600"
-                                    xmlns="http://www.w3.org/2000/svg"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
+                        {selectedSelection?.fileUrl && (
+                            <div className="flex border-b border-gray-200 dark:border-gray-700 mb-4">
+                                <button
+                                    type="button"
+                                    onClick={() => setModalActiveTab('pdf')}
+                                    className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${modalActiveTab === 'pdf'
+                                        ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400 font-semibold'
+                                        : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'
+                                        }`}
                                 >
-                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                    <path
-                                        className="opacity-75"
-                                        fill="currentColor"
-                                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                                    ></path>
-                                </svg>
-                                Loading client check list...
+                                    Roster PDF Viewer
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setModalActiveTab('checklist')}
+                                    className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${modalActiveTab === 'checklist'
+                                        ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400 font-semibold'
+                                        : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'
+                                        }`}
+                                >
+                                    Client Checklist
+                                </button>
                             </div>
-                        ) : clientChecks.length === 0 ? (
-                            <div className="py-8 text-center text-gray-500 dark:text-gray-400">
-                                No clients found for this roster.
+                        )}
+
+                        {modalActiveTab === 'pdf' && selectedSelection?.fileUrl ? (
+                            <div className="w-full h-[60vh]">
+                                <iframe
+                                    src={selectedSelection.fileUrl}
+                                    className="w-full h-full border-0 rounded-lg"
+                                    title="PDF Preview"
+                                />
                             </div>
                         ) : (
-                            <div className="overflow-hidden border border-gray-200 dark:border-gray-700 rounded-lg">
-                                <table className="w-full min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                                    <thead className="bg-gray-50 dark:bg-gray-900">
-                                        <tr>
-                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-12">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={clientChecks.length > 0 && clientChecks.every(c => c.checked)}
-                                                    onChange={(e) => handleToggleAllClientChecks(e.target.checked)}
-                                                    className="rounded border-gray-300 dark:border-gray-700 text-blue-600 focus:ring-blue-500 cursor-pointer h-4 w-4"
-                                                />
-                                            </th>
-                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Client Name</th>
-                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">CARES/Enroll ID</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                                        {clientChecks.map((item) => (
-                                            <tr key={item.enrollId} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
-                                                <td className="px-4 py-3 whitespace-nowrap text-sm w-12">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={item.checked}
-                                                        onChange={() => handleToggleClientCheck(item.enrollId)}
-                                                        className="rounded border-gray-300 dark:border-gray-700 text-blue-600 focus:ring-blue-500 cursor-pointer h-4 w-4"
-                                                    />
-                                                </td>
-                                                <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
-                                                    {item.clientName}
-                                                </td>
-                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                    {item.enrollId}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
+                            <>
+                                {isFetchingClientChecks ? (
+                                    <div className="py-12 text-center text-gray-500 dark:text-gray-400">
+                                        <svg
+                                            className="animate-spin h-8 w-8 mx-auto mb-2 text-blue-600"
+                                            xmlns="http://www.w3.org/2000/svg"
+                                            fill="none"
+                                            viewBox="0 0 24 24"
+                                        >
+                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                            <path
+                                                className="opacity-75"
+                                                fill="currentColor"
+                                                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                                            ></path>
+                                        </svg>
+                                        Loading client check list...
+                                    </div>
+                                ) : clientChecks.length === 0 ? (
+                                    <div className="py-8 text-center text-gray-500 dark:text-gray-400">
+                                        No clients found for this roster.
+                                    </div>
+                                ) : (
+                                    <div className="overflow-hidden border border-gray-200 dark:border-gray-700 rounded-lg">
+                                        <table className="w-full min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                                            <thead className="bg-gray-50 dark:bg-gray-900">
+                                                <tr>
+                                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-12">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={clientChecks.length > 0 && clientChecks.every(c => c.checked)}
+                                                            onChange={(e) => handleToggleAllClientChecks(e.target.checked)}
+                                                            className="rounded border-gray-300 dark:border-gray-700 text-blue-600 focus:ring-blue-500 cursor-pointer h-4 w-4"
+                                                        />
+                                                    </th>
+                                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Client Name</th>
+                                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Enroll ID</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                                                {clientChecks.map((item) => (
+                                                    <tr key={item.enrollId} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
+                                                        <td className="px-4 py-3 whitespace-nowrap text-sm w-12">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={item.checked}
+                                                                onChange={() => handleToggleClientCheck(item.enrollId)}
+                                                                className="rounded border-gray-300 dark:border-gray-700 text-blue-600 focus:ring-blue-500 cursor-pointer h-4 w-4"
+                                                            />
+                                                        </td>
+                                                        <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                                                            {item.clientName}
+                                                        </td>
+                                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                            {item.enrollId}
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
+                            </>
                         )}
                     </div>
                 </Modal>
