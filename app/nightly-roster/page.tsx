@@ -409,10 +409,14 @@ export default function NightlyRosterPage() {
                     const normalized = (unitBedStr || '').trim().toLowerCase();
                     const bedKey = normalized || (`${(a.roomId || '')}-${(a.bedNumber || '')}`).toLowerCase();
 
+                    const rawDate = a.date || a.rosterDate || snap.snapshotAt || snap.createdAt || '';
+                    const dayStr = rawDate ? moment(rawDate).format('YYYY-MM-DD') : 'no-date';
+                    const bedDateKey = `${bedKey}_${dayStr}`;
+
                     const assignTs = new Date(a.assignedAt || a.assignedAtDate || snap.snapshotAt || snap.createdAt || snapAtTs).getTime();
-                    const existing = latestByBed.get(bedKey);
+                    const existing = latestByBed.get(bedDateKey);
                     if (!existing || assignTs > existing.ts) {
-                        latestByBed.set(bedKey, { assignment: a, ts: assignTs, snapshot: snap });
+                        latestByBed.set(bedDateKey, { assignment: a, ts: assignTs, snapshot: snap });
                     }
                 }
             } else if (snap && (snap.unitBed || snap.unit || snap.caresId || snap.clientName)) {
@@ -421,15 +425,19 @@ export default function NightlyRosterPage() {
                 const normalized = (rawUnitBed || '').trim().toLowerCase();
                 const bedKey = normalized || `${snap.roomId || ''}-${snap.bedNumber || ''}`.toLowerCase();
 
+                const rawDate = snap.rosterDate || snap.date || snap.createdAt || '';
+                const dayStr = rawDate ? moment(rawDate).format('YYYY-MM-DD') : 'no-date';
+                const bedDateKey = `${bedKey}_${dayStr}`;
+
                 const assignTs = snap.assignedAt
                     ? new Date(snap.assignedAt).getTime()
                     : (snap.rosterDate || snap.date || snap.createdAt
                         ? new Date(snap.rosterDate || snap.date || snap.createdAt).getTime()
                         : Date.now());
 
-                const existing = latestByBed.get(bedKey);
+                const existing = latestByBed.get(bedDateKey);
                 if (!existing || assignTs > existing.ts) {
-                    latestByBed.set(bedKey, { assignment: snap, ts: assignTs, snapshot: snap });
+                    latestByBed.set(bedDateKey, { assignment: snap, ts: assignTs, snapshot: snap });
                 }
             }
         }
@@ -478,7 +486,14 @@ export default function NightlyRosterPage() {
             };
         });
 
-        rows.sort((a, b) => a.unitBed.localeCompare(b.unitBed, undefined, { numeric: true }));
+        rows.sort((a, b) => {
+            const dateA = a.date && a.date !== '-' ? moment(a.date, 'MM/DD/YYYY hh:mm A').valueOf() : 0;
+            const dateB = b.date && b.date !== '-' ? moment(b.date, 'MM/DD/YYYY hh:mm A').valueOf() : 0;
+            if (dateA !== dateB) {
+                return dateB - dateA;
+            }
+            return a.unitBed.localeCompare(b.unitBed, undefined, { numeric: true });
+        });
         return rows;
     };
 
@@ -1432,7 +1447,7 @@ export default function NightlyRosterPage() {
                                                             {row.clientName}
                                                         </td>
                                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                            {row.caresId}
+                                                             {row.enrollId}
                                                         </td>
                                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                             {isOccupied ? (
