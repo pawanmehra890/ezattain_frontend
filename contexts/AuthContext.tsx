@@ -5,7 +5,7 @@ import type { AxiosError } from 'axios';
 import { API_CONFIG } from '@/lib/config';
 import axiosInstance from '@/lib/api/interceptor';
 import { getShelterLogo } from '@/lib/api/logos';
-import { getShelterProfile, getEmployeeProfile } from '@/lib/api/profile';
+import { getShelterProfile, getEmployeeProfile, getAdminProfile } from '@/lib/api/profile';
 import { verifyLoginOTP } from '@/lib/api/auth';
 import type { LoginRequest, LoginResponse, AuthUser } from '@/types/auth';
 import { loadsCustomRolePermissions } from '@/types/auth';
@@ -121,6 +121,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                                 setUser(updated);
                                 localStorage.setItem('user', JSON.stringify(updated));
                             }).catch(() => { /* non-critical — silently ignore */ });
+                        }
+
+                        // Backfill staff/employee name for header display
+                        if ((parsedUser.role === 'staff' || parsedUser.role === 'employee') && !parsedUser.firstName && !parsedUser.name) {
+                            getEmployeeProfile().then((profile) => {
+                                const fullName =
+                                    profile.fullName?.trim() ||
+                                    [profile.firstName, profile.lastName].filter(Boolean).join(' ');
+                                const f = profile.firstName?.[0]?.toUpperCase() || '';
+                                const l = profile.lastName?.[0]?.toUpperCase() || '';
+                                const initials = (f + l) || parsedUser.initials;
+                                const updated = {
+                                    ...parsedUser,
+                                    ...(profile.firstName && { firstName: profile.firstName }),
+                                    ...(profile.lastName && { lastName: profile.lastName }),
+                                    ...(fullName && { name: fullName }),
+                                    initials,
+                                };
+                                setUser(updated);
+                                localStorage.setItem('user', JSON.stringify(updated));
+                            }).catch(() => { /* non-critical */ });
+                        }
+
+                        // Backfill admin/company/team_member name for header display
+                        if ((parsedUser.role === 'admin' || parsedUser.role === 'company' || parsedUser.role === 'team_member') && !parsedUser.firstName) {
+                            getAdminProfile().then((profile) => {
+                                const fullName = [profile.firstName, profile.lastName].filter(Boolean).join(' ');
+                                const f = profile.firstName?.[0]?.toUpperCase() || '';
+                                const l = profile.lastName?.[0]?.toUpperCase() || '';
+                                const initials = (f + l) || parsedUser.initials;
+                                const updated = {
+                                    ...parsedUser,
+                                    ...(profile.firstName && { firstName: profile.firstName }),
+                                    ...(profile.lastName && { lastName: profile.lastName }),
+                                    ...(fullName && { name: fullName }),
+                                    ...(parsedUser.role === 'company' && profile.companyName && { companyName: profile.companyName }),
+                                    initials,
+                                };
+                                setUser(updated);
+                                localStorage.setItem('user', JSON.stringify(updated));
+                            }).catch(() => { /* non-critical */ });
                         }
                     } catch (parseError) {
                         console.error('Failed to parse user data from localStorage:', parseError);
@@ -262,13 +303,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                                 : `data:image/png;base64,${profilePicture}`;
                             localStorage.setItem('employee_profile_picture', pictureData);
                         }
-                        // Fetch shelter timezone from the employee profile (inherited from shelter)
+                        // Fetch employee profile details for header display
                         getEmployeeProfile().then((profile) => {
-                            if (profile.timezone) {
-                                const updated = { ...userData, timezone: profile.timezone };
-                                setUser(updated);
-                                localStorage.setItem('user', JSON.stringify(updated));
-                            }
+                            const fullName =
+                                profile.fullName?.trim() ||
+                                [profile.firstName, profile.lastName].filter(Boolean).join(' ');
+                            const f = profile.firstName?.[0]?.toUpperCase() || '';
+                            const l = profile.lastName?.[0]?.toUpperCase() || '';
+                            const initials = (f + l) || userData.initials;
+                            const updated = {
+                                ...userData,
+                                ...(profile.firstName && { firstName: profile.firstName }),
+                                ...(profile.lastName && { lastName: profile.lastName }),
+                                ...(fullName && { name: fullName }),
+                                ...(profile.timezone && { timezone: profile.timezone }),
+                                initials,
+                            };
+                            setUser(updated);
+                            localStorage.setItem('user', JSON.stringify(updated));
                         }).catch(() => { /* non-critical */ });
                     } else if (apiUser.role === 'company') {
                         if ((apiUser as any).profilePicture) {
@@ -396,13 +448,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                             : `data:image/png;base64,${picture}`;
                         localStorage.setItem('employee_profile_picture', pictureData);
                     }
-                    // Fetch shelter timezone from the employee profile (inherited from shelter)
+                    // Fetch employee profile details for header display
                     getEmployeeProfile().then((profile) => {
-                        if (profile.timezone) {
-                            const updated = { ...userData, timezone: profile.timezone };
-                            setUser(updated);
-                            localStorage.setItem('user', JSON.stringify(updated));
-                        }
+                        const fullName =
+                            profile.fullName?.trim() ||
+                            [profile.firstName, profile.lastName].filter(Boolean).join(' ');
+                        const f = profile.firstName?.[0]?.toUpperCase() || '';
+                        const l = profile.lastName?.[0]?.toUpperCase() || '';
+                        const initials = (f + l) || userData.initials;
+                        const updated = {
+                            ...userData,
+                            ...(profile.firstName && { firstName: profile.firstName }),
+                            ...(profile.lastName && { lastName: profile.lastName }),
+                            ...(fullName && { name: fullName }),
+                            ...(profile.timezone && { timezone: profile.timezone }),
+                            initials,
+                        };
+                        setUser(updated);
+                        localStorage.setItem('user', JSON.stringify(updated));
                     }).catch(() => { /* non-critical */ });
                 } else if (apiUser.role === 'company') {
                     if ((apiUser as any).profilePicture) {
@@ -499,13 +562,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                         ? apiUser.profilePicture : `data:image/png;base64,${apiUser.profilePicture}`;
                     localStorage.setItem('employee_profile_picture', picData);
                 }
-                // Fetch shelter timezone from the employee profile (inherited from shelter)
+                // Fetch employee profile details for header display
                 getEmployeeProfile().then((profile) => {
-                    if (profile.timezone) {
-                        const updated = { ...userData, timezone: profile.timezone };
-                        setUser(updated);
-                        localStorage.setItem('user', JSON.stringify(updated));
-                    }
+                    const fullName =
+                        profile.fullName?.trim() ||
+                        [profile.firstName, profile.lastName].filter(Boolean).join(' ');
+                    const f = profile.firstName?.[0]?.toUpperCase() || '';
+                    const l = profile.lastName?.[0]?.toUpperCase() || '';
+                    const initials = (f + l) || userData.initials;
+                    const updated = {
+                        ...userData,
+                        ...(profile.firstName && { firstName: profile.firstName }),
+                        ...(profile.lastName && { lastName: profile.lastName }),
+                        ...(fullName && { name: fullName }),
+                        ...(profile.timezone && { timezone: profile.timezone }),
+                        initials,
+                    };
+                    setUser(updated);
+                    localStorage.setItem('user', JSON.stringify(updated));
                 }).catch(() => { /* non-critical */ });
             } else if (apiUser.role === 'company') {
                 if (apiUser.profilePicture) {

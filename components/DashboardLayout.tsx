@@ -245,7 +245,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         {/* Theme Toggle */}
                         <ThemeToggle />
                         {/* Profile Button with Popover */}
-                        <ProfileButton userLogo={userLogo} isLoadingLogo={isLoadingLogo} />
+                        <div className="ml-2 shrink-0">
+                            <ProfileButton userLogo={userLogo} isLoadingLogo={isLoadingLogo} />
+                        </div>
                     </div>
                 </header>
 
