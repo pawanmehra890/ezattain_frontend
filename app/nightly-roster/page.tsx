@@ -3,7 +3,6 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
-import { getRooms, type Room, type Bed, type GetRoomsFilters } from '@/lib/api/rooms';
 import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
 import { getShelterLogo } from '@/lib/api/logos';
 import { type Company } from '@/lib/api/companies';
@@ -25,18 +24,34 @@ import {
 import axiosInstance from '@/lib/api/interceptor';
 import { API_CONFIG } from '@/lib/config';
 import Modal from '@/components/Modal';
-import { uploadNightlyRoster, getNightlyRosters } from '@/lib/api/nightlyRoster';
+import { uploadNightlyRoster, getNightlyRosters, syncNightlyRoster, getNightlyRosterDailyRosters, selectNightlyRosterEmployee, getNightlyRosterEmployeeSelections, type NightlyRosterEmployeeSelection, getClientChecks, saveClientChecks, type ClientCheckItem } from '@/lib/api/nightlyRoster';
+import { getEmployees, type Employee } from '@/lib/api/employees';
 
 export default function NightlyRosterPage() {
     const { user } = useAuth();
     const timezone = useTimezone();
     const permissions = getPermissions(user);
-    // Bed rows and pagination state
-    const [allBedRows, setAllBedRows] = useState<{ room: Room; bed: Bed }[]>([]);
+
+    type NightlyRosterRow = {
+        facilityName: string;
+        unitBed: string;
+        floorLabel: string;
+        statusLabel: string;
+        clientName: string;
+        caresId: string;
+        enrollId: string;
+        attendanceLabel: string;
+        date: string;
+    };
+
+    // Roster rows and pagination state
+    const [allRosterRows, setAllRosterRows] = useState<NightlyRosterRow[]>([]);
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(15);
     const [isLoading, setIsLoading] = useState(false);
     const [isExportingPDF, setIsExportingPDF] = useState(false);
+    const [snapshotStartDate, setSnapshotStartDate] = useState<string>(moment().subtract(1, 'day').format('YYYY-MM-DD'));
+    const [snapshotEndDate, setSnapshotEndDate] = useState<string>(moment().format('YYYY-MM-DD'));
 
     // Filters state
     const [shelters, setShelters] = useState<Shelter[]>([]);
@@ -47,21 +62,262 @@ export default function NightlyRosterPage() {
     const [filterStatus, setFilterStatus] = useState<string>('');
 
     // Upload & View Roster states
-    const [activeTab, setActiveTab] = useState<'activeRoster' | 'uploadedRosters'>('activeRoster');
+    const [activeTab, setActiveTab] = useState<'activeRoster' | 'uploadedRosters' | 'selectedPdf' | 'dailyChecks'>('activeRoster');
     const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
     const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false);
     const [previewRoster, setPreviewRoster] = useState<any>(null);
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [uploadEmployeeName, setUploadEmployeeName] = useState('');
+    const [uploadDailyRosterId, setUploadDailyRosterId] = useState('');
+    const [uploadStaffName, setUploadStaffName] = useState('');
+    const [uploadSupervisorName, setUploadSupervisorName] = useState('');
     const [isUploading, setIsUploading] = useState(false);
+    const [isSyncingNightRoster, setIsSyncingNightRoster] = useState(false);
     const [uploadedRosters, setUploadedRosters] = useState<any[]>([]);
     const [isFetchingUploaded, setIsFetchingUploaded] = useState(false);
+    const [employeeSelections, setEmployeeSelections] = useState<NightlyRosterEmployeeSelection[]>([]);
+    const [isFetchingSelections, setIsFetchingSelections] = useState(false);
+    const [selectedIds, setSelectedIds] = useState<string[]>([]);
+    const [isEmployeeModalOpen, setIsEmployeeModalOpen] = useState(false);
+    const [employeeOptions, setEmployeeOptions] = useState<Employee[]>([]);
+    const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('');
+    const [isFetchingEmployees, setIsFetchingEmployees] = useState(false);
+
+    const [isClientChecksModalOpen, setIsClientChecksModalOpen] = useState(false);
+    const [modalActiveTab, setModalActiveTab] = useState<'pdf' | 'checklist'>('pdf');
+    const [selectedSelection, setSelectedSelection] = useState<NightlyRosterEmployeeSelection | null>(null);
+    const [clientChecks, setClientChecks] = useState<ClientCheckItem[]>([]);
+    const [isFetchingClientChecks, setIsFetchingClientChecks] = useState(false);
+    const [isSavingClientChecks, setIsSavingClientChecks] = useState(false);
+
+    const [dailyChecksDate, setDailyChecksDate] = useState<string>(moment().format('YYYY-MM-DD'));
+    const [dailyClientChecks, setDailyClientChecks] = useState<ClientCheckItem[]>([]);
+    const [isFetchingDailyChecks, setIsFetchingDailyChecks] = useState(false);
+    const [isSavingDailyChecks, setIsSavingDailyChecks] = useState(false);
+
+    const rowKey = (row: NightlyRosterRow) => `${row.facilityName}::${row.unitBed}`;
+    const selectedRows = allRosterRows.filter(r => selectedIds.includes(rowKey(r)));
+
+    const toggleSelect = (key: string) => {
+        setSelectedIds((prev) => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]);
+    };
+
+    const selectAllVisible = (checked: boolean) => {
+        if (checked) {
+            const keys = allRosterRows.map(rowKey);
+            setSelectedIds(keys);
+        } else {
+            setSelectedIds([]);
+        }
+    };
 
     useEffect(() => {
         if (user?.name) {
             setUploadEmployeeName(user.name);
         }
     }, [user]);
+
+    const fetchSupervisorEmployees = async (shelterId: string) => {
+        setIsFetchingEmployees(true);
+        try {
+            const response = await getEmployees({ shelterId, isDeleted: false, page: 1, limit: 15 });
+            if (response.error || !response.data) {
+                toast.error(response.error || 'Failed to load employee list');
+                setEmployeeOptions([]);
+                return;
+            }
+
+            const candidates = response.data.data.data || [];
+            const supervisors = candidates.filter((employee) => {
+                const role = employee.role?.toLowerCase() || '';
+                const customRole = employee.customRole?.toLowerCase() || '';
+                const departmentName = employee.departmentName?.toLowerCase() || '';
+                return (
+                    customRole.includes('supervisor') ||
+                    departmentName.includes('supervisor') ||
+                    role === 'staff' && customRole.includes('staff supervisor')
+                );
+            });
+            setEmployeeOptions(supervisors);
+            if (supervisors.length > 0) {
+                setSelectedEmployeeId(supervisors[0].id);
+            }
+        } catch (error) {
+            console.error('Failed to load employees:', error);
+            toast.error('Failed to load employee list');
+            setEmployeeOptions([]);
+        } finally {
+            setIsFetchingEmployees(false);
+        }
+    };
+
+    const handleOpenEmployeeModal = async () => {
+        const targetShelterId = selectedShelterId || user?.shelterId;
+        if (!targetShelterId) {
+            toast.error('Please select a facility before downloading roster PDF.');
+            return;
+        }
+        setSelectedEmployeeId('');
+        setIsEmployeeModalOpen(true);
+        await fetchSupervisorEmployees(targetShelterId);
+    };
+
+    const handleConfirmDownload = async () => {
+        if (!selectedEmployeeId) {
+            toast.error('Please select a supervisor to confirm download.');
+            return;
+        }
+
+        const keyName = user?.name || `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() || 'Unknown User';
+        const result = await selectNightlyRosterEmployee({
+            employeeId: selectedEmployeeId,
+            keyName,
+        });
+
+        if (result.error) {
+            toast.error(result.error || 'Failed to confirm supervisor selection.');
+            return;
+        }
+
+        const selectedSupervisor = employeeOptions.find(emp => emp.id === selectedEmployeeId);
+        const supervisorName = selectedSupervisor ? selectedSupervisor.fullName : '';
+
+        setIsEmployeeModalOpen(false);
+        await handleExportPDF(undefined, supervisorName, keyName);
+    };
+
+    const handleOpenClientChecksModal = async (selection: NightlyRosterEmployeeSelection) => {
+        const snapshotId = selection.snapshotId || selection.id || selection._id;
+        if (!snapshotId) {
+            toast.error('No Snapshot ID found for this selection.');
+            return;
+        }
+
+        setSelectedSelection(selection);
+        setIsClientChecksModalOpen(true);
+        setIsFetchingClientChecks(true);
+        setClientChecks([]);
+
+        try {
+            // Fetch snapshot data
+            const date = selection.selectedAt || selection.createdAt;
+            const startDate = date ? moment(date).subtract(1, 'day').format('YYYY-MM-DD') : (snapshotStartDate || moment().subtract(1, 'day').format('YYYY-MM-DD'));
+            const endDate = date ? moment(date).format('YYYY-MM-DD') : (snapshotEndDate || moment().format('YYYY-MM-DD'));
+            const targetShelterId = selectedShelterId || user?.shelterId || '';
+
+            const snapshotRes = await getNightlyRosterDailyRosters(targetShelterId, startDate, endDate);
+            let snapshotClients: ClientCheckItem[] = [];
+
+            if (snapshotRes.data) {
+                const items = Array.isArray(snapshotRes.data)
+                    ? snapshotRes.data
+                    : Array.isArray(snapshotRes.data.data)
+                        ? snapshotRes.data.data
+                        : [];
+
+                const mappedRows = mapSnapshotsToRows(items, selectedShelterDetails?.name);
+                const occupiedRows = mappedRows.filter(row => row.statusLabel === 'Occupied' && row.clientName !== '-');
+
+                snapshotClients = occupiedRows.map((row) => ({
+                    enrollId: Number(row.enrollId) || 0,
+                    clientName: row.clientName,
+                    checked: row.attendanceLabel === 'present'
+                }));
+            }
+
+            setClientChecks(snapshotClients);
+        } catch (error) {
+            console.error('Failed to load client checks:', error);
+            toast.error('Failed to load client checks.');
+            setIsClientChecksModalOpen(false);
+        } finally {
+            setIsFetchingClientChecks(false);
+        }
+    };
+
+    const handleOpenClientChecksModalForRoster = async (roster: any) => {
+        const date = roster.createdAt || new Date();
+        const formattedDate = moment(date).format('YYYY-MM-DD');
+        const targetShelterId = selectedShelterId || user?.shelterId || '';
+
+        setSelectedSelection({
+            id: roster.id,
+            employeeName: roster.employeeName || 'Uploaded Roster',
+            employeeId: '',
+            keyName: '',
+            selectedAt: roster.createdAt,
+            createdAt: roster.createdAt,
+            fileUrl: roster.fileUrl || roster.url || '',
+        });
+        setModalActiveTab(roster.fileUrl || roster.url ? 'pdf' : 'checklist');
+
+        setIsClientChecksModalOpen(true);
+        setIsFetchingClientChecks(true);
+        setClientChecks([]);
+
+        try {
+            const response = await getClientChecks(targetShelterId, formattedDate);
+            if (response.error) {
+                toast.error(response.error);
+                setIsClientChecksModalOpen(false);
+            } else if (response.data) {
+                const checks = Array.isArray(response.data)
+                    ? response.data
+                    : Array.isArray((response.data as any).checks)
+                        ? (response.data as any).checks
+                        : [];
+                setClientChecks(checks);
+            }
+        } catch (error) {
+            console.error('Failed to load client checks:', error);
+            toast.error('Failed to load client checks.');
+            setIsClientChecksModalOpen(false);
+        } finally {
+            setIsFetchingClientChecks(false);
+        }
+    };
+
+    const handleToggleClientCheck = (enrollId: number) => {
+        setClientChecks((prev) =>
+            prev.map((item) =>
+                item.enrollId === enrollId ? { ...item, checked: !item.checked } : item
+            )
+        );
+    };
+
+    const handleToggleAllClientChecks = (checked: boolean) => {
+        setClientChecks((prev) =>
+            prev.map((item) => ({ ...item, checked }))
+        );
+    };
+
+    const handleSaveClientChecks = async () => {
+        const targetShelterId = selectedShelterId || user?.shelterId;
+        if (!targetShelterId) {
+            toast.error('No shelter/facility ID found.');
+            return;
+        }
+
+        const date = selectedSelection?.selectedAt || selectedSelection?.createdAt || new Date();
+        const formattedDate = moment(date).format('YYYY-MM-DD');
+
+        setIsSavingClientChecks(true);
+        try {
+            const response = await saveClientChecks(targetShelterId, formattedDate, clientChecks);
+            if (response.error) {
+                toast.error(response.error);
+            } else {
+                toast.success('Client checks saved successfully!');
+                setIsClientChecksModalOpen(false);
+                fetchEmployeeSelections();
+            }
+        } catch (error) {
+            console.error('Failed to save client checks:', error);
+            toast.error('Failed to save client checks.');
+        } finally {
+            setIsSavingClientChecks(false);
+        }
+    };
 
     const fetchUploadedRosters = async () => {
         setIsFetchingUploaded(true);
@@ -99,7 +355,8 @@ export default function NightlyRosterPage() {
                         uploadDateTime: roster.createdAt ? moment(roster.createdAt).format('MM/DD/YYYY hh:mm A') : '-',
                         fileName: roster.fileName || 'roster.pdf',
                         fileSize,
-                        fileUrl: fUrl
+                        fileUrl: fUrl,
+                        createdAt: roster.createdAt
                     };
                 });
                 setUploadedRosters(mapped);
@@ -112,13 +369,250 @@ export default function NightlyRosterPage() {
         }
     };
 
+    const fetchEmployeeSelections = async () => {
+        const targetShelterId = selectedShelterId || user?.shelterId;
+        if (!targetShelterId) {
+            setEmployeeSelections([]);
+            return;
+        }
+
+        setIsFetchingSelections(true);
+        try {
+            const response = await getNightlyRosterEmployeeSelections(targetShelterId, 1, 15);
+            if (response.error || !response.data) {
+                toast.error(response.error || 'Failed to fetch selection history');
+                setEmployeeSelections([]);
+                return;
+            }
+            setEmployeeSelections(response.data.data || []);
+        } catch (error) {
+            console.error('Failed to fetch employee selections:', error);
+            toast.error('Failed to fetch employee selection history');
+            setEmployeeSelections([]);
+        } finally {
+            setIsFetchingSelections(false);
+        }
+    };
+
+    // Map array of snapshot objects (each with data.assignments[]) into deduplicated roster rows
+    const mapSnapshotsToRows = (snapshots: any[], shelterNameFallback?: string) => {
+        const latestByBed = new Map<string, { assignment: any; ts: number; snapshot: any }>();
+
+        for (const snap of snapshots || []) {
+            if (snap.assignments || snap.data?.assignments) {
+                const snapAtTs = new Date(snap.snapshotAt || snap.createdAt || Date.now()).getTime();
+                const assignments: any[] = snap.data?.assignments || snap.assignments || [];
+                for (const a of assignments) {
+                    // Derive a stable unit/bed string from various possible fields in snapshot payloads
+                    const rawUnitBed = (a.unitBed || a.unit || a.unit_number || a.unitNumber || a.bed || a.bedNumber || a.unit_no || a.roomNumber || a.unit_no || '').toString();
+                    const unitBedStr = rawUnitBed && rawUnitBed !== 'null' ? rawUnitBed : (a.roomNo || a.roomNumber || a.room || '').toString();
+                    const normalized = (unitBedStr || '').trim().toLowerCase();
+                    const bedKey = normalized || (`${(a.roomId || '')}-${(a.bedNumber || '')}`).toLowerCase();
+
+                    const rawDate = a.date || a.rosterDate || snap.snapshotAt || snap.createdAt || '';
+                    const dayStr = rawDate ? moment(rawDate).format('YYYY-MM-DD') : 'no-date';
+                    const bedDateKey = `${bedKey}_${dayStr}`;
+
+                    const assignTs = new Date(a.assignedAt || a.assignedAtDate || snap.snapshotAt || snap.createdAt || snapAtTs).getTime();
+                    const existing = latestByBed.get(bedDateKey);
+                    if (!existing || assignTs > existing.ts) {
+                        latestByBed.set(bedDateKey, { assignment: a, ts: assignTs, snapshot: snap });
+                    }
+                }
+            } else if (snap && (snap.unitBed || snap.unit || snap.caresId || snap.clientName)) {
+                // Flat assignment item
+                const rawUnitBed = (snap.unitBed || snap.unit || snap.unitNumber || snap.roomNumber || snap.bed || snap.bedNumber || '').toString();
+                const normalized = (rawUnitBed || '').trim().toLowerCase();
+                const bedKey = normalized || `${snap.roomId || ''}-${snap.bedNumber || ''}`.toLowerCase();
+
+                const rawDate = snap.rosterDate || snap.date || snap.createdAt || '';
+                const dayStr = rawDate ? moment(rawDate).format('YYYY-MM-DD') : 'no-date';
+                const bedDateKey = `${bedKey}_${dayStr}`;
+
+                const assignTs = snap.assignedAt
+                    ? new Date(snap.assignedAt).getTime()
+                    : (snap.rosterDate || snap.date || snap.createdAt
+                        ? new Date(snap.rosterDate || snap.date || snap.createdAt).getTime()
+                        : Date.now());
+
+                const existing = latestByBed.get(bedDateKey);
+                if (!existing || assignTs > existing.ts) {
+                    latestByBed.set(bedDateKey, { assignment: snap, ts: assignTs, snapshot: snap });
+                }
+            }
+        }
+
+        const rows: NightlyRosterRow[] = Array.from(latestByBed.values()).map(({ assignment, snapshot }) => {
+            const facilityName = selectedShelterDetails?.name || assignment.facilityName || snapshot?.shelterName || snapshot?.facilityName || snapshot?.shelter?.name || snapshot?.shelterId || shelterNameFallback || '-';
+            const unitBed = assignment.unitBed || assignment.unit || assignment.unitNumber || assignment.bedNumber || assignment.bed || assignment.roomNumber || '-';
+            const floorLabel = assignment.floor ? `FLOOR ${assignment.floor}` : (assignment.floorLabel || '-');
+            const clientNameRaw = assignment.clientName || assignment.assignedClientName || assignment.client || '';
+            const clientName = clientNameRaw && clientNameRaw !== 'null' ? clientNameRaw : '-';
+            const caresIdRaw = assignment.caresId ?? assignment.staffNumber;
+            const caresId = caresIdRaw ? String(caresIdRaw) : '-';
+            const enrollIdRaw = assignment.enrollId;
+            const enrollId = enrollIdRaw ? String(enrollIdRaw) : '-';
+            const normalizedStatus = (assignment.status || '').toString().trim().toLowerCase();
+            const statusLabel = normalizedStatus === 'occupied' ? 'Occupied'
+                : normalizedStatus === 'vacant' || normalizedStatus === 'available' ? 'Available'
+                    : normalizedStatus === 'out of order' ? 'Out of Order'
+                        : (clientName !== '-' ? 'Occupied' : 'Available');
+
+            let attendanceLabel = '-';
+            if (statusLabel === 'Occupied') {
+                const att = (assignment.attendance || '').toString().trim().toLowerCase();
+                if (att === 'present') {
+                    attendanceLabel = 'present';
+                } else if (att === 'absent') {
+                    attendanceLabel = 'absent';
+                } else {
+                    attendanceLabel = 'absent'; // default null/undefined occupied beds to absent
+                }
+            }
+
+            const rawDate = assignment.date || assignment.rosterDate || snapshot?.date || snapshot?.rosterDate || assignment.assignedAt || snapshot?.snapshotAt || snapshot?.createdAt || '';
+            const date = rawDate ? moment(rawDate).format('MM/DD/YYYY hh:mm A') : '-';
+
+            return {
+                facilityName,
+                unitBed,
+                floorLabel,
+                statusLabel,
+                clientName,
+                caresId,
+                enrollId,
+                attendanceLabel,
+                date,
+            };
+        });
+
+        rows.sort((a, b) => {
+            const dateA = a.date && a.date !== '-' ? moment(a.date, 'MM/DD/YYYY hh:mm A').valueOf() : 0;
+            const dateB = b.date && b.date !== '-' ? moment(b.date, 'MM/DD/YYYY hh:mm A').valueOf() : 0;
+            if (dateA !== dateB) {
+                return dateB - dateA;
+            }
+            return a.unitBed.localeCompare(b.unitBed, undefined, { numeric: true });
+        });
+        return rows;
+    };
+
+    const fetchDailyClientChecks = async () => {
+        const targetShelterId = selectedShelterId || user?.shelterId;
+        if (!targetShelterId) return;
+
+        setIsFetchingDailyChecks(true);
+        setDailyClientChecks([]);
+
+        try {
+            // 1. Fetch saved client checks
+            const response = await getClientChecks(targetShelterId, dailyChecksDate);
+            let savedChecks: ClientCheckItem[] = [];
+            if (response.data) {
+                savedChecks = Array.isArray(response.data)
+                    ? response.data
+                    : Array.isArray((response.data as any).checks)
+                        ? (response.data as any).checks
+                        : [];
+            }
+
+            // 2. If saved checks exist, use them
+            if (savedChecks.length > 0) {
+                setDailyClientChecks(savedChecks);
+            } else {
+                // Otherwise, fallback to fetching daily roster snapshot to pre-populate checklist
+                const startDate = moment(dailyChecksDate).subtract(1, 'day').format('YYYY-MM-DD');
+                const endDate = dailyChecksDate;
+                const snapshotRes = await getNightlyRosterDailyRosters(targetShelterId, startDate, endDate);
+
+                if (snapshotRes.data) {
+                    const items = Array.isArray(snapshotRes.data)
+                        ? snapshotRes.data
+                        : Array.isArray(snapshotRes.data.data)
+                            ? snapshotRes.data.data
+                            : [];
+
+                    const mappedRows = mapSnapshotsToRows(items, selectedShelterDetails?.name);
+                    const occupiedRows = mappedRows.filter(row => row.statusLabel === 'Occupied' && row.clientName !== '-');
+
+                    const snapshotClients = occupiedRows.map((row) => ({
+                        enrollId: Number(row.enrollId) || 0,
+                        clientName: row.clientName,
+                        checked: row.attendanceLabel === 'present'
+                    }));
+                    setDailyClientChecks(snapshotClients);
+                }
+            }
+        } catch (error) {
+            console.error('Failed to fetch daily checks:', error);
+            toast.error('Failed to fetch daily checks.');
+        } finally {
+            setIsFetchingDailyChecks(false);
+        }
+    };
+
+    const handleToggleDailyCheck = (enrollId: number) => {
+        setDailyClientChecks((prev) =>
+            prev.map((item) =>
+                item.enrollId === enrollId ? { ...item, checked: !item.checked } : item
+            )
+        );
+    };
+
+    const handleToggleAllDailyChecks = (checked: boolean) => {
+        setDailyClientChecks((prev) =>
+            prev.map((item) => ({ ...item, checked }))
+        );
+    };
+
+    const handleSaveDailyChecks = async () => {
+        const targetShelterId = selectedShelterId || user?.shelterId;
+        if (!targetShelterId) {
+            toast.error('No shelter/facility ID selected.');
+            return;
+        }
+
+        setIsSavingDailyChecks(true);
+        try {
+            const response = await saveClientChecks(targetShelterId, dailyChecksDate, dailyClientChecks);
+            if (response.error) {
+                toast.error(response.error);
+            } else {
+                toast.success('Daily attendance checks saved successfully!');
+                fetchDailyClientChecks();
+            }
+        } catch (error) {
+            console.error('Failed to save daily checks:', error);
+            toast.error('Failed to save daily checks.');
+        } finally {
+            setIsSavingDailyChecks(false);
+        }
+    };
+
+    useEffect(() => {
+        if (activeTab === 'dailyChecks') {
+            fetchDailyClientChecks();
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selectedShelterId, dailyChecksDate, activeTab]);
+
     useEffect(() => {
         if (!user) return;
         if (activeTab === 'uploadedRosters') {
             fetchUploadedRosters();
+            fetchEmployeeSelections();
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [selectedShelterId, user, activeTab]);
+
+    const handleOpenUploadModalForSelection = (selection: NightlyRosterEmployeeSelection) => {
+        const dailyRosterId = selection.snapshotId || selection.id || selection._id || '';
+        setUploadDailyRosterId(dailyRosterId);
+        setUploadStaffName(selection.keyName || '');
+        setUploadSupervisorName(selection.employeeName || '');
+        setSelectedFile(null);
+        setIsUploadModalOpen(true);
+    };
 
     const handleUploadRoster = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -127,53 +621,63 @@ export default function NightlyRosterPage() {
             return;
         }
 
-        const targetShelterId = selectedShelterId || user?.shelterId;
-        if (!targetShelterId) {
-            toast.error('Please select a facility/shelter before uploading');
+        if (!uploadDailyRosterId) {
+            toast.error('Daily Roster ID is required for upload');
             return;
         }
 
         setIsUploading(true);
         try {
-            const reader = new FileReader();
-            reader.onload = async (event) => {
-                const base64 = event.target?.result as string;
+            const response = await uploadNightlyRoster({
+                file: selectedFile,
+                dailyRosterId: uploadDailyRosterId,
+                staffName: uploadStaffName,
+                supervisorName: uploadSupervisorName
+            });
 
-                try {
-                    const response = await uploadNightlyRoster({
-                        file: base64,
-                        fileName: selectedFile.name,
-                        shelterId: targetShelterId
-                    });
-
-                    if (response.error) {
-                        toast.error(response.error);
-                        setIsUploading(false);
-                    } else {
-                        toast.success('Roster uploaded successfully!');
-                        setIsUploadModalOpen(false);
-                        setSelectedFile(null);
-                        setUploadEmployeeName(user?.name || '');
-                        if (activeTab === 'uploadedRosters') {
-                            fetchUploadedRosters();
-                        }
-                        setIsUploading(false);
-                    }
-                } catch (apiErr: any) {
-                    console.error('API Upload error:', apiErr);
-                    toast.error(apiErr?.response?.data?.message || 'Failed to upload nightly roster to server');
-                    setIsUploading(false);
+            if (response.error) {
+                toast.error(response.error);
+            } else {
+                toast.success('Roster uploaded successfully!');
+                setIsUploadModalOpen(false);
+                setSelectedFile(null);
+                if (activeTab === 'uploadedRosters') {
+                    fetchUploadedRosters();
+                    fetchEmployeeSelections();
                 }
-            };
-            reader.onerror = () => {
-                toast.error('Failed to read file');
-                setIsUploading(false);
-            };
-            reader.readAsDataURL(selectedFile);
-        } catch (error) {
+            }
+        } catch (error: any) {
             console.error('Upload error:', error);
-            toast.error('Failed to upload roster');
+            toast.error(error?.message || 'Failed to upload roster');
+        } finally {
             setIsUploading(false);
+        }
+    };
+
+    const handleSyncNightRoster = async () => {
+        const targetShelterId = selectedShelterId || user?.shelterId;
+        if (!targetShelterId) {
+            toast.error('Please select a shelter before syncing night roster.');
+            return;
+        }
+
+        setIsSyncingNightRoster(true);
+        try {
+            const response = await syncNightlyRoster(targetShelterId);
+            if (response.error) {
+                toast.error(response.error);
+            } else {
+                toast.success('Nightly roster sync started successfully.');
+                if (activeTab === 'uploadedRosters') {
+                    fetchUploadedRosters();
+                }
+                fetchRosterData();
+            }
+        } catch (error) {
+            console.error('Nightly roster sync error:', error);
+            toast.error('Failed to sync nightly roster.');
+        } finally {
+            setIsSyncingNightRoster(false);
         }
     };
 
@@ -232,50 +736,41 @@ export default function NightlyRosterPage() {
     const fetchRosterData = async () => {
         setIsLoading(true);
         try {
-            const apiFilters: GetRoomsFilters = {};
-            if (selectedShelterId) {
-                apiFilters.shelterId = selectedShelterId;
-            }
-            if (filterRoomNumber.trim()) {
-                apiFilters.room = filterRoomNumber.trim();
+            const targetShelterId = selectedShelterId || user?.shelterId;
+            if (!targetShelterId) {
+                setAllRosterRows([]);
+                return;
             }
 
-            if (filterStatus) {
-                if (filterStatus === 'Vacant') {
-                    apiFilters.status = 'vacant';
-                } else if (filterStatus === 'Occupied') {
-                    apiFilters.status = 'occupied';
-                } else if (filterStatus === 'Out of Order') {
-                    apiFilters.status = 'out of order';
-                }
-            }
+            const startDate = snapshotStartDate || moment().format('YYYY-MM-DD');
+            const endDate = snapshotEndDate || startDate;
+            const response = await getNightlyRosterDailyRosters(targetShelterId, startDate, endDate);
 
-            const response = await getRooms({ ...apiFilters, noPagination: true });
             if (response.error) {
                 toast.error(response.error);
-                setAllBedRows([]);
+                setAllRosterRows([]);
             } else if (response.data) {
-                const fetchedRooms = response.data.data;
-                // Flatten all rooms to bed list rows
-                const flatBeds = fetchedRooms.flatMap((room) =>
-                    room.beds.map((bed) => ({ room, bed }))
-                ).filter(({ bed }) => {
-                    if (!filterStatus) return true;
-                    const bedStatus = bed.status || (bed.isActive ? 'vacant' : 'out of order');
-                    if (filterStatus === 'Vacant') return bedStatus === 'vacant';
-                    if (filterStatus === 'Occupied') return bedStatus === 'occupied';
-                    if (filterStatus === 'Out of Order') return bedStatus === 'out of order';
+                const items = Array.isArray(response.data)
+                    ? response.data
+                    : Array.isArray(response.data.data)
+                        ? response.data.data
+                        : [];
+
+                // Deduplicate assignments keeping the latest assignment per bed
+                let mappedRows = mapSnapshotsToRows(items, selectedShelterDetails?.name);
+
+                // Apply client-side filters
+                mappedRows = mappedRows.filter((row) => {
+                    if (filterRoomNumber.trim() && !row.unitBed.toLowerCase().includes(filterRoomNumber.trim().toLowerCase())) {
+                        return false;
+                    }
+                    if (filterStatus && row.statusLabel !== filterStatus) {
+                        return false;
+                    }
                     return true;
                 });
 
-                // Sort beds by room number first, then by bed letter/number
-                const sortedBeds = flatBeds.sort((a, b) => {
-                    const roomCompare = a.room.roomNumber.localeCompare(b.room.roomNumber, undefined, { numeric: true });
-                    if (roomCompare !== 0) return roomCompare;
-                    return a.bed.bedNumber.localeCompare(b.bed.bedNumber, undefined, { numeric: true });
-                });
-
-                setAllBedRows(sortedBeds);
+                setAllRosterRows(mappedRows);
                 setCurrentPage(1);
             }
         } catch (error) {
@@ -294,18 +789,12 @@ export default function NightlyRosterPage() {
         setSelectedCompany(null);
         setFilterRoomNumber('');
         setFilterStatus('');
+        setSnapshotStartDate(moment().subtract(1, 'day').format('YYYY-MM-DD'));
+        setSnapshotEndDate(moment().format('YYYY-MM-DD'));
 
         if (user?.role === 'admin') {
             setSelectedShelterId('');
-            // Trigger fetch without shelter
-            setIsLoading(true);
-            getRooms({ noPagination: true }).then((response) => {
-                if (response.data) {
-                    const flatBeds = response.data.data.flatMap((room) => room.beds.map((bed) => ({ room, bed })));
-                    setAllBedRows(flatBeds);
-                }
-                setIsLoading(false);
-            });
+            setAllRosterRows([]);
         } else if (user?.role === 'company') {
             setSelectedShelterId(user.shelterId || '');
             fetchRosterData();
@@ -317,14 +806,28 @@ export default function NightlyRosterPage() {
     // Pagination calculations
     const indexOfLastRow = currentPage * pageSize;
     const indexOfFirstRow = indexOfLastRow - pageSize;
-    const currentRows = allBedRows.slice(indexOfFirstRow, indexOfLastRow);
-    const totalPages = Math.ceil(allBedRows.length / pageSize) || 1;
+    const currentRows = allRosterRows.slice(indexOfFirstRow, indexOfLastRow);
+    const totalPages = Math.ceil(allRosterRows.length / pageSize) || 1;
 
     // HIGH FIDELITY PDF ROSTER EXPORT
-    const handleExportPDF = async () => {
-        if (allBedRows.length === 0) {
+    const handleExportPDF = async (
+        rowsParam?: NightlyRosterRow[],
+        customSupervisorName?: string,
+        customStaffName?: string
+    ) => {
+        const rowsToExport = rowsParam ?? allRosterRows;
+        if (rowsToExport.length === 0) {
             toast.error('No roster records to export.');
             return;
+        }
+
+        const staffName = customStaffName || user?.name || `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() || '';
+        let supervisorName = customSupervisorName || '';
+        if (!supervisorName && selectedEmployeeId) {
+            const selectedSupervisor = employeeOptions.find(emp => emp.id === selectedEmployeeId);
+            if (selectedSupervisor) {
+                supervisorName = selectedSupervisor.fullName;
+            }
         }
 
         setIsExportingPDF(true);
@@ -478,48 +981,33 @@ export default function NightlyRosterPage() {
             const pageHeight = doc.internal.pageSize.getHeight();
             const margin = 10;
             const tableWidth = pageWidth - margin * 2;
-
-            // Date calculations
-            const printDateStr = moment().format('MM/DD/YYYY');
+            const firstRowWithDate = rowsToExport.find(r => r.date && r.date !== '-');
+            const printDateStr = firstRowWithDate ? moment(firstRowWithDate.date, 'MM/DD/YYYY hh:mm A').format('MM/DD/YYYY') : moment().format('MM/DD/YYYY');
             const generatedDateTime = moment().format('MM/DD/YYYY hh:mm A');
-
-            // Draw custom header elements per page inside autoTable hooks or manual loop
-            const totalPdfPages = Math.ceil(allBedRows.length / 22) || 1; // estimate rows per page
-
-            // Dynamic Header Y offset calculations to prevent overlapping with logos
+            const totalPdfPages = Math.ceil(allRosterRows.length / 22) || 1; // estimate rows per page
             const logoY = 16; // centered vertically around Y = 16
             const leftLogoBottom = leftLogoBase64 ? (logoY + leftLogoHeight / 2) : 10;
             const rightLogoBottom = rightLogoBase64 ? (logoY + rightLogoHeight / 2) : 10;
             const logosBottomY = Math.max(leftLogoBottom, rightLogoBottom, 16);
             const headerStartY = logosBottomY + 5; // Start text below the bottom of the tallest logo with 5mm gap
             const tableStartY = headerStartY + 30; // Starts the table below signature block with clean margin
-
-            // Map all beds rows to array format
-            const tableBody = allBedRows.map((item, index) => {
-                const { room, bed } = item;
+            const tableBody = rowsToExport.map((row, index) => {
                 const sNo = index + 1;
-                const unitBed = bed.bedNumber || '-';
-                const floorVal = `FLOOR ${room.floor || '-'}`;
-                const isOccupied = bed.status === 'occupied' || bed.assignedUserId;
-                const status = isOccupied ? 'Occupied' : 'Available';
-                const clientName = isOccupied ? (bed.assignedClientName || bed.assignedUser?.name || '-') : '-';
-                const caresId = isOccupied ? (bed.assignedUser?.staffNumber || '-') : '-';
-                const attendance = isOccupied ? 'Pass' : ''; // Default occupied beds as 'Pass' to match signature roster pattern
-
                 return [
                     sNo,
-                    unitBed,
-                    floorVal,
-                    status,
-                    clientName,
-                    caresId,
-                    attendance,
+                    row.date,
+                    row.facilityName,
+                    row.unitBed,
+                    row.floorLabel,
+                    row.clientName,
+                    row.caresId,
+                    row.attendanceLabel,
                     '_______________________' // Sign Line
                 ];
             });
 
             autoTable(doc, {
-                head: [['S.No.', 'Unit/Bed', 'Floor', 'Status', 'Client Name', 'CARES ID', 'Attendance', 'Signature Space']],
+                head: [['S.No.', 'Date & Time', 'Facility', 'Unit/Bed', 'Floor', 'Client Name', 'CARES ID', 'Attendance', 'Signature Space']],
                 body: tableBody,
                 startY: tableStartY,
                 margin: { left: margin, right: margin, bottom: 42 },
@@ -535,14 +1023,15 @@ export default function NightlyRosterPage() {
                     cellPadding: 3,
                 },
                 columnStyles: {
-                    0: { cellWidth: 12, halign: 'center' }, // S.No.
-                    1: { cellWidth: 20, halign: 'center' }, // Unit/Bed
-                    2: { cellWidth: 20, halign: 'center' }, // Floor
-                    3: { cellWidth: 20, halign: 'center' }, // Status
-                    4: { cellWidth: 40, halign: 'left' },   // Client Name
-                    5: { cellWidth: 20, halign: 'center' }, // CARES ID
-                    6: { cellWidth: 20, halign: 'center' }, // Attendance
-                    7: { cellWidth: 38, halign: 'center' }  // Signature Space
+                    0: { cellWidth: 10 },
+                    1: { cellWidth: 20 },
+                    2: { cellWidth: 20 },
+                    3: { cellWidth: 15 },
+                    4: { cellWidth: 15 },
+                    5: { cellWidth: 35 },
+                    6: { cellWidth: 20 },
+                    7: { cellWidth: 20 },
+                    8: { cellWidth: 25 }
                 },
                 didDrawPage: (data) => {
                     const currentPageIndex = data.pageNumber;
@@ -604,8 +1093,11 @@ export default function NightlyRosterPage() {
                     doc.setFontSize(7.5);
                     doc.setTextColor(55, 65, 81);
 
-                    doc.text('Staff Person Name: _______________________', margin, headerStartY + 15);
-                    doc.text('Supervisor Name: _______________________', margin + 70, headerStartY + 15);
+                    const staffText = staffName ? `Staff Person Name: ${staffName}` : 'Staff Person Name: _______________________';
+                    const supervisorText = supervisorName ? `Supervisor Name: ${supervisorName}` : 'Supervisor Name: _______________________';
+
+                    doc.text(staffText, margin, headerStartY + 15);
+                    doc.text(supervisorText, margin + 70, headerStartY + 15);
                     doc.text('Time: ' + moment().format('hh:mm A'), margin + 140, headerStartY + 15);
 
                     doc.text('Facility Name: ' + (currentShelterDetails?.name || 'All Managed Facilities'), margin, headerStartY + 22);
@@ -720,18 +1212,20 @@ export default function NightlyRosterPage() {
                 </div>
                 <div className="flex items-center gap-2">
                     <button
-                        onClick={() => setIsUploadModalOpen(true)}
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
+                        onClick={handleSyncNightRoster}
+                        disabled={isSyncingNightRoster}
+                        className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v6h16V4m-8 16V8m0 0L8 12m4-4l4 4" />
                         </svg>
-                        Upload Roster
+                        {isSyncingNightRoster ? 'Syncing…' : 'Sync Night Roster'}
                     </button>
+
                     {activeTab === 'activeRoster' && (
                         <button
-                            onClick={handleExportPDF}
-                            disabled={isExportingPDF || allBedRows.length === 0}
+                            onClick={handleOpenEmployeeModal}
+                            disabled={isExportingPDF || allRosterRows.length === 0}
                             className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                         >
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -757,6 +1251,7 @@ export default function NightlyRosterPage() {
                 >
                     Signature Roster
                 </button>
+
                 <button
                     onClick={() => {
                         setActiveTab('uploadedRosters');
@@ -769,13 +1264,15 @@ export default function NightlyRosterPage() {
                 >
                     History Night Roster
                 </button>
+
+
             </div>
 
             {activeTab === 'activeRoster' && (
                 <>
                     {/* Premium 4-Column Grid Filters Section */}
                     <div className="mb-6 bg-white dark:bg-gray-800 p-4 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 items-end">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4 items-end">
                             {
                                 user?.role == 'admin' && (
                                     <>
@@ -857,7 +1354,7 @@ export default function NightlyRosterPage() {
                                 <div>
                                     <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Roster Preview</h2>
                                     <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                                        Showing {allBedRows.length} beds inside facility
+                                        Showing {allRosterRows.length} records inside facility
                                     </p>
                                 </div>
                                 <div className="flex items-center gap-2">
@@ -902,9 +1399,9 @@ export default function NightlyRosterPage() {
                                     </svg>
                                     Loading nightly signature roster data...
                                 </div>
-                            ) : allBedRows.length === 0 ? (
+                            ) : allRosterRows.length === 0 ? (
                                 <div className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
-                                    No beds found. Select a Facility or adjust filter options.
+                                    No roster records found. Select a Facility or adjust filter options.
                                 </div>
                             ) : (
                                 <>
@@ -912,70 +1409,57 @@ export default function NightlyRosterPage() {
                                         <thead className="bg-gray-50 dark:bg-gray-900">
                                             <tr>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
+                                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Date & Time</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Unit/Bed</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Floor</th>
-                                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Client Name</th>
-                                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">CARES ID</th>
+                                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Enroll ID</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Attendance</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Signature Space</th>
                                             </tr>
                                         </thead>
                                         <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                                            {currentRows.map((item, index) => {
-                                                const { room, bed } = item;
-                                                const isOccupied = bed.status === 'occupied' || bed.assignedUserId;
-                                                const clientName = isOccupied ? (bed.assignedClientName || bed.assignedUser?.name || '-') : '-';
-                                                const caresId = isOccupied ? (bed.assignedUser?.staffNumber || '-') : '-';
+                                            {currentRows.map((row, index) => {
                                                 const displayIndex = indexOfFirstRow + index + 1;
-                                                const shelter = room.shelter || (room.shelterId ? shelters.find(s => s._id === room.shelterId) : undefined);
-                                                const shelterName = shelter
-                                                    ? formatFacilityDisplay(shelter.name, (shelter as { code?: string }).code ?? (room as { shelterCode?: string }).shelterCode)
-                                                    : formatFacilityById(room.shelterId || '', shelters);
+                                                const isOccupied = row.statusLabel === 'Occupied';
+                                                const key = rowKey(row);
 
                                                 return (
-                                                    <tr key={`${room.id || room.roomNumber}-${bed.bedNumber}`} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
+                                                    <tr key={`roster-${displayIndex}`} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
                                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                             {displayIndex}
                                                         </td>
                                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                            {shelterName}
+                                                            {row.date}
                                                         </td>
-
-
                                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                            {bed.bedNumber}
+                                                            {row.facilityName}
+                                                        </td>
+                                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                            {row.unitBed}
                                                         </td>
                                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white font-medium">
-                                                            FLOOR {room.floor || '-'}
+                                                            {row.floorLabel}
                                                         </td>
-                                                        <td className="px-4 py-3 whitespace-nowrap text-sm">
-                                                            {isOccupied ? (
-                                                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300">
-                                                                    Occupied
-                                                                </span>
-                                                            ) : bed.status === 'out of order' ? (
-                                                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300">
-                                                                    Out of Order
-                                                                </span>
-                                                            ) : (
-                                                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300">
-                                                                    Available
-                                                                </span>
-                                                            )}
-                                                        </td>
+
                                                         <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
-                                                            {clientName}
+                                                            {row.clientName}
                                                         </td>
                                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                            {caresId}
+                                                             {row.enrollId}
                                                         </td>
                                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                             {isOccupied ? (
-                                                                <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300">
-                                                                    Pass
-                                                                </span>
+                                                                row.attendanceLabel === 'present' ? (
+                                                                    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300">
+                                                                        present
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300">
+                                                                        absent
+                                                                    </span>
+                                                                )
                                                             ) : '-'}
                                                         </td>
                                                         <td className="px-4 py-3 whitespace-nowrap text-xs text-gray-400 font-mono select-none">
@@ -995,7 +1479,7 @@ export default function NightlyRosterPage() {
                                                 totalPages={totalPages}
                                                 onPageChange={setCurrentPage}
                                                 pageSize={pageSize}
-                                                total={allBedRows.length}
+                                                total={allRosterRows.length}
                                             />
                                         </div>
                                     )}
@@ -1008,86 +1492,344 @@ export default function NightlyRosterPage() {
 
             {/* Uploaded Rosters Tab Panel */}
             {activeTab === 'uploadedRosters' && (
-                <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
-                    <div className="p-4 border-b border-gray-200 dark:border-gray-700">
-                        <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Uploaded Nightly Rosters</h2>
-                        <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                            List of nightly signature rosters uploaded by employees
-                        </p>
+                <div className="space-y-6">
+                    <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+                        <div className="p-4 border-b border-gray-200 dark:border-gray-700">
+                            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Supervisor Selection History</h2>
+                            <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                                Recently selected supervisors for nightly roster downloads.
+                            </p>
+                        </div>
+                        <div className="overflow-x-auto">
+                            {isFetchingSelections ? (
+                                <div className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <svg
+                                        className="animate-spin h-8 w-8 mx-auto mb-2 text-blue-600"
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        fill="none"
+                                        viewBox="0 0 24 24"
+                                    >
+                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                        <path
+                                            className="opacity-75"
+                                            fill="currentColor"
+                                            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                                        ></path>
+                                    </svg>
+                                    Loading selection history...
+                                </div>
+                            ) : employeeSelections.length === 0 ? (
+                                <div className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    No selection history found.
+                                </div>
+                            ) : (
+                                <table className="w-full min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                                    <thead className="bg-gray-50 dark:bg-gray-900">
+                                        <tr>
+                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
+                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Supervisor</th>
+                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
+                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Downloaded By</th>
+                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Selected At</th>
+                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                                        {employeeSelections.map((selection, index) => (
+                                            <tr key={selection.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{index + 1}</td>
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">{selection.employeeName}</td>
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{selection.facilityName || '-'}</td>
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{selection.keyName}</td>
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{selection.selectedAt ? moment(selection.selectedAt).format('MM/DD/YYYY hh:mm A') : '-'}</td>
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm flex items-center gap-2">
+                                                    {(selection.isUploaded === true || (selection.isUploaded as any) === 'true') && (
+                                                        <button
+                                                            onClick={() => handleOpenClientChecksModal(selection)}
+                                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 font-medium rounded-md text-xs transition-colors cursor-pointer"
+                                                        >
+                                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.477 0 8.268 2.943 9.542 7-1.274 4.057-5.065 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                                            </svg>
+                                                            View
+                                                        </button>
+                                                    )}
+                                                    {selection.isUploaded !== true && (selection.isUploaded as any) !== 'true' && (
+                                                        <button
+                                                            onClick={() => handleOpenUploadModalForSelection(selection)}
+                                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400 hover:bg-green-100 dark:hover:bg-green-900/30 font-medium rounded-md text-xs transition-colors cursor-pointer"
+                                                        >
+                                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                                                            </svg>
+                                                            Upload Roster
+                                                        </button>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            )}
+                        </div>
                     </div>
 
-                    <div className="overflow-x-auto">
-                        {isFetchingUploaded ? (
-                            <div className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
-                                <svg
-                                    className="animate-spin h-8 w-8 mx-auto mb-2 text-blue-600"
-                                    xmlns="http://www.w3.org/2000/svg"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                >
-                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                    <path
-                                        className="opacity-75"
-                                        fill="currentColor"
-                                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                                    ></path>
-                                </svg>
-                                Loading uploaded rosters...
-                            </div>
-                        ) : uploadedRosters.length === 0 ? (
-                            <div className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
-                                No uploaded rosters found.
-                            </div>
-                        ) : (
+
+                </div>
+            )}
+
+            {/* Selected PDF Tab Panel */}
+            {activeTab === 'selectedPdf' && (
+                <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
+                    <div className="flex items-center justify-between mb-4">
+                        <div>
+                            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Selected Roster Preview</h2>
+                            <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">Showing {selectedRows.length} selected records</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <button
+                                onClick={() => setSelectedIds([])}
+                                className="px-3 py-2 bg-gray-100 dark:bg-gray-700 text-sm rounded-md"
+                            >
+                                Clear
+                            </button>
+                            <button
+                                onClick={() => handleExportPDF(selectedRows)}
+                                disabled={selectedRows.length === 0 || isExportingPDF}
+                                className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md disabled:opacity-50"
+                            >
+                                {isExportingPDF ? 'Generating…' : `Generate PDF (${selectedRows.length})`}
+                            </button>
+                        </div>
+                    </div>
+
+                    {selectedRows.length === 0 ? (
+                        <div className="text-sm text-gray-500">No rows selected. Go to the Signature Roster tab and pick rows.</div>
+                    ) : (
+                        <div className="overflow-x-auto">
                             <table className="w-full min-w-full divide-y divide-gray-200 dark:divide-gray-700">
                                 <thead className="bg-gray-50 dark:bg-gray-900">
                                     <tr>
-                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
-                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Employee Name</th>
-                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Date & Time</th>
-                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">File Name</th>
-                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
+                                        <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">S.No.</th>
+                                        <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Unit/Bed</th>
+                                        <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Client Name</th>
+                                        <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">CARES ID</th>
                                     </tr>
                                 </thead>
                                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                                    {uploadedRosters.map((roster, index) => (
-                                        <tr key={roster.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
-                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                {index + 1}
-                                            </td>
-
-                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                                                -
-                                            </td>
-                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                {roster.uploadDateTime}
-                                            </td>
-                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400 font-mono">
-                                                {roster.fileName}
-                                            </td>
-
-                                            <td className="px-4 py-3 whitespace-nowrap text-sm">
-                                                <button
-                                                    onClick={() => {
-                                                        setPreviewRoster(roster);
-                                                        setIsPreviewModalOpen(true);
-                                                    }}
-                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 font-medium rounded-md text-xs transition-colors cursor-pointer"
-                                                >
-                                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.477 0 8.268 2.943 9.542 7-1.274 4.057-5.065 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                                                    </svg>
-                                                    View
-                                                </button>
-                                            </td>
+                                    {selectedRows.map((r, i) => (
+                                        <tr key={`sel-${i}`} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+                                            <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-400">{i + 1}</td>
+                                            <td className="px-4 py-3 text-sm text-gray-900 dark:text-white">{r.unitBed}</td>
+                                            <td className="px-4 py-3 text-sm text-gray-900 dark:text-white">{r.clientName}</td>
+                                            <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-400">{r.caresId}</td>
                                         </tr>
                                     ))}
                                 </tbody>
                             </table>
-                        )}
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* Daily Attendance Tab Panel */}
+            {activeTab === 'dailyChecks' && (
+                <div className="space-y-6">
+                    {/* Filters: Facility (if admin) and Date Picker */}
+                    <div className="bg-white dark:bg-gray-800 p-4 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+                        <div className="flex flex-col md:flex-row md:items-end gap-4">
+                            {user?.role === 'admin' && (
+                                <div className="min-w-64">
+                                    <CompanyFacilityFilters
+                                        selectedCompanyId={selectedCompany?.id}
+                                        onCompanyChange={(company) => {
+                                            setSelectedCompany(company);
+                                            setSelectedShelterId('');
+                                        }}
+                                        selectedShelterId={selectedShelterId}
+                                        onShelterChange={(shelterId) => {
+                                            setSelectedShelterId(shelterId);
+                                        }}
+                                    />
+                                </div>
+                            )}
+                            <div className="w-full md:w-48">
+                                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                    Attendance Date
+                                </label>
+                                <input
+                                    type="date"
+                                    value={dailyChecksDate}
+                                    onChange={(e) => setDailyChecksDate(e.target.value)}
+                                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
+                                />
+                            </div>
+                            <div className="flex-1 flex justify-end">
+
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Attendance checklist list */}
+                    <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+                        <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
+                            <div>
+                                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Daily Attendance Checklist</h2>
+                                <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                                    Verify or update bed check statuses for {moment(dailyChecksDate).format('LL')}
+                                </p>
+                            </div>
+                            {dailyClientChecks.length > 0 && (
+                                <div className="text-sm text-gray-600 dark:text-gray-400">
+                                    Passed: {dailyClientChecks.filter(c => c.checked).length} / {dailyClientChecks.length} clients
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="overflow-x-auto">
+                            {isFetchingDailyChecks ? (
+                                <div className="px-6 py-12 text-center text-gray-500 dark:text-gray-400">
+                                    <svg
+                                        className="animate-spin h-8 w-8 mx-auto mb-2 text-blue-600"
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        fill="none"
+                                        viewBox="0 0 24 24"
+                                    >
+                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                        <path
+                                            className="opacity-75"
+                                            fill="currentColor"
+                                            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                                        ></path>
+                                    </svg>
+                                    Loading daily attendance data...
+                                </div>
+                            ) : dailyClientChecks.length === 0 ? (
+                                <div className="px-6 py-12 text-center text-gray-500 dark:text-gray-400">
+                                    No client checks found for this date. Check facility selection or choose a date range with active daily roster snapshots.
+                                </div>
+                            ) : (
+                                <table className="w-full min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                                    <thead className="bg-gray-50 dark:bg-gray-900">
+                                        <tr>
+                                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Client Name</th>
+                                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Enroll ID</th>
+                                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                                        {dailyClientChecks.map((item) => (
+                                            <tr key={item.enrollId} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                                                    {item.clientName}
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                    {item.enrollId}
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleToggleDailyCheck(item.enrollId)}
+                                                        className="focus:outline-none transition-transform active:scale-95 cursor-pointer"
+                                                    >
+                                                        {item.checked ? (
+                                                            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300 hover:bg-green-200 dark:hover:bg-green-900/50 transition-colors">
+                                                                Passed
+                                                            </span>
+                                                        ) : (
+                                                            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300 hover:bg-red-200 dark:hover:bg-red-900/50 transition-colors">
+                                                                Missed
+                                                            </span>
+                                                        )}
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            )}
+                        </div>
                     </div>
                 </div>
+            )}
+
+            {/* Employee Confirm Download Modal */}
+            {isEmployeeModalOpen && (
+                <Modal
+                    isOpen={isEmployeeModalOpen}
+                    onClose={() => setIsEmployeeModalOpen(false)}
+                    title="Confirm Supervisor for PDF Download"
+                    maxWidth="lg"
+                >
+                    <div className="space-y-4">
+                        <p className="text-sm text-gray-600 dark:text-gray-400">
+                            Select a supervisor to confirm the download of the nightly roster PDF.
+                        </p>
+                        {isFetchingEmployees ? (
+                            <div className="py-8 text-center text-gray-500 dark:text-gray-400">
+                                Loading supervisor list...
+                            </div>
+                        ) : employeeOptions.length === 0 ? (
+                            <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 p-4 text-sm text-gray-600 dark:text-gray-300">
+                                No supervisor employees found for this facility.
+                            </div>
+                        ) : (
+                            <div className="space-y-4">
+                                <div>
+                                    <label htmlFor="supervisorSelect" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                        Select Supervisor
+                                    </label>
+                                    <select
+                                        id="supervisorSelect"
+                                        value={selectedEmployeeId}
+                                        onChange={(e) => setSelectedEmployeeId(e.target.value)}
+                                        className="w-full rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-3 py-2 focus:border-blue-500 focus:ring-2 focus:ring-blue-500 outline-none"
+                                    >
+                                        <option value="">Choose a supervisor</option>
+                                        {employeeOptions.map((employee) => (
+                                            <option key={employee.id} value={employee.id}>
+                                                {employee.fullName} {employee.customRole ? `(${employee.customRole})` : ''}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                {selectedEmployeeId && (
+                                    <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 p-3 text-sm text-gray-600 dark:text-gray-300">
+                                        {(() => {
+                                            const selected = employeeOptions.find((employee) => employee.id === selectedEmployeeId);
+                                            if (!selected) return null;
+                                            return (
+                                                <>
+                                                    <div className="font-semibold text-gray-900 dark:text-white">{selected.fullName}</div>
+                                                    <div>{selected.customRole || selected.departmentName || selected.role}</div>
+                                                    <div className="text-xs text-gray-500 dark:text-gray-400">{selected.email || selected.phone}</div>
+                                                </>
+                                            );
+                                        })()}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                        <div className="flex justify-end gap-2 pt-2 border-t border-gray-200 dark:border-gray-700">
+                            <button
+                                type="button"
+                                onClick={() => setIsEmployeeModalOpen(false)}
+                                className="px-4 py-2 rounded-md border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleConfirmDownload}
+                                disabled={isFetchingEmployees || !selectedEmployeeId}
+                                className="px-4 py-2 rounded-md bg-green-600 text-white hover:bg-green-700 disabled:opacity-50"
+                            >
+                                Confirm and Download
+                            </button>
+                        </div>
+                    </div>
+                </Modal>
             )}
 
             {/* Upload Roster Modal */}
@@ -1102,18 +1844,6 @@ export default function NightlyRosterPage() {
                     maxWidth="md"
                 >
                     <form onSubmit={handleUploadRoster} className="space-y-4">
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Employee Name
-                            </label>
-                            <input
-                                type="text"
-                                required
-                                value={uploadEmployeeName}
-                                onChange={(e) => setUploadEmployeeName(e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
-                            />
-                        </div>
 
                         <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -1182,7 +1912,7 @@ export default function NightlyRosterPage() {
                             <button
                                 type="submit"
                                 disabled={isUploading || !selectedFile}
-                                className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-sm font-medium rounded-md text-white transition-colors disabled:cursor-not-allowed cursor-pointer min-w-[100px]"
+                                className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-sm font-medium rounded-md text-white transition-colors disabled:cursor-not-allowed cursor-pointer min-w-25"
                             >
                                 {isUploading ? (
                                     <>
@@ -1224,6 +1954,147 @@ export default function NightlyRosterPage() {
                                 <p className="text-gray-600 dark:text-gray-400 font-medium">Demo Roster Document Preview</p>
                                 <p className="text-sm text-gray-500 dark:text-gray-500 mt-1">This is a mock PDF file upload for demo purposes.</p>
                             </div>
+                        )}
+                    </div>
+                </Modal>
+            )}
+
+            {/* Client Checks Modal */}
+            {isClientChecksModalOpen && (
+                <Modal
+                    isOpen={isClientChecksModalOpen}
+                    onClose={() => setIsClientChecksModalOpen(false)}
+                    title={`Client Checks - ${selectedSelection?.employeeName || 'Night Roster'}`}
+                    maxWidth="5xl"
+                    footer={
+                        <div className="flex justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setIsClientChecksModalOpen(false)}
+                                disabled={isSavingClientChecks}
+                                className="px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 cursor-pointer"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleSaveClientChecks}
+                                disabled={isSavingClientChecks || isFetchingClientChecks}
+                                className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-sm font-medium rounded-md text-white transition-colors disabled:cursor-not-allowed cursor-pointer"
+                            >
+                                {isSavingClientChecks ? (
+                                    <>
+                                        <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                        </svg>
+                                        Saving...
+                                    </>
+                                ) : (
+                                    'Save changes'
+                                )}
+                            </button>
+                        </div>
+                    }
+                >
+                    <div className="space-y-4">
+                        {selectedSelection?.fileUrl && (
+                            <div className="flex border-b border-gray-200 dark:border-gray-700 mb-4">
+                                <button
+                                    type="button"
+                                    onClick={() => setModalActiveTab('pdf')}
+                                    className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${modalActiveTab === 'pdf'
+                                        ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400 font-semibold'
+                                        : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'
+                                        }`}
+                                >
+                                    Roster PDF Viewer
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setModalActiveTab('checklist')}
+                                    className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${modalActiveTab === 'checklist'
+                                        ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400 font-semibold'
+                                        : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'
+                                        }`}
+                                >
+                                    Client Checklist
+                                </button>
+                            </div>
+                        )}
+
+                        {modalActiveTab === 'pdf' && selectedSelection?.fileUrl ? (
+                            <div className="w-full h-[60vh]">
+                                <iframe
+                                    src={selectedSelection.fileUrl}
+                                    className="w-full h-full border-0 rounded-lg"
+                                    title="PDF Preview"
+                                />
+                            </div>
+                        ) : (
+                            <>
+                                {isFetchingClientChecks ? (
+                                    <div className="py-12 text-center text-gray-500 dark:text-gray-400">
+                                        <svg
+                                            className="animate-spin h-8 w-8 mx-auto mb-2 text-blue-600"
+                                            xmlns="http://www.w3.org/2000/svg"
+                                            fill="none"
+                                            viewBox="0 0 24 24"
+                                        >
+                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                            <path
+                                                className="opacity-75"
+                                                fill="currentColor"
+                                                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                                            ></path>
+                                        </svg>
+                                        Loading client check list...
+                                    </div>
+                                ) : clientChecks.length === 0 ? (
+                                    <div className="py-8 text-center text-gray-500 dark:text-gray-400">
+                                        No clients found for this roster.
+                                    </div>
+                                ) : (
+                                    <div className="overflow-hidden border border-gray-200 dark:border-gray-700 rounded-lg">
+                                        <table className="w-full min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                                            <thead className="bg-gray-50 dark:bg-gray-900">
+                                                <tr>
+                                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-12">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={clientChecks.length > 0 && clientChecks.every(c => c.checked)}
+                                                            onChange={(e) => handleToggleAllClientChecks(e.target.checked)}
+                                                            className="rounded border-gray-300 dark:border-gray-700 text-blue-600 focus:ring-blue-500 cursor-pointer h-4 w-4"
+                                                        />
+                                                    </th>
+                                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Client Name</th>
+                                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Enroll ID</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                                                {clientChecks.map((item) => (
+                                                    <tr key={item.enrollId} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
+                                                        <td className="px-4 py-3 whitespace-nowrap text-sm w-12">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={item.checked}
+                                                                onChange={() => handleToggleClientCheck(item.enrollId)}
+                                                                className="rounded border-gray-300 dark:border-gray-700 text-blue-600 focus:ring-blue-500 cursor-pointer h-4 w-4"
+                                                            />
+                                                        </td>
+                                                        <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                                                            {item.clientName}
+                                                        </td>
+                                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                            {item.enrollId}
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
+                            </>
                         )}
                     </div>
                 </Modal>

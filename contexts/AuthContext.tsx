@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import type { AxiosError } from 'axios';
 import { API_CONFIG } from '@/lib/config';
 import axiosInstance from '@/lib/api/interceptor';
@@ -74,14 +74,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                                 try { parsedUser.permissions = JSON.parse(storedPerms); } catch { /* ignore */ }
                             }
                         }
-                        // Restore company selected shelter from localStorage
-                        if (parsedUser.role === 'company') {
+                        // Restore company/staff selected shelter from localStorage
+                        if (parsedUser.role === 'company' || parsedUser.role === 'staff') {
                             const savedShelterId = localStorage.getItem('company_selected_shelter_id');
                             const savedShelterName = localStorage.getItem('company_selected_shelter_name');
                             if (savedShelterId && savedShelterName) {
                                 parsedUser.shelterId = savedShelterId;
                                 parsedUser.shelterName = savedShelterName;
-                            } else {
+                            } else if (parsedUser.role === 'company') {
                                 // Clear any stale shelterId so the select page shows
                                 parsedUser.shelterId = undefined;
                                 parsedUser.shelterName = undefined;
@@ -539,7 +539,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
     };
 
-    const updateUser = (patch: Partial<AuthUser>) => {
+    const updateUser = useCallback((patch: Partial<AuthUser>) => {
         setUser((prev) => {
             if (!prev) return prev;
             const updated = { ...prev, ...patch };
@@ -548,7 +548,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             }
             return updated;
         });
-    };
+    }, []);
 
     /** Company & staff: set the active facility so pages scope data to it */
     const selectCompanyShelter = (shelter: { id: string; name: string; code?: string } | null) => {

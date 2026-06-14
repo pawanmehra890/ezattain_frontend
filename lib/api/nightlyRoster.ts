@@ -2,9 +2,10 @@ import { AxiosError } from 'axios';
 import axiosInstance from './interceptor';
 
 export interface NightlyRosterUploadRequest {
-  file: string; // Base64 data URI format
-  fileName: string;
-  shelterId: string;
+  file: File;
+  dailyRosterId: string;
+  staffName: string;
+  supervisorName: string;
 }
 
 export interface NightlyRosterResponse {
@@ -45,7 +46,17 @@ export async function uploadNightlyRoster(
   data: NightlyRosterUploadRequest,
 ): Promise<ApiResponse<NightlyRosterResponse>> {
   try {
-    const response = await axiosInstance.post<any>('/night-rosters/upload', data);
+    const formData = new FormData();
+    formData.append('file', data.file);
+    formData.append('dailyRosterId', data.dailyRosterId);
+    formData.append('staffName', data.staffName);
+    formData.append('supervisorName', data.supervisorName);
+
+    const response = await axiosInstance.post<any>('/night-rosters/upload', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
     const resData = response.data;
     const finalData = resData && resData.data ? resData.data : resData;
     return { data: finalData };
@@ -93,6 +104,196 @@ export async function getNightlyRosters(
         axiosError.response?.data?.error ||
         axiosError.message ||
         'Failed to fetch nightly rosters',
+    };
+  }
+}
+
+export interface NightlyRosterSyncResponse {
+  message?: string;
+  data?: any;
+}
+
+export async function syncNightlyRoster(
+  shelterId: string,
+): Promise<ApiResponse<NightlyRosterSyncResponse>> {
+  try {
+    const response = await axiosInstance.post<any>('/night-rosters/sync', {
+      shelterId,
+    });
+    const resData = response.data;
+    const finalData = resData && resData.data ? resData.data : resData;
+    return { data: finalData };
+  } catch (error) {
+    const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+    return {
+      error:
+        axiosError.response?.data?.message ||
+        axiosError.response?.data?.error ||
+        axiosError.message ||
+        'Failed to sync nightly roster',
+    };
+  }
+}
+
+export interface EmployeeSelectionRequest {
+  employeeId: string;
+  keyName: string;
+}
+
+export interface EmployeeSelectionResponse {
+  message?: string;
+  data?: any;
+}
+
+export async function selectNightlyRosterEmployee(
+  data: EmployeeSelectionRequest,
+): Promise<ApiResponse<EmployeeSelectionResponse>> {
+  try {
+    const response = await axiosInstance.post<any>('/night-rosters/employee-selections', data);
+    const resData = response.data;
+    const finalData = resData && resData.data ? resData.data : resData;
+    return { data: finalData };
+  } catch (error) {
+    const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+    return {
+      error:
+        axiosError.response?.data?.message ||
+        axiosError.response?.data?.error ||
+        axiosError.message ||
+        'Failed to select nightly roster employee',
+    };
+  }
+}
+
+export interface NightlyRosterEmployeeSelection {
+  id: string;
+  _id?: string;
+  employeeId: string;
+  employeeName: string;
+  facilityName?: string;
+  keyName: string;
+  selectedAt?: string;
+  confirmed?: boolean;
+  createdAt?: string;
+  snapshotId?: string;
+  isUploaded?: boolean;
+  fileUrl?: string;
+  fileName?: string;
+}
+
+export async function getNightlyRosterEmployeeSelections(
+  shelterId: string,
+  page = 1,
+  limit = 15,
+): Promise<ApiResponse<{
+  data: NightlyRosterEmployeeSelection[];
+  total: number;
+  page: number;
+  limit: number;
+}>> {
+  try {
+    const response = await axiosInstance.get<any>('/night-rosters/employee-selections', {
+      params: { shelterId, page, limit },
+    });
+    const resData = response.data;
+    const finalData = resData && resData.data ? resData.data : resData;
+    return { data: finalData };
+  } catch (error) {
+    const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+    return {
+      error:
+        axiosError.response?.data?.message ||
+        axiosError.response?.data?.error ||
+        axiosError.message ||
+        'Failed to fetch nightly roster employee selections',
+    };
+  }
+}
+
+export async function getNightlyRosterDailyRosters(
+  shelterId: string,
+  startDate: string,
+  endDate: string,
+): Promise<ApiResponse<any>> {
+  try {
+    const response = await axiosInstance.get<any>('/night-rosters/daily-rosters', {
+      params: { shelterId, startDate, endDate },
+    });
+    const resData = response.data;
+    const finalData = resData && resData.data ? resData.data : resData;
+    return { data: finalData };
+  } catch (error) {
+    const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+    return {
+      error:
+        axiosError.response?.data?.message ||
+        axiosError.response?.data?.error ||
+        axiosError.message ||
+        'Failed to fetch nightly roster daily rosters',
+    };
+  }
+}
+
+export const getNightlyRosterSnapshots = getNightlyRosterDailyRosters;
+
+export interface ClientCheckItem {
+  enrollId: number;
+  clientName: string;
+  checked: boolean;
+}
+
+export interface ClientChecksResponse {
+  shelterId?: string;
+  date?: string;
+  dailyRosterId?: string;
+  checks: ClientCheckItem[];
+}
+
+export async function getClientChecks(
+  shelterId: string,
+  date: string,
+): Promise<ApiResponse<ClientChecksResponse>> {
+  try {
+    const response = await axiosInstance.get<any>('/night-rosters/client-checks', {
+      params: { shelterId, date },
+    });
+    const resData = response.data;
+    const finalData = resData && resData.data ? resData.data : resData;
+    return { data: finalData };
+  } catch (error) {
+    const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+    return {
+      error:
+        axiosError.response?.data?.message ||
+        axiosError.response?.data?.error ||
+        axiosError.message ||
+        'Failed to fetch client checks',
+    };
+  }
+}
+
+export async function saveClientChecks(
+  shelterId: string,
+  date: string,
+  checks: ClientCheckItem[],
+): Promise<ApiResponse<any>> {
+  try {
+    const response = await axiosInstance.post<any>('/night-rosters/client-checks', {
+      shelterId,
+      date,
+      checks,
+    });
+    const resData = response.data;
+    const finalData = resData && resData.data ? resData.data : resData;
+    return { data: finalData };
+  } catch (error) {
+    const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+    return {
+      error:
+        axiosError.response?.data?.message ||
+        axiosError.response?.data?.error ||
+        axiosError.message ||
+        'Failed to save client checks',
     };
   }
 }

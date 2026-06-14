@@ -887,7 +887,7 @@ export default function MachinesPage() {
                         )}
                         <button
                             onClick={exportPDF}
-                            disabled={isExportingPDF || totalDevices === 0}
+                            disabled={isExportingPDF || totalDevices === 0 || !selectedShelterId}
                             className="inline-flex items-center justify-center gap-2 px-4 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-md h-10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                         >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

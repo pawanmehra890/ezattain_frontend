@@ -570,9 +570,14 @@ export async function createWorkOrderEmail(data: CreateWorkOrderEmailRequest): P
 
 export async function updateWorkOrderEmail(id: string, data: UpdateWorkOrderEmailRequest): Promise<ApiResponse<WorkOrderEmail>> {
   try {
+    const { shelterId, ...body } = data;
+    const params: Record<string, string> = {};
+    if (shelterId) params.shelterId = shelterId;
+
     const response = await axiosInstance.put<WorkOrderEmailApiResponse>(
       getApiUrl(API_CONFIG.ENDPOINTS.WORK_ORDERS.EMAILS.BY_ID(id)),
-      data
+      body,
+      { params }
     );
 
     if (response.data.statusCode === 200 || response.data.statusCode === 201) {
@@ -596,10 +601,14 @@ export async function updateWorkOrderEmail(id: string, data: UpdateWorkOrderEmai
   }
 }
 
-export async function deleteWorkOrderEmail(id: string): Promise<ApiResponse<{ success: boolean; message: string }>> {
+export async function deleteWorkOrderEmail(id: string, shelterId?: string): Promise<ApiResponse<{ success: boolean; message: string }>> {
   try {
+    const params: Record<string, string> = {};
+    if (shelterId) params.shelterId = shelterId;
+
     const response = await axiosInstance.delete<WorkOrderEmailApiResponse>(
-      getApiUrl(API_CONFIG.ENDPOINTS.WORK_ORDERS.EMAILS.BY_ID(id))
+      getApiUrl(API_CONFIG.ENDPOINTS.WORK_ORDERS.EMAILS.BY_ID(id)),
+      { params }
     );
 
     if (response.data.statusCode === 200 || response.data.statusCode === 204) {
@@ -750,9 +759,14 @@ export async function createWorkOrderCategory(data: CreateWorkOrderCategoryReque
 
 export async function updateWorkOrderCategory(id: string, data: UpdateWorkOrderCategoryRequest): Promise<ApiResponse<WorkOrderCategory>> {
   try {
+    const { shelterId, ...body } = data;
+    const params: Record<string, string> = {};
+    if (shelterId) params.shelterId = shelterId;
+
     const response = await axiosInstance.put<WorkOrderCategoryApiResponse>(
       getApiUrl(`${API_CONFIG.ENDPOINTS.WORK_ORDERS.BASE}/categories/${id}`),
-      data
+      body,
+      { params }
     );
 
     if (response.data.statusCode === 200 || response.data.statusCode === 201) {

@@ -1704,9 +1704,9 @@ export default function ClientsPage() {
         <div className="flex items-center gap-2 flex-wrap">
           <button
             onClick={handleExportPDF}
-            disabled={isExportingPDF || filteredClients.length === 0 || (reportRequiresFacility && !hasReportFacility)}
+            disabled={isExportingPDF || filteredClients.length === 0 || !getReportFacilityId()}
             className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            title={reportRequiresFacility && !hasReportFacility ? 'Please select a facility first' : ''}
+            title={!getReportFacilityId() ? 'Please select a facility first' : ''}
           >
             <FileDown className="w-5 h-5" />
             {isExportingPDF ? 'Generating…' : 'Generate Report'}

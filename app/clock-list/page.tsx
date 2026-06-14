@@ -24,7 +24,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
-
 export default function ClockListPage() {
     const { user } = useAuth();
     const timezone = useTimezone();
@@ -60,15 +59,12 @@ export default function ClockListPage() {
     // State for rooms dropdown
     const [rooms, setRooms] = useState<string[]>([]);
     const [isLoadingRooms, setIsLoadingRooms] = useState(false);
-
     // State for shelter and bed filters
     const [shelters, setShelters] = useState<Shelter[]>([]);
     const [selectedShelterId, setSelectedShelterId] = useState<string>('');
     const [selectedShelterLogo, setSelectedShelterLogo] = useState<string | null>(null);
     const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
     const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
-
-    // State for Add Manual Punch Modal
     const [isAddPunchModalOpen, setIsAddPunchModalOpen] = useState(false);
     const [actionType, setActionType] = useState<'check-in' | 'check-out'>('check-in');
     const [selectedPunchShelterId, setSelectedPunchShelterId] = useState<string>('');
@@ -1075,9 +1071,9 @@ export default function ClockListPage() {
                 <div className="flex items-center gap-3">
                     <button
                         onClick={handleExportPDF}
-                        disabled={isExportingPDF || records.length === 0}
+                        disabled={isExportingPDF || records.length === 0 || !selectedShelterId}
                         className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                        title={records.length === 0 ? 'No records to export' : 'Export Manual Punch Report as PDF'}
+                        title={!selectedShelterId ? 'Please select a facility first' : records.length === 0 ? 'No records to export' : 'Export Manual Punch Report as PDF'}
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />

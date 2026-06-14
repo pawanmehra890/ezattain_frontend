@@ -31,6 +31,11 @@ export default function ProfilePage() {
     const [isLoading, setIsLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
 
+    const userRole = user?.role;
+    const userEmail = user?.email;
+    const userShelterId = user?.shelterId;
+    const userTimezone = user?.timezone;
+
     // Admin state
     const [adminCurrentPassword, setAdminCurrentPassword] = useState('');
     const [adminPassword, setAdminPassword] = useState('');
@@ -134,11 +139,11 @@ export default function ProfilePage() {
 
     useEffect(() => {
         const fetchProfileData = async () => {
-            if (!user) return;
+            if (!userEmail) return;
 
             setIsLoading(true);
             try {
-                if (user.role === 'admin') {
+                if (userRole === 'admin') {
                     try {
                         const logoResponse = await getAdminLogo();
                         if (logoResponse.data) {
@@ -164,7 +169,7 @@ export default function ProfilePage() {
                     } catch (error) {
                         console.error('Failed to fetch profile:', error);
                     }
-                } else if (user.role === 'company') {
+                } else if (userRole === 'company') {
                     try {
                         const companyProfile = await getAdminProfile();
                         setAdminFirstName(companyProfile.firstName || '');
@@ -184,7 +189,7 @@ export default function ProfilePage() {
                     } catch (error) {
                         console.error('Failed to fetch company profile:', error);
                     }
-                } else if (user.role === 'shelter') {
+                } else if (userRole === 'shelter') {
                     const profile = await getShelterProfile();
                     const facilityPhone = parsePhoneWithCountryCode(profile.phone || '', profile.countryCode);
                     const personalMobile = parsePhoneWithCountryCode(profile.mobileNumber || '', profile.mobileCountryCode);
@@ -215,10 +220,10 @@ export default function ProfilePage() {
                             ? profile.logo
                             : `data:image/png;base64,${profile.logo}`;
                         setShelterLogo(logoData);
-                    } else if (user.shelterId) {
+                    } else if (userShelterId) {
                         // If logo not in profile response, fetch it separately
                         try {
-                            const logoResponse = await getShelterLogo(user.shelterId);
+                            const logoResponse = await getShelterLogo(userShelterId);
                             if (logoResponse.data) {
                                 const logo = logoResponse.data.logo || logoResponse.data.file;
                                 if (logo) {
@@ -238,7 +243,7 @@ export default function ProfilePage() {
                         fromEmail: profile.fromEmail || '',
                         fromName: profile.fromName || '',
                     });
-                } else if (user.role === 'staff') {
+                } else if (userRole === 'staff') {
                     const profile = await getEmployeeProfile();
                     const workPhone = parsePhoneWithCountryCode(profile.phone || '', profile.countryCode);
                     const personalMobile = parsePhoneWithCountryCode(profile.mobileNumber || '', profile.mobileCountryCode);
@@ -255,7 +260,9 @@ export default function ProfilePage() {
                     setEmployeeLastName(profile.lastName || '');
                     setEmployeeMobileNumber(personalMobile.number ? formatPhoneNumber(personalMobile.number) : '');
                     // Employee timezone comes from their shelter — update user context so useTimezone() stays correct
-                    if (profile.timezone) updateUser({ timezone: profile.timezone });
+                    if (profile.timezone && profile.timezone !== userTimezone) {
+                        updateUser({ timezone: profile.timezone });
+                    }
 
                     // Set employee profile picture if it exists
                     if (profile.profilePicture) {
@@ -267,7 +274,7 @@ export default function ProfilePage() {
 
                     // Fetch departments for employee
                     try {
-                        const deptResponse = await getDepartments(user?.shelterId ? { shelterId: user.shelterId } : {});
+                        const deptResponse = await getDepartments(userShelterId ? { shelterId: userShelterId } : {});
                         if (deptResponse.data?.data) {
                             setDepartments(deptResponse.data.data);
                         }
@@ -292,7 +299,7 @@ export default function ProfilePage() {
         };
 
         fetchProfileData();
-    }, [user]);
+    }, [userRole, userEmail, userShelterId, userTimezone, updateUser]);
 
     const handleAdminProfileUpdate = async (e: React.FormEvent) => {
         e.preventDefault();
