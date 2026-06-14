@@ -1219,7 +1219,7 @@ export default function NightlyRosterPage() {
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v6h16V4m-8 16V8m0 0L8 12m4-4l4 4" />
                         </svg>
-                        {isSyncingNightRoster ? 'Syncing…' : 'Sync Night Roster'}
+                        {isSyncingNightRoster ? 'Syncing…' : 'Attendance Night Roster'}
                     </button>
 
                     {activeTab === 'activeRoster' && (
