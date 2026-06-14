@@ -45,15 +45,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const isAdmin = user?.role === 'admin';
     const showFacilityDropdown = isCompany || isStaff;
 
-    // Reset to "All Facilities" when navigating between pages (not on initial mount)
-    const prevPathnameRef = useRef<string | null>(null);
-    useEffect(() => {
-        if (!isCompany) return;
-        if (prevPathnameRef.current !== null && prevPathnameRef.current !== pathname) {
-            selectCompanyShelter(null);
-        }
-        prevPathnameRef.current = pathname;
-    }, [pathname, isCompany, selectCompanyShelter]);
+
 
     const fetchLogo = useCallback(async () => {
         if (!user) return;

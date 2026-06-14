@@ -391,7 +391,7 @@ export default function AttendanceReportPage() {
               </button>
               <button
                 onClick={handleGenerateDaily}
-                disabled={isGeneratingDaily || !dailyRecords.length}
+                disabled={isGeneratingDaily || !dailyRecords.length || !user?.shelterId}
                 className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-sm font-medium transition-colors"
               >
                 {isGeneratingDaily
@@ -578,7 +578,7 @@ export default function AttendanceReportPage() {
               </button>
               <button
                 onClick={handleGenerateMonthly}
-                disabled={isGeneratingMonthly || !monthlyRecords.length}
+                disabled={isGeneratingMonthly || !monthlyRecords.length || !user?.shelterId}
                 className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-sm font-medium transition-colors"
               >
                 {isGeneratingMonthly

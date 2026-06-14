@@ -424,6 +424,8 @@ export default function CompleteRoomsViewPage() {
         }
     };
 
+    const activeShelterId = selectedShelterId || user?.shelterId || '';
+
     if (!permissions.canViewRooms) {
         return (
             <div className="text-center py-8">
@@ -457,7 +459,7 @@ table thead th {
                 <div className="flex gap-2">
                     <button
                         onClick={handleExportPDF}
-                        disabled={isExportingPDF || !filteredRooms || filteredRooms.length === 0}
+                        disabled={isExportingPDF || !filteredRooms || filteredRooms.length === 0 || !activeShelterId}
                         className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

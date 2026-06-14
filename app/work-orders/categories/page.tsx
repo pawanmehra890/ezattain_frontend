@@ -196,7 +196,7 @@ export default function WorkOrderCategoriesPage() {
                     name: formData.name.trim(),
                     description: formData.description?.trim() || undefined,
                     isActive: formData.isActive,
-                    shelterId: resolveShelterIdForWrite(),
+                    shelterId: getShelterIdString(selectedCategory.shelterId) || resolveShelterIdForWrite(),
                 };
 
                 const response = await updateWorkOrderCategory(selectedCategory._id || (selectedCategory as any).id, updateData);
@@ -263,6 +263,7 @@ export default function WorkOrderCategoriesPage() {
         try {
             const updateData: UpdateWorkOrderCategoryRequest = {
                 isActive: !category.isActive,
+                shelterId: getShelterIdString(category.shelterId) || undefined,
             };
 
             const response = await updateWorkOrderCategory(category._id || (category as any).id, updateData);

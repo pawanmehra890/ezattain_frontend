@@ -121,12 +121,12 @@ const OccupancyReport = () => {
         }).catch(() => {});
     }, [isAdmin]);
 
-    // Set selectedShelterId from user context for non-admin roles (shelter, staff)
+    // Set selectedShelterId from user context for non-admin roles (company, shelter, staff)
     useEffect(() => {
-        if (!isAdmin && user?.role !== 'company' && user?.shelterId) {
-            setSelectedShelterId(user.shelterId);
+        if (!isAdmin) {
+            setSelectedShelterId(user?.shelterId || '');
         }
-    }, [isAdmin, user?.role, user?.shelterId]);
+    }, [isAdmin, user?.shelterId]);
 
     useEffect(() => { fetchOccupancyData(); }, [selectedPeriod, selectedShelterId]);
 
@@ -382,8 +382,9 @@ const OccupancyReport = () => {
                     </select>
                     <button
                         onClick={handleGenerateReport}
-                        disabled={isGenerating || !data}
+                        disabled={isGenerating || !data || !selectedShelterId}
                         className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
+                        title={!selectedShelterId ? "Please select a facility first" : ""}
                     >
                         {isGenerating
                             ? <div className="w-4 h-4 animate-spin rounded-full border-2 border-white border-t-transparent" />

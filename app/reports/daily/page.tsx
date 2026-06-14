@@ -81,8 +81,8 @@ export default function DailyReportPage() {
     // Staff/shelter/company scope by their own facility — keep the selection aligned with the
     // header dropdown (which only updates the auth user, so the JWT token is unchanged).
     useEffect(() => {
-        if (user?.role !== 'admin' && user?.shelterId) {
-            setSelectedShelterId(user.shelterId);
+        if (user?.role !== 'admin') {
+            setSelectedShelterId(user?.shelterId || '');
         }
     }, [user?.role, user?.shelterId]);
 
@@ -324,7 +324,7 @@ export default function DailyReportPage() {
                                 value={selectedShelterId}
                                 onFocus={loadShelterList}
                                 onChange={(e) => setSelectedShelterId(e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm cursor-pointer"
                             >
                                 <option value="">Select facility…</option>
                                 {shelterList.map((s) => (
@@ -337,8 +337,9 @@ export default function DailyReportPage() {
                     {/* Generate button */}
                     <button
                         onClick={handleGenerate}
-                        disabled={isFetching || !selectedDate || (user?.role === 'admin' && !selectedShelterId)}
-                        className="px-5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors text-sm"
+                        disabled={isFetching || !selectedDate || !selectedShelterId}
+                        className="px-5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors text-sm cursor-pointer"
+                        title={!selectedShelterId ? 'Please select a facility first' : ''}
                     >
                         {isFetching ? 'Loading…' : 'Generate Report'}
                     </button>
@@ -347,8 +348,9 @@ export default function DailyReportPage() {
                     {hasFetched && (
                         <button
                             onClick={handleExportPDF}
-                            disabled={isExportingPDF}
-                            className="inline-flex items-center gap-2 px-5 py-2 bg-green-600 hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors text-sm"
+                            disabled={isExportingPDF || !selectedShelterId}
+                            className="inline-flex items-center gap-2 px-5 py-2 bg-green-600 hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors text-sm cursor-pointer"
+                            title={!selectedShelterId ? 'Please select a facility first' : ''}
                         >
                             <FileDown className="w-4 h-4" />
                             {isExportingPDF ? 'Generating…' : 'Generate Report'}

@@ -47,12 +47,12 @@ const BedsReport = () => {
         fetchShelters();
     }, [isAdmin]);
 
-    // Set selectedShelter from user context for non-admin roles (shelter, staff)
+    // Set selectedShelter from user context for non-admin roles (company, shelter, staff)
     useEffect(() => {
-        if (!isAdmin && user?.role !== 'company' && user?.shelterId) {
-            setSelectedShelter(user.shelterId);
+        if (!isAdmin) {
+            setSelectedShelter(user?.shelterId || 'all');
         }
-    }, [isAdmin, user?.role, user?.shelterId]);
+    }, [isAdmin, user?.shelterId]);
 
     const fetchCompleteData = async () => {
         setIsLoading(true);
@@ -317,8 +317,9 @@ const BedsReport = () => {
                     </button> */}
                     <button
                         onClick={handleExportPDF}
-                        disabled={isExportingPDF || !data || filteredRooms.length === 0}
+                        disabled={isExportingPDF || !data || filteredRooms.length === 0 || selectedShelter === 'all'}
                         className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
+                        title={selectedShelter === 'all' ? "Please select a facility first" : ""}
                     >
                         {isExportingPDF
                             ? <div className="w-4 h-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
