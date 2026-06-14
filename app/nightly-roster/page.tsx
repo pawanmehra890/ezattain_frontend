@@ -1210,6 +1210,7 @@ export default function NightlyRosterPage() {
                     <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Nightly Signature Roster</h1>
                     <p className="text-gray-600 dark:text-gray-400">Generate nightly signature checklists for evening bed occupancy checks</p>
                 </div>
+                {user?.role !== 'admin' && (
                 <div className="flex items-center gap-2">
                     <button
                         onClick={handleSyncNightRoster}
@@ -1235,6 +1236,7 @@ export default function NightlyRosterPage() {
                         </button>
                     )}
                 </div>
+                )}
             </div>
 
             {/* Page Tabs */}
