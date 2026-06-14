@@ -171,12 +171,7 @@ const CompanyPortal: React.FC = () => {
                                     <p className="text-xs text-muted-foreground">Total Rooms</p>
                                 </div>
                             </div>
-                            <div className="mt-3 pt-3 border-t border-border flex items-center justify-between text-xs">
-                                <span className="text-muted-foreground flex items-center gap-1">
-                                    <BedDouble className="w-3.5 h-3.5" /> Total Beds
-                                </span>
-                                <span className="font-semibold text-foreground">{getNumber(summary?.rooms?.totalBeds)}</span>
-                            </div>
+
                         </CardContent>
                     </Card>
 
