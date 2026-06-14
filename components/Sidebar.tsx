@@ -7,6 +7,7 @@ import { navigationItems, getFilteredNavigationItems } from '@/lib/routes';
 import { routes } from '@/lib/routes';
 import { useRouter, usePathname } from 'next/navigation';
 import type { AuthUser } from '@/types/auth';
+import { useUserDisplayName } from '@/hooks/useUserDisplayName';
 
 
 // Icon components
@@ -278,6 +279,7 @@ export default function Sidebar({ isOpen, onClose, isCollapsed }: { isOpen: bool
     const pathname = usePathname();
     const router = useRouter();
     const { user, logout, isAuthenticated } = useAuth();
+    const { displayName, displaySubtitle } = useUserDisplayName(user);
     const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
     const hasRedirected = useRef<boolean>(false);
 
@@ -294,39 +296,7 @@ export default function Sidebar({ isOpen, onClose, isCollapsed }: { isOpen: bool
         setExpandedItems(prev => ({ ...prev, [label]: !prev[label] }));
     };
 
-    const getDisplayName = () => {
-        if (!user) return 'User';
-        if (user.role === 'company') {
-            return user.companyName || user.name || user.email;
-        }
-        return user.shelterName || user.name || 'Admin User';
-    };
-
-    const getDisplaySubtitle = () => {
-        if (!user) return '';
-        if (user.role === 'company') {
-            return user.email;
-        }
-        return getRoleDisplay();
-    };
-
-    // Get user role display text
-    const getRoleDisplay = () => {
-        if (!user?.role) return '';
-        if (user.role === 'team_member') {
-            return (user as any).customRole || 'Team Member';
-        }
-        const roleMap: Record<string, string> = {
-            admin: 'Super Admin',
-            shelter: 'Facility Admin',
-            staff: 'Staff Member',
-            employee: 'Employee',
-            company: 'Company',
-        };
-        return roleMap[user.role] || user.role;
-    };
-
-    // 🔹 Initial route redirect (idle / session timeout is handled by InactivityHandler in root layout) - only run once when pathname is '/'
+    // 🔹 Initial route redirect
     useEffect(() => {
         if (hasRedirected.current) return;
 
@@ -382,22 +352,26 @@ export default function Sidebar({ isOpen, onClose, isCollapsed }: { isOpen: bool
 
                 {/* User Profile */}
                 <div className="p-4 border-t border-sidebar-border overflow-hidden">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-10 h-10 bg-sidebar-accent rounded-full flex-shrink-0 flex items-center justify-center text-sm font-medium text-sidebar-accent-foreground">
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-3 shrink-0 min-w-0 flex-1">
+                            <div className="w-10 h-10 bg-sidebar-accent rounded-full shrink-0 flex items-center justify-center text-sm font-medium text-sidebar-accent-foreground">
                                 {user?.initials || 'AD'}
                             </div>
-                            <div className={`min-w-0 transition-all duration-300 ${isCollapsed
+                            <div className={`shrink-0 transition-all duration-300 ${isCollapsed
                                     ? 'lg:opacity-0 lg:group-hover:opacity-100'
                                     : ''
                                 }`}>
-                                <p className="text-sm font-medium text-sidebar-foreground truncate max-w-[120px] whitespace-nowrap">{getDisplayName()}</p>
-                                <p className="text-xs text-sidebar-foreground/60 truncate max-w-[120px] whitespace-nowrap">{getDisplaySubtitle()}</p>
+                                <p className="text-sm font-medium text-sidebar-foreground truncate max-w-[120px] whitespace-nowrap">
+                                    {displayName}
+                                </p>
+                                <p className="text-xs text-sidebar-foreground/60 truncate max-w-[120px] whitespace-nowrap">
+                                    {displaySubtitle}
+                                </p>
                             </div>
                         </div>
                         <button
                             onClick={logout}
-                            className={`p-2 hover:bg-sidebar-accent rounded transition-all duration-300 text-sidebar-foreground ${isCollapsed
+                            className={`p-2 hover:bg-sidebar-accent rounded transition-all duration-300 text-sidebar-foreground shrink-0 ${isCollapsed
                                     ? 'lg:opacity-0 lg:group-hover:opacity-100'
                                     : ''
                                 }`}

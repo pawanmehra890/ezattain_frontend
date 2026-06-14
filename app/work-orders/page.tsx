@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { SortableHeader, SortOrder } from '@/components/SortableHeader';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
@@ -97,7 +97,8 @@ export default function WorkOrdersPage() {
     const [statusFilter, setStatusFilter] = useState<string>('');
     const [priorityFilter, setPriorityFilter] = useState<string>('');
     const [debouncedSearch, setDebouncedSearch] = useState<string>('');
-    const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const [sortBy, setSortBy] = useState<string>('createdAt');
+    const [sortOrder, setSortOrder] = useState<SortOrder>('DESC');
     // Tracks the shelterId of the work order being edited (needed for admin users who have no shelterId in JWT)
     const [editShelterId, setEditShelterId] = useState<string | undefined>(undefined);    // Category and email states
     const [categories, setCategories] = useState<WorkOrderCategory[]>([]);
@@ -228,9 +229,9 @@ export default function WorkOrdersPage() {
     useEffect(() => {
         if (!user) return;
         fetchWorkOrders();
-    }, [currentPage, limit, selectedShelterId, user]);
+    }, [currentPage, limit, selectedShelterId, debouncedSearch, statusFilter, priorityFilter, startDate, endDate, sortBy, sortOrder, user]);
 
-    // Debounce removed — search triggered via Search button only
+    // Search is applied when debouncedSearch updates (via Search button)
 
     // Fetch full shelter details when a shelter is selected (for PDF header center)
     useEffect(() => {
@@ -759,9 +760,6 @@ export default function WorkOrdersPage() {
     // All filtering is now server-side; workOrders contains the filtered+paginated results
     const filteredWorkOrders = workOrders;
 
-    const [sortBy, setSortBy] = useState<string>('createdAt');
-    const [sortOrder, setSortOrder] = useState<SortOrder>('DESC');
-
     const handleSort = (field: string, order: SortOrder) => {
         setSortBy(field);
         setSortOrder(order);
@@ -770,9 +768,8 @@ export default function WorkOrdersPage() {
     };
 
     const handleSearch = () => {
-        setDebouncedSearch(searchQuery);
+        setDebouncedSearch(searchQuery.trim());
         setCurrentPage(1);
-        fetchWorkOrders();
     };
 
     const handleReset = async () => {

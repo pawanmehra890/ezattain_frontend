@@ -45,7 +45,7 @@ export const PERMISSION_PAGES: PermissionPage[] = [
 
   // Settings
   { key: 'facilities',       label: 'Facilities',        group: 'Settings' },
-  { key: 'devices',          label: 'Devices',           group: 'Settings' },
+  // { key: 'devices',          label: 'Devices',           group: 'Settings' },
   { key: 'departments',      label: 'Departments',       group: 'Settings' },
   { key: 'logos',            label: 'Logos',             group: 'Settings' },
   { key: 'roles_permissions',label: 'Roles & Permissions', group: 'Settings' },

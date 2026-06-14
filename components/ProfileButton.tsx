@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { routes } from '@/lib/routes';
 import { User, LogOut } from 'lucide-react';
+import { useUserDisplayName } from '@/hooks/useUserDisplayName';
 
 interface ProfileButtonProps {
   userLogo?: string | null;
@@ -17,6 +18,7 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
   const buttonRef = useRef<HTMLButtonElement>(null);
   const { user, logout } = useAuth();
   const router = useRouter();
+  const { displayName, displaySubtitle } = useUserDisplayName(user);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -63,39 +65,9 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
     return 'U';
   };
 
-  // Primary label in header trigger and dropdown
-  const getDisplayName = () => {
-    if (!user) return 'User';
-    if (user.role === 'company') {
-      return user.companyName || user.name || user.email;
-    }
-    return user.shelterName || user.name || 'Admin User';
-  };
-
-  // Secondary label under the name
-  const getDisplaySubtitle = () => {
-    if (!user) return '';
-    if (user.role === 'company') {
-      return user.email;
-    }
-    return getRoleDisplay();
-  };
-
-  // Get user role display text
-  const getRoleDisplay = () => {
-    if (!user?.role) return '';
-    if (user.role === 'team_member') {
-      return (user as any).customRole || 'Team Member';
-    }
-    const roleMap: Record<string, string> = {
-      admin: 'Super Admin',
-      shelter: 'Facility Admin',
-      staff: 'Staff Member',
-      employee: 'Employee',
-      company: 'Company',
-    };
-    return roleMap[user.role] || user.role;
-  };
+  // Primary label in header trigger and dropdown (logged-in person's name)
+  const getDisplayName = () => displayName;
+  const getDisplaySubtitle = () => displaySubtitle;
 
   const handleProfileClick = () => {
     setIsOpen(false);
@@ -109,16 +81,25 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
   };
 
   return (
-    <div className="relative">
+    <div className="relative shrink-0">
       {/* Profile Button */}
       <button
         ref={buttonRef}
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-3 px-2 py-1.5 rounded-lg text-left transition-colors hover:bg-gray-100 dark:hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+        className="flex items-center gap-2 sm:gap-3 px-2 py-1.5 rounded-lg text-left transition-colors hover:bg-muted focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 shrink-0"
         aria-label="Profile menu"
         aria-expanded={isOpen}
       >
-        <div className="flex items-center justify-center w-10 h-10 rounded-full bg-primary text-primary-foreground shadow-sm">
+        <div className="flex flex-col items-end justify-center shrink-0 max-w-[120px] sm:max-w-[180px]">
+          <span className="text-sm font-medium text-foreground truncate w-full text-right">
+            {getDisplayName()}
+          </span>
+          <span className="text-xs text-muted-foreground truncate w-full text-right hidden sm:block">
+            {getDisplaySubtitle()}
+          </span>
+        </div>
+
+        <div className="flex items-center justify-center w-10 h-10 rounded-full bg-primary text-primary-foreground shadow-sm shrink-0">
           {isLoadingLogo ? (
             <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary-foreground"></div>
           ) : userLogo ? (
@@ -132,15 +113,6 @@ export default function ProfileButton({ userLogo, isLoadingLogo }: ProfileButton
               {getUserInitials()}
             </span>
           )}
-        </div>
-
-        <div className="hidden md:block min-w-0">
-          <p className="text-sm font-medium text-gray-700 dark:text-gray-200 truncate max-w-[180px]">
-            {getDisplayName()}
-          </p>
-          <p className="text-xs text-gray-400 truncate max-w-[180px]">
-            {getDisplaySubtitle()}
-          </p>
         </div>
       </button>
 
