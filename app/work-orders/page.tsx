@@ -228,9 +228,16 @@ export default function WorkOrdersPage() {
         fetchWorkOrders();
     }, [currentPage, limit, selectedShelterId, debouncedSearch, statusFilter, priorityFilter, startDate, endDate, sortBy, sortOrder, user]);
 
+    // Fetch categories dynamically when the active facility changes globally or in Create/Edit modals
     useEffect(() => {
-        fetchCategories();
-    }, []);
+        if (isCreateModalOpen) {
+            fetchCategories(createModalShelterId || undefined);
+        } else if (isFullEditModalOpen) {
+            fetchCategories(editShelterId || undefined);
+        } else {
+            fetchCategories(selectedShelterId || undefined);
+        }
+    }, [isCreateModalOpen, createModalShelterId, isFullEditModalOpen, editShelterId, selectedShelterId]);
 
     // Search is applied when debouncedSearch updates (via Search button)
 
@@ -304,10 +311,10 @@ export default function WorkOrdersPage() {
         }
     }, [selectedBed]);
     // Fetch categories
-    const fetchCategories = async () => {
+    const fetchCategories = async (shelterId?: string) => {
         setIsLoadingCategories(true);
         try {
-            const response = await getWorkOrderCategories();
+            const response = await getWorkOrderCategories(shelterId);
             if (response.error) {
                 toast.error(response.error);
             } else if (response.data) {
@@ -762,7 +769,6 @@ export default function WorkOrdersPage() {
     };
 
     const handleReset = async () => {
-        // Admin and Company clears facility filter; other roles keep their own shelterId
         const resetShelterId = (isAdmin || user?.role === 'company') ? '' : (user?.shelterId ?? '');
         setSelectedShelterId(resetShelterId);
         setSelectedCompany(null);
@@ -773,7 +779,6 @@ export default function WorkOrdersPage() {
         setSearchQuery('');
         setDebouncedSearch('');
         setCurrentPage(1);
-        // fetch directly with cleared values since state updates are async
         setIsLoading(true);
         try {
             const resetParams: GetWorkOrdersParams = { page: 1, limit };
@@ -787,7 +792,6 @@ export default function WorkOrdersPage() {
             }
         } catch { } finally { setIsLoading(false); }
     };
-
     const handleExportPDF = async () => {
         try {
             setIsExportingPDF(true);
@@ -798,7 +802,6 @@ export default function WorkOrdersPage() {
                 setIsExportingPDF(false);
                 return;
             }
-
             // Fetch ALL work orders for PDF (ignore current page / pagination)
             const pdfParams: GetWorkOrdersParams = { page: 1, limit: 10000 };
             if (selectedShelterId) pdfParams.shelterId = selectedShelterId;

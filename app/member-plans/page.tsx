@@ -42,6 +42,7 @@ interface Subscription {
   id: string; shelterId: string; shelterName?: string; planId: string;
   plan: Plan; status: 'active' | 'trial' | 'past_due' | 'expired' | 'cancelled';
   startDate?: string; endDate?: string;
+  companyId?: string; companyName?: string;
 }
 
 const INTERVALS = ['weekly', 'monthly', 'quarterly', 'semi_annual', 'yearly'];
@@ -656,7 +657,7 @@ export default function MemberPlansPage() {
   };
 
   const filtered = subs.filter(s => {
-    const matchSearch = (s.shelterName ?? '').toLowerCase().includes(search.toLowerCase());
+    const matchSearch = (s.companyName ?? s.shelterName ?? '').toLowerCase().includes(search.toLowerCase());
     const matchPlan = planFilter === 'all' || s.planId === planFilter;
     return matchSearch && matchPlan;
   });
@@ -773,7 +774,14 @@ export default function MemberPlansPage() {
                       <div className="w-7 h-7 bg-[#ff2d78]/20 border border-[#ff2d78]/30 rounded-md flex items-center justify-center">
                         <Building2 className="w-4 h-4 text-[#ff2d78]" />
                       </div>
-                      <span className="text-gray-200">{s.shelterName || s.shelterId}</span>
+                      <span className="text-gray-200">
+                        {s.companyName || s.shelterName || s.shelterId}
+                        {s.companyName && s.shelterName && (
+                          <span className="text-gray-400 text-xs block mt-0.5">
+                            {s.shelterName}
+                          </span>
+                        )}
+                      </span>
                     </div>
                   </td>
                   <td className="px-4 py-3 text-gray-300 font-medium">{s.plan?.name ?? '—'}</td>

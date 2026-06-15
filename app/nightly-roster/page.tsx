@@ -320,9 +320,14 @@ export default function NightlyRosterPage() {
     };
 
     const fetchUploadedRosters = async () => {
+        const targetShelterId = selectedShelterId || user?.shelterId;
+        if (!targetShelterId) {
+            setUploadedRosters([]);
+            return;
+        }
         setIsFetchingUploaded(true);
         try {
-            const response = await getNightlyRosters(selectedShelterId || undefined);
+            const response = await getNightlyRosters(targetShelterId);
             if (response.error) {
                 toast.error(response.error);
                 setUploadedRosters([]);
@@ -499,7 +504,10 @@ export default function NightlyRosterPage() {
 
     const fetchDailyClientChecks = async () => {
         const targetShelterId = selectedShelterId || user?.shelterId;
-        if (!targetShelterId) return;
+        if (!targetShelterId) {
+            setDailyClientChecks([]);
+            return;
+        }
 
         setIsFetchingDailyChecks(true);
         setDailyClientChecks([]);
@@ -782,6 +790,11 @@ export default function NightlyRosterPage() {
     };
 
     const handleSearch = () => {
+        const targetShelterId = selectedShelterId || user?.shelterId;
+        if (!targetShelterId) {
+            toast.error('Please select Company and Facility/Shelter');
+            return;
+        }
         fetchRosterData();
     };
 
@@ -995,19 +1008,17 @@ export default function NightlyRosterPage() {
                 const sNo = index + 1;
                 return [
                     sNo,
-                    row.date,
                     row.facilityName,
                     row.unitBed,
                     row.floorLabel,
                     row.clientName,
                     row.caresId,
-                    row.attendanceLabel,
                     '_______________________' // Sign Line
                 ];
             });
 
             autoTable(doc, {
-                head: [['S.No.', 'Date & Time', 'Facility', 'Unit/Bed', 'Floor', 'Client Name', 'CARES ID', 'Attendance', 'Signature Space']],
+                head: [['S.No.', 'Facility', 'Unit/Bed', 'Floor', 'Client Name', 'CARES ID', 'Signature Space']],
                 body: tableBody,
                 startY: tableStartY,
                 margin: { left: margin, right: margin, bottom: 42 },
@@ -1023,15 +1034,13 @@ export default function NightlyRosterPage() {
                     cellPadding: 3,
                 },
                 columnStyles: {
-                    0: { cellWidth: 10 },
-                    1: { cellWidth: 20 },
+                    0: { cellWidth: 15 },
+                    1: { cellWidth: 30 },
                     2: { cellWidth: 20 },
-                    3: { cellWidth: 15 },
-                    4: { cellWidth: 15 },
-                    5: { cellWidth: 35 },
-                    6: { cellWidth: 20 },
-                    7: { cellWidth: 20 },
-                    8: { cellWidth: 25 }
+                    3: { cellWidth: 20 },
+                    4: { cellWidth: 45 },
+                    5: { cellWidth: 25 },
+                    6: { cellWidth: 35 }
                 },
                 didDrawPage: (data) => {
                     const currentPageIndex = data.pageNumber;
@@ -1294,36 +1303,7 @@ export default function NightlyRosterPage() {
                             }
 
 
-                            {/* Room Number input */}
-                            <div className="w-full">
-                                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                    Room Number
-                                </label>
-                                <input
-                                    type="text"
-                                    placeholder="Room Number"
-                                    value={filterRoomNumber}
-                                    onChange={(e) => setFilterRoomNumber(e.target.value)}
-                                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
-                                />
-                            </div>
 
-                            {/* Bed Status Dropdown */}
-                            <div className="w-full">
-                                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                    Bed Status
-                                </label>
-                                <select
-                                    value={filterStatus}
-                                    onChange={(e) => setFilterStatus(e.target.value)}
-                                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10 cursor-pointer"
-                                >
-                                    <option value="">All Status</option>
-                                    <option value="Vacant">Available</option>
-                                    <option value="Occupied">Occupied</option>
-                                    <option value="Out of Order">Out of Order</option>
-                                </select>
-                            </div>
 
                             {/* Action Buttons row (Search & Reset aligned to h-10 grid) */}
                             <div className="flex items-center gap-2 h-10 sm:col-span-2 md:col-span-1 lg:col-span-1">
@@ -1403,7 +1383,9 @@ export default function NightlyRosterPage() {
                                 </div>
                             ) : allRosterRows.length === 0 ? (
                                 <div className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
-                                    No roster records found. Select a Facility or adjust filter options.
+                                    {!(selectedShelterId || user?.shelterId)
+                                        ? "Please select Company and Facility/Shelter"
+                                        : "No roster records found. Select a Facility or adjust filter options."}
                                 </div>
                             ) : (
                                 <>
@@ -1411,13 +1393,11 @@ export default function NightlyRosterPage() {
                                         <thead className="bg-gray-50 dark:bg-gray-900">
                                             <tr>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
-                                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Date & Time</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Unit/Bed</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Floor</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Client Name</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Enroll ID</th>
-                                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Attendance</th>
                                                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Signature Space</th>
                                             </tr>
                                         </thead>
@@ -1431,9 +1411,6 @@ export default function NightlyRosterPage() {
                                                     <tr key={`roster-${displayIndex}`} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
                                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                             {displayIndex}
-                                                        </td>
-                                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                            {row.date}
                                                         </td>
                                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                             {row.facilityName}
@@ -1450,19 +1427,6 @@ export default function NightlyRosterPage() {
                                                         </td>
                                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                              {row.enrollId}
-                                                        </td>
-                                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                            {isOccupied ? (
-                                                                row.attendanceLabel === 'present' ? (
-                                                                    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300">
-                                                                        present
-                                                                    </span>
-                                                                ) : (
-                                                                    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300">
-                                                                        absent
-                                                                    </span>
-                                                                )
-                                                            ) : '-'}
                                                         </td>
                                                         <td className="px-4 py-3 whitespace-nowrap text-xs text-gray-400 font-mono select-none">
                                                             ___________________
@@ -1522,7 +1486,9 @@ export default function NightlyRosterPage() {
                                 </div>
                             ) : employeeSelections.length === 0 ? (
                                 <div className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
-                                    No selection history found.
+                                    {!(selectedShelterId || user?.shelterId)
+                                        ? "Please select Company and Facility/Shelter"
+                                        : "No selection history found."}
                                 </div>
                             ) : (
                                 <table className="w-full min-w-full divide-y divide-gray-200 dark:divide-gray-700">
@@ -1709,7 +1675,9 @@ export default function NightlyRosterPage() {
                                 </div>
                             ) : dailyClientChecks.length === 0 ? (
                                 <div className="px-6 py-12 text-center text-gray-500 dark:text-gray-400">
-                                    No client checks found for this date. Check facility selection or choose a date range with active daily roster snapshots.
+                                    {!(selectedShelterId || user?.shelterId)
+                                        ? "Please select Company and Facility/Shelter"
+                                        : "No client checks found for this date. Check facility selection or choose a date range with active daily roster snapshots."}
                                 </div>
                             ) : (
                                 <table className="w-full min-w-full divide-y divide-gray-200 dark:divide-gray-700">

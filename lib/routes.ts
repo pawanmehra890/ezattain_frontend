@@ -56,6 +56,7 @@ export const routes = {
     signupActivate: '/signup/activate',
     nightlyRoster: '/nightly-roster',
     notifications: '/notifications',
+    coupons: '/coupons',
 } as const;
 
 type PlanGateUser = { role?: string; hasPlan?: boolean } | null | undefined;
@@ -506,6 +507,12 @@ export const navigationItems: NavItem[] = [
             {
                 label: 'Organisations',
                 path: routes.organisations,
+                icon: 'tag',
+                roles: ['admin'],
+            },
+            {
+                label: 'Coupons',
+                path: routes.coupons,
                 icon: 'tag',
                 roles: ['admin'],
             },
