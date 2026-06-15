@@ -293,21 +293,12 @@ export const navigationItems: NavItem[] = [
         icon: 'user-check',
         roles: ['admin', 'shelter', 'company', 'staff', 'team_member'],
     },
-<<<<<<< HEAD
     // {
     //     label: 'Rooms',
     //     path: routes.rooms,
     //     icon: 'building',
     //     roles: ['admin', 'shelter', 'company', 'staff', 'team_member'],
     // },
-=======
-    {
-        label: 'Rooms',
-        path: routes.rooms,
-        icon: 'building',
-        roles: ['admin', 'shelter', 'company'],
-    },
->>>>>>> 3b5057d (fix/)
     {
         label: 'Rooms & Beds',
         path: routes.roomsBeds,

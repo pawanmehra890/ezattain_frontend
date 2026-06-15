@@ -69,14 +69,21 @@ export default function CompleteRoomsViewPage() {
         fetchShelters();
     }, [user?.role, user?.name]);
 
+    // Sync selectedShelterId with the globally active facility (user.shelterId)
     useEffect(() => {
-        fetchCompleteData();
-    }, []);
+        if (user?.role === 'admin' || user?.role === 'company' || user?.role === 'staff') {
+            setSelectedShelterId(user?.shelterId || '');
+        }
+    }, [user?.shelterId, user?.role]);
 
-    const fetchCompleteData = async () => {
+    useEffect(() => {
+        fetchCompleteData(selectedShelterId || user?.shelterId || undefined);
+    }, [selectedShelterId, user?.shelterId]);
+
+    const fetchCompleteData = async (shelterId?: string) => {
         setIsLoading(true);
         try {
-            const response = await getCompleteRoomsData();
+            const response = await getCompleteRoomsData(shelterId);
             if (response.error) {
                 toast.error(response.error);
             } else if (response.data) {
@@ -242,12 +249,12 @@ export default function CompleteRoomsViewPage() {
             let shelterUserLogo: string | null = null;
             let shelterOrganisationName: string | null = null;
 
-            if (user?.role === 'admin' && selectedShelterId) {
+            if (user?.role === 'admin' && activeShelterId) {
                 try {
-                    const shelterRes = await getShelterById(selectedShelterId);
+                    const shelterRes = await getShelterById(activeShelterId);
                     if (shelterRes.data) customShelter = shelterRes.data;
                     const { getShelterLogo } = await import('@/lib/api/logos');
-                    const shelterLogoResponse = await getShelterLogo(selectedShelterId);
+                    const shelterLogoResponse = await getShelterLogo(activeShelterId);
                     if (shelterLogoResponse.data) {
                         adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
                         adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
@@ -311,7 +318,7 @@ export default function CompleteRoomsViewPage() {
                 customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,
                 customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || adminOrganisationLogo || null,
                 customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
-                selectedShelterId: user?.role === 'admin' ? (selectedShelterId || undefined) : undefined,
+                selectedShelterId: user?.role === 'admin' ? (activeShelterId || undefined) : undefined,
                 customShelter: customShelter || undefined,
             });
 

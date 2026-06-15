@@ -4,6 +4,7 @@ import { Download, Users, UserCheck, UserX, Clock, TrendingUp } from "lucide-rea
 import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { getShelters, type Shelter } from "@/lib/api/shelters";
+import { API_BASE_URL } from "@/lib/config";
 
 interface ReportData {
   data: {
@@ -50,15 +51,17 @@ const ClientsReport = () => {
 
   useEffect(() => {
     if (authLoading) return;
-
-    if (user?.role !== 'admin' && user?.shelterId) {
-      setSelectedShelter(user.shelterId);
-    }
-  }, [user, authLoading]);
+    setSelectedShelter(user?.shelterId || 'all');
+  }, [user?.shelterId, authLoading]);
 
   useEffect(() => {
     const fetchData = async () => {
       if (authLoading) return;
+
+      // Wait until selectedShelter is synced with user?.shelterId
+      if (selectedShelter !== (user?.shelterId || 'all')) {
+        return;
+      }
 
       setLoading(true);
       setError(null);
@@ -73,7 +76,7 @@ const ClientsReport = () => {
         }
 
 
-            let url = `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/dashboard/clients-report?period=${selectedPeriod}`;
+            let url = `${API_BASE_URL}/dashboard/clients-report?period=${selectedPeriod}`;
 
 
 

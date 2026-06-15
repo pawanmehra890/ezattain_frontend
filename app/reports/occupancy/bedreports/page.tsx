@@ -23,7 +23,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
 const BedsReport = () => {
-    const { user } = useAuth();
+    const { user, isLoading: authLoading } = useAuth();
   const timezone = useTimezone();
     const permissions = getPermissions(user);
     const [data, setData] = useState<CompleteRoomsData | null>(null);
@@ -38,21 +38,30 @@ const BedsReport = () => {
     const isAdmin = user?.role === 'admin';
 
     useEffect(() => {
+        if (authLoading) return;
+
+        // Wait until selectedShelter is synced with user?.shelterId for non-admin roles
+        if (!isAdmin && selectedShelter !== (user?.shelterId || 'all')) {
+            return;
+        }
+
         fetchCompleteData();
-    }, [selectedShelter]);
+    }, [selectedShelter, authLoading, isAdmin, user?.shelterId]);
 
     // Fetch shelters list for admin dropdown only
     useEffect(() => {
+        if (authLoading) return;
         if (!isAdmin) return;
         fetchShelters();
-    }, [isAdmin]);
+    }, [isAdmin, authLoading]);
 
     // Set selectedShelter from user context for non-admin roles (company, shelter, staff)
     useEffect(() => {
+        if (authLoading) return;
         if (!isAdmin) {
             setSelectedShelter(user?.shelterId || 'all');
         }
-    }, [isAdmin, user?.shelterId]);
+    }, [isAdmin, user?.shelterId, authLoading]);
 
     const fetchCompleteData = async () => {
         setIsLoading(true);

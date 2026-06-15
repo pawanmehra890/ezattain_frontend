@@ -62,6 +62,7 @@ export interface UpdateWorkOrderRequest {
   completedWorkInspected?: boolean;
   completedWorkInspectedDate?: string;
   description?: string;
+  categoryId?: string;
 }
 
 export interface GetWorkOrdersParams {

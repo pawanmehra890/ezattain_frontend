@@ -95,7 +95,7 @@ const TrendChart = ({ trend }: { trend: { month: string; occupancyRate: number; 
 
 // ── Main Page ──────────────────────────────────────────────────────────────────
 const OccupancyReport = () => {
-    const { user } = useAuth();
+    const { user, isLoading: authLoading } = useAuth();
     const permissions = getPermissions(user);
     const timezone = useTimezone();
     const [selectedPeriod, setSelectedPeriod] = useState("month");
@@ -111,6 +111,7 @@ const OccupancyReport = () => {
 
     // Fetch shelters list for admin dropdown
     useEffect(() => {
+        if (authLoading) return;
         if (!isAdmin) return;
         getShelters({ limit: 200, requireCredentials: true }).then(res => {
             if (res.data) {
@@ -119,16 +120,26 @@ const OccupancyReport = () => {
                 setShelters(list);
             }
         }).catch(() => {});
-    }, [isAdmin]);
+    }, [isAdmin, authLoading]);
 
     // Set selectedShelterId from user context for non-admin roles (company, shelter, staff)
     useEffect(() => {
+        if (authLoading) return;
         if (!isAdmin) {
             setSelectedShelterId(user?.shelterId || '');
         }
-    }, [isAdmin, user?.shelterId]);
+    }, [isAdmin, user?.shelterId, authLoading]);
 
-    useEffect(() => { fetchOccupancyData(); }, [selectedPeriod, selectedShelterId]);
+    useEffect(() => {
+        if (authLoading) return;
+
+        // Wait until selectedShelterId is synced with user?.shelterId for non-admin roles
+        if (!isAdmin && selectedShelterId !== (user?.shelterId || '')) {
+            return;
+        }
+
+        fetchOccupancyData();
+    }, [selectedPeriod, selectedShelterId, authLoading, isAdmin, user?.shelterId]);
 
     const fetchOccupancyData = async () => {
         setIsLoading(true);
