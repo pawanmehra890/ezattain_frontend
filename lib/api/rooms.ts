@@ -17,8 +17,8 @@ export interface Bed {
     departmentId: number;
     email?: string;
     phone?: string;
-      } | null;
-      caresId?: string;
+  } | null;
+  caresId?: string;
 }
 
 export interface RoomWithAssignments {

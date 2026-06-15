@@ -65,8 +65,8 @@ export default function DailyReportPage() {
     // Section state
     const [sections, setSections] = useState<Record<SectionKey, SectionState>>({
         attendance: { records: [], loading: false, error: null, total: 0, expanded: true },
-        meals:      { records: [], loading: false, error: null, total: 0, expanded: true },
-        curfew:     { records: [], loading: false, error: null, total: 0, expanded: true },
+        meals: { records: [], loading: false, error: null, total: 0, expanded: true },
+        curfew: { records: [], loading: false, error: null, total: 0, expanded: true },
     });
 
     const [isFetching, setIsFetching] = useState(false);
@@ -142,13 +142,13 @@ export default function DailyReportPage() {
         setHasFetched(false);
         setSections((prev) => ({
             attendance: { ...prev.attendance, records: [], total: 0, error: null },
-            meals:      { ...prev.meals,      records: [], total: 0, error: null },
-            curfew:     { ...prev.curfew,     records: [], total: 0, error: null },
+            meals: { ...prev.meals, records: [], total: 0, error: null },
+            curfew: { ...prev.curfew, records: [], total: 0, error: null },
         }));
         await Promise.all([
             fetchSection('attendance', selectedDate, selectedShelterId),
-            fetchSection('meals',      selectedDate, selectedShelterId),
-            fetchSection('curfew',     selectedDate, selectedShelterId),
+            fetchSection('meals', selectedDate, selectedShelterId),
+            fetchSection('curfew', selectedDate, selectedShelterId),
         ]);
         setIsFetching(false);
         setHasFetched(true);
@@ -341,7 +341,7 @@ export default function DailyReportPage() {
                         className="px-5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors text-sm cursor-pointer"
                         title={!selectedShelterId ? 'Please select a facility first' : ''}
                     >
-                        {isFetching ? 'Loading…' : 'Generate Report'}
+                        {isFetching ? 'Loading…' : 'Search Report'}
                     </button>
 
                     {/* Generate Report */}
@@ -366,8 +366,8 @@ export default function DailyReportPage() {
                         const s = sections[key];
                         const colorMap = {
                             attendance: 'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300',
-                            meals:      'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800 text-green-700 dark:text-green-300',
-                            curfew:     'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300',
+                            meals: 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800 text-green-700 dark:text-green-300',
+                            curfew: 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300',
                         };
                         return (
                             <div key={key} className={`rounded-lg border p-4 ${colorMap[key]}`}>
@@ -406,8 +406,8 @@ export default function DailyReportPage() {
                                 )}
                                 {s.loading && (
                                     <svg className="animate-spin h-4 w-4 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
-                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/>
+                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
                                     </svg>
                                 )}
                             </div>
@@ -428,8 +428,8 @@ export default function DailyReportPage() {
                                 {s.loading && (
                                     <div className="px-5 py-8 text-center text-gray-500 dark:text-gray-400 text-sm">
                                         <svg className="animate-spin h-6 w-6 mx-auto mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
-                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/>
+                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
                                         </svg>
                                         Loading {SECTION_LABELS[key]}…
                                     </div>

@@ -933,10 +933,10 @@ export default function ProfilePage() {
                                         value={adminConfirmPassword}
                                         onChange={(e) => setAdminConfirmPassword(e.target.value)}
                                         className={`w-full px-4 py-2 border rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent ${adminConfirmPassword && adminPassword !== adminConfirmPassword
-                                                ? 'border-red-400 dark:border-red-500'
-                                                : adminConfirmPassword && adminPassword === adminConfirmPassword
-                                                    ? 'border-green-400 dark:border-green-500'
-                                                    : 'border-gray-300 dark:border-gray-600'
+                                            ? 'border-red-400 dark:border-red-500'
+                                            : adminConfirmPassword && adminPassword === adminConfirmPassword
+                                                ? 'border-green-400 dark:border-green-500'
+                                                : 'border-gray-300 dark:border-gray-600'
                                             }`}
                                         required
                                     />
@@ -1154,10 +1154,10 @@ export default function ProfilePage() {
                                         value={adminConfirmPassword}
                                         onChange={(e) => setAdminConfirmPassword(e.target.value)}
                                         className={`w-full px-4 py-2 border rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent ${adminConfirmPassword && adminPassword !== adminConfirmPassword
-                                                ? 'border-red-400 dark:border-red-500'
-                                                : adminConfirmPassword && adminPassword === adminConfirmPassword
-                                                    ? 'border-green-400 dark:border-green-500'
-                                                    : 'border-gray-300 dark:border-gray-600'
+                                            ? 'border-red-400 dark:border-red-500'
+                                            : adminConfirmPassword && adminPassword === adminConfirmPassword
+                                                ? 'border-green-400 dark:border-green-500'
+                                                : 'border-gray-300 dark:border-gray-600'
                                             }`}
                                         required
                                     />
@@ -1445,10 +1445,10 @@ export default function ProfilePage() {
                                         value={shelterConfirmPassword}
                                         onChange={(e) => setShelterConfirmPassword(e.target.value)}
                                         className={`w-full px-4 py-2 border rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent ${shelterConfirmPassword && shelterPassword !== shelterConfirmPassword
-                                                ? 'border-red-400 dark:border-red-500'
-                                                : shelterConfirmPassword && shelterPassword === shelterConfirmPassword
-                                                    ? 'border-green-400 dark:border-green-500'
-                                                    : 'border-gray-300 dark:border-gray-600'
+                                            ? 'border-red-400 dark:border-red-500'
+                                            : shelterConfirmPassword && shelterPassword === shelterConfirmPassword
+                                                ? 'border-green-400 dark:border-green-500'
+                                                : 'border-gray-300 dark:border-gray-600'
                                             }`}
                                         required
                                     />
@@ -1784,10 +1784,10 @@ export default function ProfilePage() {
                                         value={employeeConfirmPassword}
                                         onChange={(e) => setEmployeeConfirmPassword(e.target.value)}
                                         className={`w-full px-4 py-2 border rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent ${employeeConfirmPassword && employeePassword !== employeeConfirmPassword
-                                                ? 'border-red-400 dark:border-red-500'
-                                                : employeeConfirmPassword && employeePassword === employeeConfirmPassword
-                                                    ? 'border-green-400 dark:border-green-500'
-                                                    : 'border-gray-300 dark:border-gray-600'
+                                            ? 'border-red-400 dark:border-red-500'
+                                            : employeeConfirmPassword && employeePassword === employeeConfirmPassword
+                                                ? 'border-green-400 dark:border-green-500'
+                                                : 'border-gray-300 dark:border-gray-600'
                                             }`}
                                         required
                                     />
