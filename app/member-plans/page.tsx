@@ -759,7 +759,7 @@ export default function MemberPlansPage() {
           <table className="w-full text-sm">
             <thead>
               <tr>
-                {['Organization', 'Plan', 'Status', 'Start Date', 'End Date', 'Amount'].map(h => (
+                {['Company Name', 'Plan', 'Status', 'Start Date', 'End Date', 'Amount'].map(h => (
                   <th key={h} className="text-left text-xs font-semibold text-white bg-[#ff2d78]/80 px-4 py-3 first:rounded-l-lg last:rounded-r-lg">{h}</th>
                 ))}
               </tr>

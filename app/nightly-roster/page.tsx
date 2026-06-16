@@ -1220,31 +1220,31 @@ export default function NightlyRosterPage() {
                     <p className="text-gray-600 dark:text-gray-400">Generate nightly signature checklists for evening bed occupancy checks</p>
                 </div>
                 {user?.role !== 'admin' && (
-                <div className="flex items-center gap-2">
-                    <button
-                        onClick={handleSyncNightRoster}
-                        disabled={isSyncingNightRoster}
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v6h16V4m-8 16V8m0 0L8 12m4-4l4 4" />
-                        </svg>
-                        {isSyncingNightRoster ? 'Syncing…' : 'Attendance Night Roster'}
-                    </button>
-
-                    {activeTab === 'activeRoster' && (
+                    <div className="flex items-center gap-2">
                         <button
-                            onClick={handleOpenEmployeeModal}
-                            disabled={isExportingPDF || allRosterRows.length === 0}
-                            className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                            onClick={handleSyncNightRoster}
+                            disabled={isSyncingNightRoster}
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v6h16V4m-8 16V8m0 0L8 12m4-4l4 4" />
                             </svg>
-                            {isExportingPDF ? 'Generating…' : 'Download Daily Roaster'}
+                            {isSyncingNightRoster ? 'Syncing…' : 'Attendance Night Roster'}
                         </button>
-                    )}
-                </div>
+
+                        {activeTab === 'activeRoster' && (
+                            <button
+                                onClick={handleOpenEmployeeModal}
+                                disabled={isExportingPDF || allRosterRows.length === 0}
+                                className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                            >
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                </svg>
+                                {isExportingPDF ? 'Generating…' : 'Download Daily Roaster'}
+                            </button>
+                        )}
+                    </div>
                 )}
             </div>
 
@@ -1287,7 +1287,7 @@ export default function NightlyRosterPage() {
                             {
                                 user?.role == 'admin' && (
                                     <>
-                                        <CompanyFacilityFilters
+                                                                        <CompanyFacilityFilters
                                             selectedCompanyId={selectedCompany?.id}
                                             onCompanyChange={(company) => {
                                                 setSelectedCompany(company);
@@ -1298,6 +1298,28 @@ export default function NightlyRosterPage() {
                                                 setSelectedShelterId(shelterId);
                                             }}
                                         />
+                                        <div className="w-full">
+                                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                                Date From
+                                            </label>
+                                            <input
+                                                type="date"
+                                                value={snapshotStartDate}
+                                                onChange={(e) => setSnapshotStartDate(e.target.value)}
+                                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none h-10 cursor-pointer"
+                                            />
+                                        </div>
+                                        <div className="w-full">
+                                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                                Date To
+                                            </label>
+                                            <input
+                                                type="date"
+                                                value={snapshotEndDate}
+                                                onChange={(e) => setSnapshotEndDate(e.target.value)}
+                                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none h-10 cursor-pointer"
+                                            />
+                                        </div>
                                     </>
                                 )
                             }
@@ -1426,7 +1448,7 @@ export default function NightlyRosterPage() {
                                                             {row.clientName}
                                                         </td>
                                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                             {row.enrollId}
+                                                            {row.enrollId}
                                                         </td>
                                                         <td className="px-4 py-3 whitespace-nowrap text-xs text-gray-400 font-mono select-none">
                                                             ___________________
