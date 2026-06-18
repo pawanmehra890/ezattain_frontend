@@ -689,7 +689,8 @@ export default function CompanySelectPlanPage() {
                 ) : (
                   <Clock className="w-4 h-4 text-primary" />
                 )}
-                <span className="text-sm font-medium text-foreground capitalize">{billingPeriod} billing</span>
+                {/* <span className="text-sm font-medium text-foreground capitalize">{billingPeriod} billing</span> */}
+                <span className="text-sm font-medium text-foreground capitalize">Monthly billing</span>
               </div>
               <span className="text-sm font-bold text-foreground tabular-nums">
                 {formatMoney(modalUnitPrice)}<span className="text-muted-foreground font-medium"> /client/month</span>
