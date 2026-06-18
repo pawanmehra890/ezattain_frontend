@@ -34,6 +34,7 @@ interface PlanFeature { featureId: string; label: string; value?: string; includ
 
 interface Plan {
   id: string; name: string; description?: string; price: number;
+  monthlyPrice: number; yearlyPrice: number;
   billingInterval: string; isPopular: boolean; isActive: boolean;
   features: PlanFeature[]; subscribers: number;
 }
@@ -45,11 +46,6 @@ interface Subscription {
   companyId?: string; companyName?: string;
 }
 
-const INTERVALS = ['weekly', 'monthly', 'quarterly', 'semi_annual', 'yearly'];
-const INTERVAL_LABELS: Record<string, string> = {
-  weekly: 'Weekly', monthly: 'Monthly', quarterly: 'Quarterly (3 months)',
-  semi_annual: 'Semi-Annual (6 months)', yearly: 'Yearly',
-};
 
 // ─── API helpers ──────────────────────────────────────────────────────────────
 function authHeaders() {
@@ -352,6 +348,70 @@ function FeatureEditor({ features, masterFeatures, onChange }: {
 }
 
 // ─── Plan Card ────────────────────────────────────────────────────────────────
+function formatPlanPrice(value: number) {
+  const amount = Number(value) || 0;
+  if (amount <= 0) return 'Free';
+  const hasCents = amount % 1 !== 0;
+  return `$${amount.toLocaleString(undefined, {
+    minimumFractionDigits: hasCents ? 2 : 0,
+    maximumFractionDigits: hasCents ? 2 : 0,
+  })}`;
+}
+
+function PlanPricing({ plan }: { plan: Plan }) {
+  const monthly = Number(plan.monthlyPrice ?? plan.price) || 0;
+  const yearly = Number(plan.yearlyPrice) || 0;
+  const yearlySavings =
+    monthly > 0 && yearly > 0
+      ? Math.max(0, Math.round((1 - yearly / monthly) * 100))
+      : 0;
+
+  return (
+    <div className="rounded-xl border border-gray-700/50 bg-[#0d0d1a]/50 overflow-hidden divide-y divide-gray-700/40">
+      <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-lg bg-[#ff2d78]/10 flex items-center justify-center shrink-0">
+              <Calendar className="w-3.5 h-3.5 text-[#ff2d78]" />
+            </div>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#ff2d78]">Monthly</p>
+              <p className="text-gray-500 text-[11px]">Per client, billed monthly</p>
+            </div>
+          </div>
+        </div>
+        <div className="text-right shrink-0">
+          <p className="text-2xl font-bold text-white tabular-nums leading-none">{formatPlanPrice(monthly)}</p>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-lg bg-gray-700/40 flex items-center justify-center shrink-0">
+              <Clock className="w-3.5 h-3.5 text-gray-300" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-300">Yearly</p>
+                {yearlySavings > 0 && (
+                  <span className="text-[9px] font-bold uppercase tracking-wide text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">
+                    Save {yearlySavings}%
+                  </span>
+                )}
+              </div>
+              <p className="text-gray-500 text-[11px]">Per client, billed annually</p>
+            </div>
+          </div>
+        </div>
+        <div className="text-right shrink-0">
+          <p className="text-2xl font-bold text-white tabular-nums leading-none">{formatPlanPrice(yearly)}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function PlanCard({ plan, onToggle, onEdit, onDelete }: {
   plan: Plan; onToggle: (id: string) => void;
   onEdit: (plan: Plan) => void; onDelete: (id: string) => void;
@@ -373,10 +433,7 @@ function PlanCard({ plan, onToggle, onEdit, onDelete }: {
           { label: 'Delete Plan', icon: <Trash2 className="w-4 h-4" />, danger: true, onClick: () => onDelete(plan.id) },
         ]} />
       </div>
-      <div>
-        <span className="text-white text-4xl font-bold">${Number(plan.price).toFixed(0)}</span>
-        <span className="text-gray-400 text-sm ml-1">/{INTERVAL_LABELS[plan.billingInterval]?.split(' ')[0]?.toLowerCase() ?? 'mo'}</span>
-      </div>
+      <PlanPricing plan={plan} />
       <div className="flex items-center justify-between">
         <span className="text-gray-400 text-sm">{plan.isActive ? 'Active' : 'Inactive'}</span>
         <Toggle checked={plan.isActive} onChange={() => onToggle(plan.id)} />
@@ -402,7 +459,7 @@ function PlanCard({ plan, onToggle, onEdit, onDelete }: {
 }
 
 // ─── Plan Form Modal ──────────────────────────────────────────────────────────
-const EMPTY_PLAN = { name: '', description: '', price: 0, billingInterval: 'monthly', isPopular: false, features: [] as PlanFeature[] };
+const EMPTY_PLAN = { name: '', description: '', monthlyPrice: 0, yearlyPrice: 0, isPopular: false, features: [] as PlanFeature[] };
 
 function PlanModal({ plan, masterFeatures, onClose, onSave }: {
   plan?: Plan; masterFeatures: MasterFeature[];
@@ -411,7 +468,8 @@ function PlanModal({ plan, masterFeatures, onClose, onSave }: {
 }) {
   const [form, setForm] = useState(plan ? {
     name: plan.name, description: plan.description ?? '',
-    price: Number(plan.price) || 0, billingInterval: plan.billingInterval,
+    monthlyPrice: Number(plan.monthlyPrice ?? plan.price) || 0,
+    yearlyPrice: Number(plan.yearlyPrice) || 0,
     isPopular: plan.isPopular, features: plan.features,
   } : { ...EMPTY_PLAN, features: [] as PlanFeature[] });
   const [saving, setSaving] = useState(false);
@@ -422,7 +480,11 @@ function PlanModal({ plan, masterFeatures, onClose, onSave }: {
     setSaving(true);
     try {
       // Always coerce price to number before sending — backend @IsNumber() rejects strings
-      await onSave({ ...form, price: Number(form.price) || 0 });
+      await onSave({
+        ...form,
+        monthlyPrice: Number(form.monthlyPrice) || 0,
+        yearlyPrice: Number(form.yearlyPrice) || 0,
+      });
       onClose();
     }
     catch { /* toast shown by caller */ }
@@ -456,26 +518,26 @@ function PlanModal({ plan, masterFeatures, onClose, onSave }: {
       }
     >
       <div className="space-y-4">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Plan Name <span className="text-red-500">*</span></label>
+          <input value={form.name} onChange={e => set('name', e.target.value)} placeholder="e.g., Professional"
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition" />
+        </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Plan Name <span className="text-red-500">*</span></label>
-            <input value={form.name} onChange={e => set('name', e.target.value)} placeholder="e.g., Professional"
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition" />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Price ($) <span className="text-red-500">*</span></label>
-            <input type="number" min="0" step="0.01" value={form.price}
-              onChange={e => set('price', parseFloat(e.target.value) || 0)}
-              onBlur={e => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) set('price', 0); }}
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Monthly Price ($) <span className="text-red-500">*</span></label>
+            <input type="number" min="0" step="0.01" value={form.monthlyPrice}
+              onChange={e => set('monthlyPrice', parseFloat(e.target.value) || 0)}
+              onBlur={e => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) set('monthlyPrice', 0); }}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition" />
           </div>
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Billing Interval</label>
-          <select value={form.billingInterval} onChange={e => set('billingInterval', e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition">
-            {INTERVALS.map(i => <option key={i} value={i}>{INTERVAL_LABELS[i]}</option>)}
-          </select>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Yearly Price ($) <span className="text-red-500">*</span></label>
+            <input type="number" min="0" step="0.01" value={form.yearlyPrice}
+              onChange={e => set('yearlyPrice', parseFloat(e.target.value) || 0)}
+              onBlur={e => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) set('yearlyPrice', 0); }}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition" />
+          </div>
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Description</label>
@@ -494,19 +556,61 @@ function PlanModal({ plan, masterFeatures, onClose, onSave }: {
 }
 
 // ─── Subscribe Company Modal ──────────────────────────────────────────────────
+function getPlanUnitPrice(plan: Plan, period: 'monthly' | 'yearly') {
+  if (period === 'yearly') {
+    const yearly = Number(plan.yearlyPrice ?? 0);
+    if (yearly > 0) return yearly;
+  }
+  return Number(plan.monthlyPrice ?? plan.price ?? 0);
+}
+
+function calcPlanTotal(unitPrice: number, clients: number, period: 'monthly' | 'yearly', years = 1, months = 1) {
+  const count = Math.max(1, clients);
+  if (period === 'yearly') return unitPrice * count * 12 * Math.max(1, years);
+  return unitPrice * count * Math.max(1, months);
+}
+
+// ─── Subscribe Company Modal ──────────────────────────────────────────────────
 function SubscribeModal({ plans, onClose, onSave }: {
   plans: Plan[]; onClose: () => void;
-  onSave: (data: { companyId: string; companyName: string; planId: string }) => Promise<void>;
+  onSave: (data: {
+    companyId: string;
+    companyName: string;
+    planId: string;
+    billingInterval: 'monthly' | 'yearly';
+    clientCount: number;
+    yearCount?: number;
+    monthCount?: number;
+  }) => Promise<void>;
 }) {
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
   const [planId, setPlanId] = useState('');
+  const [billingPeriod, setBillingPeriod] = useState<'monthly' | 'yearly'>('monthly');
+  const [clientCount, setClientCount] = useState(1);
+  const [yearCount, setYearCount] = useState(1);
+  const [monthCount, setMonthCount] = useState(1);
   const [saving, setSaving] = useState(false);
+
+  const selectedPlan = plans.find(p => p.id === planId);
+  const unitPrice = selectedPlan ? getPlanUnitPrice(selectedPlan, billingPeriod) : 0;
+  const total = calcPlanTotal(unitPrice, clientCount, billingPeriod, yearCount, monthCount);
 
   const handleSave = async () => {
     if (!selectedCompany) { toast.error('Please select a company'); return; }
     if (!planId) { toast.error('Please select a plan'); return; }
     setSaving(true);
-    try { await onSave({ companyId: selectedCompany.id, companyName: selectedCompany.companyName, planId }); onClose(); }
+    try {
+      await onSave({
+        companyId: selectedCompany.id,
+        companyName: selectedCompany.companyName,
+        planId,
+        billingInterval: billingPeriod,
+        clientCount,
+        yearCount: billingPeriod === 'yearly' ? yearCount : undefined,
+        monthCount: billingPeriod === 'monthly' ? monthCount : undefined,
+      });
+      onClose();
+    }
     catch { /* toast shown by caller */ }
     finally { setSaving(false); }
   };
@@ -516,7 +620,7 @@ function SubscribeModal({ plans, onClose, onSave }: {
       isOpen={true}
       onClose={onClose}
       title="Subscribe Company to Plan"
-      description="Select a company and plan to create a new subscription"
+      description="Select a company and configure subscription options"
       maxWidth="md"
       accent="blue"
       overflowVisible={true}
@@ -553,11 +657,160 @@ function SubscribeModal({ plans, onClose, onSave }: {
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Subscription Plan <span className="text-red-500">*</span></label>
           <select value={planId} onChange={e => setPlanId(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition">
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-[#111122] text-[#e2e2ff] focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition">
             <option value="">Select a plan</option>
-            {plans.map(p => <option key={p.id} value={p.id}>{p.name} — ${Number(p.price).toFixed(0)}/{INTERVAL_LABELS[p.billingInterval]?.split(' ')[0]?.toLowerCase() ?? 'mo'}</option>)}
+            {plans.map(p => {
+              const monthly = Number(p.monthlyPrice ?? p.price) || 0;
+              const yearly = Number(p.yearlyPrice) || 0;
+              const mStr = monthly % 1 !== 0 ? monthly.toFixed(2) : monthly.toFixed(0);
+              const yStr = yearly % 1 !== 0 ? yearly.toFixed(2) : yearly.toFixed(0);
+              return (
+                <option key={p.id} value={p.id}>
+                  {p.name} — ${mStr}/mo · ${yStr}/yr
+                </option>
+              );
+            })}
           </select>
         </div>
+
+        {selectedPlan && (
+          <>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Billing cycle</label>
+              <div className="inline-flex rounded-lg border border-gray-600 bg-gray-800/50 p-1">
+                <button
+                  type="button"
+                  onClick={() => setBillingPeriod('monthly')}
+                  className={`px-4 py-1.5 rounded-md text-xs font-semibold transition-all ${billingPeriod === 'monthly'
+                    ? 'bg-blue-600 text-white shadow'
+                    : 'text-gray-400 hover:text-white hover:bg-gray-700/50'
+                    }`}
+                >
+                  Monthly
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBillingPeriod('yearly')}
+                  className={`px-4 py-1.5 rounded-md text-xs font-semibold transition-all ${billingPeriod === 'yearly'
+                    ? 'bg-blue-600 text-white shadow'
+                    : 'text-gray-400 hover:text-white hover:bg-gray-700/50'
+                    }`}
+                >
+                  Yearly
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Number of clients</label>
+                <div className="flex items-center gap-2 max-w-[150px]">
+                  <button
+                    type="button"
+                    onClick={() => setClientCount(c => Math.max(1, c - 1))}
+                    disabled={clientCount <= 1}
+                    className="w-8 h-8 rounded-lg border border-gray-600 bg-gray-800 text-gray-200 font-bold hover:bg-gray-700 transition-colors disabled:opacity-40 flex items-center justify-center"
+                  >
+                    −
+                  </button>
+                  <input
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={clientCount}
+                    onChange={e => setClientCount(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                    className="w-14 px-2 py-1 border border-gray-600 rounded-lg bg-gray-800 text-white text-center font-semibold outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setClientCount(c => c + 1)}
+                    className="w-8 h-8 rounded-lg border border-gray-600 bg-gray-800 text-gray-200 font-bold hover:bg-gray-700 transition-colors flex items-center justify-center"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              {billingPeriod === 'yearly' ? (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Number of years</label>
+                  <div className="flex items-center gap-2 max-w-[150px]">
+                    <button
+                      type="button"
+                      onClick={() => setYearCount(y => Math.max(1, y - 1))}
+                      disabled={yearCount <= 1}
+                      className="w-8 h-8 rounded-lg border border-gray-600 bg-gray-800 text-gray-200 font-bold hover:bg-gray-700 transition-colors disabled:opacity-40 flex items-center justify-center"
+                    >
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      min={1}
+                      step={1}
+                      value={yearCount}
+                      onChange={e => setYearCount(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                      className="w-14 px-2 py-1 border border-gray-600 rounded-lg bg-gray-800 text-white text-center font-semibold outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setYearCount(y => y + 1)}
+                      className="w-8 h-8 rounded-lg border border-gray-600 bg-gray-800 text-gray-200 font-bold hover:bg-gray-700 transition-colors flex items-center justify-center"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Number of months (max 6)</label>
+                  <div className="flex items-center gap-2 max-w-[150px]">
+                    <button
+                      type="button"
+                      onClick={() => setMonthCount(m => Math.max(1, m - 1))}
+                      disabled={monthCount <= 1}
+                      className="w-8 h-8 rounded-lg border border-gray-600 bg-gray-800 text-gray-200 font-bold hover:bg-gray-700 transition-colors disabled:opacity-40 flex items-center justify-center"
+                    >
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      min={1}
+                      max={6}
+                      step={1}
+                      value={monthCount}
+                      onChange={e => setMonthCount(Math.min(6, Math.max(1, parseInt(e.target.value, 10) || 1)))}
+                      className="w-14 px-2 py-1 border border-gray-600 rounded-lg bg-gray-800 text-white text-center font-semibold outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setMonthCount(m => Math.min(6, m + 1))}
+                      disabled={monthCount >= 6}
+                      className="w-8 h-8 rounded-lg border border-gray-600 bg-gray-800 text-gray-200 font-bold hover:bg-gray-700 transition-colors disabled:opacity-40 flex items-center justify-center"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-blue-500/25 bg-blue-500/5 p-4 mt-2">
+              <p className="text-xs text-gray-400">Calculated total</p>
+              <p className="text-2xl font-bold text-white mt-0.5">{formatPlanPrice(total)}</p>
+              <p className="text-xs text-gray-400 mt-1.5">
+                {billingPeriod === 'yearly' ? (
+                  <span>
+                    {formatPlanPrice(unitPrice)} × {clientCount} client{clientCount !== 1 ? 's' : ''} × {12 * yearCount} months ({yearCount} year{yearCount !== 1 ? 's' : ''})
+                  </span>
+                ) : (
+                  <span>
+                    {formatPlanPrice(unitPrice)} × {clientCount} client{clientCount !== 1 ? 's' : ''} × {monthCount} month{monthCount !== 1 ? 's' : ''}
+                  </span>
+                )}
+              </p>
+            </div>
+          </>
+        )}
       </div>
     </Modal>
   );
@@ -640,11 +893,27 @@ export default function MemberPlansPage() {
     catch { toast.error('Failed to delete plan'); }
   };
 
-  const handleSubscribe = async (data: { companyId: string; companyName: string; planId: string }) => {
+  const handleSubscribe = async (data: {
+    companyId: string;
+    companyName: string;
+    planId: string;
+    billingInterval: 'monthly' | 'yearly';
+    clientCount: number;
+    yearCount?: number;
+    monthCount?: number;
+  }) => {
     try {
       await apiFetch('/member-plans/subscriptions', {
         method: 'POST',
-        body: JSON.stringify({ companyId: data.companyId, planId: data.planId, shelterName: data.companyName }),
+        body: JSON.stringify({
+          companyId: data.companyId,
+          planId: data.planId,
+          shelterName: data.companyName,
+          billingInterval: data.billingInterval,
+          clientCount: data.clientCount,
+          yearCount: data.yearCount,
+          monthCount: data.monthCount,
+        }),
       });
       toast.success('Subscription created'); loadAll();
     }
@@ -793,7 +1062,16 @@ export default function MemberPlansPage() {
                       : <span className="text-gray-500 text-xs">No expiry</span>}
                   </td>
                   <td className="px-4 py-3 text-gray-200 font-medium">
-                    ${Number(s.plan?.price ?? 0).toFixed(0)}/{INTERVAL_LABELS[s.plan?.billingInterval]?.split(' ')[0]?.toLowerCase() ?? 'mo'}
+                    ${Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0) % 1 !== 0
+                      ? Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0).toFixed(2)
+                      : Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0).toFixed(0)}/mo
+                    {s.plan?.yearlyPrice != null && (
+                      <span className="text-gray-400 text-xs block mt-0.5">
+                        ${Number(s.plan.yearlyPrice) % 1 !== 0
+                          ? Number(s.plan.yearlyPrice).toFixed(2)
+                          : Number(s.plan.yearlyPrice).toFixed(0)}/yr
+                      </span>
+                    )}
                   </td>
                 </tr>
               ))}
