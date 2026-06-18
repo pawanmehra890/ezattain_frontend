@@ -7,6 +7,8 @@ export interface MemberPlanOption {
   name: string;
   description?: string;
   price: number;
+  monthlyPrice?: number;
+  yearlyPrice?: number;
   billingInterval: string;
   isPopular?: boolean;
   isActive?: boolean;
@@ -34,6 +36,9 @@ export interface CompanySubscriptionHistoryItem {
   planId: string;
   planName: string | null;
   price: number | null;
+  unitPrice?: number | null;
+  clientCount?: number | null;
+  totalAmount?: number | null;
   billingInterval: string | null;
   status: string;
   startDate: string | null;
@@ -62,6 +67,7 @@ export async function getCompanySubscription(shelterId?: string): Promise<ApiRes
   planName?: string | null;
   status?: string | null;
   startDate?: string | null;
+  billingInterval?: string | null;
 }>> {
   try {
     const response = await axiosInstance.get(getApiUrl('/member-plans/company/subscription'), {
@@ -106,9 +112,28 @@ export function canAddPlanResource(
   return limits.usage[resource] < max;
 }
 
-export async function subscribeToPlan(planId: string, shelterId?: string): Promise<ApiResponse<{ hasPlan: boolean; planId?: string; planName?: string; message?: string }>> {
+export async function subscribeToPlan(
+  planId: string,
+  options: { billingInterval: 'monthly' | 'yearly'; clientCount: number; shelterId?: string; yearCount?: number; monthCount?: number },
+): Promise<ApiResponse<{
+  hasPlan: boolean;
+  planId?: string;
+  planName?: string;
+  message?: string;
+  billingInterval?: string;
+  clientCount?: number;
+  unitPrice?: number;
+  totalAmount?: number;
+}>> {
   try {
-    const response = await axiosInstance.post(getApiUrl('/member-plans/company/subscribe'), { planId, shelterId });
+    const response = await axiosInstance.post(getApiUrl('/member-plans/company/subscribe'), {
+      planId,
+      billingInterval: options.billingInterval,
+      clientCount: options.clientCount,
+      shelterId: options.shelterId,
+      yearCount: options.yearCount,
+      monthCount: options.monthCount,
+    });
     const payload = response.data?.data ?? response.data;
     return { data: payload };
   } catch (error) {
