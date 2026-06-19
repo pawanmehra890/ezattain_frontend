@@ -75,13 +75,13 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: () => void 
 // ─── Status badge ─────────────────────────────────────────────────────────────
 function StatusBadge({ status }: { status: Subscription['status'] }) {
   const map: Record<string, string> = {
-    active: 'bg-[#ff2d78]/20 text-[#ff2d78] border border-[#ff2d78]/30',
+    active: 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30',
     trial: 'bg-blue-500/20 text-blue-400 border border-blue-500/30',
     past_due: 'bg-orange-500/20 text-orange-400 border border-orange-500/30',
     expired: 'bg-gray-600/20 text-gray-400 border border-gray-600/30',
     cancelled: 'bg-red-500/20 text-red-400 border border-red-500/30',
   };
-  return <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${map[status] ?? map.expired}`}>{status.replace('_', ' ')}</span>;
+  return <span className={`px-2.5 py-1 rounded-full text-xs font-medium capitalize ${map[status] ?? map.expired}`}>{status.replace('_', ' ')}</span>;
 }
 
 // ─── Dots menu ────────────────────────────────────────────────────────────────
@@ -1044,12 +1044,7 @@ export default function MemberPlansPage() {
                         <Building2 className="w-4 h-4 text-[#ff2d78]" />
                       </div>
                       <span className="text-gray-200">
-                        {s.companyName || s.shelterName || s.shelterId}
-                        {s.companyName && s.shelterName && (
-                          <span className="text-gray-400 text-xs block mt-0.5">
-                            {s.shelterName}
-                          </span>
-                        )}
+                        {s.companyName}
                       </span>
                     </div>
                   </td>

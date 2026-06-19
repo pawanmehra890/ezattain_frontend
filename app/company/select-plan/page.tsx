@@ -356,7 +356,6 @@ export default function CompanySelectPlanPage() {
       const res = await subscribeToPlan(plan.id, {
         billingInterval: billingPeriod,
         clientCount: clients,
-        shelterId: user?.shelterId,
         yearCount: billingPeriod === 'yearly' ? yearCount : undefined,
         monthCount: billingPeriod === 'monthly' ? monthCount : undefined,
       });
