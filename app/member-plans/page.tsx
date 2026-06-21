@@ -9,7 +9,8 @@ import { getApiUrl } from '@/lib/config';
 import {
   TrendingUp, Users, CreditCard, Crown, Building2,
   Plus, Search, Filter, MoreVertical, Check, X,
-  Pencil, Trash2, Clock, Calendar, ChevronDown, ListChecks, Printer
+  Pencil, Trash2, Clock, Calendar, ChevronDown, ListChecks, Printer,
+  DollarSign, History
 } from 'lucide-react';
 import { generateInvoicePDF } from '@/lib/utils/invoice';
 import { validateCoupon } from '@/lib/api/coupons';
@@ -53,6 +54,8 @@ interface Subscription {
   yearCount?: number | null;
   monthCount?: number | null;
   createdAt?: string;
+  paymentStatus?: string | null;
+  paidAmount?: number | null;
 }
 
 
@@ -91,6 +94,282 @@ function StatusBadge({ status }: { status: Subscription['status'] }) {
     cancelled: 'bg-red-500/20 text-red-400 border border-red-500/30',
   };
   return <span className={`px-2.5 py-1 rounded-full text-xs font-medium capitalize ${map[status] ?? map.expired}`}>{status.replace('_', ' ')}</span>;
+}
+
+// ─── Payment Status Badge ──────────────────────────────────────────────────────
+function PaymentStatusBadge({ status, paid, total }: { status: string; paid: number; total: number }) {
+  if (status === 'paid') {
+    return (
+      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+        Paid
+      </span>
+    );
+  }
+  if (status === 'partial') {
+    return (
+      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20">
+        Partial (${paid.toFixed(0)}/${total.toFixed(0)})
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/20">
+      Unpaid
+    </span>
+  );
+}
+
+interface PaymentRecord {
+  id: string;
+  subscriptionId: string;
+  amount: number;
+  paymentMode: 'cash' | 'upi' | 'netbanking';
+  paymentDate: string;
+  notes?: string;
+  createdAt: string;
+}
+
+interface PaymentHistoryModalProps {
+  subscription: Subscription;
+  onClose: () => void;
+}
+
+function PaymentHistoryModal({ subscription, onClose }: PaymentHistoryModalProps) {
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchHistory = async () => {
+      try {
+        const data = await apiFetch<PaymentRecord[]>(`/member-plans/subscriptions/${subscription.id}/payments`);
+        setPayments(Array.isArray(data) ? data : []);
+      } catch {
+        toast.error('Failed to load payment history');
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchHistory();
+  }, [subscription.id]);
+
+  const totalPaid = payments.reduce((sum, p) => sum + Number(p.amount), 0);
+
+  return (
+    <Modal
+      isOpen={true}
+      onClose={onClose}
+      title="Payment History"
+      description={`Transaction history for ${subscription.companyName || subscription.shelterName || 'Company'}`}
+      maxWidth="md"
+      accent="blue"
+      footer={
+        <div className="flex justify-end">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+          >
+            Close
+          </button>
+        </div>
+      }
+    >
+      {loading ? (
+        <div className="flex justify-center items-center py-10">
+          <span className="text-sm text-gray-400">Loading history…</span>
+        </div>
+      ) : payments.length === 0 ? (
+        <div className="text-center py-10">
+          <p className="text-gray-400 text-sm">No payment records found.</p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="overflow-x-auto rounded-lg border border-gray-700/50 bg-[#1a1a2e]">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-gray-700/60 bg-gray-800/40 text-xs font-semibold text-gray-300">
+                  <th className="px-4 py-3">Date</th>
+                  <th className="px-4 py-3">Amount</th>
+                  <th className="px-4 py-3">Mode</th>
+                  <th className="px-4 py-3">Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {payments.map((p) => (
+                  <tr key={p.id} className="border-b border-gray-700/30 hover:bg-gray-800/20 text-gray-300 transition-colors">
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      {new Date(p.paymentDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                    </td>
+                    <td className="px-4 py-3 font-semibold text-white">
+                      ${Number(p.amount).toFixed(2)}
+                    </td>
+                    <td className="px-4 py-3 capitalize whitespace-nowrap">
+                      {p.paymentMode}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-gray-400 max-w-[200px] truncate" title={p.notes}>
+                      {p.notes || '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="bg-gray-800/20 text-gray-300 font-medium">
+                  <td className="px-4 py-3 text-right text-xs font-semibold text-gray-400">Total Paid:</td>
+                  <td className="px-4 py-3 font-bold text-green-400" colSpan={3}>
+                    ${totalPaid.toFixed(2)}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+interface AddPaymentModalProps {
+  subscription: Subscription;
+  onClose: () => void;
+  onSuccess: () => void;
+}
+
+function AddPaymentModal({ subscription, onClose, onSuccess }: AddPaymentModalProps) {
+  const total = Number(subscription.totalAmount) || 0;
+  const paid = Number(subscription.paidAmount) || 0;
+  const pending = Math.max(0, total - paid);
+
+  const [amount, setAmount] = useState(pending.toString());
+  const [paymentMode, setPaymentMode] = useState<'cash' | 'upi' | 'netbanking'>('cash');
+  const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split('T')[0]);
+  const [notes, setNotes] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = async () => {
+    const amt = Number(amount);
+    if (isNaN(amt) || amt <= 0) {
+      toast.error('Please enter a valid amount');
+      return;
+    }
+    setSaving(true);
+    try {
+      await apiFetch(`/member-plans/subscriptions/${subscription.id}/payments`, {
+        method: 'POST',
+        body: JSON.stringify({
+          amount: amt,
+          paymentMode,
+          notes: notes.trim() || undefined,
+          paymentDate: paymentDate || undefined,
+        }),
+      });
+      toast.success('Payment added successfully');
+      onSuccess();
+      onClose();
+    } catch (e: any) {
+      let msg = 'Failed to record payment';
+      try { const parsed = JSON.parse(e.message); msg = parsed.message || msg; } catch { }
+      toast.error(msg);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      isOpen={true}
+      onClose={onClose}
+      title="Add Payment"
+      description={`Record a payment for ${subscription.companyName || subscription.shelterName || 'Company'}`}
+      maxWidth="sm"
+      accent="blue"
+      footer={
+        <div className="flex justify-end gap-3">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleSave}
+            disabled={saving}
+            className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+          >
+            {saving ? 'Saving…' : 'Record Payment'}
+          </button>
+        </div>
+      }
+    >
+      <div className="space-y-4">
+        <div className="bg-[#1a1a2e] border border-gray-700/50 rounded-xl p-4 flex flex-col gap-1.5 text-sm">
+          <div className="flex justify-between">
+            <span className="text-gray-400">Total Subscription Amount:</span>
+            <span className="text-white font-medium">${total.toFixed(2)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-400">Total Amount Paid:</span>
+            <span className="text-green-400 font-medium">${paid.toFixed(2)}</span>
+          </div>
+          <div className="flex justify-between border-t border-gray-700/50 pt-1.5">
+            <span className="text-gray-400">Pending Balance:</span>
+            <span className="text-[#ff2d78] font-semibold">${pending.toFixed(2)}</span>
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+            Amount to Pay ($) <span className="text-red-500">*</span>
+          </label>
+          <input
+            type="number"
+            min="0.01"
+            step="0.01"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-[#111122] text-[#e2e2ff] focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Paid In <span className="text-red-500">*</span>
+            </label>
+            <select
+              value={paymentMode}
+              onChange={(e) => setPaymentMode(e.target.value as 'cash' | 'upi' | 'netbanking')}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-[#111122] text-[#e2e2ff] focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+            >
+              <option value="cash">Cash</option>
+              <option value="upi">UPI</option>
+              <option value="netbanking">Netbanking</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Payment Date <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="date"
+              value={paymentDate}
+              onChange={(e) => setPaymentDate(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-[#111122] text-[#e2e2ff] focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Payment Notes</label>
+          <textarea
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Transaction ID, receipt number, check details, etc."
+            rows={3}
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-[#111122] text-[#e2e2ff] focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition resize-none"
+          />
+        </div>
+      </div>
+    </Modal>
+  );
 }
 
 // ─── Dots menu ────────────────────────────────────────────────────────────────
@@ -591,6 +870,10 @@ function SubscribeModal({ plans, onClose, onSave }: {
     yearCount?: number;
     monthCount?: number;
     couponCode?: string;
+    paymentStatus?: string;
+    paidAmount?: number;
+    paymentMode?: string;
+    paymentNotes?: string;
   }) => Promise<void>;
 }) {
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
@@ -604,6 +887,11 @@ function SubscribeModal({ plans, onClose, onSave }: {
   const [couponDiscount, setCouponDiscount] = useState(0);
   const [couponError, setCouponError] = useState('');
   const [validatingCoupon, setValidatingCoupon] = useState(false);
+  // Payment fields
+  const [paymentStatus, setPaymentStatus] = useState<'unpaid' | 'paid'>('unpaid');
+  const [paidAmount, setPaidAmount] = useState('');
+  const [paymentMode, setPaymentMode] = useState<'cash' | 'upi' | 'netbanking'>('cash');
+  const [paymentNotes, setPaymentNotes] = useState('');
 
   const handleValidateCoupon = async () => {
     if (!couponCode.trim() || !selectedPlan) return;
@@ -631,8 +919,13 @@ function SubscribeModal({ plans, onClose, onSave }: {
   const handleSave = async () => {
     if (!selectedCompany) { toast.error('Please select a company'); return; }
     if (!planId) { toast.error('Please select a plan'); return; }
+    if (paymentStatus === 'paid') {
+      const amt = Number(paidAmount);
+      if (!paidAmount || isNaN(amt) || amt <= 0) { toast.error('Please enter a valid payment amount'); return; }
+    }
     setSaving(true);
     try {
+      const amt = paymentStatus === 'paid' ? Number(paidAmount) : 0;
       await onSave({
         companyId: selectedCompany.id,
         companyName: selectedCompany.companyName,
@@ -642,6 +935,10 @@ function SubscribeModal({ plans, onClose, onSave }: {
         yearCount: billingPeriod === 'yearly' ? yearCount : undefined,
         monthCount: billingPeriod === 'monthly' ? monthCount : undefined,
         couponCode: couponDiscount > 0 ? couponCode : undefined,
+        paymentStatus: amt >= (couponDiscount > 0 ? total - couponDiscount : total) ? 'paid' : amt > 0 ? 'partial' : 'unpaid',
+        paidAmount: amt > 0 ? amt : undefined,
+        paymentMode: amt > 0 ? paymentMode : undefined,
+        paymentNotes: paymentNotes.trim() || undefined,
       });
       onClose();
     }
@@ -868,6 +1165,70 @@ function SubscribeModal({ plans, onClose, onSave }: {
               )}
             </div>
 
+            {/* Payment Dropdown */}
+            <div className="mt-3">
+              <label className="block text-sm font-medium text-gray-300 mb-1.5">Payment Status</label>
+              <select
+                value={paymentStatus}
+                onChange={(e) => {
+                  const val = e.target.value as 'unpaid' | 'paid';
+                  setPaymentStatus(val);
+                  if (val === 'paid') {
+                    const payable = couponDiscount > 0 ? Math.max(0, total - couponDiscount) : total;
+                    setPaidAmount(payable.toString());
+                  } else {
+                    setPaidAmount('');
+                  }
+                }}
+                className="w-full px-3 py-2 border border-gray-600 rounded-lg bg-gray-800 text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+              >
+                <option value="unpaid">Unpaid</option>
+                <option value="paid">Paid</option>
+              </select>
+            </div>
+
+            {paymentStatus === 'paid' && (
+              <div className="grid grid-cols-2 gap-4 mt-3 animate-fadeIn">
+                <div>
+                  <label className="block text-sm font-medium text-gray-300 mb-1.5">Amount Paid ($) <span className="text-red-500">*</span></label>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={paidAmount}
+                    onChange={(e) => setPaidAmount(e.target.value)}
+                    placeholder="Enter amount"
+                    className="w-full px-3 py-2 border border-gray-600 rounded-lg bg-gray-800 text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-300 mb-1.5">Paid In <span className="text-red-500">*</span></label>
+                  <select
+                    value={paymentMode}
+                    onChange={(e) => setPaymentMode(e.target.value as 'cash' | 'upi' | 'netbanking')}
+                    className="w-full px-3 py-2 border border-gray-600 rounded-lg bg-gray-800 text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                  >
+                    <option value="cash">Cash</option>
+                    <option value="upi">UPI</option>
+                    <option value="netbanking">Netbanking</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
+            {paymentStatus === 'paid' && (
+              <div className="mt-3 animate-fadeIn">
+                <label className="block text-sm font-medium text-gray-300 mb-1.5">Payment Notes</label>
+                <textarea
+                  value={paymentNotes}
+                  onChange={(e) => setPaymentNotes(e.target.value)}
+                  placeholder="Reference/transaction ID, notes etc."
+                  rows={2}
+                  className="w-full px-3 py-2 border border-gray-600 rounded-lg bg-gray-800 text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition resize-none"
+                />
+              </div>
+            )}
+
             <div className="rounded-xl border border-blue-500/25 bg-blue-500/5 p-4 mt-2">
               <p className="text-xs text-gray-400">Calculated total</p>
               {couponDiscount > 0 ? (
@@ -910,6 +1271,8 @@ export default function MemberPlansPage() {
   const [editingPlan, setEditingPlan] = useState<Plan | null>(null);
   const [showSubscribe, setShowSubscribe] = useState(false);
   const [showMasterFeatures, setShowMasterFeatures] = useState(false);
+  const [selectedSubForPayment, setSelectedSubForPayment] = useState<Subscription | null>(null);
+  const [selectedSubForHistory, setSelectedSubForHistory] = useState<Subscription | null>(null);
 
   const [search, setSearch] = useState('');
   const [planFilter, setPlanFilter] = useState('all');
@@ -984,6 +1347,10 @@ export default function MemberPlansPage() {
     yearCount?: number;
     monthCount?: number;
     couponCode?: string;
+    paymentStatus?: string;
+    paidAmount?: number;
+    paymentMode?: string;
+    paymentNotes?: string;
   }) => {
     try {
       await apiFetch('/member-plans/subscriptions', {
@@ -997,6 +1364,10 @@ export default function MemberPlansPage() {
           yearCount: data.yearCount,
           monthCount: data.monthCount,
           couponCode: data.couponCode,
+          paymentStatus: data.paymentStatus,
+          paidAmount: data.paidAmount,
+          paymentMode: data.paymentMode,
+          paymentNotes: data.paymentNotes,
         }),
       });
       toast.success('Subscription created'); loadAll();
@@ -1112,7 +1483,7 @@ export default function MemberPlansPage() {
           <table className="w-full text-sm">
             <thead>
               <tr>
-                {['Company Name', 'Plan', 'Status', 'Start Date', 'End Date', 'Total Amount Paid', 'Billing Cycle', 'Paid For', 'Subscribed On', 'Action'].map(h => (
+                {['Company Name', 'Plan', 'Status', 'Start Date', 'End Date', 'Payment Status', 'Billing Cycle', 'Paid For', 'Subscribed On', 'Action'].map(h => (
                   <th key={h} className="text-left text-xs font-semibold text-white bg-[#ff2d78]/80 px-4 py-3 first:rounded-l-lg last:rounded-r-lg whitespace-nowrap">{h}</th>
                 ))}
               </tr>
@@ -1140,36 +1511,45 @@ export default function MemberPlansPage() {
                       ? <span className="flex items-center gap-1 text-gray-400"><Clock className="w-4 h-4" />{s.endDate}</span>
                       : <span className="text-gray-500 text-xs">No expiry</span>}
                   </td>
-                  {/* Total Amount Paid */}
+                  {/* Payment Status / Total Amount */}
                   <td className="px-4 py-3 text-gray-200 font-medium">
-                    {s.totalAmount != null ? (
-                      <div>
-                        <div>${Number(s.totalAmount) % 1 !== 0 ? Number(s.totalAmount).toFixed(2) : Number(s.totalAmount).toFixed(0)}</div>
-                        {s.clientCount != null && s.clientCount > 0 && s.unitPrice != null && (() => {
-                          const isYearly = s.billingInterval === 'yearly';
-                          const durCount = isYearly ? (s.yearCount ?? null) : (s.monthCount ?? null);
-                          const unit = isYearly ? 'year' : 'month';
-                          return (
-                            <div className="text-xs text-gray-400 mt-0.5">
-                              {s.clientCount} client{s.clientCount !== 1 ? 's' : ''}
-                              {durCount != null && durCount > 0 && ` × ${durCount} ${unit}${durCount !== 1 ? 's' : ''}`}
-                              {` × $${Number(s.unitPrice) % 1 !== 0 ? Number(s.unitPrice).toFixed(2) : Number(s.unitPrice).toFixed(0)}`}
-                            </div>
-                          );
-                        })()}
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-1.5">
+                        <PaymentStatusBadge
+                          status={s.paymentStatus || 'unpaid'}
+                          paid={Number(s.paidAmount) || 0}
+                          total={Number(s.totalAmount) || 0}
+                        />
                       </div>
-                    ) : (
-                      <div>
-                        <div>${Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0) % 1 !== 0
-                          ? Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0).toFixed(2)
-                          : Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0).toFixed(0)}/mo</div>
-                        {s.plan?.yearlyPrice != null && (
-                          <span className="text-gray-400 text-xs block mt-0.5">
-                            ${Number(s.plan.yearlyPrice) % 1 !== 0 ? Number(s.plan.yearlyPrice).toFixed(2) : Number(s.plan.yearlyPrice).toFixed(0)}/yr
-                          </span>
-                        )}
-                      </div>
-                    )}
+                      {s.totalAmount != null ? (
+                        <div>
+                          <div>${Number(s.totalAmount) % 1 !== 0 ? Number(s.totalAmount).toFixed(2) : Number(s.totalAmount).toFixed(0)}</div>
+                          {s.clientCount != null && s.clientCount > 0 && s.unitPrice != null && (() => {
+                            const isYearly = s.billingInterval === 'yearly';
+                            const durCount = isYearly ? (s.yearCount ?? null) : (s.monthCount ?? null);
+                            const unit = isYearly ? 'year' : 'month';
+                            return (
+                              <div className="text-xs text-gray-400 mt-0.5">
+                                {s.clientCount} client{s.clientCount !== 1 ? 's' : ''}
+                                {durCount != null && durCount > 0 && ` × ${durCount} ${unit}${durCount !== 1 ? 's' : ''}`}
+                                {` × $${Number(s.unitPrice) % 1 !== 0 ? Number(s.unitPrice).toFixed(2) : Number(s.unitPrice).toFixed(0)}`}
+                              </div>
+                            );
+                          })()}
+                        </div>
+                      ) : (
+                        <div>
+                          <div>${Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0) % 1 !== 0
+                            ? Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0).toFixed(2)
+                            : Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0).toFixed(0)}/mo</div>
+                          {s.plan?.yearlyPrice != null && (
+                            <span className="text-gray-400 text-xs block mt-0.5">
+                              ${Number(s.plan.yearlyPrice) % 1 !== 0 ? Number(s.plan.yearlyPrice).toFixed(2) : Number(s.plan.yearlyPrice).toFixed(0)}/yr
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </td>
                   {/* Billing Cycle */}
                   <td className="px-4 py-3 text-gray-400 whitespace-nowrap">
@@ -1189,27 +1569,45 @@ export default function MemberPlansPage() {
                     {s.createdAt ? new Date(s.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
                   </td>
                   <td className="px-4 py-3">
-                    <button
-                      onClick={() => generateInvoicePDF({
-                        id: s.id,
-                        planName: s.plan?.name || 'Plan',
-                        companyName: s.companyName || s.shelterName || 'Company',
-                        status: s.status,
-                        billingInterval: s.billingInterval || 'monthly',
-                        clientCount: s.clientCount || 1,
-                        unitPrice: s.unitPrice || 0,
-                        totalAmount: s.totalAmount || Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0) || 0,
-                        yearCount: s.yearCount,
-                        monthCount: s.monthCount,
-                        startDate: s.startDate,
-                        endDate: s.endDate,
-                        createdAt: s.createdAt,
-                      })}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#ff2d78] bg-[#ff2d78]/10 hover:bg-[#ff2d78]/20 rounded-md transition-colors whitespace-nowrap"
-                    >
-                      <Printer className="w-3.5 h-3.5" />
-                      Print Invoice
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        onClick={() => generateInvoicePDF({
+                          id: s.id,
+                          planName: s.plan?.name || 'Plan',
+                          companyName: s.companyName || s.shelterName || 'Company',
+                          status: s.status,
+                          billingInterval: s.billingInterval || 'monthly',
+                          clientCount: s.clientCount || 1,
+                          unitPrice: s.unitPrice || 0,
+                          totalAmount: s.totalAmount || Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0) || 0,
+                          yearCount: s.yearCount,
+                          monthCount: s.monthCount,
+                          startDate: s.startDate,
+                          endDate: s.endDate,
+                          createdAt: s.createdAt,
+                        })}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#ff2d78] bg-[#ff2d78]/10 hover:bg-[#ff2d78]/20 rounded-md transition-colors whitespace-nowrap"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        Invoice
+                      </button>
+                      {s.paymentStatus !== 'paid' && (
+                        <button
+                          onClick={() => setSelectedSubForPayment(s)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-blue-400 bg-blue-500/10 hover:bg-blue-500/20 rounded-md transition-colors whitespace-nowrap"
+                        >
+                          <DollarSign className="w-3.5 h-3.5" />
+                          Add Payment
+                        </button>
+                      )}
+                      <button
+                        onClick={() => setSelectedSubForHistory(s)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-purple-400 bg-purple-500/10 hover:bg-purple-500/20 rounded-md transition-colors whitespace-nowrap"
+                      >
+                        <History className="w-3.5 h-3.5" />
+                        History
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -1233,6 +1631,19 @@ export default function MemberPlansPage() {
       {showAddPlan && <PlanModal masterFeatures={masterFeatures} onClose={() => setShowAddPlan(false)} onSave={handleCreatePlan} />}
       {editingPlan && <PlanModal plan={editingPlan} masterFeatures={masterFeatures} onClose={() => setEditingPlan(null)} onSave={handleEditPlan} />}
       {showSubscribe && <SubscribeModal plans={plans} onClose={() => setShowSubscribe(false)} onSave={handleSubscribe} />}
+      {selectedSubForPayment && (
+        <AddPaymentModal
+          subscription={selectedSubForPayment}
+          onClose={() => setSelectedSubForPayment(null)}
+          onSuccess={loadAll}
+        />
+      )}
+      {selectedSubForHistory && (
+        <PaymentHistoryModal
+          subscription={selectedSubForHistory}
+          onClose={() => setSelectedSubForHistory(null)}
+        />
+      )}
     </div>
   );
 }
