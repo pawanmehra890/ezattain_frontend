@@ -40,10 +40,13 @@ export interface CompanySubscriptionHistoryItem {
   clientCount?: number | null;
   totalAmount?: number | null;
   billingInterval: string | null;
+  yearCount?: number | null;
+  monthCount?: number | null;
   status: string;
   startDate: string | null;
   endDate: string | null;
   shelterName: string | null;
+  companyName?: string | null;
   createdAt: string;
   updatedAt: string;
 }

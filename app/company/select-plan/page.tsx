@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Check, Star, Zap, Building2, ArrowRight, Calendar, Clock, History, Users } from 'lucide-react';
+import { Check, Star, Zap, Building2, ArrowRight, Calendar, Clock, History, Users, Printer } from 'lucide-react';
 import Modal from '@/components/Modal';
 import { useAuth } from '@/contexts/AuthContext';
 import { routes } from '@/lib/routes';
@@ -16,6 +16,7 @@ import {
   type CompanySubscriptionHistoryItem,
 } from '@/lib/api/memberPlans';
 import { getShelters } from '@/lib/api/shelters';
+import { generateInvoicePDF } from '@/lib/utils/invoice';
 
 const BILLING_LABELS: Record<string, string> = {
   monthly: 'month',
@@ -30,6 +31,7 @@ function normalizeBillingPeriod(value: string | null | undefined): BillingPeriod
   if (normalized === 'monthly' || normalized === 'month') return 'monthly';
   return null;
 }
+
 
 function resolveActiveSubscription(
   subscription: { planId?: string | null; billingInterval?: string | null } | null | undefined,
@@ -580,8 +582,8 @@ export default function CompanySelectPlanPage() {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border bg-muted/40">
-                      {['Plan', 'Status', 'Start Date', 'End Date', 'Amount', 'Subscribed On'].map((heading) => (
-                        <th key={heading} className="text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground px-6 py-3">
+                      {['Company Name', 'Plan', 'Status', 'Start Date', 'End Date', 'Total Amount Paid', 'Billing Cycle', 'Paid For', 'Subscribed On', 'Action'].map((heading) => (
+                        <th key={heading} className="text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground px-6 py-3 whitespace-nowrap">
                           {heading}
                         </th>
                       ))}
@@ -590,21 +592,27 @@ export default function CompanySelectPlanPage() {
                   <tbody>
                     {subscriptionHistory.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="px-6 py-10 text-center text-muted-foreground">
+                        <td colSpan={10} className="px-6 py-10 text-center text-muted-foreground">
                           No subscription history yet.
                         </td>
                       </tr>
                     ) : (
                       subscriptionHistory.map((item) => {
-                        const interval = BILLING_LABELS[item.billingInterval ?? ''] || item.billingInterval || 'month';
+                        const isYearly = item.billingInterval === 'yearly';
+                        const billingCycleLabel = isYearly ? 'Yearly' : 'Monthly';
+                        const count = isYearly ? (item.yearCount ?? null) : (item.monthCount ?? null);
+                        const unit = isYearly ? 'year' : 'month';
+                        const paidForLabel = count != null && count > 0
+                          ? `${count} ${unit}${count !== 1 ? 's' : ''}`
+                          : '—';
                         const amount = item.totalAmount ?? item.price;
                         return (
                           <tr key={item.id} className="border-b border-border/60 last:border-b-0 hover:bg-muted/20 transition-colors">
+                            <td className="px-6 py-4 font-medium text-foreground whitespace-nowrap">
+                              {item.companyName || '—'}
+                            </td>
                             <td className="px-6 py-4">
                               <div className="font-medium text-foreground">{item.planName || '—'}</div>
-                              {item.shelterName && (
-                                <div className="text-xs text-muted-foreground mt-0.5">{item.shelterName}</div>
-                              )}
                             </td>
                             <td className="px-6 py-4">
                               <SubscriptionStatusBadge status={item.status} />
@@ -628,16 +636,47 @@ export default function CompanySelectPlanPage() {
                             <td className="px-6 py-4 font-medium text-foreground">
                               {amount != null ? (
                                 <div>
-                                  <div>{formatMoney(Number(amount))}/{interval}</div>
+                                  <div>{formatMoney(Number(amount))}</div>
                                   {item.clientCount != null && item.clientCount > 0 && item.unitPrice != null && (
                                     <div className="text-xs text-muted-foreground mt-0.5">
-                                      {item.clientCount} client{item.clientCount !== 1 ? 's' : ''} × {formatMoney(Number(item.unitPrice))}
+                                      {item.clientCount} client{item.clientCount !== 1 ? 's' : ''}
+                                      {count != null && count > 0 && ` × ${count} ${unit}${count !== 1 ? 's' : ''}`}
+                                      {` × ${formatMoney(Number(item.unitPrice))}`}
                                     </div>
                                   )}
                                 </div>
                               ) : '—'}
                             </td>
+                            <td className="px-6 py-4 text-muted-foreground whitespace-nowrap">
+                              {billingCycleLabel}
+                            </td>
+                            <td className="px-6 py-4 text-muted-foreground whitespace-nowrap">
+                              {paidForLabel}
+                            </td>
                             <td className="px-6 py-4 text-muted-foreground">{formatDate(item.createdAt)}</td>
+                            <td className="px-6 py-4">
+                              <button
+                                onClick={() => generateInvoicePDF({
+                                  id: item.id,
+                                  planName: item.planName || 'Plan',
+                                  companyName: item.companyName || item.shelterName || 'Company',
+                                  status: item.status,
+                                  billingInterval: item.billingInterval || 'monthly',
+                                  clientCount: item.clientCount || 1,
+                                  unitPrice: item.unitPrice || 0,
+                                  totalAmount: amount || 0,
+                                  yearCount: item.yearCount,
+                                  monthCount: item.monthCount,
+                                  startDate: item.startDate,
+                                  endDate: item.endDate,
+                                  createdAt: item.createdAt,
+                                })}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-500/10 hover:bg-blue-100 dark:hover:bg-blue-500/20 rounded-md transition-colors whitespace-nowrap"
+                              >
+                                <Printer className="w-3.5 h-3.5" />
+                                Print Invoice
+                              </button>
+                            </td>
                           </tr>
                         );
                       })

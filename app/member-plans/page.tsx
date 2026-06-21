@@ -9,8 +9,9 @@ import { getApiUrl } from '@/lib/config';
 import {
   TrendingUp, Users, CreditCard, Crown, Building2,
   Plus, Search, Filter, MoreVertical, Check, X,
-  Pencil, Trash2, Clock, Calendar, ChevronDown, ListChecks,
+  Pencil, Trash2, Clock, Calendar, ChevronDown, ListChecks, Printer
 } from 'lucide-react';
+import { generateInvoicePDF } from '@/lib/utils/invoice';
 
 function normalizeApiPath(path: string): string {
   const trimmed = path.startsWith('/') ? path : `/${path}`;
@@ -44,6 +45,13 @@ interface Subscription {
   plan: Plan; status: 'active' | 'trial' | 'past_due' | 'expired' | 'cancelled';
   startDate?: string; endDate?: string;
   companyId?: string; companyName?: string;
+  billingInterval?: string;
+  clientCount?: number | null;
+  unitPrice?: number | null;
+  totalAmount?: number | null;
+  yearCount?: number | null;
+  monthCount?: number | null;
+  createdAt?: string;
 }
 
 
@@ -1028,14 +1036,14 @@ export default function MemberPlansPage() {
           <table className="w-full text-sm">
             <thead>
               <tr>
-                {['Company Name', 'Plan', 'Status', 'Start Date', 'End Date', 'Amount'].map(h => (
-                  <th key={h} className="text-left text-xs font-semibold text-white bg-[#ff2d78]/80 px-4 py-3 first:rounded-l-lg last:rounded-r-lg">{h}</th>
+             {['Company Name', 'Plan', 'Status', 'Start Date', 'End Date', 'Total Amount Paid', 'Billing Cycle', 'Paid For', 'Subscribed On', 'Action'].map(h => (
+                  <th key={h} className="text-left text-xs font-semibold text-white bg-[#ff2d78]/80 px-4 py-3 first:rounded-l-lg last:rounded-r-lg whitespace-nowrap">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {paginated.length === 0 ? (
-                <tr><td colSpan={6} className="px-4 py-10 text-center text-gray-500 text-sm">No subscriptions found.</td></tr>
+                <tr><td colSpan={10} className="px-4 py-10 text-center text-gray-500 text-sm">No subscriptions found.</td></tr>
               ) : paginated.map(s => (
                 <tr key={s.id} className="border-b border-gray-700/30 hover:bg-gray-700/10 transition-colors">
                   <td className="px-4 py-3">
@@ -1056,17 +1064,76 @@ export default function MemberPlansPage() {
                       ? <span className="flex items-center gap-1 text-gray-400"><Clock className="w-4 h-4" />{s.endDate}</span>
                       : <span className="text-gray-500 text-xs">No expiry</span>}
                   </td>
+                  {/* Total Amount Paid */}
                   <td className="px-4 py-3 text-gray-200 font-medium">
-                    ${Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0) % 1 !== 0
-                      ? Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0).toFixed(2)
-                      : Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0).toFixed(0)}/mo
-                    {s.plan?.yearlyPrice != null && (
-                      <span className="text-gray-400 text-xs block mt-0.5">
-                        ${Number(s.plan.yearlyPrice) % 1 !== 0
-                          ? Number(s.plan.yearlyPrice).toFixed(2)
-                          : Number(s.plan.yearlyPrice).toFixed(0)}/yr
-                      </span>
+                    {s.totalAmount != null ? (
+                      <div>
+                        <div>${Number(s.totalAmount) % 1 !== 0 ? Number(s.totalAmount).toFixed(2) : Number(s.totalAmount).toFixed(0)}</div>
+                        {s.clientCount != null && s.clientCount > 0 && s.unitPrice != null && (() => {
+                          const isYearly = s.billingInterval === 'yearly';
+                          const durCount = isYearly ? (s.yearCount ?? null) : (s.monthCount ?? null);
+                          const unit = isYearly ? 'year' : 'month';
+                          return (
+                            <div className="text-xs text-gray-400 mt-0.5">
+                              {s.clientCount} client{s.clientCount !== 1 ? 's' : ''}
+                              {durCount != null && durCount > 0 && ` × ${durCount} ${unit}${durCount !== 1 ? 's' : ''}`}
+                              {` × $${Number(s.unitPrice) % 1 !== 0 ? Number(s.unitPrice).toFixed(2) : Number(s.unitPrice).toFixed(0)}`}
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    ) : (
+                      <div>
+                        <div>${Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0) % 1 !== 0
+                          ? Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0).toFixed(2)
+                          : Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0).toFixed(0)}/mo</div>
+                        {s.plan?.yearlyPrice != null && (
+                          <span className="text-gray-400 text-xs block mt-0.5">
+                            ${Number(s.plan.yearlyPrice) % 1 !== 0 ? Number(s.plan.yearlyPrice).toFixed(2) : Number(s.plan.yearlyPrice).toFixed(0)}/yr
+                          </span>
+                        )}
+                      </div>
                     )}
+                  </td>
+                  {/* Billing Cycle */}
+                  <td className="px-4 py-3 text-gray-400 whitespace-nowrap">
+                    {s.billingInterval === 'yearly' ? 'Yearly' : s.billingInterval === 'monthly' ? 'Monthly' : '—'}
+                  </td>
+                  {/* Paid For */}
+                  <td className="px-4 py-3 text-gray-400 whitespace-nowrap">
+                    {(() => {
+                      const isYearly = s.billingInterval === 'yearly';
+                      const c = isYearly ? (s.yearCount ?? null) : (s.monthCount ?? null);
+                      const u = isYearly ? 'year' : 'month';
+                      return c != null && c > 0 ? `${c} ${u}${c !== 1 ? 's' : ''}` : '—';
+                    })()}
+                  </td>
+                  {/* Subscribed On */}
+                  <td className="px-4 py-3 text-gray-400 whitespace-nowrap">
+                    {s.createdAt ? new Date(s.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
+                  </td>
+                  <td className="px-4 py-3">
+                    <button
+                      onClick={() => generateInvoicePDF({
+                        id: s.id,
+                        planName: s.plan?.name || 'Plan',
+                        companyName: s.companyName || s.shelterName || 'Company',
+                        status: s.status,
+                        billingInterval: s.billingInterval || 'monthly',
+                        clientCount: s.clientCount || 1,
+                        unitPrice: s.unitPrice || 0,
+                        totalAmount: s.totalAmount || Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0) || 0,
+                        yearCount: s.yearCount,
+                        monthCount: s.monthCount,
+                        startDate: s.startDate,
+                        endDate: s.endDate,
+                        createdAt: s.createdAt,
+                      })}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#ff2d78] bg-[#ff2d78]/10 hover:bg-[#ff2d78]/20 rounded-md transition-colors whitespace-nowrap"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      Print Invoice
+                    </button>
                   </td>
                 </tr>
               ))}
