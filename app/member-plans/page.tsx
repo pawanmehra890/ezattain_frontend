@@ -9,8 +9,10 @@ import { getApiUrl } from '@/lib/config';
 import {
   TrendingUp, Users, CreditCard, Crown, Building2,
   Plus, Search, Filter, MoreVertical, Check, X,
-  Pencil, Trash2, Clock, Calendar, ChevronDown, ListChecks,
+  Pencil, Trash2, Clock, Calendar, ChevronDown, ListChecks, Printer
 } from 'lucide-react';
+import { generateInvoicePDF } from '@/lib/utils/invoice';
+import { validateCoupon } from '@/lib/api/coupons';
 
 function normalizeApiPath(path: string): string {
   const trimmed = path.startsWith('/') ? path : `/${path}`;
@@ -44,6 +46,13 @@ interface Subscription {
   plan: Plan; status: 'active' | 'trial' | 'past_due' | 'expired' | 'cancelled';
   startDate?: string; endDate?: string;
   companyId?: string; companyName?: string;
+  billingInterval?: string;
+  clientCount?: number | null;
+  unitPrice?: number | null;
+  totalAmount?: number | null;
+  yearCount?: number | null;
+  monthCount?: number | null;
+  createdAt?: string;
 }
 
 
@@ -581,6 +590,7 @@ function SubscribeModal({ plans, onClose, onSave }: {
     clientCount: number;
     yearCount?: number;
     monthCount?: number;
+    couponCode?: string;
   }) => Promise<void>;
 }) {
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
@@ -590,6 +600,29 @@ function SubscribeModal({ plans, onClose, onSave }: {
   const [yearCount, setYearCount] = useState(1);
   const [monthCount, setMonthCount] = useState(1);
   const [saving, setSaving] = useState(false);
+  const [couponCode, setCouponCode] = useState('');
+  const [couponDiscount, setCouponDiscount] = useState(0);
+  const [couponError, setCouponError] = useState('');
+  const [validatingCoupon, setValidatingCoupon] = useState(false);
+
+  const handleValidateCoupon = async () => {
+    if (!couponCode.trim() || !selectedPlan) return;
+    setValidatingCoupon(true);
+    setCouponError('');
+    setCouponDiscount(0);
+    try {
+      const res = await validateCoupon({ code: couponCode, orderAmount: total });
+      if (res.error) {
+        setCouponError(res.error);
+        setCouponCode('');
+      } else if (res.data) {
+        setCouponDiscount(res.data.discountAmount);
+        toast.success(`Coupon applied! Saved $${res.data.discountAmount.toFixed(2)}`);
+      }
+    } finally {
+      setValidatingCoupon(false);
+    }
+  };
 
   const selectedPlan = plans.find(p => p.id === planId);
   const unitPrice = selectedPlan ? getPlanUnitPrice(selectedPlan, billingPeriod) : 0;
@@ -608,6 +641,7 @@ function SubscribeModal({ plans, onClose, onSave }: {
         clientCount,
         yearCount: billingPeriod === 'yearly' ? yearCount : undefined,
         monthCount: billingPeriod === 'monthly' ? monthCount : undefined,
+        couponCode: couponDiscount > 0 ? couponCode : undefined,
       });
       onClose();
     }
@@ -623,9 +657,8 @@ function SubscribeModal({ plans, onClose, onSave }: {
       description="Select a company and configure subscription options"
       maxWidth="md"
       accent="blue"
-      overflowVisible={true}
       footer={
-        <div className="flex justify-end gap-3">
+        <div className="flex justify-end gap-3" >
           <button
             onClick={onClose}
             className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
@@ -642,7 +675,7 @@ function SubscribeModal({ plans, onClose, onSave }: {
         </div>
       }
     >
-      <div className="space-y-4">
+      <div className="space-y-4" >
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Company <span className="text-red-500">*</span></label>
           <CompanyDropdown
@@ -794,9 +827,58 @@ function SubscribeModal({ plans, onClose, onSave }: {
               )}
             </div>
 
+            <div className="mt-3">
+              <label className="block text-sm font-medium text-gray-300 mb-2">Coupon Code</label>
+              {couponDiscount > 0 ? (
+                <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-green-500/40 bg-green-500/10">
+                  <svg className="w-4 h-4 text-green-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                  <span className="flex-1 text-sm font-semibold text-green-400 tracking-wide uppercase">{couponCode}</span>
+                  <span className="text-xs text-green-400 mr-2">-${couponDiscount.toFixed(2)} off</span>
+                  <button
+                    type="button"
+                    onClick={() => { setCouponDiscount(0); setCouponCode(''); setCouponError(''); }}
+                    className="text-xs font-medium text-red-400 hover:text-red-300 underline transition-colors"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={couponCode}
+                      onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                      placeholder="Enter code"
+                      className="flex-1 px-3 py-2 border border-gray-600 rounded-xl bg-gray-800 text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none uppercase"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleValidateCoupon}
+                      disabled={validatingCoupon || !couponCode.trim()}
+                      className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-medium disabled:opacity-50 transition-colors"
+                    >
+                      {validatingCoupon ? '...' : 'Apply'}
+                    </button>
+                  </div>
+                  {couponError && <p className="text-red-400 text-xs mt-1">{couponError}</p>}
+                </>
+              )}
+            </div>
+
             <div className="rounded-xl border border-blue-500/25 bg-blue-500/5 p-4 mt-2">
               <p className="text-xs text-gray-400">Calculated total</p>
-              <p className="text-2xl font-bold text-white mt-0.5">{formatPlanPrice(total)}</p>
+              {couponDiscount > 0 ? (
+                <div className="space-y-0.5 mt-0.5">
+                  <p className="text-lg font-medium text-gray-400 line-through">{formatPlanPrice(total)}</p>
+                  <p className="text-2xl font-bold text-green-400">{formatPlanPrice(Math.max(0, total - couponDiscount))}</p>
+                  <p className="text-xs text-green-400">Discount: -${couponDiscount.toFixed(2)}</p>
+                </div>
+              ) : (
+                <p className="text-2xl font-bold text-white mt-0.5">{formatPlanPrice(total)}</p>
+              )}
               <p className="text-xs text-gray-400 mt-1.5">
                 {billingPeriod === 'yearly' ? (
                   <span>
@@ -901,6 +983,7 @@ export default function MemberPlansPage() {
     clientCount: number;
     yearCount?: number;
     monthCount?: number;
+    couponCode?: string;
   }) => {
     try {
       await apiFetch('/member-plans/subscriptions', {
@@ -913,6 +996,7 @@ export default function MemberPlansPage() {
           clientCount: data.clientCount,
           yearCount: data.yearCount,
           monthCount: data.monthCount,
+          couponCode: data.couponCode,
         }),
       });
       toast.success('Subscription created'); loadAll();
@@ -1028,14 +1112,14 @@ export default function MemberPlansPage() {
           <table className="w-full text-sm">
             <thead>
               <tr>
-                {['Company Name', 'Plan', 'Status', 'Start Date', 'End Date', 'Amount'].map(h => (
-                  <th key={h} className="text-left text-xs font-semibold text-white bg-[#ff2d78]/80 px-4 py-3 first:rounded-l-lg last:rounded-r-lg">{h}</th>
+                {['Company Name', 'Plan', 'Status', 'Start Date', 'End Date', 'Total Amount Paid', 'Billing Cycle', 'Paid For', 'Subscribed On', 'Action'].map(h => (
+                  <th key={h} className="text-left text-xs font-semibold text-white bg-[#ff2d78]/80 px-4 py-3 first:rounded-l-lg last:rounded-r-lg whitespace-nowrap">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {paginated.length === 0 ? (
-                <tr><td colSpan={6} className="px-4 py-10 text-center text-gray-500 text-sm">No subscriptions found.</td></tr>
+                <tr><td colSpan={10} className="px-4 py-10 text-center text-gray-500 text-sm">No subscriptions found.</td></tr>
               ) : paginated.map(s => (
                 <tr key={s.id} className="border-b border-gray-700/30 hover:bg-gray-700/10 transition-colors">
                   <td className="px-4 py-3">
@@ -1056,17 +1140,76 @@ export default function MemberPlansPage() {
                       ? <span className="flex items-center gap-1 text-gray-400"><Clock className="w-4 h-4" />{s.endDate}</span>
                       : <span className="text-gray-500 text-xs">No expiry</span>}
                   </td>
+                  {/* Total Amount Paid */}
                   <td className="px-4 py-3 text-gray-200 font-medium">
-                    ${Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0) % 1 !== 0
-                      ? Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0).toFixed(2)
-                      : Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0).toFixed(0)}/mo
-                    {s.plan?.yearlyPrice != null && (
-                      <span className="text-gray-400 text-xs block mt-0.5">
-                        ${Number(s.plan.yearlyPrice) % 1 !== 0
-                          ? Number(s.plan.yearlyPrice).toFixed(2)
-                          : Number(s.plan.yearlyPrice).toFixed(0)}/yr
-                      </span>
+                    {s.totalAmount != null ? (
+                      <div>
+                        <div>${Number(s.totalAmount) % 1 !== 0 ? Number(s.totalAmount).toFixed(2) : Number(s.totalAmount).toFixed(0)}</div>
+                        {s.clientCount != null && s.clientCount > 0 && s.unitPrice != null && (() => {
+                          const isYearly = s.billingInterval === 'yearly';
+                          const durCount = isYearly ? (s.yearCount ?? null) : (s.monthCount ?? null);
+                          const unit = isYearly ? 'year' : 'month';
+                          return (
+                            <div className="text-xs text-gray-400 mt-0.5">
+                              {s.clientCount} client{s.clientCount !== 1 ? 's' : ''}
+                              {durCount != null && durCount > 0 && ` × ${durCount} ${unit}${durCount !== 1 ? 's' : ''}`}
+                              {` × $${Number(s.unitPrice) % 1 !== 0 ? Number(s.unitPrice).toFixed(2) : Number(s.unitPrice).toFixed(0)}`}
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    ) : (
+                      <div>
+                        <div>${Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0) % 1 !== 0
+                          ? Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0).toFixed(2)
+                          : Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0).toFixed(0)}/mo</div>
+                        {s.plan?.yearlyPrice != null && (
+                          <span className="text-gray-400 text-xs block mt-0.5">
+                            ${Number(s.plan.yearlyPrice) % 1 !== 0 ? Number(s.plan.yearlyPrice).toFixed(2) : Number(s.plan.yearlyPrice).toFixed(0)}/yr
+                          </span>
+                        )}
+                      </div>
                     )}
+                  </td>
+                  {/* Billing Cycle */}
+                  <td className="px-4 py-3 text-gray-400 whitespace-nowrap">
+                    {s.billingInterval === 'yearly' ? 'Yearly' : s.billingInterval === 'monthly' ? 'Monthly' : '—'}
+                  </td>
+                  {/* Paid For */}
+                  <td className="px-4 py-3 text-gray-400 whitespace-nowrap">
+                    {(() => {
+                      const isYearly = s.billingInterval === 'yearly';
+                      const c = isYearly ? (s.yearCount ?? null) : (s.monthCount ?? null);
+                      const u = isYearly ? 'year' : 'month';
+                      return c != null && c > 0 ? `${c} ${u}${c !== 1 ? 's' : ''}` : '—';
+                    })()}
+                  </td>
+                  {/* Subscribed On */}
+                  <td className="px-4 py-3 text-gray-400 whitespace-nowrap">
+                    {s.createdAt ? new Date(s.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
+                  </td>
+                  <td className="px-4 py-3">
+                    <button
+                      onClick={() => generateInvoicePDF({
+                        id: s.id,
+                        planName: s.plan?.name || 'Plan',
+                        companyName: s.companyName || s.shelterName || 'Company',
+                        status: s.status,
+                        billingInterval: s.billingInterval || 'monthly',
+                        clientCount: s.clientCount || 1,
+                        unitPrice: s.unitPrice || 0,
+                        totalAmount: s.totalAmount || Number(s.plan?.monthlyPrice ?? s.plan?.price ?? 0) || 0,
+                        yearCount: s.yearCount,
+                        monthCount: s.monthCount,
+                        startDate: s.startDate,
+                        endDate: s.endDate,
+                        createdAt: s.createdAt,
+                      })}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#ff2d78] bg-[#ff2d78]/10 hover:bg-[#ff2d78]/20 rounded-md transition-colors whitespace-nowrap"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      Print Invoice
+                    </button>
                   </td>
                 </tr>
               ))}
