@@ -12,6 +12,7 @@ import {
   Pencil, Trash2, Clock, Calendar, ChevronDown, ListChecks, Printer
 } from 'lucide-react';
 import { generateInvoicePDF } from '@/lib/utils/invoice';
+import { validateCoupon } from '@/lib/api/coupons';
 
 function normalizeApiPath(path: string): string {
   const trimmed = path.startsWith('/') ? path : `/${path}`;
@@ -589,6 +590,7 @@ function SubscribeModal({ plans, onClose, onSave }: {
     clientCount: number;
     yearCount?: number;
     monthCount?: number;
+    couponCode?: string;
   }) => Promise<void>;
 }) {
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
@@ -598,6 +600,29 @@ function SubscribeModal({ plans, onClose, onSave }: {
   const [yearCount, setYearCount] = useState(1);
   const [monthCount, setMonthCount] = useState(1);
   const [saving, setSaving] = useState(false);
+  const [couponCode, setCouponCode] = useState('');
+  const [couponDiscount, setCouponDiscount] = useState(0);
+  const [couponError, setCouponError] = useState('');
+  const [validatingCoupon, setValidatingCoupon] = useState(false);
+
+  const handleValidateCoupon = async () => {
+    if (!couponCode.trim() || !selectedPlan) return;
+    setValidatingCoupon(true);
+    setCouponError('');
+    setCouponDiscount(0);
+    try {
+      const res = await validateCoupon({ code: couponCode, orderAmount: total });
+      if (res.error) {
+        setCouponError(res.error);
+        setCouponCode('');
+      } else if (res.data) {
+        setCouponDiscount(res.data.discountAmount);
+        toast.success(`Coupon applied! Saved $${res.data.discountAmount.toFixed(2)}`);
+      }
+    } finally {
+      setValidatingCoupon(false);
+    }
+  };
 
   const selectedPlan = plans.find(p => p.id === planId);
   const unitPrice = selectedPlan ? getPlanUnitPrice(selectedPlan, billingPeriod) : 0;
@@ -616,6 +641,7 @@ function SubscribeModal({ plans, onClose, onSave }: {
         clientCount,
         yearCount: billingPeriod === 'yearly' ? yearCount : undefined,
         monthCount: billingPeriod === 'monthly' ? monthCount : undefined,
+        couponCode: couponDiscount > 0 ? couponCode : undefined,
       });
       onClose();
     }
@@ -631,9 +657,8 @@ function SubscribeModal({ plans, onClose, onSave }: {
       description="Select a company and configure subscription options"
       maxWidth="md"
       accent="blue"
-      overflowVisible={true}
       footer={
-        <div className="flex justify-end gap-3">
+        <div className="flex justify-end gap-3" >
           <button
             onClick={onClose}
             className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
@@ -650,7 +675,7 @@ function SubscribeModal({ plans, onClose, onSave }: {
         </div>
       }
     >
-      <div className="space-y-4">
+      <div className="space-y-4" >
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Company <span className="text-red-500">*</span></label>
           <CompanyDropdown
@@ -802,9 +827,58 @@ function SubscribeModal({ plans, onClose, onSave }: {
               )}
             </div>
 
+            <div className="mt-3">
+              <label className="block text-sm font-medium text-gray-300 mb-2">Coupon Code</label>
+              {couponDiscount > 0 ? (
+                <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-green-500/40 bg-green-500/10">
+                  <svg className="w-4 h-4 text-green-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                  <span className="flex-1 text-sm font-semibold text-green-400 tracking-wide uppercase">{couponCode}</span>
+                  <span className="text-xs text-green-400 mr-2">-${couponDiscount.toFixed(2)} off</span>
+                  <button
+                    type="button"
+                    onClick={() => { setCouponDiscount(0); setCouponCode(''); setCouponError(''); }}
+                    className="text-xs font-medium text-red-400 hover:text-red-300 underline transition-colors"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={couponCode}
+                      onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                      placeholder="Enter code"
+                      className="flex-1 px-3 py-2 border border-gray-600 rounded-xl bg-gray-800 text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none uppercase"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleValidateCoupon}
+                      disabled={validatingCoupon || !couponCode.trim()}
+                      className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-medium disabled:opacity-50 transition-colors"
+                    >
+                      {validatingCoupon ? '...' : 'Apply'}
+                    </button>
+                  </div>
+                  {couponError && <p className="text-red-400 text-xs mt-1">{couponError}</p>}
+                </>
+              )}
+            </div>
+
             <div className="rounded-xl border border-blue-500/25 bg-blue-500/5 p-4 mt-2">
               <p className="text-xs text-gray-400">Calculated total</p>
-              <p className="text-2xl font-bold text-white mt-0.5">{formatPlanPrice(total)}</p>
+              {couponDiscount > 0 ? (
+                <div className="space-y-0.5 mt-0.5">
+                  <p className="text-lg font-medium text-gray-400 line-through">{formatPlanPrice(total)}</p>
+                  <p className="text-2xl font-bold text-green-400">{formatPlanPrice(Math.max(0, total - couponDiscount))}</p>
+                  <p className="text-xs text-green-400">Discount: -${couponDiscount.toFixed(2)}</p>
+                </div>
+              ) : (
+                <p className="text-2xl font-bold text-white mt-0.5">{formatPlanPrice(total)}</p>
+              )}
               <p className="text-xs text-gray-400 mt-1.5">
                 {billingPeriod === 'yearly' ? (
                   <span>
@@ -909,6 +983,7 @@ export default function MemberPlansPage() {
     clientCount: number;
     yearCount?: number;
     monthCount?: number;
+    couponCode?: string;
   }) => {
     try {
       await apiFetch('/member-plans/subscriptions', {
@@ -921,6 +996,7 @@ export default function MemberPlansPage() {
           clientCount: data.clientCount,
           yearCount: data.yearCount,
           monthCount: data.monthCount,
+          couponCode: data.couponCode,
         }),
       });
       toast.success('Subscription created'); loadAll();
@@ -1036,7 +1112,7 @@ export default function MemberPlansPage() {
           <table className="w-full text-sm">
             <thead>
               <tr>
-             {['Company Name', 'Plan', 'Status', 'Start Date', 'End Date', 'Total Amount Paid', 'Billing Cycle', 'Paid For', 'Subscribed On', 'Action'].map(h => (
+                {['Company Name', 'Plan', 'Status', 'Start Date', 'End Date', 'Total Amount Paid', 'Billing Cycle', 'Paid For', 'Subscribed On', 'Action'].map(h => (
                   <th key={h} className="text-left text-xs font-semibold text-white bg-[#ff2d78]/80 px-4 py-3 first:rounded-l-lg last:rounded-r-lg whitespace-nowrap">{h}</th>
                 ))}
               </tr>

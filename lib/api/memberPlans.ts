@@ -117,7 +117,7 @@ export function canAddPlanResource(
 
 export async function subscribeToPlan(
   planId: string,
-  options: { billingInterval: 'monthly' | 'yearly'; clientCount: number; shelterId?: string; yearCount?: number; monthCount?: number },
+  options: { billingInterval: 'monthly' | 'yearly'; clientCount: number; shelterId?: string; yearCount?: number; monthCount?: number; couponCode?: string },
 ): Promise<ApiResponse<{
   hasPlan: boolean;
   planId?: string;
@@ -136,6 +136,7 @@ export async function subscribeToPlan(
       shelterId: options.shelterId,
       yearCount: options.yearCount,
       monthCount: options.monthCount,
+      couponCode: options.couponCode,
     });
     const payload = response.data?.data ?? response.data;
     return { data: payload };
