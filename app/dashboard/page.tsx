@@ -2,501 +2,482 @@
 
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { useTimezone } from '@/hooks/useTimezone';
-import { getDashboard, type DashboardResponse, type AdminDashboardResponse, type ShelterDashboardResponse, type EmployeeDashboardResponse } from '@/lib/api/dashboard';
-import toast from 'react-hot-toast';
-import { StatCard } from '@/components/dashboard/StatCard';
-import { OccupancyChart } from '@/components/dashboard/OccupancyChart';
-import { WorkOrdersChart } from '@/components/dashboard/WorkOrdersChart';
-import { getWorkOrders } from '@/lib/api/workOrders';
-import { getShelterProfile, type ShelterProfile } from '@/lib/api/profile';
-import Link from 'next/link';
-import { routes } from '@/lib/routes';
 import {
-    BedDouble,
-    Users,
-    UserCheck,
-    Clock,
-    CloudSun,
-    AlertTriangle,
-    UserPlus,
-    CalendarDays,
-    LogIn,
-    Smartphone,
-    Wrench,
-    Megaphone,
-    History,
+  Building2,
+  Users,
+  BedDouble,
+  Wrench,
+  Crown,
+  CalendarDays,
+  DoorOpen,
+  Smartphone,
+  Sun
 } from 'lucide-react';
-import CompanyPortal from '@/components/dashboard/CompanyPortal';
+import {
+  PieChart,
+  Pie,
+  Cell,
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip
+} from 'recharts';
 
 export default function DashboardPage() {
-    const { user } = useAuth();
-    const timezone = useTimezone();
-    const [lastUpdated, setLastUpdated] = useState('');
-    const [dashboardData, setDashboardData] = useState<DashboardResponse | null>(null);
-    const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    const [workOrdersData, setWorkOrdersData] = useState<{
-        pending: number;
-        inProgress: number;
-        completed: number;
-        cancelled: number;
-    }>({
-        pending: 0,
-        inProgress: 0,
-        completed: 0,
-        cancelled: 0,
-    });
-    const [shelterProfile, setShelterProfile] = useState<ShelterProfile | null>(null);
-    const [weatherData, setWeatherData] = useState<{ temp: number; condition: string; location: string } | null>(null);
+  const { user } = useAuth();
+  const [mounted, setMounted] = useState(false);
+  const [currentDate, setCurrentDate] = useState({ date: 'June 10, 2026', day: 'Tuesday' });
 
-    useEffect(() => {
-        fetchDashboardData();
-        fetchWorkOrdersData();
-        if (user?.role === 'shelter') {
-            getShelterProfile().then((profile) => {
-                setShelterProfile(profile);
-                if (profile?.city) {
-                    fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(profile.city)}&count=1&language=en&format=json`)
-                        .then(r => r.json())
-                        .then(geo => {
-                            if (!geo.results?.length) return;
-                            const { latitude, longitude, name, admin1 } = geo.results[0];
-                            return fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,weather_code&temperature_unit=fahrenheit`)
-                                .then(r => r.json())
-                                .then(w => {
-                                    const code = w.current.weather_code;
-                                    const conditions: Record<string, string> = { '0': 'Clear', '1': 'Mostly Clear', '2': 'Partly Cloudy', '3': 'Overcast' };
-                                    const condition = code <= 3 ? (conditions[String(code)] || 'Clear') : code <= 67 ? 'Rainy' : code <= 77 ? 'Snowy' : code <= 82 ? 'Showers' : 'Stormy';
-                                    setWeatherData({ temp: Math.round(w.current.temperature_2m), condition, location: [name, admin1].filter(Boolean).join(', ') });
-                                });
-                        })
-                        .catch(() => { });
-                }
-            }).catch(() => { });
-        }
-    }, []);
-
-    const fetchWorkOrdersData = async () => {
-        try {
-            const response = await getWorkOrders({ page: 1, limit: 1000 });
-            if (response.data && response.data.data) {
-                const orders = response.data.data;
-                const breakdown = {
-                    pending: orders.filter((o) => o.status === 'pending' || !o.status).length,
-                    inProgress: orders.filter((o) => o.status === 'in_progress').length,
-                    completed: orders.filter((o) => o.status === 'completed').length,
-                    cancelled: orders.filter((o) => o.status === 'cancelled').length,
-                };
-                setWorkOrdersData(breakdown);
-            }
-        } catch (err) {
-            console.error('Failed to fetch work orders:', err);
-            setWorkOrdersData({ pending: 0, inProgress: 0, completed: 0, cancelled: 0 });
-        }
+  useEffect(() => {
+    setMounted(true);
+    const updateDate = () => {
+      const now = new Date();
+      const optionsDate: Intl.DateTimeFormatOptions = { month: 'long', day: 'numeric', year: 'numeric' };
+      const optionsDay: Intl.DateTimeFormatOptions = { weekday: 'long' };
+      setCurrentDate({
+        date: now.toLocaleDateString('en-US', optionsDate),
+        day: now.toLocaleDateString('en-US', optionsDay)
+      });
     };
+    updateDate();
+  }, []);
 
-    // Re-fetch dashboard when company switches shelter
-    useEffect(() => {
-        if (user?.role === 'company') {
-            fetchDashboardData();
-            fetchWorkOrdersData();
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user?.shelterId]);
+  const welcomeName = user?.email?.split('@')[0] || 'staunchnyc';
 
-    useEffect(() => {
-        const updateTime = () => {
-            const now = new Date();
-            setLastUpdated(now.toLocaleTimeString('en-US', { timeZone: timezone, hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true }));
-        };
+  return (
+    <div className="bg-[#070d19] text-white p-6 rounded-2xl border border-[#1b284f] space-y-6 shadow-2xl animate-fade-in">
+      {/* Header section */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h2 className="text-2xl lg:text-3xl font-extrabold tracking-tight text-white">
+            Welcome, {welcomeName}!
+          </h2>
+          <p className="text-gray-400 mt-1 text-sm">
+            Manage your organization's shelter operations
+          </p>
+        </div>
+        <div className="flex items-center gap-3 bg-[#0d1527] border border-[#1e293b] px-4 py-2 rounded-xl">
+          <CalendarDays className="w-5 h-5 text-gray-400" />
+          <div className="text-left leading-none">
+            <p className="text-xs text-gray-400">{currentDate.day}</p>
+            <p className="text-sm font-semibold text-white mt-0.5">{currentDate.date}</p>
+          </div>
+        </div>
+      </div>
 
-        updateTime();
-        const interval = setInterval(updateTime, 1000);
+      {/* Subscription banner */}
+      <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div className="flex items-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500">
+            <Crown className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="text-lg font-bold text-white">Professional Plan</h3>
+              <span className="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-400">
+                Active
+              </span>
+            </div>
+            <p className="text-xs text-gray-400 mt-1">
+              Trial ends in 28 days • Started Jun 05, 2026
+            </p>
+          </div>
+        </div>
 
-        return () => clearInterval(interval);
-    }, []);
+        <div className="flex flex-wrap items-center gap-6 md:gap-10">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-[#1a2333] text-gray-300">
+              <Building2 className="w-4 h-4" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-white">Organizations</p>
+              <p className="text-xs text-gray-400 mt-0.5">1</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-[#1a2333] text-gray-300">
+              <Users className="w-4 h-4" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-white">Employees</p>
+              <p className="text-xs text-gray-400 mt-0.5">0</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-[#1a2333] text-gray-300">
+              <Smartphone className="w-4 h-4" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-white">Devices</p>
+              <p className="text-xs text-gray-400 mt-0.5">3</p>
+            </div>
+          </div>
 
-    const fetchDashboardData = async () => {
-        setIsLoading(true);
-        setError(null);
-        try {
-            const response = await getDashboard(user?.shelterId);
-            if (response.error) {
-                setError(response.error);
-                toast.error(response.error);
-            } else if (response.data) {
-                setDashboardData(response.data);
-            }
-        } catch (err) {
-            const errorMessage = err instanceof Error ? err.message : 'Failed to fetch dashboard data';
-            setError(errorMessage);
-            toast.error(errorMessage);
-        } finally {
-            setIsLoading(false);
-        }
-    };
+          <button className="px-4 py-2 border border-[#1e293b] hover:bg-white/5 text-white text-sm font-medium rounded-lg transition-colors ml-auto md:ml-0">
+            Manage Plan
+          </button>
+        </div>
+      </div>
 
+      {/* Overview stats cards grid */}
+      <div className="space-y-3">
+        <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider">Overview</h3>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+          {/* Card 1 */}
+          <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-5 flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-purple-500/10 flex items-center justify-center text-purple-400">
+              <DoorOpen className="w-6 h-6" />
+            </div>
+            <div>
+              <p className="text-xs text-gray-400 font-medium">Total Rooms</p>
+              <p className="text-2xl font-extrabold text-white mt-0.5">10</p>
+            </div>
+          </div>
+          {/* Card 2 */}
+          <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-5 flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-pink-500/10 flex items-center justify-center text-pink-400">
+              <BedDouble className="w-6 h-6" />
+            </div>
+            <div>
+              <p className="text-xs text-gray-400 font-medium">Total Beds</p>
+              <p className="text-2xl font-extrabold text-white mt-0.5">12</p>
+            </div>
+          </div>
+          {/* Card 3 */}
+          <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-5 flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-400">
+              <Users className="w-6 h-6" />
+            </div>
+            <div>
+              <p className="text-xs text-gray-400 font-medium">Total Clients</p>
+              <p className="text-2xl font-extrabold text-white mt-0.5">10</p>
+            </div>
+          </div>
+          {/* Card 4 */}
+          <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-5 flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500">
+              <Users className="w-6 h-6" />
+            </div>
+            <div>
+              <p className="text-xs text-gray-400 font-medium">Total Employees</p>
+              <p className="text-2xl font-extrabold text-white mt-0.5">0</p>
+            </div>
+          </div>
+          {/* Card 5 */}
+          <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-5 flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-cyan-500/10 flex items-center justify-center text-cyan-400">
+              <Smartphone className="w-6 h-6" />
+            </div>
+            <div>
+              <p className="text-xs text-gray-400 font-medium">Total Devices</p>
+              <p className="text-2xl font-extrabold text-white mt-0.5">3</p>
+            </div>
+          </div>
+        </div>
+      </div>
 
-
-
-    const renderAdminDashboard = (data: AdminDashboardResponse) => {
-        const { summary } = data;
-        const wo = summary.workOrders;
-        return (
-            <>
-                <StatCard
-                    title="Total Rooms"
-                    value={summary.rooms.total}
-                    change={`${summary.rooms.totalBeds} Total Beds`}
-                    changeType="positive"
-                    icon={BedDouble}
-                    gradient="bg-linear-to-br from-cyan-500 to-blue-500"
-                />
-                <StatCard
-                    title="Total Employees"
-                    value={summary.employees.total}
-                    change={`${summary.employees.active} active`}
-                    changeType="positive"
-                    icon={Users}
-                    gradient="bg-linear-to-br from-emerald-500 to-teal-600"
-                />
-                <StatCard
-                    title="Total Beds"
-                    value={summary.rooms.totalBeds}
-                    change={`${summary.rooms.occupied ?? 0} Occupied`}
-                    changeType="neutral"
-                    icon={UserCheck}
-                    gradient="bg-linear-to-br from-purple-500 to-pink-500"
-                />
-                <StatCard
-                    title="Vacant Beds"
-                    value={summary.rooms.available ?? 0}
-                    change={`${summary.rooms.outOfOrder ?? 0} Out of Order`}
-                    changeType="neutral"
-                    icon={AlertTriangle}
-                    gradient="bg-linear-to-br from-orange-500 to-red-500"
-                />
-                <StatCard
-                    title="Total Devices"
-                    value={summary.devices.total}
-                    change="All devices"
-                    icon={Smartphone}
-                    gradient="bg-linear-to-br from-violet-500 to-fuchsia-500"
-                />
-                <StatCard
-                    title="Total Clients"
-                    value={summary.clients.total}
-                    change={`${summary.clients.active} active`}
-                    changeType="positive"
-                    icon={UserPlus}
-                    gradient="bg-linear-to-br from-blue-500 to-indigo-600"
-                />
-                <StatCard
-                    title="Work Orders"
-                    value={wo?.total ?? (workOrdersData.pending + workOrdersData.inProgress + workOrdersData.completed)}
-                    change={`${wo?.pending ?? workOrdersData.pending} Pending · ${wo?.inProgress ?? workOrdersData.inProgress} In Progress · ${wo?.completed ?? workOrdersData.completed} completed`}
-                    changeType="neutral"
-                    icon={Wrench}
-                    gradient="bg-linear-to-br from-amber-500 to-yellow-600"
-                />
-                <StatCard
-                    title="Total Attendance"
-                    value={summary.attendance.total.toLocaleString()}
-                    change={`${summary.attendance.today} Today`}
-                    changeType="positive"
-                    icon={CalendarDays}
-                    gradient="bg-linear-to-br from-rose-500 to-orange-400"
-                />
-            </>
-        );
-    };
-    const renderShelterDashboard = (data: ShelterDashboardResponse) => {
-        const { summary } = data;
-        const wo = summary.workOrders;
-        return (
-            <>
-                <StatCard
-                    title="Total Rooms"
-                    value={summary.rooms.total}
-                    change={`${summary.rooms.totalBeds} Total Beds`}
-                    changeType="positive"
-                    icon={BedDouble}
-                    gradient="bg-linear-to-br from-cyan-500 to-blue-500"
-                />
-                <StatCard
-                    title="Total Employees"
-                    value={summary.employees.total}
-                    change={`${summary.employees.active} active`}
-                    changeType="positive"
-                    icon={Users}
-                    gradient="bg-linear-to-br from-emerald-500 to-teal-600"
-                />
-                <StatCard
-                    title="Total Beds"
-                    value={summary.rooms.totalBeds}
-                    change={`${summary.rooms.occupied ?? 0} Occupied`}
-                    changeType="neutral"
-                    icon={UserCheck}
-                    gradient="bg-linear-to-br from-purple-500 to-pink-500"
-                />
-                <StatCard
-                    title="Vacant Beds"
-                    value={summary.rooms.available ?? 0}
-                    change={`${summary.rooms.outOfOrder ?? 0} Out of Order`}
-                    changeType="neutral"
-                    icon={AlertTriangle}
-                    gradient="bg-linear-to-br from-orange-500 to-red-500"
-                />
-                <StatCard
-                    title="Total Devices"
-                    value={summary.devices.total}
-                    change="All devices"
-                    icon={Smartphone}
-                    gradient="bg-linear-to-br from-violet-500 to-fuchsia-500"
-                />
-                <StatCard
-                    title="Total Clients"
-                    value={summary.clients.total}
-                    change={`${summary.clients.active} active`}
-                    changeType="positive"
-                    icon={UserPlus}
-                    gradient="bg-linear-to-br from-blue-500 to-indigo-600"
-                />
-                <StatCard
-                    title="Work Orders"
-                    value={wo?.total ?? (workOrdersData.pending + workOrdersData.inProgress + workOrdersData.completed)}
-                    change={`${wo?.pending ?? workOrdersData.pending} Pending · ${wo?.inProgress ?? workOrdersData.inProgress} In Progress · ${wo?.completed ?? workOrdersData.completed} Done`}
-                    changeType="neutral"
-                    icon={Wrench}
-                    gradient="bg-linear-to-br from-amber-500 to-yellow-600"
-                />
-                <StatCard
-                    title="Total Attendance"
-                    value={summary.attendance.total.toLocaleString()}
-                    change={`${summary.attendance.today} Today`}
-                    changeType="positive"
-                    icon={CalendarDays}
-                    gradient="bg-linear-to-br from-rose-500 to-orange-400"
-                />
-
-            </>
-        );
-    };
-    const renderEmployeeDashboard = (data: EmployeeDashboardResponse) => {
-        const summary = data.summary;
-        const wo = summary.workOrders;
-        return (
-            <>
-                <StatCard
-                    title="Total Rooms"
-                    value={summary.rooms.total}
-                    change={`${summary.rooms.totalBeds} Total Beds`}
-                    changeType="positive"
-                    icon={BedDouble}
-                    gradient="bg-linear-to-br from-cyan-500 to-blue-500"
-                />
-                <StatCard
-                    title="Total Employees"
-                    value={summary.employees.total}
-                    change={`${summary.employees.active} active`}
-                    changeType="positive"
-                    icon={Users}
-                    gradient="bg-linear-to-br from-emerald-500 to-teal-600"
-                />
-                <StatCard
-                    title="Total Beds"
-                    value={summary.rooms.totalBeds}
-                    change={`${summary.rooms.occupied ?? 0} Occupied`}
-                    changeType="neutral"
-                    icon={UserCheck}
-                    gradient="bg-linear-to-br from-purple-500 to-pink-500"
-                />
-                <StatCard
-                    title="Vacant Beds"
-                    value={summary.rooms.available ?? 0}
-                    change={`${summary.rooms.outOfOrder ?? 0} Out of Order`}
-                    changeType="neutral"
-                    icon={AlertTriangle}
-                    gradient="bg-linear-to-br from-orange-500 to-red-500"
-                />
-                <StatCard
-                    title="Total Devices"
-                    value={summary.devices.total}
-                    change="All devices"
-                    icon={Smartphone}
-                    gradient="bg-linear-to-br from-violet-500 to-fuchsia-500"
-                />
-                <StatCard
-                    title="Total Clients"
-                    value={summary.clients.total}
-                    change={`${summary.clients.active} active`}
-                    changeType="positive"
-                    icon={UserPlus}
-                    gradient="bg-linear-to-br from-blue-500 to-indigo-600"
-                />
-                <StatCard
-                    title="Work Orders"
-                    value={wo?.total ?? (workOrdersData.pending + workOrdersData.inProgress + workOrdersData.completed)}
-                    change={`${wo?.pending ?? workOrdersData.pending} Pending · ${wo?.inProgress ?? workOrdersData.inProgress} In Progress · ${wo?.completed ?? workOrdersData.completed} Done`}
-                    changeType="neutral"
-                    icon={Wrench}
-                    gradient="bg-linear-to-br from-amber-500 to-yellow-600"
-                />
-                <StatCard
-                    title="Total Attendance"
-                    value={summary.attendance.total.toLocaleString()}
-                    change={`${summary.attendance.today} Today`}
-                    changeType="positive"
-                    icon={CalendarDays}
-                    gradient="bg-linear-to-br from-rose-500 to-orange-400"
-                />
-            </>
-        );
-    };
-
-    const renderDashboard = () => {
-        if (!dashboardData) return null;
-
-        if (dashboardData.role === 'admin') {
-            return renderAdminDashboard(dashboardData as AdminDashboardResponse);
-        } else if (dashboardData.role === 'shelter') {
-            return renderShelterDashboard(dashboardData as ShelterDashboardResponse);
-        } else if (dashboardData.role === 'employee') {
-            return renderEmployeeDashboard(dashboardData as EmployeeDashboardResponse);
-        }
-
-        return null;
-    };
-
-    if (user?.role === 'company') {
-        return <CompanyPortal />;
-    }
-
-    return (
-        <div className="space-y-6">
-            {/* Header with gradient background */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 p-6 -m-4 lg:-m-8 mb-2 bg-linear-to-r from-primary via-chart-4 to-primary rounded-b-3xl">
-                <div>
-                    <h1 className="text-2xl lg:text-3xl font-bold text-white">Dashboard</h1>
-                    <p className="text-white/80 mt-1">
-                        {user?.role === 'admin' && 'Overall statistics across all facilities'}
-                        {user?.role === 'team_member' && 'Overall statistics across all facilities'}
-                        {user?.role === 'shelter' && 'Welcome back! Here\'s your facility overview.'}
-                        {user?.role === 'staff' && 'Your personal dashboard'}
-                    </p>
+      {/* Bed Occupancy and Work Orders section */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Bed Occupancy Card */}
+        <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-6 flex flex-col justify-between">
+          <div>
+            <h3 className="text-base font-bold text-white mb-6">Bed Occupancy</h3>
+            
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
+              <div className="relative w-40 h-40 flex items-center justify-center">
+                {mounted ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={[
+                          { name: 'Occupied', value: 10 },
+                          { name: 'Vacant', value: 2 },
+                          { name: 'Out of Order', value: 0 }
+                        ]}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={55}
+                        outerRadius={70}
+                        paddingAngle={3}
+                        dataKey="value"
+                        stroke="none"
+                      >
+                        <Cell fill="#10b981" />
+                        <Cell fill="#3b82f6" />
+                        <Cell fill="#ef4444" />
+                      </Pie>
+                    </PieChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="w-32 h-32 rounded-full border-4 border-dashed border-[#1e293b]"></div>
+                )}
+                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                  <span className="text-3xl font-extrabold text-white">12</span>
+                  <span className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold">Total Beds</span>
                 </div>
-                <div className="flex items-center gap-3 flex-wrap justify-end">
-                    {weatherData && user?.role === 'shelter' && (
-                        <div className="flex items-center gap-2 text-sm text-white/80 bg-white/10 px-4 py-2 rounded-full backdrop-blur-sm">
-                            <CloudSun className="w-4 h-4" />
-                            <span>{weatherData.temp}°F · {weatherData.condition}</span>
-                            <span className="text-white/50 text-xs hidden sm:inline">📍 {weatherData.location}</span>
-                        </div>
-                    )}
-                    <div className="flex items-center gap-2 text-sm text-white/80 bg-white/10 px-4 py-2 rounded-full backdrop-blur-sm">
-                        <Clock className="w-4 h-4" />
-                        <span>Last updated: {lastUpdated}</span>
-                    </div>
+              </div>
+
+              <div className="flex-1 space-y-3.5 w-full">
+                <div className="flex items-center justify-between text-sm">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                    <span className="font-bold text-white text-base">10</span>
+                    <span className="text-gray-400">Occupied</span>
+                  </div>
+                  <span className="text-gray-300 font-semibold">83.3%</span>
                 </div>
+                <div className="flex items-center justify-between text-sm">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
+                    <span className="font-bold text-white text-base">2</span>
+                    <span className="text-gray-400">Vacant</span>
+                  </div>
+                  <span className="text-gray-300 font-semibold">16.7%</span>
+                </div>
+                <div className="flex items-center justify-between text-sm">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-red-500"></span>
+                    <span className="font-bold text-white text-base">0</span>
+                    <span className="text-gray-400">Out of Order</span>
+                  </div>
+                  <span className="text-gray-300 font-semibold">0%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 pt-6 border-t border-[#1e293b] mt-6">
+            <div className="text-center border-r border-[#1e293b] pr-4">
+              <p className="text-xs text-gray-400 font-medium">Occupancy Rate</p>
+              <p className="text-2xl font-extrabold text-emerald-500 mt-1">83.3%</p>
+            </div>
+            <div className="text-center pl-4">
+              <p className="text-xs text-gray-400 font-medium">Vacancy Rate</p>
+              <p className="text-2xl font-extrabold text-blue-500 mt-1">16.7%</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Work Orders Card */}
+        <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-6 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center gap-2 mb-6">
+              <Wrench className="w-5 h-5 text-gray-400" />
+              <h3 className="text-base font-bold text-white">Work Orders</h3>
             </div>
 
-            {error && (
-                <div className="p-4 bg-destructive/10 border border-destructive/50 rounded-md animate-slide-in-bottom">
-                    <p className="text-sm text-destructive">{error}</p>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-gray-300 font-medium">Total Work Orders</span>
+                  <span className="font-bold text-white text-base">1</span>
                 </div>
-            )}
-
-            {isLoading ? (
-                <div className="flex items-center justify-center py-12">
-                    <div className="text-center">
-                        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
-                        <p className="mt-4 text-muted-foreground">Loading dashboard data...</p>
-                    </div>
+                <div className="h-1.5 w-full bg-[#1e293b] rounded-full overflow-hidden">
+                  <div className="h-full bg-gray-500 rounded-full" style={{ width: '100%' }}></div>
                 </div>
-            ) : (
-                <>
-                    {/* Stats Grid */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6 pt-4 mt-[50px]">
-                        {renderDashboard()}
-                    </div>
+              </div>
+              
+              <div className="space-y-2">
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-gray-300 font-medium">Pending</span>
+                  <span className="font-bold text-white text-base">1</span>
+                </div>
+                <div className="h-1.5 w-full bg-[#1e293b] rounded-full overflow-hidden">
+                  <div className="h-full bg-orange-500 rounded-full" style={{ width: '100%' }}></div>
+                </div>
+              </div>
 
-                    {/* Bed Occupancy Chart - Only show for shelter and admin roles */}
-                    {dashboardData && 'rooms' in dashboardData.summary && (
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                            <div className="lg:col-span-1 bg-green-300 rounded-xl p-6 shadow-sm border border-border">
-                                <OccupancyChart
-                                    occupied={dashboardData.summary.rooms?.occupied || 0}
-                                    available={dashboardData.summary.rooms?.available || 0}
-                                    outOfOrder={dashboardData.summary.rooms?.outOfOrder || 0}
-                                />
-                            </div>
-                            <div className='lg:col-span-1'>
-                                {(
-                                    <div className="">
-                                        <div className="lg:col-span-1  rounded-xl p-6 shadow-sm border border-border bg-blue-300">
-                                            <WorkOrdersChart
-                                                pending={workOrdersData.pending}
-                                                inProgress={workOrdersData.inProgress}
-                                                completed={workOrdersData.completed}
-                                                cancelled={workOrdersData.cancelled}
-                                            />
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    )}
-                    <div className="lg:col-span-1">
-                        <div className="bg-linear-to-br from-card to-secondary rounded-xl p-6 shadow-sm border border-border">
-                            <h3 className="text-lg font-semibold text-card-foreground mb-4 flex items-center gap-2">
-                                <span className="w-1.5 h-5 bg-primary rounded-full inline-block"></span>
-                                Quick Actions
-                            </h3>
-                            <div className="grid grid-cols-4 gap-3">
-                                <Link
-                                    href={routes.clientList}
-                                    className="group flex flex-col items-center gap-2.5 p-4 rounded-xl bg-primary/5 hover:bg-primary/15 border border-primary/20 hover:border-primary/40 text-primary transition-all duration-200 hover:shadow-md hover:-translate-y-0.5"
-                                >
-                                    <span className="w-10 h-10 flex items-center justify-center rounded-full bg-primary/10 group-hover:bg-primary/20 transition-colors cursor-pointer">
-                                        <LogIn className="w-5 h-5" />
-                                    </span>
-                                    <span className="text-xs font-semibold text-center leading-tight">Manual Punch In/Out</span>
-                                </Link>
-                                <Link
-                                    href={routes.workOrders}
-                                    className="group flex flex-col items-center gap-2.5 p-4 rounded-xl bg-amber-500/5 hover:bg-amber-500/15 border border-amber-500/20 hover:border-amber-500/40 text-amber-600 dark:text-amber-400 transition-all duration-200 hover:shadow-md hover:-translate-y-0.5"
-                                >
-                                    <span className="w-10 h-10 flex items-center justify-center rounded-full bg-amber-500/10 group-hover:bg-amber-500/20 transition-colors cursor-pointer">
-                                        <Wrench className="w-5 h-5" />
-                                    </span>
-                                    <span className="text-xs font-semibold text-center leading-tight">Create Work Order</span>
-                                </Link>
-                                <Link
-                                    href={`${routes.announcements}?create=true`}
-                                    className="group flex flex-col items-center gap-2.5 p-4 rounded-xl bg-violet-500/5 hover:bg-violet-500/15 border border-violet-500/20 hover:border-violet-500/40 text-violet-600 dark:text-violet-400 transition-all duration-200 hover:shadow-md hover:-translate-y-0.5"
-                                >
-                                    <span className="w-10 h-10 flex items-center justify-center rounded-full bg-violet-500/10 group-hover:bg-violet-500/20 transition-colors cursor-pointer">
-                                        <Megaphone className="w-5 h-5" />
-                                    </span>
-                                    <span className="text-xs font-semibold text-center leading-tight">Create Announcement</span>
-                                </Link>
-                                <Link
-                                    href={routes.attendance}
-                                    className="group flex flex-col items-center gap-2.5 p-4 rounded-xl bg-emerald-500/5 hover:bg-emerald-500/15 border border-emerald-500/20 hover:border-emerald-500/40 text-emerald-600 dark:text-emerald-400 transition-all duration-200 hover:shadow-md hover:-translate-y-0.5"
-                                >
-                                    <span className="w-10 h-10 flex items-center justify-center rounded-full bg-emerald-500/10 group-hover:bg-emerald-500/20 transition-colors cursor-pointer">
-                                        <History className="w-5 h-5" />
-                                    </span>
-                                    <span className="text-xs font-semibold text-center leading-tight">Attendance History</span>
-                                </Link>
-                            </div>
-                        </div>
-                    </div>
-                    {/* Work Orders Chart - Only show for shelter and admin roles */}
+              <div className="space-y-2">
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-gray-300 font-medium">In Progress</span>
+                  <span className="font-bold text-white text-base">0</span>
+                </div>
+                <div className="h-1.5 w-full bg-[#1e293b] rounded-full overflow-hidden">
+                  <div className="h-full bg-blue-500 rounded-full" style={{ width: '0%' }}></div>
+                </div>
+              </div>
 
-                </>
-            )}
+              <div className="space-y-2">
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-gray-300 font-medium">Completed</span>
+                  <span className="font-bold text-white text-base">0</span>
+                </div>
+                <div className="h-1.5 w-full bg-[#1e293b] rounded-full overflow-hidden">
+                  <div className="h-full bg-emerald-500 rounded-full" style={{ width: '0%' }}></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="pt-6 border-t border-[#1e293b] mt-6 flex items-center justify-between text-xs text-gray-400">
+            <span>Active Tasks Breakdown</span>
+            <span className="text-orange-400 font-semibold">1 Action Required</span>
+          </div>
         </div>
-    );
+      </div>
+
+      {/* Attendance and Weather section */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Attendance (This Week) Card */}
+        <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-6 lg:col-span-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+            <h3 className="text-base font-bold text-white">Attendance (This Week)</h3>
+            <div className="flex items-center gap-6">
+              <div>
+                <p className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold">Total Attendance</p>
+                <p className="text-xl font-bold text-white mt-0.5">153</p>
+              </div>
+              <div className="border-l border-[#1e293b] pl-6">
+                <p className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold">Today's Attendance</p>
+                <p className="text-xl font-bold text-white mt-0.5">0</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="w-full h-52">
+            {mounted ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={[
+                  { day: 'Jun 4', count: 12 },
+                  { day: 'Jun 5', count: 2 },
+                  { day: 'Jun 6', count: 5 },
+                  { day: 'Jun 7', count: 8 },
+                  { day: 'Jun 8', count: 2 },
+                  { day: 'Jun 9', count: 90 },
+                  { day: 'Jun 10', count: 0 },
+                ]} margin={{ top: 10, right: 5, left: -25, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="attendanceColor" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.4}/>
+                      <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0}/>
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid stroke="#1e293b" vertical={false} />
+                  <XAxis 
+                    dataKey="day" 
+                    stroke="#64748b" 
+                    fontSize={11} 
+                    tickLine={false} 
+                    axisLine={false}
+                    dy={10}
+                  />
+                  <YAxis 
+                    stroke="#64748b" 
+                    fontSize={11} 
+                    tickLine={false} 
+                    axisLine={false}
+                    domain={[0, 100]}
+                    ticks={[0, 25, 50, 75, 100]}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#0d1527',
+                      borderColor: '#1e293b',
+                      borderRadius: '8px',
+                      color: '#fff',
+                    }}
+                  />
+                  <Area 
+                    type="monotone" 
+                    dataKey="count" 
+                    stroke="#a78bfa" 
+                    strokeWidth={2} 
+                    fillOpacity={1} 
+                    fill="url(#attendanceColor)" 
+                    dot={{ r: 4, stroke: '#a78bfa', strokeWidth: 2, fill: '#0d1527' }}
+                    activeDot={{ r: 6, stroke: '#a78bfa', strokeWidth: 2, fill: '#fff' }}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="w-full h-full bg-[#10192e]/50 animate-pulse rounded-xl"></div>
+            )}
+          </div>
+        </div>
+
+        {/* Weather Card */}
+        <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-6 flex flex-col justify-between">
+          <div>
+            <h3 className="text-base font-bold text-white">Weather</h3>
+            <div className="mt-4">
+              <p className="text-sm font-semibold text-white">New York, NY</p>
+              <p className="text-xs text-gray-400 mt-0.5">Primary Shelter</p>
+            </div>
+
+            <div className="flex items-center gap-4 mt-6">
+              <div className="relative">
+                <div className="absolute inset-0 bg-yellow-500/20 rounded-full blur-md animate-pulse"></div>
+                <Sun 
+                  className="w-12 h-12 text-yellow-500 relative z-10" 
+                  style={{ animation: 'spin 12s linear infinite' }}
+                />
+              </div>
+              <div>
+                <p className="text-4xl font-extrabold text-white tracking-tight">70°F</p>
+                <p className="text-sm text-gray-400 mt-0.5 font-medium">Clear</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-6 border-t border-[#1e293b] mt-6 flex items-center justify-between text-xs text-gray-400">
+            <span>Wind 15 mph</span>
+            <span>•</span>
+            <span>Humidity 60%</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Quick Actions section */}
+      <div className="space-y-4">
+        <h3 className="text-base font-bold text-white">Quick Actions</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {/* Card 1 */}
+          <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-5 hover:bg-[#111c35] hover:border-[#2b3a61] transition-all duration-200 cursor-pointer flex items-center gap-4 group">
+            <div className="w-12 h-12 rounded-xl bg-purple-500/10 flex items-center justify-center text-purple-400 group-hover:scale-110 transition-transform">
+              <Building2 className="w-6 h-6" />
+            </div>
+            <div>
+              <h4 className="font-bold text-white text-base">My Shelters</h4>
+              <p className="text-xs text-gray-400 mt-1">Manage shelter facilities</p>
+            </div>
+          </div>
+
+          {/* Card 2 */}
+          <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-5 hover:bg-[#111c35] hover:border-[#2b3a61] transition-all duration-200 cursor-pointer flex items-center gap-4 group">
+            <div className="w-12 h-12 rounded-xl bg-[#ec4899]/10 flex items-center justify-center text-[#ec4899] group-hover:scale-110 transition-transform">
+              <BedDouble className="w-6 h-6" />
+            </div>
+            <div>
+              <h4 className="font-bold text-white text-base">Rooms & Beds</h4>
+              <p className="text-xs text-gray-400 mt-1">Room & bed availability</p>
+            </div>
+          </div>
+
+          {/* Card 3 */}
+          <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-5 hover:bg-[#111c35] hover:border-[#2b3a61] transition-all duration-200 cursor-pointer flex items-center gap-4 group">
+            <div className="w-12 h-12 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-400 group-hover:scale-110 transition-transform">
+              <Users className="w-6 h-6" />
+            </div>
+            <div>
+              <h4 className="font-bold text-white text-base">Clients</h4>
+              <p className="text-xs text-gray-400 mt-1">Manage client records</p>
+            </div>
+          </div>
+
+          {/* Card 4 */}
+          <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-5 hover:bg-[#111c35] hover:border-[#2b3a61] transition-all duration-200 cursor-pointer flex items-center gap-4 group">
+            <div className="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500 group-hover:scale-110 transition-transform">
+              <Wrench className="w-6 h-6" />
+            </div>
+            <div>
+              <h4 className="font-bold text-white text-base">Work Orders</h4>
+              <p className="text-xs text-gray-400 mt-1">Maintenance requests</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }

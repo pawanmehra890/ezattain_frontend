@@ -17,6 +17,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const pathname = usePathname();
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [isCollapsed, setIsCollapsed] = useState(false);
+    const [mounted, setMounted] = useState(false);
+    const [time, setTime] = useState(new Date());
+
+    useEffect(() => {
+        setMounted(true);
+        const timer = setInterval(() => {
+            setTime(new Date());
+        }, 1000);
+        return () => clearInterval(timer);
+    }, []);
 
     useEffect(() => {
         const stored = localStorage.getItem('sidebar-collapsed');
@@ -161,7 +171,29 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className={`transition-all duration-300 ${isCollapsed ? 'lg:pl-16' : 'lg:pl-64'}`}>
                 {/* Top bar */}
                 <header className="sticky top-0 z-30 bg-card border-b border-border">
-                    <div className="flex items-center justify-between px-4 py-4 lg:px-6">
+                    <div className="relative flex items-center justify-between px-4 py-4 lg:px-6">
+                        {/* Live Date and Time Widget (Center Top Vertical) */}
+                        {mounted && (
+                            <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center text-center select-none pointer-events-none hidden sm:flex">
+                                <span className="text-[10px] lg:text-[11px] font-bold tracking-widest text-[#ff2d78] uppercase">
+                                    {time.toLocaleDateString('en-US', {
+                                        weekday: 'long',
+                                        month: 'short',
+                                        day: 'numeric',
+                                        year: 'numeric',
+                                    })}
+                                </span>
+                                <span className="text-sm lg:text-base font-bold text-foreground mt-0.5 font-mono">
+                                    {time.toLocaleTimeString('en-US', {
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                        second: '2-digit',
+                                        hour12: true,
+                                    })}
+                                </span>
+                            </div>
+                        )}
+
                         {/* Mobile sidebar trigger */}
                         <button
                             onClick={() => setSidebarOpen(true)}

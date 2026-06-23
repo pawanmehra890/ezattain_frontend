@@ -203,32 +203,60 @@ function NavItemComponent({ item, pathname, isOpen, onToggle, resolvedLabel, fil
 
     if (hasChildren) {
         return (
-            <>
+            <div className="relative group/tooltip w-full">
                 <button
-                    onClick={onToggle}
-                    className={`w-full flex items-center justify-between px-4 py-3 text-sm font-medium transition-colors ${isActive
+                    onClick={isCollapsed ? undefined : onToggle}
+                    className={`w-full flex items-center transition-all duration-300 py-3 text-sm font-medium ${
+                        isCollapsed ? 'justify-between lg:justify-center lg:px-0' : 'px-4 justify-between'
+                    } ${isActive
                         ? 'bg-sidebar-primary text-sidebar-primary-foreground'
                         : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
                         }`}
                 >
                     <div className="flex items-center gap-3 min-w-0">
-                        <div className="flex-shrink-0">
+                        <div className={`flex-shrink-0 ${isCollapsed ? 'lg:w-16 lg:flex lg:justify-center' : ''}`}>
                             <Icon name={item.icon} />
                         </div>
-                        <span className={`transition-all duration-300 truncate whitespace-nowrap ${isCollapsed
-                                ? 'lg:opacity-0 lg:group-hover:opacity-100'
-                                : ''
-                            }`}>{resolvedLabel}</span>
+                        <span className={`transition-all duration-300 truncate whitespace-nowrap ${
+                            isCollapsed ? 'lg:hidden' : ''
+                        }`}>{resolvedLabel}</span>
                     </div>
-                    <div className={`transition-all duration-300 ${isCollapsed
-                            ? 'lg:opacity-0 lg:group-hover:opacity-100'
-                            : ''
-                        }`}>
+                    <div className={`transition-all duration-300 ${
+                        isCollapsed ? 'lg:hidden' : ''
+                    }`}>
                         <Icon name="chevron" className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                     </div>
                 </button>
+                
+                {/* Collapsed floating submenu (desktop only) */}
+                {isCollapsed && (
+                    <div className="absolute left-full top-0 ml-1 py-2 w-48 bg-popover text-popover-foreground border border-border rounded-md shadow-lg z-50 opacity-0 scale-95 pointer-events-none lg:group-hover/tooltip:opacity-100 lg:group-hover/tooltip:scale-100 lg:group-hover/tooltip:pointer-events-auto transition-all duration-150 ease-out origin-left hidden lg:block">
+                        <div className="px-4 py-1.5 text-xs font-semibold text-muted-foreground border-b border-border mb-1">
+                            {resolvedLabel}
+                        </div>
+                        {item.children?.map((child) => {
+                            const isChildActive = pathname === child.path;
+                            return (
+                                <Link
+                                    key={child.path}
+                                    href={child.path}
+                                    className={`flex items-center gap-2 px-4 py-2 text-xs font-medium transition-colors ${
+                                        isChildActive
+                                            ? 'bg-sidebar-primary text-sidebar-primary-foreground'
+                                            : 'text-popover-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+                                    }`}
+                                >
+                                    <Icon name={child.icon} className="w-4 h-4" />
+                                    <span>{child.label}</span>
+                                </Link>
+                            );
+                        })}
+                    </div>
+                )}
+
+                {/* Expanded inline submenu (visible when expanded, hidden on desktop if collapsed) */}
                 {isExpanded && (
-                    <div className="bg-sidebar-accent/30">
+                    <div className={`bg-sidebar-accent/30 ${isCollapsed ? 'lg:hidden' : ''}`}>
                         {item.children?.map((child) => {
                             const isChildActive = pathname === child.path;
                             return (
@@ -243,34 +271,39 @@ function NavItemComponent({ item, pathname, isOpen, onToggle, resolvedLabel, fil
                                     <div className="flex-shrink-0">
                                         <Icon name={child.icon} />
                                     </div>
-                                    <span className={`transition-all duration-300 truncate whitespace-nowrap ${isCollapsed
-                                            ? 'lg:opacity-0 lg:group-hover:opacity-100'
-                                            : ''
-                                        }`}>{child.label}</span>
+                                    <span className="truncate whitespace-nowrap">{child.label}</span>
                                 </Link>
                             );
                         })}
                     </div>
                 )}
-            </>
+            </div>
         );
     }
 
     return (
         <Link
             href={item.path}
-            className={`flex items-center gap-3 px-4 py-3 text-sm font-medium transition-colors ${isActive
+            className={`relative group/tooltip flex items-center py-3 text-sm font-medium transition-all duration-300 ${
+                isCollapsed ? 'px-4 gap-3 lg:justify-center lg:px-0 lg:gap-0' : 'px-4 gap-3'
+            } ${isActive
                 ? 'bg-sidebar-primary text-sidebar-primary-foreground'
                 : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
                 }`}
         >
-            <div className="flex-shrink-0">
+            <div className={`flex-shrink-0 ${isCollapsed ? 'lg:w-16 lg:flex lg:justify-center' : ''}`}>
                 <Icon name={item.icon} />
             </div>
-            <span className={`transition-all duration-300 truncate whitespace-nowrap ${isCollapsed
-                    ? 'lg:opacity-0 lg:group-hover:opacity-100'
-                    : ''
-                }`}>{resolvedLabel}</span>
+            <span className={`transition-all duration-300 truncate whitespace-nowrap ${
+                isCollapsed ? 'lg:hidden' : ''
+            }`}>{resolvedLabel}</span>
+            
+            {/* Tooltip for collapsed state (desktop only) */}
+            {isCollapsed && (
+                <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 bg-popover text-popover-foreground border border-border text-xs font-medium rounded-md py-1.5 px-3 z-50 pointer-events-none opacity-0 scale-95 lg:group-hover/tooltip:opacity-100 lg:group-hover/tooltip:scale-100 transition-all duration-150 ease-out origin-left whitespace-nowrap shadow-md hidden lg:block">
+                    {resolvedLabel}
+                </div>
+            )}
         </Link>
     );
 }
@@ -324,18 +357,25 @@ export default function Sidebar({ isOpen, onClose, isCollapsed }: { isOpen: bool
             {/* Sidebar */}
             <aside
                 className={`fixed top-0 left-0 h-full bg-sidebar-background text-sidebar-foreground z-50 transition-all duration-300 ease-in-out lg:translate-x-0 ${isOpen ? 'translate-x-0' : '-translate-x-full'
-                    } ${isCollapsed ? 'lg:w-16 lg:hover:w-64 overflow-x-hidden group' : 'w-64'} flex flex-col`}
+                    } ${isCollapsed ? 'w-64 lg:w-16 lg:overflow-visible' : 'w-64'} flex flex-col`}
             >
                 {/* Header */}
-                <div className="border-b border-sidebar-border overflow-hidden h-[73px] flex items-center">
-                    <div className={`py-[20px] px-[20px] transition-all duration-300 flex-shrink-0 ${isCollapsed ? 'lg:w-[60px] lg:group-hover:w-[200px]' : 'w-[200px]'
-                        }`}>
+                <div className="border-b border-sidebar-border overflow-hidden h-[73px] flex items-center justify-start lg:justify-center">
+                    {/* Collapsed logo for desktop */}
+                    {isCollapsed && (
+                        <div className="hidden lg:flex items-center justify-center w-16 h-8">
+                            <img src={'/logo.png'} alt="Facility Logo" className="w-8 h-8 object-left object-cover shrink-0" />
+                        </div>
+                    )}
+                    
+                    {/* Standard logo for mobile, and desktop if not collapsed */}
+                    <div className={`py-[20px] px-[20px] transition-all duration-300 flex-shrink-0 w-[200px] ${isCollapsed ? 'lg:hidden' : ''}`}>
                         <img src={'/logo.png'} alt="Facility Logo" className="min-w-[160px] h-8 w-auto" />
                     </div>
                 </div>
 
                 {/* Navigation */}
-                <nav className="flex-1 overflow-y-auto py-4">
+                <nav className={`flex-1 ${isCollapsed ? 'overflow-y-auto lg:overflow-y-visible' : 'overflow-y-auto'} py-4`}>
                     {filteredNavigationItems.map((item) => (
                         <NavItemComponent
                             key={item.label}
@@ -352,15 +392,40 @@ export default function Sidebar({ isOpen, onClose, isCollapsed }: { isOpen: bool
 
                 {/* User Profile */}
                 <div className="p-4 border-t border-sidebar-border overflow-hidden">
-                    <div className="flex items-center justify-between gap-2">
+                    {/* Collapsed desktop profile (vertical layout) */}
+                    {isCollapsed && (
+                        <div className="hidden lg:flex flex-col items-center gap-4">
+                            <div className="relative group/profile w-10 h-10 bg-sidebar-accent rounded-full shrink-0 flex items-center justify-center text-sm font-medium text-sidebar-accent-foreground cursor-default">
+                                {user?.initials || 'AD'}
+                                {/* Tooltip for Profile Info */}
+                                <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 bg-popover text-popover-foreground border border-border text-xs rounded-md py-2 px-3 z-50 pointer-events-none opacity-0 scale-95 group-hover/profile:opacity-100 group-hover/profile:scale-100 transition-all duration-150 ease-out origin-left whitespace-nowrap shadow-md">
+                                    <p className="font-semibold">{displayName}</p>
+                                    <p className="text-muted-foreground text-[10px]">{displaySubtitle}</p>
+                                </div>
+                            </div>
+                            <button
+                                onClick={logout}
+                                className="relative group/logout p-2 hover:bg-sidebar-accent rounded transition-all duration-300 text-sidebar-foreground shrink-0"
+                                aria-label="Logout"
+                            >
+                                <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                                </svg>
+                                {/* Tooltip for Logout */}
+                                <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 bg-popover text-popover-foreground border border-border text-xs font-medium rounded-md py-1.5 px-3 z-50 pointer-events-none opacity-0 scale-95 group-hover/logout:opacity-100 group-hover/logout:scale-100 transition-all duration-150 ease-out origin-left whitespace-nowrap shadow-md">
+                                    Logout
+                                </div>
+                            </button>
+                        </div>
+                    )}
+
+                    {/* Standard layout (visible on mobile, and on desktop if NOT collapsed) */}
+                    <div className={`flex items-center justify-between gap-2 ${isCollapsed ? 'lg:hidden' : ''}`}>
                         <div className="flex items-center gap-3 shrink-0 min-w-0 flex-1">
                             <div className="w-10 h-10 bg-sidebar-accent rounded-full shrink-0 flex items-center justify-center text-sm font-medium text-sidebar-accent-foreground">
                                 {user?.initials || 'AD'}
                             </div>
-                            <div className={`shrink-0 transition-all duration-300 ${isCollapsed
-                                    ? 'lg:opacity-0 lg:group-hover:opacity-100'
-                                    : ''
-                                }`}>
+                            <div className="shrink-0">
                                 <p className="text-sm font-medium text-sidebar-foreground truncate max-w-[120px] whitespace-nowrap">
                                     {displayName}
                                 </p>
@@ -371,10 +436,7 @@ export default function Sidebar({ isOpen, onClose, isCollapsed }: { isOpen: bool
                         </div>
                         <button
                             onClick={logout}
-                            className={`p-2 hover:bg-sidebar-accent rounded transition-all duration-300 text-sidebar-foreground shrink-0 ${isCollapsed
-                                    ? 'lg:opacity-0 lg:group-hover:opacity-100'
-                                    : ''
-                                }`}
+                            className="p-2 hover:bg-sidebar-accent rounded transition-all duration-300 text-sidebar-foreground shrink-0"
                             aria-label="Logout"
                         >
                             <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
