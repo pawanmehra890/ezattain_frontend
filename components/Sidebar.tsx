@@ -206,28 +206,25 @@ function NavItemComponent({ item, pathname, isOpen, onToggle, resolvedLabel, fil
             <div className="relative group/tooltip w-full">
                 <button
                     onClick={isCollapsed ? undefined : onToggle}
-                    className={`w-full flex items-center transition-all duration-300 py-3 text-sm font-medium ${
-                        isCollapsed ? 'justify-between lg:justify-center lg:px-0' : 'px-4 justify-between'
-                    } ${isActive
-                        ? 'bg-sidebar-primary text-sidebar-primary-foreground'
-                        : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+                    className={`w-full flex items-center transition-all duration-300 py-3 text-sm font-medium ${isCollapsed ? 'justify-between lg:justify-center lg:px-0' : 'px-4 justify-between'
+                        } ${isActive
+                            ? 'bg-sidebar-primary text-sidebar-primary-foreground'
+                            : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
                         }`}
                 >
                     <div className="flex items-center gap-3 min-w-0">
                         <div className={`flex-shrink-0 ${isCollapsed ? 'lg:w-16 lg:flex lg:justify-center' : ''}`}>
                             <Icon name={item.icon} />
                         </div>
-                        <span className={`transition-all duration-300 truncate whitespace-nowrap ${
-                            isCollapsed ? 'lg:hidden' : ''
-                        }`}>{resolvedLabel}</span>
+                        <span className={`transition-all duration-300 truncate whitespace-nowrap ${isCollapsed ? 'lg:hidden' : ''
+                            }`}>{resolvedLabel}</span>
                     </div>
-                    <div className={`transition-all duration-300 ${
-                        isCollapsed ? 'lg:hidden' : ''
-                    }`}>
+                    <div className={`transition-all duration-300 ${isCollapsed ? 'lg:hidden' : ''
+                        }`}>
                         <Icon name="chevron" className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                     </div>
                 </button>
-                
+
                 {/* Collapsed floating submenu (desktop only) */}
                 {isCollapsed && (
                     <div className="absolute left-full top-0 ml-1 py-2 w-48 bg-popover text-popover-foreground border border-border rounded-md shadow-lg z-50 opacity-0 scale-95 pointer-events-none lg:group-hover/tooltip:opacity-100 lg:group-hover/tooltip:scale-100 lg:group-hover/tooltip:pointer-events-auto transition-all duration-150 ease-out origin-left hidden lg:block">
@@ -240,11 +237,10 @@ function NavItemComponent({ item, pathname, isOpen, onToggle, resolvedLabel, fil
                                 <Link
                                     key={child.path}
                                     href={child.path}
-                                    className={`flex items-center gap-2 px-4 py-2 text-xs font-medium transition-colors ${
-                                        isChildActive
+                                    className={`flex items-center gap-2 px-4 py-2 text-xs font-medium transition-colors ${isChildActive
                                             ? 'bg-sidebar-primary text-sidebar-primary-foreground'
                                             : 'text-popover-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
-                                    }`}
+                                        }`}
                                 >
                                     <Icon name={child.icon} className="w-4 h-4" />
                                     <span>{child.label}</span>
@@ -284,20 +280,18 @@ function NavItemComponent({ item, pathname, isOpen, onToggle, resolvedLabel, fil
     return (
         <Link
             href={item.path}
-            className={`relative group/tooltip flex items-center py-3 text-sm font-medium transition-all duration-300 ${
-                isCollapsed ? 'px-4 gap-3 lg:justify-center lg:px-0 lg:gap-0' : 'px-4 gap-3'
-            } ${isActive
-                ? 'bg-sidebar-primary text-sidebar-primary-foreground'
-                : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+            className={`relative group/tooltip flex items-center py-3 text-sm font-medium transition-all duration-300 ${isCollapsed ? 'px-4 gap-3 lg:justify-center lg:px-0 lg:gap-0' : 'px-4 gap-3'
+                } ${isActive
+                    ? 'bg-sidebar-primary text-sidebar-primary-foreground'
+                    : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
                 }`}
         >
             <div className={`flex-shrink-0 ${isCollapsed ? 'lg:w-16 lg:flex lg:justify-center' : ''}`}>
                 <Icon name={item.icon} />
             </div>
-            <span className={`transition-all duration-300 truncate whitespace-nowrap ${
-                isCollapsed ? 'lg:hidden' : ''
-            }`}>{resolvedLabel}</span>
-            
+            <span className={`transition-all duration-300 truncate whitespace-nowrap ${isCollapsed ? 'lg:hidden' : ''
+                }`}>{resolvedLabel}</span>
+
             {/* Tooltip for collapsed state (desktop only) */}
             {isCollapsed && (
                 <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 bg-popover text-popover-foreground border border-border text-xs font-medium rounded-md py-1.5 px-3 z-50 pointer-events-none opacity-0 scale-95 lg:group-hover/tooltip:opacity-100 lg:group-hover/tooltip:scale-100 transition-all duration-150 ease-out origin-left whitespace-nowrap shadow-md hidden lg:block">
@@ -317,13 +311,17 @@ export default function Sidebar({ isOpen, onClose, isCollapsed }: { isOpen: bool
     const hasRedirected = useRef<boolean>(false);
 
     // Filter navigation items based on user role
-    // Use JSON.stringify of permissions as dep so useMemo re-runs when permissions object changes
+    // Use JSON.stringify of permissions and planFeatures as dep so useMemo re-runs when they change
     const permissions = (user as any)?.permissions as AuthUser['permissions'] | undefined;
     const permissionsKey = permissions ? JSON.stringify(permissions) : null;
+    const planFeatures = user?.planFeatures;
+    const planFeaturesKey = planFeatures ? JSON.stringify(planFeatures) : null;
+
+
     const filteredNavigationItems = useMemo(() => {
-        return getFilteredNavigationItems(user?.role, permissions, user?.customRole);
+        return getFilteredNavigationItems(user?.role, permissions, user?.customRole, planFeatures);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user?.role, user?.customRole, permissionsKey]);
+    }, [user?.role, user?.customRole, permissionsKey, planFeaturesKey]);
 
     const toggleItem = (label: string) => {
         setExpandedItems(prev => ({ ...prev, [label]: !prev[label] }));
@@ -367,7 +365,7 @@ export default function Sidebar({ isOpen, onClose, isCollapsed }: { isOpen: bool
                             <img src={'/logo.png'} alt="Facility Logo" className="w-8 h-8 object-left object-cover shrink-0" />
                         </div>
                     )}
-                    
+
                     {/* Standard logo for mobile, and desktop if not collapsed */}
                     <div className={`py-[20px] px-[20px] transition-all duration-300 flex-shrink-0 w-[200px] ${isCollapsed ? 'lg:hidden' : ''}`}>
                         <img src={'/logo.png'} alt="Facility Logo" className="min-w-[160px] h-8 w-auto" />

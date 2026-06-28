@@ -1,3 +1,5 @@
+import type { PlanFeature } from '@/types/auth';
+
 // Routes configuration - centralized route definitions
 export const routes = {
     // Public routes
@@ -75,6 +77,7 @@ export interface NavItem {
     children?: NavItem[];
     roles?: string[]; // Roles that can access this item
     permissionKey?: string; // Permission page key that gates this item for team_member
+    planFeatureLabel?: string; // Feature label in the active plan required to access this item
 }
 
 /**
@@ -135,11 +138,32 @@ function isNavLabelAllowed(
     return true;
 }
 
+/** Returns true if the plan feature is enabled for company/staff roles */
+function isNavPlanFeatureAllowed(
+    item: NavItem,
+    role: string | undefined,
+    planFeatures: PlanFeature[] | undefined
+): boolean {
+    // Only apply plan feature checks for 'company' and 'staff' roles
+    if (role !== 'company' && role !== 'staff') return true;
+
+    // If the item doesn't require a specific plan feature, it's allowed
+    if (!item.planFeatureLabel) return true;
+
+    // If features haven't loaded yet, hide plan-gated items to avoid flashing
+    if (!planFeatures) return false;
+
+    // Check if the plan feature is included/enabled
+    const feature = planFeatures.find(f => f.label === item.planFeatureLabel);
+    return !!(feature && feature.included);
+}
+
 // Filter navigation items based on user role
 export function getFilteredNavigationItems(
     role: string | undefined,
     permissions?: Record<string, { add: boolean; view: boolean; edit: boolean; delete: boolean }>,
     customRole?: string,
+    planFeatures?: PlanFeature[],
 ): NavItem[] {
     if (!role) return [];
 
@@ -159,6 +183,8 @@ export function getFilteredNavigationItems(
                 if (item.label === 'Dashboard') return true;
                 // Strip items explicitly restricted to other roles only
                 if (item.roles && item.roles.length > 0 && !item.roles.includes(role)) return false;
+                // Apply plan feature gating
+                if (!isNavPlanFeatureAllowed(item, role, planFeatures)) return false;
                 // If permissions not loaded yet, hide everything else
                 if (!hasPermissions) return false;
                 // For parent group items: evaluate after child filtering below
@@ -171,6 +197,8 @@ export function getFilteredNavigationItems(
                 const filteredChildren = item.children.filter((child) => {
                     // Drop children restricted to other roles only
                     if (child.roles && child.roles.length > 0 && !child.roles.includes(role)) return false;
+                    // Apply plan feature gating for children
+                    if (!isNavPlanFeatureAllowed(child, role, planFeatures)) return false;
                     if (!hasPermissions) return false;
                     return isNavLabelAllowed(child.label, permissions);
                 });
@@ -186,16 +214,20 @@ export function getFilteredNavigationItems(
     return navigationItems
         .filter((item) => {
             if (item.roles && item.roles.length > 0) {
-                return item.roles.includes(role);
+                if (!item.roles.includes(role)) return false;
             }
+            // Apply plan feature gating
+            if (!isNavPlanFeatureAllowed(item, role, planFeatures)) return false;
             return true;
         })
         .map((item) => {
             if (item.children) {
                 const filteredChildren = item.children.filter((child) => {
                     if (child.roles && child.roles.length > 0) {
-                        return child.roles.includes(role);
+                        if (!child.roles.includes(role)) return false;
                     }
+                    // Apply plan feature gating for children
+                    if (!isNavPlanFeatureAllowed(child, role, planFeatures)) return false;
                     return true;
                 });
                 return { ...item, children: filteredChildren.length > 0 ? filteredChildren : undefined };
@@ -247,6 +279,7 @@ export const navigationItems: NavItem[] = [
         path: routes.shelters,
         icon: 'building',
         roles: ['admin', 'team_member'],
+
     },
     {
         label: 'Employees',
@@ -260,6 +293,7 @@ export const navigationItems: NavItem[] = [
         path: routes.rolesPermissions,
         icon: 'shield-check',
         roles: ['shelter', 'company', 'team_member'],
+        planFeatureLabel: 'Roles & Permissions',
     },
 
     {
@@ -279,12 +313,14 @@ export const navigationItems: NavItem[] = [
                 path: routes.meals,
                 icon: 'list',
                 roles: ['admin', 'shelter', 'company', 'staff', 'team_member'],
+                planFeatureLabel: 'Meal Attendance'
             },
             {
                 label: 'Curfew Violations',
                 path: routes.curfewLateComing,
                 icon: 'list',
                 roles: ['admin', 'shelter', 'company', 'staff', 'team_member'],
+                planFeatureLabel: 'Curfew Attendance'
             },
         ],
     },
@@ -293,6 +329,7 @@ export const navigationItems: NavItem[] = [
         path: routes.clients,
         icon: 'user-check',
         roles: ['admin', 'shelter', 'company', 'staff', 'team_member'],
+        planFeatureLabel: 'Clients Management',
     },
     // {
     //     label: 'Rooms',
@@ -305,6 +342,7 @@ export const navigationItems: NavItem[] = [
         path: routes.roomsBeds,
         icon: 'bed',
         roles: ['admin', 'shelter', 'company', 'staff', 'team_member'],
+        planFeatureLabel: 'Rooms & Bed Management',
     },
     {
         label: 'Manual Punch',
@@ -317,6 +355,7 @@ export const navigationItems: NavItem[] = [
         path: routes.nightlyRoster,
         icon: 'file-text',
         roles: ['admin', 'shelter', 'company', 'staff', 'team_member'],
+        planFeatureLabel: 'Night Signature Roster'
     },
     // {
     //     label: 'Meals',
@@ -345,12 +384,14 @@ export const navigationItems: NavItem[] = [
         path: '#',
         icon: 'wrench',
         roles: ['admin', 'shelter', 'company', 'staff', 'team_member'],
+        planFeatureLabel: 'Work Order Management',
         children: [
             {
                 label: 'Work Orders',
                 path: routes.workOrders,
                 icon: 'list',
                 roles: ['admin', 'shelter', 'company', 'staff', 'team_member'],
+                planFeatureLabel: 'Work Orders',
             },
             {
                 label: 'Categories',
@@ -387,6 +428,7 @@ export const navigationItems: NavItem[] = [
         path: routes.announcements,
         icon: 'megaphone',
         roles: ['admin', 'shelter', 'company', 'staff', 'team_member'],
+        planFeatureLabel: 'Announcement'
     },
     {
         label: 'Reports',

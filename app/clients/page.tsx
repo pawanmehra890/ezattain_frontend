@@ -438,6 +438,17 @@ export default function ClientsPage() {
     limit: 15,
     totalPages: 1,
   });
+
+  // ── Plan client-count limit (company & staff only) ──────────────────────────
+  const isCompanyOrStaff = user?.role === 'company' || user?.role === 'staff';
+  const planClientLimit: number | null = (() => {
+    if (!isCompanyOrStaff || user?.planClientCount === undefined) return null;
+    return typeof user.planClientCount === 'number' ? user.planClientCount : null;
+  })();
+  // Use pagination.total (server-side count) so the check is always accurate.
+  const totalClientCount = pagination.total > 0 ? pagination.total : clients.length;
+  const clientLimitReached = planClientLimit !== null && totalClientCount >= planClientLimit;
+
   const [pageSize, setPageSize] = useState(15);
   const [activeTab, setActiveTab] = useState<'active' | 'inactive'>('active');
   const clientsInitRef = useRef(false);
@@ -1722,8 +1733,16 @@ export default function ClientsPage() {
           )}
           {permissions.canAddClient && (
             <button
-              onClick={() => handleOpenModal()}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
+              onClick={() => {
+                if (clientLimitReached) return;
+                handleOpenModal();
+              }}
+              disabled={clientLimitReached}
+              title={clientLimitReached ? `Plan limit reached (${planClientLimit} clients). Upgrade your plan to add more.` : ''}
+              className={`inline-flex items-center gap-2 px-4 py-2 text-white font-medium rounded-md transition-colors ${clientLimitReached
+                ? 'bg-gray-400 cursor-not-allowed opacity-60'
+                : 'bg-blue-600 hover:bg-blue-700 cursor-pointer'
+                }`}
             >
               <Plus className="w-5 h-5" />
               Add Client
@@ -1731,6 +1750,21 @@ export default function ClientsPage() {
           )}
         </div>
       </div>
+
+      {/* Plan client limit banner */}
+      {isCompanyOrStaff && planClientLimit !== null && (
+        <div className={`mb-4 p-3 rounded-lg border flex items-center gap-3 text-sm ${clientLimitReached
+          ? 'bg-red-50 dark:bg-red-900/20 border-red-300 dark:border-red-700 text-red-800 dark:text-red-300'
+          : 'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-700 text-blue-800 dark:text-blue-300'
+          }`}>
+          <span className="text-lg">{clientLimitReached ? '🚫' : 'ℹ️'}</span>
+          <span>
+            {clientLimitReached
+              ? `Client limit reached: your plan allows up to ${planClientLimit} active clients (currently ${totalClientCount}). Please upgrade your plan to add more.`
+              : `Plan usage: ${totalClientCount} / ${planClientLimit} clients used.`}
+          </span>
+        </div>
+      )}
 
       {error && (
         <div className="mb-4 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md">
@@ -1910,9 +1944,9 @@ export default function ClientsPage() {
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400 font-mono">
                         {client.staffNumber || '-'}
                       </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                          {formatFacilityFromRecord(client)}
-                        </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                        {formatFacilityFromRecord(client)}
+                      </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                         {(() => {
                           const phoneNumber = client.phone || client.mobile || '';

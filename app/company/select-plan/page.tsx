@@ -35,9 +35,23 @@ function normalizeBillingPeriod(value: string | null | undefined): BillingPeriod
 
 
 function resolveActiveSubscription(
-  subscription: { planId?: string | null; billingInterval?: string | null } | null | undefined,
+  subscription: { planId?: string | null; billingInterval?: string | null; endDate?: string | null; status?: string | null } | null | undefined,
   history: CompanySubscriptionHistoryItem[],
 ) {
+  if (subscription?.status === 'expired') {
+    return { planId: null, billingInterval: null };
+  }
+
+  if (subscription?.endDate) {
+    const end = new Date(subscription.endDate);
+    const today = new Date();
+    end.setHours(0, 0, 0, 0);
+    today.setHours(0, 0, 0, 0);
+    if (end < today) {
+      return { planId: null, billingInterval: null };
+    }
+  }
+
   const fromApi = {
     planId: subscription?.planId ?? null,
     billingInterval: normalizeBillingPeriod(subscription?.billingInterval),
@@ -246,7 +260,7 @@ function getPlanFeatures(plan: MemberPlanOption): string[] {
 }
 
 export default function CompanySelectPlanPage() {
-  const { user, isLoading, updateUser, selectCompanyShelter } = useAuth();
+  const { user, isLoading, updateUser, selectCompanyShelter, refreshPlanFeatures } = useAuth();
   const router = useRouter();
   const [plans, setPlans] = useState<MemberPlanOption[]>([]);
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
@@ -312,7 +326,8 @@ export default function CompanySelectPlanPage() {
   useEffect(() => {
     if (isLoading || !user || user.role !== 'company') return;
     void loadPlanData(user.shelterId);
-  }, [isLoading, user]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoading, user?.email, user?.shelterId]);
 
   useEffect(() => {
     if (isLoading) return;
@@ -403,6 +418,8 @@ export default function CompanySelectPlanPage() {
         normalizeBillingPeriod(res.data?.billingInterval) ?? billingPeriod,
       );
       updateUser({ hasPlan: true });
+      // Refresh plan features in context so sidebar updates immediately
+      await refreshPlanFeatures();
       setSubscribeModalPlan(null);
 
       if (res.data?.message === 'Plan already selected') {

@@ -1,6 +1,7 @@
 import axiosInstance from './interceptor';
 import { getApiUrl } from '../config';
 import { extractApiErrorMessage } from './errorHandler';
+import { PlanFeature } from '@/types/auth';
 
 export interface MemberPlanOption {
   id: string;
@@ -12,7 +13,7 @@ export interface MemberPlanOption {
   billingInterval: string;
   isPopular?: boolean;
   isActive?: boolean;
-  features?: Array<{ featureId: string; label: string; value?: string; included: boolean }>;
+  features?: PlanFeature[];
 }
 
 export interface ApiResponse<T> {
@@ -70,7 +71,10 @@ export async function getCompanySubscription(shelterId?: string): Promise<ApiRes
   planName?: string | null;
   status?: string | null;
   startDate?: string | null;
+  endDate?: string | null;
   billingInterval?: string | null;
+  clientCount?: number | null;
+  features?: PlanFeature[];
 }>> {
   try {
     const response = await axiosInstance.get(getApiUrl('/member-plans/company/subscription'), {
