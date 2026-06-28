@@ -71,6 +71,7 @@ export async function getCompanySubscription(shelterId?: string): Promise<ApiRes
   planName?: string | null;
   status?: string | null;
   startDate?: string | null;
+  endDate?: string | null;
   billingInterval?: string | null;
   clientCount?: number | null;
   features?: PlanFeature[];

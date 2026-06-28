@@ -35,9 +35,23 @@ function normalizeBillingPeriod(value: string | null | undefined): BillingPeriod
 
 
 function resolveActiveSubscription(
-  subscription: { planId?: string | null; billingInterval?: string | null } | null | undefined,
+  subscription: { planId?: string | null; billingInterval?: string | null; endDate?: string | null; status?: string | null } | null | undefined,
   history: CompanySubscriptionHistoryItem[],
 ) {
+  if (subscription?.status === 'expired') {
+    return { planId: null, billingInterval: null };
+  }
+
+  if (subscription?.endDate) {
+    const end = new Date(subscription.endDate);
+    const today = new Date();
+    end.setHours(0, 0, 0, 0);
+    today.setHours(0, 0, 0, 0);
+    if (end < today) {
+      return { planId: null, billingInterval: null };
+    }
+  }
+
   const fromApi = {
     planId: subscription?.planId ?? null,
     billingInterval: normalizeBillingPeriod(subscription?.billingInterval),

@@ -51,18 +51,22 @@ async function fetchAndStoreTeamMemberPermissions(): Promise<AuthUser['permissio
 async function fetchAndStorePlanFeatures(): Promise<{
     features: AuthUser['planFeatures'];
     clientCount: AuthUser['planClientCount'];
+    hasPlan?: boolean;
 }> {
     try {
         const res = await getCompanySubscription();
         const features = res.data?.features;
         const clientCount = res.data?.clientCount ?? null;
-        if (features) {
+        const hasPlan = res.data?.hasPlan;
+        if (features && features.length > 0) {
             localStorage.setItem('company_plan_features', JSON.stringify(features));
+        } else {
+            localStorage.removeItem('company_plan_features');
         }
         if (clientCount != null) {
             localStorage.setItem('company_plan_client_count', String(clientCount));
         }
-        return { features, clientCount };
+        return { features, clientCount, hasPlan };
     } catch (e) {
         console.warn('Could not fetch company plan features:', e);
     }
@@ -100,15 +104,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (hasFetchedPlanFeatures.current) return; // already attempted — don't loop
 
         hasFetchedPlanFeatures.current = true;
-        fetchAndStorePlanFeatures().then(({ features, clientCount }) => {
-            if (features) {
-                setUser((prev) => {
-                    if (!prev) return null;
-                    const updated = { ...prev, planFeatures: features, planClientCount: clientCount };
-                    localStorage.setItem('user', JSON.stringify(updated));
-                    return updated;
-                });
-            }
+        fetchAndStorePlanFeatures().then(({ features, clientCount, hasPlan }) => {
+            setUser((prev) => {
+                if (!prev) return null;
+                const updated = { ...prev, planFeatures: features, planClientCount: clientCount };
+                if (hasPlan !== undefined) {
+                    updated.hasPlan = hasPlan;
+                }
+                localStorage.setItem('user', JSON.stringify(updated));
+                return updated;
+            });
         });
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isAuthenticated, isLoading, user?.role, user?.planFeatures]);
@@ -178,15 +183,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
                         // Re-fetch active plan features on restore for company and staff
                         if (parsedUser.role === 'company' || parsedUser.role === 'staff') {
-                            fetchAndStorePlanFeatures().then(({ features, clientCount }) => {
-                                if (features) {
-                                    setUser(prev => {
-                                        if (!prev) return null;
-                                        const updated = { ...prev, planFeatures: features, planClientCount: clientCount };
-                                        localStorage.setItem('user', JSON.stringify(updated));
-                                        return updated;
-                                    });
-                                }
+                            fetchAndStorePlanFeatures().then(({ features, clientCount, hasPlan }) => {
+                                setUser(prev => {
+                                    if (!prev) return null;
+                                    const updated = { ...prev, planFeatures: features, planClientCount: clientCount };
+                                    if (hasPlan !== undefined) {
+                                        updated.hasPlan = hasPlan;
+                                    }
+                                    localStorage.setItem('user', JSON.stringify(updated));
+                                    return updated;
+                                });
                             });
                         }
 
@@ -335,13 +341,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
                     // Fetch and store active plan features for company and staff
                     if (apiUser.role === 'company' || apiUser.role === 'staff') {
-                        const { features, clientCount } = await fetchAndStorePlanFeatures();
-                        if (features) {
-                            userData.planFeatures = features;
-                            userData.planClientCount = clientCount;
-                            setUser({ ...userData });
-                            localStorage.setItem('user', JSON.stringify(userData));
+                        const { features, clientCount, hasPlan } = await fetchAndStorePlanFeatures();
+                        userData.planFeatures = features;
+                        userData.planClientCount = clientCount;
+                        if (hasPlan !== undefined) {
+                            userData.hasPlan = hasPlan;
                         }
+                        setUser({ ...userData });
+                        localStorage.setItem('user', JSON.stringify(userData));
                     }
 
                     // Store profile/logo images based on role for use in header/profile button
@@ -501,13 +508,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
                 // Fetch and store active plan features for company and staff
                 if (apiUser.role === 'company' || apiUser.role === 'staff') {
-                    const { features, clientCount } = await fetchAndStorePlanFeatures();
-                    if (features) {
-                        userData.planFeatures = features;
-                        userData.planClientCount = clientCount;
-                        setUser({ ...userData });
-                        localStorage.setItem('user', JSON.stringify(userData));
+                    const { features, clientCount, hasPlan } = await fetchAndStorePlanFeatures();
+                    userData.planFeatures = features;
+                    userData.planClientCount = clientCount;
+                    if (hasPlan !== undefined) {
+                        userData.hasPlan = hasPlan;
                     }
+                    setUser({ ...userData });
+                    localStorage.setItem('user', JSON.stringify(userData));
                 }
 
                 if (apiUser.role === 'shelter') {
@@ -644,13 +652,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
             // Fetch and store active plan features for company and staff
             if (apiUser.role === 'company' || apiUser.role === 'staff') {
-                const { features, clientCount } = await fetchAndStorePlanFeatures();
-                if (features) {
-                    userData.planFeatures = features;
-                    userData.planClientCount = clientCount;
-                    setUser({ ...userData });
-                    localStorage.setItem('user', JSON.stringify(userData));
+                const { features, clientCount, hasPlan } = await fetchAndStorePlanFeatures();
+                userData.planFeatures = features;
+                userData.planClientCount = clientCount;
+                if (hasPlan !== undefined) {
+                    userData.hasPlan = hasPlan;
                 }
+                setUser({ ...userData });
+                localStorage.setItem('user', JSON.stringify(userData));
             }
             if (apiUser.role === 'shelter') {
                 if (apiUser.profileLogo) {
@@ -790,15 +799,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         selectCompanyShelter,
         isFacilitySwitching,
         refreshPlanFeatures: async () => {
-            const { features, clientCount } = await fetchAndStorePlanFeatures();
-            if (features) {
-                setUser((prev) => {
-                    if (!prev) return null;
-                    const updated = { ...prev, planFeatures: features, planClientCount: clientCount };
-                    localStorage.setItem('user', JSON.stringify(updated));
-                    return updated;
-                });
-            }
+            const { features, clientCount, hasPlan } = await fetchAndStorePlanFeatures();
+            setUser((prev) => {
+                if (!prev) return null;
+                const updated = { ...prev, planFeatures: features, planClientCount: clientCount };
+                if (hasPlan !== undefined) {
+                    updated.hasPlan = hasPlan;
+                }
+                localStorage.setItem('user', JSON.stringify(updated));
+                return updated;
+            });
         },
     };
 
