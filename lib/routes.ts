@@ -59,6 +59,7 @@ export const routes = {
     nightlyRoster: '/nightly-roster',
     notifications: '/notifications',
     coupons: '/coupons',
+    menus: '/menus',
 } as const;
 
 type PlanGateUser = { role?: string; hasPlan?: boolean } | null | undefined;
@@ -516,6 +517,12 @@ export const navigationItems: NavItem[] = [
         icon: 'shield-check',
         roles: ['admin'],
         children: [
+            {
+                label: 'Menu Management',
+                path: routes.menus,
+                icon: 'list',
+                roles: ['admin'],
+            },
             {
                 label: 'Roles and Permissions',
                 path: routes.rolesPermissions,
