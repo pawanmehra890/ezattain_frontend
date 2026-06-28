@@ -28,6 +28,13 @@ export interface LoginResponse {
   data: LoginResponseData;
 }
 
+export interface PlanFeature {
+  featureId: string;
+  label: string;
+  value?: string;
+  included: boolean;
+}
+
 // Auth User Interface (for context)
 export interface AuthUser {
   email: string;
@@ -48,6 +55,8 @@ export interface AuthUser {
   companyId?: string;           // The company's own userId (from JWT)
   companyName?: string;
   hasPlan?: boolean;            // Whether company has selected a subscription plan
+  planFeatures?: PlanFeature[]; // Active plan features
+  planClientCount?: number | null; // Client count limit from active plan subscription
 }
 
 export function isSubAdminUser(user?: { role?: string; customRole?: string }): boolean {
