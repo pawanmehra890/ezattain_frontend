@@ -1249,35 +1249,35 @@ export default function NightlyRosterPage() {
             </div>
 
             {/* Page Tabs */}
-            <div className="mb-6 flex border-b border-gray-200 dark:border-gray-700">
-                <button
-                    onClick={() => {
-                        setActiveTab('activeRoster');
-                        setCurrentPage(1);
-                    }}
-                    className={`px-6 py-3 text-sm font-medium transition-colors border-b-2 -mb-px ${activeTab === 'activeRoster'
-                        ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400'
-                        : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
-                        }`}
-                >
-                    Signature Roster
-                </button>
+            {user?.role !== 'admin' && (
+                <div className="mb-6 flex border-b border-gray-200 dark:border-gray-700">
+                    <button
+                        onClick={() => {
+                            setActiveTab('activeRoster');
+                            setCurrentPage(1);
+                        }}
+                        className={`px-6 py-3 text-sm font-medium transition-colors border-b-2 -mb-px ${activeTab === 'activeRoster'
+                            ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400'
+                            : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
+                            }`}
+                    >
+                        Signature Roster
+                    </button>
 
-                <button
-                    onClick={() => {
-                        setActiveTab('uploadedRosters');
-                        setCurrentPage(1);
-                    }}
-                    className={`px-6 py-3 text-sm font-medium transition-colors border-b-2 -mb-px ${activeTab === 'uploadedRosters'
-                        ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400'
-                        : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
-                        }`}
-                >
-                    History Night Roster
-                </button>
-
-
-            </div>
+                    <button
+                        onClick={() => {
+                            setActiveTab('uploadedRosters');
+                            setCurrentPage(1);
+                        }}
+                        className={`px-6 py-3 text-sm font-medium transition-colors border-b-2 -mb-px ${activeTab === 'uploadedRosters'
+                            ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400'
+                            : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
+                            }`}
+                    >
+                        History Night Roster
+                    </button>
+                </div>
+            )}
 
             {activeTab === 'activeRoster' && (
                 <>
@@ -1287,7 +1287,7 @@ export default function NightlyRosterPage() {
                             {
                                 user?.role == 'admin' && (
                                     <>
-                                                                        <CompanyFacilityFilters
+                                        <CompanyFacilityFilters
                                             selectedCompanyId={selectedCompany?.id}
                                             onCompanyChange={(company) => {
                                                 setSelectedCompany(company);

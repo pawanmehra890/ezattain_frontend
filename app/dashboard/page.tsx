@@ -48,40 +48,40 @@ export default function DashboardPage() {
   const welcomeName = user?.email?.split('@')[0] || 'staunchnyc';
 
   return (
-    <div className="bg-[#070d19] text-white p-6 rounded-2xl border border-[#1b284f] space-y-6 shadow-2xl animate-fade-in">
+    <div className="bg-card text-foreground p-6 rounded-2xl border border-border space-y-6 shadow-xl animate-fade-in">
       {/* Header section */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h2 className="text-2xl lg:text-3xl font-extrabold tracking-tight text-white">
+          <h2 className="text-2xl lg:text-3xl font-extrabold tracking-tight text-foreground">
             Welcome, {welcomeName}!
           </h2>
-          <p className="text-gray-400 mt-1 text-sm">
+          <p className="text-muted-foreground mt-1 text-sm">
             Manage your organization's shelter operations
           </p>
         </div>
-        <div className="flex items-center gap-3 bg-[#0d1527] border border-[#1e293b] px-4 py-2 rounded-xl">
-          <CalendarDays className="w-5 h-5 text-gray-400" />
+        <div className="flex items-center gap-3 bg-muted/40 border border-border px-4 py-2 rounded-xl">
+          <CalendarDays className="w-5 h-5 text-muted-foreground" />
           <div className="text-left leading-none">
-            <p className="text-xs text-gray-400">{currentDate.day}</p>
-            <p className="text-sm font-semibold text-white mt-0.5">{currentDate.date}</p>
+            <p className="text-xs text-muted-foreground">{currentDate.day}</p>
+            <p className="text-sm font-semibold text-foreground mt-0.5">{currentDate.date}</p>
           </div>
         </div>
       </div>
 
       {/* Subscription banner */}
-      <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-6">
+      <div className="bg-muted/30 border border-border rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500">
             <Crown className="w-6 h-6" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="text-lg font-bold text-white">Professional Plan</h3>
-              <span className="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-400">
+              <h3 className="text-lg font-bold text-foreground">Professional Plan</h3>
+              <span className="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
                 Active
               </span>
             </div>
-            <p className="text-xs text-gray-400 mt-1">
+            <p className="text-xs text-muted-foreground mt-1">
               Trial ends in 28 days • Started Jun 05, 2026
             </p>
           </div>
@@ -89,34 +89,34 @@ export default function DashboardPage() {
 
         <div className="flex flex-wrap items-center gap-6 md:gap-10">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-[#1a2333] text-gray-300">
+            <div className="p-2 rounded-lg bg-secondary text-muted-foreground">
               <Building2 className="w-4 h-4" />
             </div>
             <div>
-              <p className="text-sm font-semibold text-white">Organizations</p>
-              <p className="text-xs text-gray-400 mt-0.5">1</p>
+              <p className="text-sm font-semibold text-foreground">Organizations</p>
+              <p className="text-xs text-muted-foreground mt-0.5">1</p>
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-[#1a2333] text-gray-300">
+            <div className="p-2 rounded-lg bg-secondary text-muted-foreground">
               <Users className="w-4 h-4" />
             </div>
             <div>
-              <p className="text-sm font-semibold text-white">Employees</p>
-              <p className="text-xs text-gray-400 mt-0.5">0</p>
+              <p className="text-sm font-semibold text-foreground">Employees</p>
+              <p className="text-xs text-muted-foreground mt-0.5">0</p>
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-[#1a2333] text-gray-300">
+            <div className="p-2 rounded-lg bg-secondary text-muted-foreground">
               <Smartphone className="w-4 h-4" />
             </div>
             <div>
-              <p className="text-sm font-semibold text-white">Devices</p>
-              <p className="text-xs text-gray-400 mt-0.5">3</p>
+              <p className="text-sm font-semibold text-foreground">Devices</p>
+              <p className="text-xs text-muted-foreground mt-0.5">3</p>
             </div>
           </div>
 
-          <button className="px-4 py-2 border border-[#1e293b] hover:bg-white/5 text-white text-sm font-medium rounded-lg transition-colors ml-auto md:ml-0">
+          <button className="px-4 py-2 border border-border hover:bg-secondary text-foreground text-sm font-medium rounded-lg transition-colors ml-auto md:ml-0">
             Manage Plan
           </button>
         </div>
@@ -124,56 +124,56 @@ export default function DashboardPage() {
 
       {/* Overview stats cards grid */}
       <div className="space-y-3">
-        <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider">Overview</h3>
+        <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Overview</h3>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
           {/* Card 1 */}
-          <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-5 flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-purple-500/10 flex items-center justify-center text-purple-400">
+          <div className="bg-muted/30 border border-border rounded-2xl p-5 flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-purple-500/10 flex items-center justify-center text-purple-600 dark:text-purple-400">
               <DoorOpen className="w-6 h-6" />
             </div>
             <div>
-              <p className="text-xs text-gray-400 font-medium">Total Rooms</p>
-              <p className="text-2xl font-extrabold text-white mt-0.5">10</p>
+              <p className="text-xs text-muted-foreground font-medium">Total Rooms</p>
+              <p className="text-2xl font-extrabold text-foreground mt-0.5">10</p>
             </div>
           </div>
           {/* Card 2 */}
-          <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-5 flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-pink-500/10 flex items-center justify-center text-pink-400">
+          <div className="bg-muted/30 border border-border rounded-2xl p-5 flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-[#ff2d78]/10 flex items-center justify-center text-[#ff2d78]">
               <BedDouble className="w-6 h-6" />
             </div>
             <div>
-              <p className="text-xs text-gray-400 font-medium">Total Beds</p>
-              <p className="text-2xl font-extrabold text-white mt-0.5">12</p>
+              <p className="text-xs text-muted-foreground font-medium">Total Beds</p>
+              <p className="text-2xl font-extrabold text-foreground mt-0.5">12</p>
             </div>
           </div>
           {/* Card 3 */}
-          <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-5 flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-400">
+          <div className="bg-muted/30 border border-border rounded-2xl p-5 flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
               <Users className="w-6 h-6" />
             </div>
             <div>
-              <p className="text-xs text-gray-400 font-medium">Total Clients</p>
-              <p className="text-2xl font-extrabold text-white mt-0.5">10</p>
+              <p className="text-xs text-muted-foreground font-medium">Total Clients</p>
+              <p className="text-2xl font-extrabold text-foreground mt-0.5">10</p>
             </div>
           </div>
           {/* Card 4 */}
-          <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-5 flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500">
+          <div className="bg-muted/30 border border-border rounded-2xl p-5 flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-600 dark:text-amber-400">
               <Users className="w-6 h-6" />
             </div>
             <div>
-              <p className="text-xs text-gray-400 font-medium">Total Employees</p>
-              <p className="text-2xl font-extrabold text-white mt-0.5">0</p>
+              <p className="text-xs text-muted-foreground font-medium">Total Employees</p>
+              <p className="text-2xl font-extrabold text-foreground mt-0.5">0</p>
             </div>
           </div>
           {/* Card 5 */}
-          <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-5 flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-cyan-500/10 flex items-center justify-center text-cyan-400">
+          <div className="bg-muted/30 border border-border rounded-2xl p-5 flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-cyan-500/10 flex items-center justify-center text-cyan-600 dark:text-cyan-400">
               <Smartphone className="w-6 h-6" />
             </div>
             <div>
-              <p className="text-xs text-gray-400 font-medium">Total Devices</p>
-              <p className="text-2xl font-extrabold text-white mt-0.5">3</p>
+              <p className="text-xs text-muted-foreground font-medium">Total Devices</p>
+              <p className="text-2xl font-extrabold text-foreground mt-0.5">3</p>
             </div>
           </div>
         </div>
@@ -182,9 +182,9 @@ export default function DashboardPage() {
       {/* Bed Occupancy and Work Orders section */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Bed Occupancy Card */}
-        <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-6 flex flex-col justify-between">
+        <div className="bg-muted/30 border border-border rounded-2xl p-6 flex flex-col justify-between">
           <div>
-            <h3 className="text-base font-bold text-white mb-6">Bed Occupancy</h3>
+            <h3 className="text-base font-bold text-foreground mb-6">Bed Occupancy</h3>
             
             <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
               <div className="relative w-40 h-40 flex items-center justify-center">
@@ -212,11 +212,11 @@ export default function DashboardPage() {
                     </PieChart>
                   </ResponsiveContainer>
                 ) : (
-                  <div className="w-32 h-32 rounded-full border-4 border-dashed border-[#1e293b]"></div>
+                  <div className="w-32 h-32 rounded-full border-4 border-dashed border-border"></div>
                 )}
                 <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                  <span className="text-3xl font-extrabold text-white">12</span>
-                  <span className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold">Total Beds</span>
+                  <span className="text-3xl font-extrabold text-foreground">12</span>
+                  <span className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">Total Beds</span>
                 </div>
               </div>
 
@@ -224,94 +224,94 @@ export default function DashboardPage() {
                 <div className="flex items-center justify-between text-sm">
                   <div className="flex items-center gap-2.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-                    <span className="font-bold text-white text-base">10</span>
-                    <span className="text-gray-400">Occupied</span>
+                    <span className="font-bold text-foreground text-base">10</span>
+                    <span className="text-muted-foreground">Occupied</span>
                   </div>
-                  <span className="text-gray-300 font-semibold">83.3%</span>
+                  <span className="text-foreground/80 font-semibold">83.3%</span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <div className="flex items-center gap-2.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
-                    <span className="font-bold text-white text-base">2</span>
-                    <span className="text-gray-400">Vacant</span>
+                    <span className="font-bold text-foreground text-base">2</span>
+                    <span className="text-muted-foreground">Vacant</span>
                   </div>
-                  <span className="text-gray-300 font-semibold">16.7%</span>
+                  <span className="text-foreground/80 font-semibold">16.7%</span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <div className="flex items-center gap-2.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-red-500"></span>
-                    <span className="font-bold text-white text-base">0</span>
-                    <span className="text-gray-400">Out of Order</span>
+                    <span className="font-bold text-foreground text-base">0</span>
+                    <span className="text-muted-foreground">Out of Order</span>
                   </div>
-                  <span className="text-gray-300 font-semibold">0%</span>
+                  <span className="text-foreground/80 font-semibold">0%</span>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4 pt-6 border-t border-[#1e293b] mt-6">
-            <div className="text-center border-r border-[#1e293b] pr-4">
-              <p className="text-xs text-gray-400 font-medium">Occupancy Rate</p>
+          <div className="grid grid-cols-2 gap-4 pt-6 border-t border-border mt-6">
+            <div className="text-center border-r border-border pr-4">
+              <p className="text-xs text-muted-foreground font-medium">Occupancy Rate</p>
               <p className="text-2xl font-extrabold text-emerald-500 mt-1">83.3%</p>
             </div>
             <div className="text-center pl-4">
-              <p className="text-xs text-gray-400 font-medium">Vacancy Rate</p>
+              <p className="text-xs text-muted-foreground font-medium">Vacancy Rate</p>
               <p className="text-2xl font-extrabold text-blue-500 mt-1">16.7%</p>
             </div>
           </div>
         </div>
 
         {/* Work Orders Card */}
-        <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-6 flex flex-col justify-between">
+        <div className="bg-muted/30 border border-border rounded-2xl p-6 flex flex-col justify-between">
           <div>
             <div className="flex items-center gap-2 mb-6">
-              <Wrench className="w-5 h-5 text-gray-400" />
-              <h3 className="text-base font-bold text-white">Work Orders</h3>
+              <Wrench className="w-5 h-5 text-muted-foreground" />
+              <h3 className="text-base font-bold text-foreground">Work Orders</h3>
             </div>
 
             <div className="space-y-4">
               <div className="space-y-2">
                 <div className="flex justify-between items-center text-sm">
-                  <span className="text-gray-300 font-medium">Total Work Orders</span>
-                  <span className="font-bold text-white text-base">1</span>
+                  <span className="text-foreground/80 font-medium">Total Work Orders</span>
+                  <span className="font-bold text-foreground text-base">1</span>
                 </div>
-                <div className="h-1.5 w-full bg-[#1e293b] rounded-full overflow-hidden">
+                <div className="h-1.5 w-full bg-secondary rounded-full overflow-hidden">
                   <div className="h-full bg-gray-500 rounded-full" style={{ width: '100%' }}></div>
                 </div>
               </div>
               
               <div className="space-y-2">
                 <div className="flex justify-between items-center text-sm">
-                  <span className="text-gray-300 font-medium">Pending</span>
-                  <span className="font-bold text-white text-base">1</span>
+                  <span className="text-foreground/80 font-medium">Pending</span>
+                  <span className="font-bold text-foreground text-base">1</span>
                 </div>
-                <div className="h-1.5 w-full bg-[#1e293b] rounded-full overflow-hidden">
+                <div className="h-1.5 w-full bg-secondary rounded-full overflow-hidden">
                   <div className="h-full bg-orange-500 rounded-full" style={{ width: '100%' }}></div>
                 </div>
               </div>
 
               <div className="space-y-2">
                 <div className="flex justify-between items-center text-sm">
-                  <span className="text-gray-300 font-medium">In Progress</span>
-                  <span className="font-bold text-white text-base">0</span>
+                  <span className="text-foreground/80 font-medium">In Progress</span>
+                  <span className="font-bold text-foreground text-base">0</span>
                 </div>
-                <div className="h-1.5 w-full bg-[#1e293b] rounded-full overflow-hidden">
+                <div className="h-1.5 w-full bg-secondary rounded-full overflow-hidden">
                   <div className="h-full bg-blue-500 rounded-full" style={{ width: '0%' }}></div>
                 </div>
               </div>
 
               <div className="space-y-2">
                 <div className="flex justify-between items-center text-sm">
-                  <span className="text-gray-300 font-medium">Completed</span>
-                  <span className="font-bold text-white text-base">0</span>
+                  <span className="text-foreground/80 font-medium">Completed</span>
+                  <span className="font-bold text-foreground text-base">0</span>
                 </div>
-                <div className="h-1.5 w-full bg-[#1e293b] rounded-full overflow-hidden">
+                <div className="h-1.5 w-full bg-secondary rounded-full overflow-hidden">
                   <div className="h-full bg-emerald-500 rounded-full" style={{ width: '0%' }}></div>
                 </div>
               </div>
             </div>
           </div>
-          <div className="pt-6 border-t border-[#1e293b] mt-6 flex items-center justify-between text-xs text-gray-400">
+          <div className="pt-6 border-t border-border mt-6 flex items-center justify-between text-xs text-muted-foreground">
             <span>Active Tasks Breakdown</span>
             <span className="text-orange-400 font-semibold">1 Action Required</span>
           </div>
@@ -321,17 +321,17 @@ export default function DashboardPage() {
       {/* Attendance and Weather section */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Attendance (This Week) Card */}
-        <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-6 lg:col-span-2">
+        <div className="bg-muted/30 border border-border rounded-2xl p-6 lg:col-span-2">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-            <h3 className="text-base font-bold text-white">Attendance (This Week)</h3>
+            <h3 className="text-base font-bold text-foreground">Attendance (This Week)</h3>
             <div className="flex items-center gap-6">
               <div>
-                <p className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold">Total Attendance</p>
-                <p className="text-xl font-bold text-white mt-0.5">153</p>
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">Total Attendance</p>
+                <p className="text-xl font-bold text-foreground mt-0.5">153</p>
               </div>
-              <div className="border-l border-[#1e293b] pl-6">
-                <p className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold">Today's Attendance</p>
-                <p className="text-xl font-bold text-white mt-0.5">0</p>
+              <div className="border-l border-border pl-6">
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">Today's Attendance</p>
+                <p className="text-xl font-bold text-foreground mt-0.5">0</p>
               </div>
             </div>
           </div>
@@ -350,21 +350,21 @@ export default function DashboardPage() {
                 ]} margin={{ top: 10, right: 5, left: -25, bottom: 0 }}>
                   <defs>
                     <linearGradient id="attendanceColor" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.4}/>
-                      <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0}/>
+                      <stop offset="5%" stopColor="#ff2d78" stopOpacity={0.4}/>
+                      <stop offset="95%" stopColor="#ff2d78" stopOpacity={0}/>
                     </linearGradient>
                   </defs>
-                  <CartesianGrid stroke="#1e293b" vertical={false} />
+                  <CartesianGrid stroke="var(--tw-border)" vertical={false} />
                   <XAxis 
                     dataKey="day" 
-                    stroke="#64748b" 
+                    stroke="var(--tw-muted-foreground)" 
                     fontSize={11} 
                     tickLine={false} 
                     axisLine={false}
                     dy={10}
                   />
                   <YAxis 
-                    stroke="#64748b" 
+                    stroke="var(--tw-muted-foreground)" 
                     fontSize={11} 
                     tickLine={false} 
                     axisLine={false}
@@ -373,37 +373,37 @@ export default function DashboardPage() {
                   />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: '#0d1527',
-                      borderColor: '#1e293b',
+                      backgroundColor: 'var(--tw-card)',
+                      borderColor: 'var(--tw-border)',
                       borderRadius: '8px',
-                      color: '#fff',
+                      color: 'var(--tw-fg)',
                     }}
                   />
                   <Area 
                     type="monotone" 
                     dataKey="count" 
-                    stroke="#a78bfa" 
+                    stroke="#ff2d78" 
                     strokeWidth={2} 
                     fillOpacity={1} 
                     fill="url(#attendanceColor)" 
-                    dot={{ r: 4, stroke: '#a78bfa', strokeWidth: 2, fill: '#0d1527' }}
-                    activeDot={{ r: 6, stroke: '#a78bfa', strokeWidth: 2, fill: '#fff' }}
+                    dot={{ r: 4, stroke: '#ff2d78', strokeWidth: 2, fill: 'var(--tw-card)' }}
+                    activeDot={{ r: 6, stroke: '#ff2d78', strokeWidth: 2, fill: 'var(--tw-fg)' }}
                   />
                 </AreaChart>
               </ResponsiveContainer>
             ) : (
-              <div className="w-full h-full bg-[#10192e]/50 animate-pulse rounded-xl"></div>
+              <div className="w-full h-full bg-secondary animate-pulse rounded-xl"></div>
             )}
           </div>
         </div>
 
         {/* Weather Card */}
-        <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-6 flex flex-col justify-between">
+        <div className="bg-muted/30 border border-border rounded-2xl p-6 flex flex-col justify-between">
           <div>
-            <h3 className="text-base font-bold text-white">Weather</h3>
+            <h3 className="text-base font-bold text-foreground">Weather</h3>
             <div className="mt-4">
-              <p className="text-sm font-semibold text-white">New York, NY</p>
-              <p className="text-xs text-gray-400 mt-0.5">Primary Shelter</p>
+              <p className="text-sm font-semibold text-foreground">New York, NY</p>
+              <p className="text-xs text-muted-foreground mt-0.5">Primary Shelter</p>
             </div>
 
             <div className="flex items-center gap-4 mt-6">
@@ -415,13 +415,13 @@ export default function DashboardPage() {
                 />
               </div>
               <div>
-                <p className="text-4xl font-extrabold text-white tracking-tight">70°F</p>
-                <p className="text-sm text-gray-400 mt-0.5 font-medium">Clear</p>
+                <p className="text-4xl font-extrabold text-foreground tracking-tight">70°F</p>
+                <p className="text-sm text-muted-foreground mt-0.5 font-medium">Clear</p>
               </div>
             </div>
           </div>
 
-          <div className="pt-6 border-t border-[#1e293b] mt-6 flex items-center justify-between text-xs text-gray-400">
+          <div className="pt-6 border-t border-border mt-6 flex items-center justify-between text-xs text-muted-foreground">
             <span>Wind 15 mph</span>
             <span>•</span>
             <span>Humidity 60%</span>
@@ -431,49 +431,49 @@ export default function DashboardPage() {
 
       {/* Quick Actions section */}
       <div className="space-y-4">
-        <h3 className="text-base font-bold text-white">Quick Actions</h3>
+        <h3 className="text-base font-bold text-foreground">Quick Actions</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Card 1 */}
-          <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-5 hover:bg-[#111c35] hover:border-[#2b3a61] transition-all duration-200 cursor-pointer flex items-center gap-4 group">
-            <div className="w-12 h-12 rounded-xl bg-purple-500/10 flex items-center justify-center text-purple-400 group-hover:scale-110 transition-transform">
+          <div className="bg-muted/30 border border-border rounded-2xl p-5 hover:bg-muted/60 hover:border-primary/50 transition-all duration-200 cursor-pointer flex items-center gap-4 group">
+            <div className="w-12 h-12 rounded-xl bg-purple-500/10 flex items-center justify-center text-purple-600 dark:text-purple-400 group-hover:scale-110 transition-transform">
               <Building2 className="w-6 h-6" />
             </div>
             <div>
-              <h4 className="font-bold text-white text-base">My Shelters</h4>
-              <p className="text-xs text-gray-400 mt-1">Manage shelter facilities</p>
+              <h4 className="font-bold text-foreground text-base">My Shelters</h4>
+              <p className="text-xs text-muted-foreground mt-1">Manage shelter facilities</p>
             </div>
           </div>
 
           {/* Card 2 */}
-          <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-5 hover:bg-[#111c35] hover:border-[#2b3a61] transition-all duration-200 cursor-pointer flex items-center gap-4 group">
-            <div className="w-12 h-12 rounded-xl bg-[#ec4899]/10 flex items-center justify-center text-[#ec4899] group-hover:scale-110 transition-transform">
+          <div className="bg-muted/30 border border-border rounded-2xl p-5 hover:bg-muted/60 hover:border-primary/50 transition-all duration-200 cursor-pointer flex items-center gap-4 group">
+            <div className="w-12 h-12 rounded-xl bg-[#ff2d78]/10 flex items-center justify-center text-[#ff2d78] group-hover:scale-110 transition-transform">
               <BedDouble className="w-6 h-6" />
             </div>
             <div>
-              <h4 className="font-bold text-white text-base">Rooms & Beds</h4>
-              <p className="text-xs text-gray-400 mt-1">Room & bed availability</p>
+              <h4 className="font-bold text-foreground text-base">Rooms & Beds</h4>
+              <p className="text-xs text-muted-foreground mt-1">Room & bed availability</p>
             </div>
           </div>
 
           {/* Card 3 */}
-          <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-5 hover:bg-[#111c35] hover:border-[#2b3a61] transition-all duration-200 cursor-pointer flex items-center gap-4 group">
-            <div className="w-12 h-12 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-400 group-hover:scale-110 transition-transform">
+          <div className="bg-muted/30 border border-border rounded-2xl p-5 hover:bg-muted/60 hover:border-primary/50 transition-all duration-200 cursor-pointer flex items-center gap-4 group">
+            <div className="w-12 h-12 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-600 dark:text-emerald-400 group-hover:scale-110 transition-transform">
               <Users className="w-6 h-6" />
             </div>
             <div>
-              <h4 className="font-bold text-white text-base">Clients</h4>
-              <p className="text-xs text-gray-400 mt-1">Manage client records</p>
+              <h4 className="font-bold text-foreground text-base">Clients</h4>
+              <p className="text-xs text-muted-foreground mt-1">Manage client records</p>
             </div>
           </div>
 
           {/* Card 4 */}
-          <div className="bg-[#0d1527] border border-[#1e293b] rounded-2xl p-5 hover:bg-[#111c35] hover:border-[#2b3a61] transition-all duration-200 cursor-pointer flex items-center gap-4 group">
-            <div className="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500 group-hover:scale-110 transition-transform">
+          <div className="bg-muted/30 border border-border rounded-2xl p-5 hover:bg-muted/60 hover:border-primary/50 transition-all duration-200 cursor-pointer flex items-center gap-4 group">
+            <div className="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-600 dark:text-amber-400 group-hover:scale-110 transition-transform">
               <Wrench className="w-6 h-6" />
             </div>
             <div>
-              <h4 className="font-bold text-white text-base">Work Orders</h4>
-              <p className="text-xs text-gray-400 mt-1">Maintenance requests</p>
+              <h4 className="font-bold text-foreground text-base">Work Orders</h4>
+              <p className="text-xs text-muted-foreground mt-1">Maintenance requests</p>
             </div>
           </div>
         </div>

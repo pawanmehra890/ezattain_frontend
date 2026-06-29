@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { SidebarProvider } from "@/contexts/SidebarContext";
 import AttendanceSyncProvider from "@/components/AttendanceSyncProvider";
 import InactivityHandler from "@/components/InactivityHandler";
 import CompanyPlanGuard from "@/components/CompanyPlanGuard";
@@ -53,6 +54,7 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} disableTransitionOnChange>
+        <SidebarProvider>
         <AuthProvider>
           <AttendanceSyncProvider />
           <InactivityHandler />
@@ -84,6 +86,7 @@ export default function RootLayout({
             }}
           />
         </AuthProvider>
+        </SidebarProvider>
         </ThemeProvider>
       </body>
     </html>

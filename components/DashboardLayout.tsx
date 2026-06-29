@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useSidebar } from '@/contexts/SidebarContext';
 import { getAdminLogo, getShelterLogo } from '@/lib/api/logos';
 import { getAdminProfile } from '@/lib/api/profile';
 import { getShelters, getMyFacilities, type Shelter } from '@/lib/api/shelters';
@@ -14,9 +15,9 @@ import { usePathname } from 'next/navigation';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     const { user, selectCompanyShelter, isFacilitySwitching } = useAuth();
+    const { isCollapsed, toggleCollapse } = useSidebar();
     const pathname = usePathname();
     const [sidebarOpen, setSidebarOpen] = useState(false);
-    const [isCollapsed, setIsCollapsed] = useState(false);
     const [mounted, setMounted] = useState(false);
     const [time, setTime] = useState(new Date());
 
@@ -27,21 +28,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         }, 1000);
         return () => clearInterval(timer);
     }, []);
-
-    useEffect(() => {
-        const stored = localStorage.getItem('sidebar-collapsed');
-        if (stored === 'true') {
-            setIsCollapsed(true);
-        }
-    }, []);
-
-    const toggleCollapse = () => {
-        setIsCollapsed((prev) => {
-            const next = !prev;
-            localStorage.setItem('sidebar-collapsed', String(next));
-            return next;
-        });
-    };
     const [userLogo, setUserLogo] = useState<string | null>(null);
     const [isLoadingLogo, setIsLoadingLogo] = useState(false);
     const [shelterList, setShelterList] = useState<Shelter[]>([]);
@@ -165,7 +151,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     return (
         <div className="min-h-screen bg-background text-foreground">
-            <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} isCollapsed={isCollapsed} />
+            <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
             {/* Main content */}
             <div className={`transition-all duration-300 ${isCollapsed ? 'lg:pl-16' : 'lg:pl-64'}`}>

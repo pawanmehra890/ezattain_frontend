@@ -3,6 +3,7 @@
 import { useState, ReactElement, useMemo, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
+import { useSidebar } from '@/contexts/SidebarContext';
 import { navigationItems, getFilteredNavigationItems } from '@/lib/routes';
 import { routes } from '@/lib/routes';
 import { useRouter, usePathname } from 'next/navigation';
@@ -302,7 +303,8 @@ function NavItemComponent({ item, pathname, isOpen, onToggle, resolvedLabel, fil
     );
 }
 
-export default function Sidebar({ isOpen, onClose, isCollapsed }: { isOpen: boolean; onClose: () => void; isCollapsed: boolean }) {
+export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+    const { isCollapsed } = useSidebar();
     const pathname = usePathname();
     const router = useRouter();
     const { user, logout, isAuthenticated } = useAuth();
