@@ -441,6 +441,7 @@ export default function MenusPage() {
               <input
                 type="text"
                 required
+                readOnly={!!selectedMenu}
                 className="w-full p-2 border dark:border-gray-700 rounded bg-white dark:bg-gray-800"
                 value={formData.menuSlug}
                 onChange={(e) => setFormData(prev => ({ ...prev, menuSlug: e.target.value }))}
