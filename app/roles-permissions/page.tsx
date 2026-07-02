@@ -11,7 +11,12 @@ import {
   type Role,
   type RolePermissions,
 } from '@/lib/api/roles';
-import { PERMISSION_PAGES, buildDefaultPermissions } from '@/lib/permissions-config';
+import {
+  buildDefaultPermissions,
+  buildPermissionPagesFromMenus,
+  type PermissionPage,
+} from '@/lib/permissions-config';
+import { getPrivateMenus } from '@/lib/api/menus';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
 import { Plus, Pencil, Trash2, Shield, Search, Users, KeyRound } from 'lucide-react';
@@ -32,12 +37,10 @@ const ACTION_COLORS: Record<Action, string> = {
   delete: 'bg-red-50 text-red-700 ring-red-200 dark:bg-red-950/50 dark:text-red-300 dark:ring-red-800',
 };
 
-const PERMISSION_GROUPS = [...new Set(PERMISSION_PAGES.map((p) => p.group))];
-
-function countGrantedPermissions(role: Role) {
+function countGrantedPermissions(role: Role, permissionPages: PermissionPage[]) {
   let modules = 0;
   let actions = 0;
-  PERMISSION_PAGES.forEach((page) => {
+  permissionPages.forEach((page) => {
     const perms = role.permissions[page.key];
     if (!perms) return;
     const granted = ACTIONS.filter((a) => perms[a.key]).length;
@@ -51,16 +54,20 @@ function countGrantedPermissions(role: Role) {
 
 function PermissionTable({
   permissions,
+  permissionPages,
   onChange,
 }: {
   permissions: RolePermissions;
+  permissionPages: PermissionPage[];
   onChange: (pageKey: string, action: Action, value: boolean) => void;
 }) {
+  const permissionGroups = [...new Set(permissionPages.map((p) => p.group))];
+
   const isAllChecked = (action: Action) =>
-    PERMISSION_PAGES.every((p) => permissions[p.key]?.[action] ?? false);
+    permissionPages.every((p) => permissions[p.key]?.[action] ?? false);
 
   const handleSelectAll = (action: Action, checked: boolean) => {
-    PERMISSION_PAGES.forEach((p) => onChange(p.key, action, checked));
+    permissionPages.forEach((p) => onChange(p.key, action, checked));
   };
 
   return (
@@ -88,14 +95,14 @@ function PermissionTable({
           </tr>
         </thead>
         <tbody>
-          {PERMISSION_GROUPS.map((group) => (
+          {permissionGroups.map((group) => (
             <Fragment key={group}>
               <tr className="bg-primary/5 dark:bg-primary/10">
                 <td colSpan={5} className="px-4 py-2 text-xs font-bold uppercase tracking-wider text-primary">
                   {group}
                 </td>
               </tr>
-              {PERMISSION_PAGES.filter((p) => p.group === group).map((page) => (
+              {permissionPages.filter((p) => p.group === group).map((page) => (
                 <tr
                   key={page.key}
                   className="border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50/80 dark:hover:bg-gray-800/50 transition-colors"
@@ -124,21 +131,32 @@ function PermissionTable({
 function RoleModal({
   mode,
   role,
+  permissionPages,
   onClose,
   onSaved,
 }: {
   mode: 'create' | 'edit';
   role: Role | null;
+  permissionPages: PermissionPage[];
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [name, setName] = useState(role?.name ?? '');
   const [permissions, setPermissions] = useState<RolePermissions>(() => {
-    const defaults = buildDefaultPermissions();
+    const defaults = buildDefaultPermissions(permissionPages);
     if (role) Object.entries(role.permissions).forEach(([k, v]) => { defaults[k] = v; });
     return defaults;
   });
   const [submitting, setSubmitting] = useState(false);
+
+  // Re-sync defaults when permissionPages loads (if modal opened before pages fetched)
+  useEffect(() => {
+    setPermissions((prev) => {
+      const defaults = buildDefaultPermissions(permissionPages);
+      // Keep existing values, but ensure all keys from permissionPages are present
+      return { ...defaults, ...prev };
+    });
+  }, [permissionPages]);
 
   const handlePermChange = (pageKey: string, action: Action, value: boolean) => {
     setPermissions((prev) => ({
@@ -221,9 +239,9 @@ function RoleModal({
         <div>
           <div className="flex items-center justify-between mb-2">
             <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Permission Matrix</label>
-            <span className="text-xs text-gray-500 dark:text-gray-400">{PERMISSION_PAGES.length} modules</span>
+            <span className="text-xs text-gray-500 dark:text-gray-400">{permissionPages.length} modules</span>
           </div>
-          <PermissionTable permissions={permissions} onChange={handlePermChange} />
+          <PermissionTable permissions={permissions} permissionPages={permissionPages} onChange={handlePermChange} />
         </div>
       </div>
     </Modal>
@@ -294,22 +312,24 @@ function DeleteModal({
 
 function RoleCard({
   role,
+  permissionPages,
   onEdit,
   onDelete,
   canEdit = true,
   canDelete = true,
 }: {
   role: Role;
+  permissionPages: PermissionPage[];
   onEdit: () => void;
   onDelete: () => void;
   canEdit?: boolean;
   canDelete?: boolean;
 }) {
-  const stats = countGrantedPermissions(role);
+  const stats = countGrantedPermissions(role, permissionPages);
 
   const groupedModules = useMemo(() => {
     const groups: Record<string, { label: string; actions: Action[] }[]> = {};
-    PERMISSION_PAGES.forEach((page) => {
+    permissionPages.forEach((page) => {
       const perms = role.permissions[page.key];
       if (!perms) return;
       const granted = ACTIONS.filter((a) => perms[a.key]).map((a) => a.key);
@@ -318,7 +338,7 @@ function RoleCard({
       groups[page.group].push({ label: page.label, actions: granted });
     });
     return groups;
-  }, [role]);
+  }, [role, permissionPages]);
 
   const groupNames = Object.keys(groupedModules);
 
@@ -392,7 +412,7 @@ function RoleCard({
                         {mod.actions.map((action) => (
                           <span
                             key={action}
-                            className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold ring-1 ring-inset ${ACTION_COLORS[action]}`}
+                            className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold ring-1 ring-inset ${ACTION_COLORS[action as Action]}`}
                           >
                             {ACTIONS.find((a) => a.key === action)?.label ?? action}
                           </span>
@@ -438,10 +458,27 @@ export default function RolesPermissionsPage() {
 
   const [roles, setRoles] = useState<Role[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [permissionPages, setPermissionPages] = useState<PermissionPage[]>([]);
+  const [menusLoading, setMenusLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [modalMode, setModalMode] = useState<'create' | 'edit' | null>(null);
   const [selectedRole, setSelectedRole] = useState<Role | null>(null);
   const [deleteRole_, setDeleteRole] = useState<Role | null>(null);
+
+  // Fetch dynamic permission pages from Private menus
+  const fetchPermissionPages = useCallback(async () => {
+    setMenusLoading(true);
+    try {
+      const menus = await getPrivateMenus();
+      const pages = buildPermissionPagesFromMenus(menus);
+      setPermissionPages(pages);
+    } catch {
+      // If menus API fails, page will show empty state gracefully
+      setPermissionPages([]);
+    } finally {
+      setMenusLoading(false);
+    }
+  }, []);
 
   const fetchRoles = useCallback(async () => {
     setIsLoading(true);
@@ -456,8 +493,9 @@ export default function RolesPermissionsPage() {
   }, []);
 
   useEffect(() => {
+    fetchPermissionPages();
     fetchRoles();
-  }, [fetchRoles]);
+  }, [fetchPermissionPages, fetchRoles]);
 
   const filteredRoles = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -466,8 +504,8 @@ export default function RolesPermissionsPage() {
   }, [roles, search]);
 
   const totalPermissions = useMemo(
-    () => roles.reduce((sum, r) => sum + countGrantedPermissions(r).actions, 0),
-    [roles],
+    () => roles.reduce((sum, r) => sum + countGrantedPermissions(r, permissionPages).actions, 0),
+    [roles, permissionPages],
   );
 
   const openCreate = () => {
@@ -483,6 +521,8 @@ export default function RolesPermissionsPage() {
     setSelectedRole(null);
   };
 
+  const pageLoading = isLoading || menusLoading;
+
   return (
     <div className="space-y-6">
       {/* Page header */}
@@ -493,7 +533,7 @@ export default function RolesPermissionsPage() {
               <Shield className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white">Roles & Permissions</h1>
+              <h1 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white">Roles &amp; Permissions</h1>
               <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
                 Control what each role can view, create, edit, and delete
               </p>
@@ -504,7 +544,8 @@ export default function RolesPermissionsPage() {
           <button
             type="button"
             onClick={openCreate}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-primary text-white rounded-lg text-sm font-semibold hover:bg-primary/90 shadow-sm transition-colors"
+            disabled={menusLoading}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-primary text-white rounded-lg text-sm font-semibold hover:bg-primary/90 shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Plus className="w-4 h-4" />
             Add Role
@@ -513,7 +554,7 @@ export default function RolesPermissionsPage() {
       </div>
 
       {/* Stats */}
-      {!isLoading && roles.length > 0 && (
+      {!pageLoading && roles.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-4 flex items-center gap-4">
             <div className="w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center">
@@ -538,7 +579,7 @@ export default function RolesPermissionsPage() {
               <Shield className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-2xl font-bold text-gray-900 dark:text-white">{PERMISSION_PAGES.length}</p>
+              <p className="text-2xl font-bold text-gray-900 dark:text-white">{permissionPages.length}</p>
               <p className="text-xs text-gray-500 dark:text-gray-400">Available modules</p>
             </div>
           </div>
@@ -546,7 +587,7 @@ export default function RolesPermissionsPage() {
       )}
 
       {/* Toolbar */}
-      {!isLoading && roles.length > 0 && (
+      {!pageLoading && roles.length > 0 && (
         <div className="flex flex-col sm:flex-row sm:items-center gap-3">
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
@@ -565,7 +606,7 @@ export default function RolesPermissionsPage() {
       )}
 
       {/* Content */}
-      {isLoading ? (
+      {pageLoading ? (
         <LoadingSkeleton />
       ) : roles.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 px-6 border border-dashed border-gray-300 dark:border-gray-600 rounded-2xl bg-white dark:bg-gray-800/50">
@@ -597,6 +638,7 @@ export default function RolesPermissionsPage() {
             <RoleCard
               key={role.id}
               role={role}
+              permissionPages={permissionPages}
               onEdit={() => openEdit(role)}
               onDelete={() => setDeleteRole(role)}
               canEdit={permissions.canEditRole}
@@ -607,7 +649,13 @@ export default function RolesPermissionsPage() {
       )}
 
       {modalMode && (
-        <RoleModal mode={modalMode} role={selectedRole} onClose={closeModal} onSaved={fetchRoles} />
+        <RoleModal
+          mode={modalMode}
+          role={selectedRole}
+          permissionPages={permissionPages}
+          onClose={closeModal}
+          onSaved={fetchRoles}
+        />
       )}
       {deleteRole_ && (
         <DeleteModal role={deleteRole_} onClose={() => setDeleteRole(null)} onDeleted={fetchRoles} />

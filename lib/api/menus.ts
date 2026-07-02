@@ -1,11 +1,9 @@
 import axiosInstance from './interceptor';
 import { extractApiErrorMessage } from './errorHandler';
 
-export enum AccessType {
-  PUBLIC = "Public",
-  PRIVATE = "Private",
-  ADMIN = "Admin",
-}
+/** Roles that can be assigned as access types on a menu */
+export const MENU_ROLES = ['admin', 'team_member', 'company', 'staff'] as const;
+export type MenuRole = typeof MENU_ROLES[number];
 
 export interface Menu {
   id: string;
@@ -13,7 +11,8 @@ export interface Menu {
   menuLabel: string;
   menuSlug: string;
   menuIcon?: string;
-  accessType: AccessType;
+  /** Comma-separated roles, e.g. "admin,company,staff" */
+  accessType: string;
   parentId: string;
   isActive: boolean;
   order: number;
@@ -31,7 +30,7 @@ export interface CreateMenuRequest {
   menuLabel: string;
   menuSlug: string;
   menuIcon?: string;
-  accessType?: AccessType;
+  accessType?: string;
   parentId?: string;
   isActive?: boolean;
   afterMenuId?: string;
@@ -42,7 +41,7 @@ export interface UpdateMenuRequest {
   menuLabel?: string;
   menuSlug?: string;
   menuIcon?: string;
-  accessType?: AccessType;
+  accessType?: string;
   parentId?: string;
   isActive?: boolean;
   afterMenuId?: string;
@@ -60,6 +59,31 @@ export async function getMenus(status?: string): Promise<Menu[]> {
     throw new Error(extractApiErrorMessage(err));
   }
 }
+
+export async function getPrivateMenus(): Promise<Menu[]> {
+  try {
+    const res = await axiosInstance.get('/menus/private');
+    const payload = res.data;
+    if (Array.isArray(payload)) return payload;
+    if (payload && Array.isArray(payload.data)) return payload.data;
+    return [];
+  } catch (err) {
+    throw new Error(extractApiErrorMessage(err));
+  }
+}
+
+export async function getNavigationMenus(): Promise<Menu[]> {
+  try {
+    const res = await axiosInstance.get('/menus/navigation');
+    const payload = res.data;
+    if (Array.isArray(payload)) return payload;
+    if (payload && Array.isArray(payload.data)) return payload.data;
+    return [];
+  } catch (err) {
+    throw new Error(extractApiErrorMessage(err));
+  }
+}
+
 
 export async function getMenuById(id: string): Promise<Menu> {
   try {

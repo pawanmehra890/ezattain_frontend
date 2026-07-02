@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { getMenus, createMenu, updateMenu, deleteMenu, upsertMenuFeature, Menu, AccessType } from '@/lib/api/menus';
+import { getMenus, createMenu, updateMenu, deleteMenu, upsertMenuFeature, Menu, MENU_ROLES } from '@/lib/api/menus';
 import Modal from '@/components/Modal';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import IconPicker from '@/components/IconPicker';
@@ -35,7 +35,7 @@ export default function MenusPage() {
     menuLabel: '',
     menuSlug: '',
     menuIcon: '',
-    accessType: AccessType.ADMIN,
+    accessType: 'admin',
     parentId: '0',
     isActive: true,
     afterMenuId: '',
@@ -111,7 +111,7 @@ export default function MenusPage() {
       menuLabel: '',
       menuSlug: '',
       menuIcon: '',
-      accessType: AccessType.ADMIN,
+      accessType: 'admin',
       parentId,
       isActive: true,
       afterMenuId: '',
@@ -231,13 +231,42 @@ export default function MenusPage() {
             {node.menuSlug}
           </td>
           <td className="px-6 py-4 whitespace-nowrap text-sm">
+            <div className="flex flex-wrap gap-1">
+              {node.accessType
+                ? node.accessType.split(',').map((r) => r.trim()).filter(Boolean).map((r) => (
+                    <span key={r} className={`px-1.5 inline-flex text-[10px] leading-5 font-semibold rounded-full ${
+                      r === 'admin'
+                        ? 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'
+                        : r === 'company'
+                        ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300'
+                        : r === 'staff'
+                        ? 'bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-300'
+                        : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
+                    }`}>{r}</span>
+                  ))
+                : <span className="text-gray-400 text-xs">—</span>
+              }
+            </div>
+          </td>
+          <td className="px-6 py-4 whitespace-nowrap text-sm">
+            {node.planFeature ? (
+              <span className="px-2 inline-flex items-center gap-1 text-xs leading-5 font-semibold rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                <Star className="w-3 h-3 fill-current" /> Yes
+              </span>
+            ) : (
+              <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400">
+                No
+              </span>
+            )}
+          </td>
+          <td className="px-6 py-4 whitespace-nowrap text-sm">
             <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${node.isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
               {node.isActive ? 'Active' : 'Inactive'}
             </span>
           </td>
           <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
             <div className="flex items-center justify-end gap-2">
-              {node.accessType === AccessType.PRIVATE && (
+              {node.accessType.split(',').some(r => ['company', 'staff', 'team_member'].includes(r.trim())) && (
                 <button
                   onClick={() => openFeatureModal(node)}
                   className="text-yellow-600 hover:text-yellow-900 dark:text-yellow-400 dark:hover:text-yellow-300"
@@ -322,6 +351,8 @@ export default function MenusPage() {
                 <th className="px-6 py-3 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Menu Label</th>
                 <th className="px-6 py-3 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Code</th>
                 <th className="px-6 py-3 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Slug</th>
+                <th className="px-6 py-3 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Access Type</th>
+                <th className="px-6 py-3 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Is Featured</th>
                 <th className="px-6 py-3 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
                 <th className="px-6 py-3 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider text-right">Actions</th>
               </tr>
@@ -329,7 +360,7 @@ export default function MenusPage() {
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={5} className="px-6 py-8 text-center text-gray-500">
+                  <td colSpan={7} className="px-6 py-8 text-center text-gray-500">
                     <div className="flex justify-center items-center gap-2">
                       <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-gray-900 dark:border-white"></div>
                       Loading menus...
@@ -338,7 +369,7 @@ export default function MenusPage() {
                 </tr>
               ) : menuTree.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-6 py-8 text-center text-gray-500">
+                  <td colSpan={7} className="px-6 py-8 text-center text-gray-500">
                     No menus found.
                   </td>
                 </tr>
@@ -447,21 +478,40 @@ export default function MenusPage() {
                 onChange={(e) => setFormData(prev => ({ ...prev, menuSlug: e.target.value }))}
               />
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Access Type
-              </label>
-              <select
-                className="w-full p-2 border dark:border-gray-700 rounded bg-white dark:bg-gray-800"
-                value={formData.accessType}
-                onChange={(e) => setFormData(prev => ({ ...prev, accessType: e.target.value as AccessType }))}
-              >
-                {Object.values(AccessType).map(type => (
-                  <option key={type} value={type}>{type}</option>
-                ))}
-              </select>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Access Type <span className="text-red-500">*</span>
+            </label>
+            <div className="grid grid-cols-4 gap-2">
+              {MENU_ROLES.map((role) => {
+                const checked = formData.accessType.split(',').map(r => r.trim()).includes(role);
+                return (
+                  <label key={role} className={`flex items-center gap-2 px-3 py-2 border rounded-lg cursor-pointer transition-colors select-none ${
+                    checked
+                      ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/30'
+                      : 'border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800'
+                  }`}>
+                    <input
+                      type="checkbox"
+                      className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                      checked={checked}
+                      onChange={(e) => {
+                        const current = formData.accessType.split(',').map(r => r.trim()).filter(Boolean);
+                        const updated = e.target.checked
+                          ? [...current, role]
+                          : current.filter(r => r !== role);
+                        setFormData(prev => ({ ...prev, accessType: updated.join(',') }));
+                      }}
+                    />
+                    <span className="text-sm font-medium text-gray-700 dark:text-gray-300 capitalize">{role.replace('_', ' ')}</span>
+                  </label>
+                );
+              })}
             </div>
           </div>
+
 
           <div className="grid grid-cols-2 gap-4">
             <div>

@@ -55,8 +55,65 @@ export type PermissionAction = 'add' | 'view' | 'edit' | 'delete';
 export const PERMISSION_ACTIONS: PermissionAction[] = ['add', 'view', 'edit', 'delete'];
 
 /** Returns a default permissions object with all pages and all actions set to false */
-export function buildDefaultPermissions(): Record<string, { add: boolean; view: boolean; edit: boolean; delete: boolean }> {
+export function buildDefaultPermissions(
+  pages: PermissionPage[] = PERMISSION_PAGES
+): Record<string, { add: boolean; view: boolean; edit: boolean; delete: boolean }> {
   return Object.fromEntries(
-    PERMISSION_PAGES.map((p) => [p.key, { add: false, view: false, edit: false, delete: false }])
+    pages.map((p) => [p.key, { add: false, view: false, edit: false, delete: false }])
   );
 }
+
+/**
+ * Converts a flat list of Private menus from the API into a PermissionPage[].
+ * Parent menus (parentId = '0') become group names.
+ * Child menus use their parent's label as the group.
+ * Leaf top-level menus (no children) use their own label as the group.
+ */
+export interface ApiMenu {
+  id: string;
+  menuCode: string;
+  menuLabel: string;
+  parentId: string;
+  isActive: boolean;
+  order: number;
+}
+
+export function buildPermissionPagesFromMenus(menus: ApiMenu[]): PermissionPage[] {
+  // Build a lookup: id -> label for parent menus
+  const parentLabels: Record<string, string> = {};
+  menus.forEach((m) => {
+    if (m.parentId === '0') {
+      parentLabels[m.id] = m.menuLabel;
+    }
+  });
+
+  // Find which parent IDs actually have children
+  const parentIdsWithChildren = new Set(
+    menus.filter((m) => m.parentId !== '0').map((m) => m.parentId)
+  );
+
+  const pages: PermissionPage[] = [];
+
+  menus.forEach((m) => {
+    // Skip parent/group menus (they are just group headers, not actionable pages)
+    if (parentIdsWithChildren.has(m.id)) return;
+
+    let group: string;
+    if (m.parentId === '0') {
+      // Top-level leaf — use its own label as the group
+      group = m.menuLabel;
+    } else {
+      // Child menu — use parent's label as the group
+      group = parentLabels[m.parentId] ?? 'Other';
+    }
+
+    pages.push({
+      key: m.menuCode,
+      label: m.menuLabel,
+      group,
+    });
+  });
+
+  return pages;
+}
+

@@ -1,13 +1,12 @@
 'use client';
 
-import { useState, ReactElement, useMemo, useRef, useEffect } from 'react';
+import { useState, ReactElement, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
-import { navigationItems, getFilteredNavigationItems } from '@/lib/routes';
 import { routes } from '@/lib/routes';
 import { useRouter, usePathname } from 'next/navigation';
-import type { AuthUser } from '@/types/auth';
 import { useUserDisplayName } from '@/hooks/useUserDisplayName';
+import { useNavigationMenus, type DynamicNavItem } from '@/hooks/useNavigationMenus';
 
 
 // Icon components
@@ -174,28 +173,25 @@ const Icon = ({ name, className }: { name: string; className?: string }) => {
     return icons[name] || <div className={iconClass} />;
 };
 
+// ─── Nav Item Component ──────────────────────────────────────────────────────
+
 interface NavItemProps {
-    item: typeof navigationItems[0];
+    item: DynamicNavItem;
     pathname: string;
     isOpen: boolean;
     onToggle: () => void;
-    resolvedLabel: string;
-    filteredItems: typeof navigationItems;
+    allTopLevel: DynamicNavItem[];
     isCollapsed: boolean;
 }
 
-function NavItemComponent({ item, pathname, isOpen, onToggle, resolvedLabel, filteredItems, isCollapsed }: NavItemProps) {
+function NavItemComponent({ item, pathname, isOpen, onToggle, allTopLevel, isCollapsed }: NavItemProps) {
 
     const hasChildren = item.children && item.children.length > 0;
 
-    // A top-level item with children is only active if the current path matches
-    // one of its children AND no other top-level item (without children) also claims that path.
-    // This prevents "Reports" from lighting up when you're on /employees just because
-    // "Employee Report" shares the same path as the top-level Employees item.
     const isActive = pathname === item.path || (
         hasChildren &&
         item.children?.some(child => pathname === child.path) &&
-        !filteredItems.some(
+        !allTopLevel.some(
             topLevel => !topLevel.children && topLevel.path === pathname
         )
     );
@@ -217,7 +213,7 @@ function NavItemComponent({ item, pathname, isOpen, onToggle, resolvedLabel, fil
                             <Icon name={item.icon} />
                         </div>
                         <span className={`transition-all duration-300 truncate whitespace-nowrap ${isCollapsed ? 'lg:hidden' : ''
-                            }`}>{resolvedLabel}</span>
+                            }`}>{item.label}</span>
                     </div>
                     <div className={`transition-all duration-300 ${isCollapsed ? 'lg:hidden' : ''
                         }`}>
@@ -229,7 +225,7 @@ function NavItemComponent({ item, pathname, isOpen, onToggle, resolvedLabel, fil
                 {isCollapsed && (
                     <div className="absolute left-full top-0 ml-1 py-2 w-48 bg-popover text-popover-foreground border border-border rounded-md shadow-lg z-50 opacity-0 scale-95 pointer-events-none lg:group-hover/tooltip:opacity-100 lg:group-hover/tooltip:scale-100 lg:group-hover/tooltip:pointer-events-auto transition-all duration-150 ease-out origin-left hidden lg:block">
                         <div className="px-4 py-1.5 text-xs font-semibold text-muted-foreground border-b border-border mb-1">
-                            {resolvedLabel}
+                            {item.label}
                         </div>
                         {item.children?.map((child) => {
                             const isChildActive = pathname === child.path;
@@ -250,7 +246,7 @@ function NavItemComponent({ item, pathname, isOpen, onToggle, resolvedLabel, fil
                     </div>
                 )}
 
-                {/* Expanded inline submenu (visible when expanded, hidden on desktop if collapsed) */}
+                {/* Expanded inline submenu */}
                 {isExpanded && (
                     <div className={`bg-sidebar-accent/30 ${isCollapsed ? 'lg:hidden' : ''}`}>
                         {item.children?.map((child) => {
@@ -290,17 +286,35 @@ function NavItemComponent({ item, pathname, isOpen, onToggle, resolvedLabel, fil
                 <Icon name={item.icon} />
             </div>
             <span className={`transition-all duration-300 truncate whitespace-nowrap ${isCollapsed ? 'lg:hidden' : ''
-                }`}>{resolvedLabel}</span>
+                }`}>{item.label}</span>
 
             {/* Tooltip for collapsed state (desktop only) */}
             {isCollapsed && (
                 <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 bg-popover text-popover-foreground border border-border text-xs font-medium rounded-md py-1.5 px-3 z-50 pointer-events-none opacity-0 scale-95 lg:group-hover/tooltip:opacity-100 lg:group-hover/tooltip:scale-100 transition-all duration-150 ease-out origin-left whitespace-nowrap shadow-md hidden lg:block">
-                    {resolvedLabel}
+                    {item.label}
                 </div>
             )}
         </Link>
     );
 }
+
+// ─── Loading Skeleton ─────────────────────────────────────────────────────────
+
+function SidebarNavSkeleton({ isCollapsed }: { isCollapsed: boolean }) {
+    return (
+        <div className="py-4 space-y-1 px-2 animate-pulse">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+                <div
+                    key={i}
+                    className={`h-10 rounded-md bg-sidebar-accent/40 ${isCollapsed ? 'lg:w-10 lg:mx-auto' : ''}`}
+                    style={{ width: isCollapsed ? undefined : `${60 + (i % 3) * 15}%` }}
+                />
+            ))}
+        </div>
+    );
+}
+
+// ─── Sidebar ─────────────────────────────────────────────────────────────────
 
 export default function Sidebar({ isOpen, onClose, isCollapsed }: { isOpen: boolean; onClose: () => void; isCollapsed: boolean }) {
     const pathname = usePathname();
@@ -310,21 +324,11 @@ export default function Sidebar({ isOpen, onClose, isCollapsed }: { isOpen: bool
     const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
     const hasRedirected = useRef<boolean>(false);
 
-    // Filter navigation items based on user role
-    // Use JSON.stringify of permissions and planFeatures as dep so useMemo re-runs when they change
-    const permissions = (user as any)?.permissions as AuthUser['permissions'] | undefined;
-    const permissionsKey = permissions ? JSON.stringify(permissions) : null;
-    const planFeatures = user?.planFeatures;
-    const planFeaturesKey = planFeatures ? JSON.stringify(planFeatures) : null;
+    // ── Dynamic nav from database ──────────────────────────────────────────
+    const { navItems, isLoading } = useNavigationMenus(user);
 
-
-    const filteredNavigationItems = useMemo(() => {
-        return getFilteredNavigationItems(user?.role, permissions, user?.customRole, planFeatures);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user?.role, user?.customRole, permissionsKey, planFeaturesKey]);
-
-    const toggleItem = (label: string) => {
-        setExpandedItems(prev => ({ ...prev, [label]: !prev[label] }));
+    const toggleItem = (id: string) => {
+        setExpandedItems(prev => ({ ...prev, [id]: !prev[id] }));
     };
 
     // 🔹 Initial route redirect
@@ -374,18 +378,21 @@ export default function Sidebar({ isOpen, onClose, isCollapsed }: { isOpen: bool
 
                 {/* Navigation */}
                 <nav className={`flex-1 ${isCollapsed ? 'overflow-y-auto lg:overflow-y-visible' : 'overflow-y-auto'} py-4`}>
-                    {filteredNavigationItems.map((item) => (
-                        <NavItemComponent
-                            key={item.label}
-                            item={item}
-                            pathname={pathname}
-                            isOpen={expandedItems[item.label] || false}
-                            onToggle={() => toggleItem(item.label)}
-                            resolvedLabel={(user?.role && item.labelByRole?.[user.role]) || item.label}
-                            filteredItems={filteredNavigationItems}
-                            isCollapsed={isCollapsed}
-                        />
-                    ))}
+                    {isLoading ? (
+                        <SidebarNavSkeleton isCollapsed={isCollapsed} />
+                    ) : (
+                        navItems.map((item) => (
+                            <NavItemComponent
+                                key={item.id}
+                                item={item}
+                                pathname={pathname}
+                                isOpen={expandedItems[item.id] || false}
+                                onToggle={() => toggleItem(item.id)}
+                                allTopLevel={navItems}
+                                isCollapsed={isCollapsed}
+                            />
+                        ))
+                    )}
                 </nav>
 
                 {/* User Profile */}
@@ -447,4 +454,3 @@ export default function Sidebar({ isOpen, onClose, isCollapsed }: { isOpen: bool
         </>
     );
 }
-
