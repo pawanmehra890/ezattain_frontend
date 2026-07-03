@@ -461,12 +461,12 @@ function MasterFeaturesModal({ onClose }: { onClose: () => void }) {
         accent="blue"
         footer={
           <div className="flex justify-between items-center">
-            <button
+            {/* <button
               onClick={openAdd}
               className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
             >
               <Plus className="w-4 h-4" /> Add Feature
-            </button>
+            </button> */}
             <button
               onClick={onClose}
               className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
@@ -500,7 +500,7 @@ function MasterFeaturesModal({ onClose }: { onClose: () => void }) {
                 <div className="flex items-center gap-2 shrink-0 pt-0.5">
                   <Toggle checked={f.isActive} onChange={() => handleToggle(f)} />
                   <button onClick={() => openEdit(f)} className="p-1 text-gray-400 hover:text-blue-600 transition-colors rounded"><Pencil className="w-4 h-4" /></button>
-                  <button onClick={() => handleDelete(f.id)} className="p-1 text-gray-400 hover:text-red-500 transition-colors rounded"><Trash2 className="w-4 h-4" /></button>
+                  {/* <button onClick={() => handleDelete(f.id)} className="p-1 text-gray-400 hover:text-red-500 transition-colors rounded"><Trash2 className="w-4 h-4" /></button> */}
                 </div>
               </div>
             ))}
