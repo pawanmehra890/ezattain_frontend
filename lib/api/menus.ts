@@ -121,6 +121,14 @@ export async function deleteMenu(id: string): Promise<{ message: string }> {
   }
 }
 
+export async function reorderMenus(items: { id: string; order: number }[]): Promise<void> {
+  try {
+    await axiosInstance.patch('/menus/reorder', { items });
+  } catch (err) {
+    throw new Error(extractApiErrorMessage(err));
+  }
+}
+
 export async function upsertMenuFeature(menuId: string, name: string, description?: string): Promise<any> {
   try {
     const res = await axiosInstance.post(`/menus/${menuId}/feature`, { name, description });
