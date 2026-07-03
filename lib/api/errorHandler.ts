@@ -45,10 +45,19 @@ export function extractApiErrorMessage(
         );
     }
 
-    // Generic error handling
+    // For 409 Conflict and other non-400 errors, prefer the descriptive message
+    // over the generic HTTP error name (e.g. "Conflict", "Not Found")
+    const httpErrorNames = ['Conflict', 'Not Found', 'Forbidden', 'Unauthorized', 'Bad Request', 'Internal Server Error'];
+    const errorField = axiosError.response?.data?.error;
+    const messageField = axiosError.response?.data?.message;
+
+    if (errorField && httpErrorNames.includes(errorField) && messageField) {
+        return messageField;
+    }
+
     return (
-        axiosError.response?.data?.error ||
-        axiosError.response?.data?.message ||
+        errorField ||
+        messageField ||
         axiosError.message ||
         defaultMessage
     );

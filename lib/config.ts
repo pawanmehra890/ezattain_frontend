@@ -13,20 +13,34 @@ export const API_CONFIG = {
     CLIENTS: {
       BASE: '/users',
       ADD: '/users/add',
+      VALIDATE_ADD: '/users/validate-add',
+      INACTIVATE: '/users/inactivate',
       UPDATE: '/users/update',
       REMOVE: '/users/remove',
       UPLOAD_EXCEL: '/users/bulk-upload',
       BY_ID: (id: string) => `/clients/${id}`,
       SYNC: '/users/sync-now',
+      SEND_PHONE_OTP: '/users/client-phone-otp/send',
+      VERIFY_SMS_OTP: '/users/client-phone-otp/verify',
+      SEND_WHATSAPP_OTP: '/users/whatsapp-otp/send',
+      VERIFY_WHATSAPP_OTP: '/users/whatsapp-otp/verify',
+      SEND_EMAIL_OTP: '/users/email-otp/send',
+      VERIFY_EMAIL_OTP: '/users/email-otp/verify',
+      VERIFY_EMAIL: '/users/verify-email',
     },
     DEVICES: {
       BASE: '/devices',
       ADD: '/devices/add',
+      MODEL_NAMES: '/devices/model-names',
       CHECK: (series: string) => `/devices/check?series=${encodeURIComponent(series)}`,
       UPDATE: (series: string) => `/devices/update/${series}`,
       STATUS: (series: string) => `/devices/status?series=${series}`,
       DELETE: (series: string) => `/devices/${series}`,
       DELETE_REQUEST: (series: string) => `/devices/${series}/delete-request`,
+      DELETE_REQUESTS: '/devices/delete-requests',
+      DELETED: '/devices/deleted',
+      DELETE_REQUEST_APPROVE: (id: string) => `/devices/delete-requests/${id}/approve`,
+      DELETE_REQUEST_REJECT: (id: string) => `/devices/delete-requests/${id}/reject`,
     },
     ATTENDANCE: {
       BASE: '/attendance',
@@ -37,6 +51,15 @@ export const API_CONFIG = {
     DEPARTMENTS: {
       BASE: '/departments',
       SYNC: '/departments/sync-now',
+      NAMES: '/departments/names',
+      COMPANY_CREATE: '/departments/company',
+      COMPANY_UPDATE: (id: string) => `/departments/company/${id}`,
+      PENDING_FACILITIES: '/departments/pending-facilities',
+      PENDING_BY_FACILITY: (shelterId: string) => `/departments/pending-by-facility/${shelterId}`,
+    },
+    DEPARTMENT_MASTER: {
+      BASE: '/department-master',
+      BY_ID: (id: string) => `/department-master/${id}`,
     },
     LEAVE_RECORDS: {
       BASE: '/leave-records',
@@ -52,8 +75,11 @@ export const API_CONFIG = {
     },
     SHELTERS: {
       BASE: '/shelters',
+      BY_COMPANY: '/shelters/by-company',
+      MY_FACILITIES: '/shelters/my-facilities',
       CREDENTIALS: (id: string) => `/shelters/${id}/credentials`,
       ME: '/shelters/me',
+      CHECK_CODE: (code: string) => `/shelters/check-code/${encodeURIComponent(code)}`,
     },
     EMPLOYEES: {
       BASE: '/employees',
@@ -61,6 +87,12 @@ export const API_CONFIG = {
       BULK_UPLOAD: '/employees/bulk-upload',
       UPDATE: (employeeId: string) => `/employees/${employeeId}`,
       ME: '/employees/me',
+      SEND_PHONE_OTP: '/employees/phone-otp/send',
+      VERIFY_SMS_OTP: '/employees/phone-otp/verify',
+      SEND_WHATSAPP_OTP: '/employees/whatsapp-otp/send',
+      VERIFY_WHATSAPP_OTP: '/employees/whatsapp-otp/verify',
+      SEND_EMAIL_VERIFICATION: '/employees/email-verification/send',
+      VERIFY_EMAIL: '/employees/verify-email',
     },
     USERS: {
       BASE: '/users',
@@ -72,7 +104,9 @@ export const API_CONFIG = {
       BED_STATUS: (id: string) => `/rooms/${id}/beds/status`,
       UPLOAD_EXCEL: '/rooms/upload-excel',
       DELETE_ROOM: (id: string) => `/rooms/${id}/room`,
+      ADD_BED: (id: string) => `/rooms/${id}/beds`,
       DELETE_BED: (id: string, bedNumber: string) => `/rooms/${id}/beds/${bedNumber}`,
+      RESTORE_BED: (id: string, bedNumber: string) => `/rooms/${id}/beds/${bedNumber}/restore`,
       ASSIGN_BED: (id: string, bedNumber: string) => `/rooms/${id}/beds/${bedNumber}/assign`,
       UNASSIGN_BED: (id: string, bedNumber: string) => `/rooms/${id}/beds/${bedNumber}/assign`,
       ROOMS_WITH_ASSIGNMENTS: '/rooms/rooms-with-assignments',
@@ -120,6 +154,9 @@ export const API_CONFIG = {
       BASE: '/passes',
       BY_CLIENT: (clientId: string) => `/passes/client/${clientId}`,
     },
+    COMPANIES: {
+      BASE: '/auth/companies',
+    },
   },
 } as const;
 
@@ -137,9 +174,9 @@ const getBaseUrl = (): string => {
 
 export const API_BASE_URL = getBaseUrl();
 
-// Attendance API Configuration (Yunatt)
+// Attendance API Configuration
 export const ATTENDANCE_API_CONFIG = {
-  BASE_URL: 'https://global.yunatt.com/api/v2',
+  BASE_URL: process.env.NEXT_PUBLIC_GLOBAL_API_BASE_URL + '/api/v2',
   API_TOKEN: 'b90fe4ac-3ad3-4141-96b3-3c064b6fd021',
   CUSTOMER_ID: 9085,
   ENDPOINTS: {
@@ -147,9 +184,9 @@ export const ATTENDANCE_API_CONFIG = {
   },
 } as const;
 
-// Department API Configuration (Yunatt)
+// Department API Configuration
 export const DEPARTMENT_API_CONFIG = {
-  BASE_URL: 'https://global.yunatt.com/api/v2',
+  BASE_URL: process.env.NEXT_PUBLIC_GLOBAL_API_BASE_URL + '/api/v2',
   API_TOKEN: '8d6bea78-a7ad-4eee-bcf7-03724af319fc',
   CUSTOMER_ID: 9085,
   ENDPOINTS: {
@@ -157,9 +194,9 @@ export const DEPARTMENT_API_CONFIG = {
   },
 } as const;
 
-// Employee API Configuration (Yunatt)
+// Employee API Configuration
 export const EMPLOYEE_API_CONFIG = {
-  BASE_URL: 'https://global.yunatt.com/api/v2',
+  BASE_URL: process.env.NEXT_PUBLIC_GLOBAL_API_BASE_URL + '/api/v2',
   API_TOKEN: '8d6bea78-a7ad-4eee-bcf7-03724af319fc',
   CUSTOMER_ID: 9085,
   ENDPOINTS: {
@@ -170,9 +207,9 @@ export const EMPLOYEE_API_CONFIG = {
   },
 } as const;
 
-// Machine API Configuration (Yunatt)
+// Machine API Configuration
 export const MACHINE_API_CONFIG = {
-  BASE_URL: 'https://global.yunatt.com/api/v2',
+  BASE_URL: process.env.NEXT_PUBLIC_GLOBAL_API_BASE_URL + '/api/v2',
   API_TOKEN: '8d6bea78-a7ad-4eee-bcf7-03724af319fc',
   CUSTOMER_ID: 9085,
   ENDPOINTS: {

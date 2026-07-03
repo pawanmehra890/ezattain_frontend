@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { SidebarProvider } from "@/contexts/SidebarContext";
 import AttendanceSyncProvider from "@/components/AttendanceSyncProvider";
 import InactivityHandler from "@/components/InactivityHandler";
+import CompanyPlanGuard from "@/components/CompanyPlanGuard";
 import { Toaster } from "react-hot-toast";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
 
@@ -32,14 +34,33 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              try {
+                const theme = localStorage.getItem('theme');
+                const manuallySet = localStorage.getItem('theme-manually-set');
+                if ((theme === 'light' || !theme) && !manuallySet) {
+                  localStorage.setItem('theme', 'dark');
+                  document.documentElement.classList.add('dark');
+                }
+              } catch (e) {}
+            `,
+          }}
+        />
+      </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
-        <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} disableTransitionOnChange>
+        <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} disableTransitionOnChange>
+        <SidebarProvider>
         <AuthProvider>
           <AttendanceSyncProvider />
           <InactivityHandler />
-          {children}
+          <CompanyPlanGuard>
+            {children}
+          </CompanyPlanGuard>
           <Toaster
             position="top-center"
             toastOptions={{
@@ -65,6 +86,7 @@ export default function RootLayout({
             }}
           />
         </AuthProvider>
+        </SidebarProvider>
         </ThemeProvider>
       </body>
     </html>

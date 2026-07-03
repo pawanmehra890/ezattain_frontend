@@ -17,6 +17,8 @@ import {
     type UpdateWorkOrderEmailRequest,
     type WorkOrderCategory,
 } from '@/lib/api/workOrders';
+import { getShelters, type Shelter } from '@/lib/api/shelters';
+import { formatFacilityFromRecord, formatFacilityById } from '@/lib/utils/facilityDisplay';
 
 export default function WorkOrderEmailSettingsPage() {
     const { user } = useAuth();
@@ -31,6 +33,7 @@ export default function WorkOrderEmailSettingsPage() {
     const [selectedEmail, setSelectedEmail] = useState<WorkOrderEmail | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
+    const [shelters, setShelters] = useState<Shelter[]>([]);
 
     const isAdmin = user?.role === 'admin';
     const isShelter = user?.role === 'shelter';
@@ -48,21 +51,43 @@ export default function WorkOrderEmailSettingsPage() {
         isActive: false,
         categoryId: undefined,
     });
+    const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+
+    const getShelterIdString = (shelterId: string | null | { _id: string; name: string; code?: string } | undefined): string => {
+        if (!shelterId) return '';
+        if (typeof shelterId === 'string') return shelterId;
+        return shelterId._id;
+    };
 
     useEffect(() => {
-        if (!isAdmin && isShelter) {
-            fetchEmails();
-            fetchCategories();
+        // if (!isAdmin && isShelter) {
+        fetchEmails();
+        fetchCategories();
+        fetchShelters();
+        // }
+    }, [isAdmin, isShelter, user?.shelterId]);
+
+    const fetchShelters = async () => {
+        try {
+            const response = await getShelters({ noPagination: true, requireCredentials: true });
+            if (response.data?.data) {
+                const shelterData = Array.isArray(response.data.data) ? response.data.data : [];
+                setShelters(shelterData);
+            }
+        } catch (err) {
+            console.error('Error fetching shelters:', err);
         }
-    }, [isAdmin, isShelter]);
+    };
 
     const fetchEmails = async () => {
         setIsLoading(true);
         try {
-            const response = await getWorkOrderEmails();
+            const shelterId = user?.shelterId || undefined;
+            const response = await getWorkOrderEmails(shelterId);
             if (response.error) {
                 toast.error(response.error);
             } else if (response.data) {
+                console.log('response', response)
                 setEmails(response.data);
             }
         } catch (err) {
@@ -71,6 +96,8 @@ export default function WorkOrderEmailSettingsPage() {
             setIsLoading(false);
         }
     };
+
+
 
     const fetchCategories = async () => {
         setIsLoadingCategories(true);
@@ -102,6 +129,7 @@ export default function WorkOrderEmailSettingsPage() {
             isActive: false,
             categoryId: undefined,
         });
+        setSelectedShelterId('');
         // Refresh categories when opening modal
         if (categories.length === 0) {
             fetchCategories();
@@ -117,6 +145,7 @@ export default function WorkOrderEmailSettingsPage() {
             isActive: false,
             categoryId: undefined,
         });
+        setSelectedShelterId('');
     };
 
     const handleOpenEditModal = (email: WorkOrderEmail) => {
@@ -128,6 +157,7 @@ export default function WorkOrderEmailSettingsPage() {
             isActive: email.isActive,
             categoryId: categoryId || undefined,
         });
+        setSelectedShelterId(getShelterIdString(email.shelterId) || user?.shelterId || '');
         setIsEditModalOpen(true);
     };
 
@@ -140,6 +170,7 @@ export default function WorkOrderEmailSettingsPage() {
             isActive: false,
             categoryId: undefined,
         });
+        setSelectedShelterId('');
     };
 
     const handleOpenDeleteModal = (email: WorkOrderEmail) => {
@@ -167,11 +198,18 @@ export default function WorkOrderEmailSettingsPage() {
 
             if (selectedEmail) {
                 // Update existing email
+                const shelterId =
+                    getShelterIdString(selectedEmail.shelterId) ||
+                    selectedShelterId ||
+                    user?.shelterId ||
+                    undefined;
+
                 const updateData: UpdateWorkOrderEmailRequest = {
                     email: formData.email.trim(),
                     name: formData.name?.trim() || undefined,
                     isActive: formData.isActive,
                     categoryId: formData.categoryId || undefined,
+                    shelterId,
                 };
 
                 const response = await updateWorkOrderEmail(selectedEmail._id || (selectedEmail as any).id, updateData);
@@ -189,6 +227,7 @@ export default function WorkOrderEmailSettingsPage() {
                     name: formData.name?.trim() || undefined,
                     isActive: formData.isActive,
                     categoryId: formData.categoryId || undefined,
+                    shelterId: selectedShelterId || user?.shelterId || undefined,
                 };
 
                 const response = await createWorkOrderEmail(createData);
@@ -212,7 +251,10 @@ export default function WorkOrderEmailSettingsPage() {
 
         setIsDeleting(true);
         try {
-            const response = await deleteWorkOrderEmail(selectedEmail._id || (selectedEmail as any).id);
+            const response = await deleteWorkOrderEmail(
+                selectedEmail._id || (selectedEmail as any).id,
+                getShelterIdString(selectedEmail.shelterId) || undefined
+            );
             if (response.error) {
                 toast.error(response.error);
             } else {
@@ -231,6 +273,7 @@ export default function WorkOrderEmailSettingsPage() {
         try {
             const updateData: UpdateWorkOrderEmailRequest = {
                 isActive: !email.isActive,
+                shelterId: getShelterIdString(email.shelterId) || undefined,
             };
 
             const response = await updateWorkOrderEmail(email._id || (email as any).id, updateData);
@@ -245,20 +288,33 @@ export default function WorkOrderEmailSettingsPage() {
         }
     };
 
-    // Helper to get shelterId as string
-    const getShelterIdString = (shelterId: string | null | { _id: string; name: string; code?: string } | undefined): string | null => {
-        if (!shelterId) return null;
-        if (typeof shelterId === 'string') return shelterId;
-        return shelterId._id;
-    };
-
-    // Filter emails - shelter sees global emails (shelterId is null) + their own
+    // Filter emails - show global emails (shelterId is null) + those belonging to the user's facilities
     const filteredEmails = emails.filter((email) => {
-        if (isShelter) {
-            const emailShelterId = getShelterIdString(email.shelterId);
-            return !emailShelterId || emailShelterId === user?.shelterId;
+        const emailShelterId = getShelterIdString(email.shelterId);
+
+        // If a specific facility is currently selected
+        if (user?.shelterId) {
+            return !emailShelterId || emailShelterId === user.shelterId;
         }
-        return false;
+
+        // If "All Facilities" is selected (only possible for company/admin role)
+        // Show emails that belong to one of the user's facilities, or global/null shelterId emails
+        const myShelterIds = shelters.map((s) => s._id);
+        return !emailShelterId || myShelterIds.includes(emailShelterId);
+    });
+
+    // Filter categories shown in the Add/Edit modal based on the selected facility in the modal
+    const modalFilteredCategories = categories.filter((cat) => {
+        if (cat.isActive === false) return false;
+
+        const catShelterId = getShelterIdString(cat.shelterId);
+        if (selectedShelterId) {
+            return !catShelterId || catShelterId === selectedShelterId;
+        }
+
+        // If "All Facilities" is selected in the modal
+        const myShelterIds = shelters.map((s) => s._id);
+        return !catShelterId || myShelterIds.includes(catShelterId);
     });
 
     // Helper to get category name
@@ -274,11 +330,18 @@ export default function WorkOrderEmailSettingsPage() {
         return '-';
     };
 
+    const getFacilityDisplay = (item: any) => {
+        const fromRecord = formatFacilityFromRecord(item);
+        if (fromRecord !== '-') return fromRecord;
+        const shelterId = typeof item.shelterId === 'object' ? item.shelterId?._id : item.shelterId;
+        return formatFacilityById(shelterId, shelters);
+    };
+
 
     return (
         <div>
             <div className="mb-6">
-                <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Work Order Email Settings</h1>
+                <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Vendor List</h1>
                 <p className="text-gray-600 dark:text-gray-400">Manage email addresses for work order notifications</p>
             </div>
 
@@ -289,7 +352,7 @@ export default function WorkOrderEmailSettingsPage() {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                         </svg>
                         <span className="text-sm text-gray-600 dark:text-gray-400">
-                            {filteredEmails.length} email{filteredEmails.length !== 1 ? 's' : ''} configured
+                            {filteredEmails.length}   Vendor
                         </span>
                     </div>
                     <button
@@ -299,7 +362,7 @@ export default function WorkOrderEmailSettingsPage() {
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
                         </svg>
-                        Add Email
+                        Add Vendor
                     </button>
                 </div>
 
@@ -311,6 +374,7 @@ export default function WorkOrderEmailSettingsPage() {
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Email</th>
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Name</th>
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Category</th>
+                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Facility</th>
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Status</th>
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Action</th>
                             </tr>
@@ -318,14 +382,14 @@ export default function WorkOrderEmailSettingsPage() {
                         <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                             {isLoading ? (
                                 <tr key="loading">
-                                    <td colSpan={6} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={7} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         Loading emails...
                                     </td>
                                 </tr>
                             ) : filteredEmails.length === 0 ? (
                                 <tr key="empty">
-                                    <td colSpan={6} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
-                                        No emails configured. Click "Add Email" to get started.
+                                    <td colSpan={7} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                        No Vendor. Click "Add Email" to get started.
                                     </td>
                                 </tr>
                             ) : (
@@ -342,6 +406,9 @@ export default function WorkOrderEmailSettingsPage() {
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {getCategoryName(email)}
+                                        </td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            {getFacilityDisplay(email)}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm">
                                             <button
@@ -399,10 +466,29 @@ export default function WorkOrderEmailSettingsPage() {
                 isOpen={isCreateModalOpen || isEditModalOpen}
                 onClose={selectedEmail ? handleCloseEditModal : handleCloseCreateModal}
                 accent="blue"
-                title={selectedEmail ? 'Edit Email' : 'Add Email'}
-                description={selectedEmail ? 'Update the email information below' : 'Enter the email information below'}
+                title={selectedEmail ? 'Edit Vendor' : 'Add Vendor'}
+                description={selectedEmail ? 'Update the email information below' : 'Enter the Vendor information below'}
             >
                 <form onSubmit={handleSubmit} className="space-y-4">
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Facility
+                        </label>
+                        <select
+                            value={selectedShelterId}
+                            onChange={(e) => setSelectedShelterId(e.target.value)}
+                            disabled={!!selectedEmail}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            <option value="">All Facilities</option>
+                            {shelters.map((shelter) => (
+                                <option key={shelter._id} value={shelter._id}>
+                                    {shelter.name}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                             Email Address <span className="text-red-500">*</span>
@@ -437,25 +523,25 @@ export default function WorkOrderEmailSettingsPage() {
                         <select
                             value={formData.categoryId || ''}
                             onChange={(e) => setFormData({ ...formData, categoryId: e.target.value || undefined })}
-                            disabled={isLoadingCategories}
+                            disabled={isLoadingCategories || !!selectedEmail}
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <option value="">Select Category</option>
                             {isLoadingCategories ? (
                                 <option disabled>Loading categories...</option>
-                            ) : categories.length === 0 ? (
+                            ) : modalFilteredCategories.length === 0 ? (
                                 <option disabled>No categories available</option>
                             ) : (
-                                categories.filter(cat => cat.isActive !== false).map((category) => (
+                                modalFilteredCategories.map((category) => (
                                     <option key={category._id} value={category._id}>
                                         {category.name}
                                     </option>
                                 ))
                             )}
                         </select>
-                        {categories.length > 0 && (
+                        {modalFilteredCategories.length > 0 && (
                             <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                                {categories.filter(cat => cat.isActive !== false).length} active categor{categories.filter(cat => cat.isActive !== false).length !== 1 ? 'ies' : 'y'} available
+                                {modalFilteredCategories.length} active categor{modalFilteredCategories.length !== 1 ? 'ies' : 'y'} available
                             </p>
                         )}
                     </div>
@@ -496,7 +582,7 @@ export default function WorkOrderEmailSettingsPage() {
                                     : 'Creating...'
                                 : selectedEmail
                                     ? 'Update Email'
-                                    : 'Add Email'}
+                                    : 'Add Vendor'}
                         </button>
                     </div>
                 </form>

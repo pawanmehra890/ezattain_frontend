@@ -1,5 +1,6 @@
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { API_BASE_URL } from '../config';
+import { trackFacilitySwitchRequest } from '../facilitySwitch';
 
 /**
  * Get access token from localStorage
@@ -32,8 +33,15 @@ const axiosInstance: AxiosInstance = axios.create({
  */
 axiosInstance.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    // Skip auth if explicitly set
+    if (!config.skipFacilitySwitchTracking) {
+      const releaseFacilitySwitch = trackFacilitySwitchRequest();
+      if (releaseFacilitySwitch) {
+        (config as InternalAxiosRequestConfig & { __facilitySwitchRelease?: () => void }).__facilitySwitchRelease =
+          releaseFacilitySwitch;
+      }
+    }
     if (config.skipAuth) {
+      delete config.headers.Authorization;
       return config;
     }
 
@@ -58,14 +66,23 @@ axiosInstance.interceptors.request.use(
 /**
  * Response interceptor - handles errors and token expiration
  */
+function releaseFacilitySwitchTracker(config?: InternalAxiosRequestConfig) {
+  const release = (config as InternalAxiosRequestConfig & { __facilitySwitchRelease?: () => void })
+    ?.__facilitySwitchRelease;
+  release?.();
+}
+
 axiosInstance.interceptors.response.use(
   (response) => {
+    releaseFacilitySwitchTracker(response.config);
     return response;
   },
   (error: AxiosError) => {
+    releaseFacilitySwitchTracker(error.config);
     // Handle 401 Unauthorized - token might be expired
     if (error.response?.status === 401) {
-      const requestUrl = (error.config as any)?.url || '';
+      const config = error.config as (InternalAxiosRequestConfig & { skipAuth?: boolean }) | undefined;
+      const requestUrl = config?.url || '';
 
       // Password-update endpoints return 401 for wrong current password — do NOT
       // treat these as session expiry. Let the calling code handle them as errors.
@@ -74,7 +91,10 @@ axiosInstance.interceptors.response.use(
         requestUrl.includes('/shelters/me') ||
         requestUrl.includes('/employees/me');
 
-      if (!isPasswordUpdateEndpoint && typeof window !== 'undefined') {
+      // Public auth endpoints (login, signup, OTP) — 401 means bad credentials, not expired session
+      const isPublicAuthRequest = config?.skipAuth === true;
+
+      if (!isPasswordUpdateEndpoint && !isPublicAuthRequest && typeof window !== 'undefined') {
         try {
           localStorage.removeItem('access_token');
           localStorage.removeItem('isAuthenticated');
@@ -98,6 +118,8 @@ axiosInstance.interceptors.response.use(
 declare module 'axios' {
   export interface AxiosRequestConfig {
     skipAuth?: boolean;
+    /** Background requests (e.g. sync-now) should not block facility-switch UI */
+    skipFacilitySwitchTracking?: boolean;
   }
 }
 

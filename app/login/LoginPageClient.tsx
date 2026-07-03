@@ -4,67 +4,207 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
-import { routes } from '@/lib/routes';
-import { requestLoginOTP } from '@/lib/api/auth';
+import { routes, companyNeedsPlanSelection } from '@/lib/routes';
+import { requestCompanyLoginOTP, verifyLoginOTP } from '@/lib/api/auth';
+import { getShelters, type Shelter } from '@/lib/api/shelters';
 import OTPVerifyScreen from '@/components/OTPVerifyScreen';
+import PhoneCountryInput from '@/components/PhoneCountryInput';
+import { formatPhoneNumber } from '@/lib/utils/phone';
+import { Building2, MapPin, Phone, Mail, ChevronRight, Search } from 'lucide-react';
 
-type Step = 'credentials' | 'otp';
+type Step = 'credentials' | 'otp' | 'select-facility';
+type LoginMethod = 'email' | 'mobile';
 
 export default function LoginPage() {
     const [step, setStep] = useState<Step>('credentials');
+    const [loginMethod, setLoginMethod] = useState<LoginMethod>('email');
     const [email, setEmail] = useState('');
+    const [phoneCode, setPhoneCode] = useState('+1');
+    const [phone, setPhone] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
-    const [rememberMe, setRememberMe] = useState(false);
-    const [role, setRole] = useState('admin');
+    const [role, setRole] = useState('company');
+    const [otpChannel, setOtpChannel] = useState<'email' | 'sms'>('email');
+    const [otpDestination, setOtpDestination] = useState('');
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
     const [loading, setLoading] = useState(false);
-    const { loginWithOTP, loginDirect, isAuthenticated, isLoading } = useAuth();
+
+    // Facility selection state
+    const [shelters, setShelters] = useState<Shelter[]>([]);
+    const [shelterSearch, setShelterSearch] = useState('');
+    const [isFetchingShelters, setIsFetchingShelters] = useState(false);
+    // Pending login data — held until shelter is selected
+    const [pendingToken, setPendingToken] = useState<string | null>(null);
+    const [pendingUser, setPendingUser] = useState<any>(null);
+
+    const { loginDirect, selectCompanyShelter, isAuthenticated, isLoading, user } = useAuth();
     const router = useRouter();
 
     useEffect(() => {
         if (!isLoading && isAuthenticated) {
-            router.replace(routes.dashboard);
+            if (companyNeedsPlanSelection(user)) {
+                router.replace(routes.companySelectPlan);
+            } else {
+                router.replace(routes.dashboard);
+            }
         }
-    }, [isAuthenticated, isLoading, router]);
+    }, [isAuthenticated, isLoading, router, user]);
 
-    // Step 1: Email + Password → if MFA enabled, send OTP and show OTP screen; if disabled, log in directly
-    const handleSignIn = async (e: React.FormEvent) => {
+    // Fetch shelters after company credentials are verified, before completing login
+    const completeLogin = async (token: string, apiUser: any) => {
+        if (apiUser?.role === 'staff') {
+            const ok = await loginDirect(token, apiUser);
+            if (ok) router.replace(routes.dashboard);
+            return;
+        }
+        await fetchAndHandleShelters(token, apiUser);
+    };
+
+    const fetchAndHandleShelters = async (token: string, apiUser: any) => {
+        if (companyNeedsPlanSelection(apiUser)) {
+            const ok = await loginDirect(token, apiUser);
+            if (ok) router.replace(routes.companySelectPlan);
+            return;
+        }
+
+        setIsFetchingShelters(true);
+        try {
+            // Temporarily store token so axiosInstance can use it for the shelters call
+            if (typeof window !== 'undefined') {
+                localStorage.setItem('access_token', token);
+            }
+            const res = await getShelters({ noPagination: true, requireCredentials: true });
+            const raw = res.data?.data as any;
+            const list: Shelter[] = Array.isArray(raw)
+                ? raw
+                : raw && typeof raw === 'object' && 'data' in raw
+                    ? raw.data
+                    : raw ? [raw] : [];
+            const active = list.filter((s) => s.isActive !== false);
+
+            if (active.length === 0) {
+                // No facilities yet — login without shelter, go to My Facilities page
+                const ok = await loginDirect(token, apiUser);
+                if (ok) router.replace(routes.companyShelters);
+            } else {
+                // One or more shelters — do not pre-select the first, default to "All Facilities" instead
+                const ok = await loginDirect(token, apiUser);
+                if (ok) {
+                    selectCompanyShelter(null);
+                    router.replace(routes.dashboard);
+                }
+            }
+        } catch {
+            // Fallback: complete login without shelter selection
+            const ok = await loginDirect(token, apiUser);
+            if (ok) router.replace(routes.dashboard);
+        } finally {
+            setIsFetchingShelters(false);
+        }
+    };
+
+    // Step 1: Email/Mobile + Password → send OTP
+    const handleContinue = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
         setSuccess('');
+
+        if (loginMethod === 'email' && !email.trim()) {
+            setError('Email address is required.');
+            return;
+        }
+        if (loginMethod === 'mobile') {
+            const digits = phone.replace(/\D/g, '');
+            if (!digits) {
+                setError('Mobile number is required.');
+                return;
+            }
+            if (digits.length !== 10) {
+                setError('Please enter a valid 10-digit mobile number.');
+                return;
+            }
+        }
+        if (!password) {
+            setError('Password is required.');
+            return;
+        }
+
         setLoading(true);
         try {
-            const res = await requestLoginOTP({ email, password });
-            // If backend returned an access_token, MFA is disabled — log in directly
+            const payload =
+                loginMethod === 'email'
+                    ? { loginMethod: 'email' as const, email: email.trim(), password }
+                    : {
+                        loginMethod: 'mobile' as const,
+                        mobileNumber: phone.replace(/\D/g, ''),
+                        countryCode: phoneCode,
+                        password,
+                    };
+
+            const res = await requestCompanyLoginOTP(payload);
             if ((res as any).mfaEnabled === false && (res as any).access_token) {
-                const ok = await loginDirect((res as any).access_token, (res as any).user);
-                if (ok) router.replace(routes.dashboard);
+                const token = (res as any).access_token;
+                const apiUser = (res as any).user;
+                await completeLogin(token, apiUser);
             } else {
-                setSuccess('OTP sent to your email. Enter it below.');
-                setRole(res.role || 'admin');
+                const channel = res.channel || (loginMethod === 'mobile' ? 'sms' : 'email');
+                setOtpChannel(channel);
+                setOtpDestination(
+                    channel === 'sms'
+                        ? (res.countryCode && res.mobileNumber
+                            ? `${res.countryCode} ${formatPhoneNumber(res.mobileNumber)}`
+                            : `${phoneCode} ${formatPhoneNumber(phone)}`)
+                        : (res.email || email.trim()),
+                );
+                setEmail(res.email || email.trim());
+                setRole(res.role || 'company');
+                setSuccess(
+                    channel === 'sms'
+                        ? 'OTP sent to your mobile. Enter it below.'
+                        : 'OTP sent to your email. Enter it below.',
+                );
                 setStep('otp');
             }
         } catch (err) {
-            const message = err instanceof Error ? err.message : 'Invalid email or password.';
+            const message = err instanceof Error ? err.message : 'Invalid credentials.';
             setError(message);
         } finally {
             setLoading(false);
         }
     };
 
-    // Step 2: OTP correct → log in and go to panel
+    // Step 2: OTP verified
     const handleVerifyOTP = async (otpString: string) => {
         setError('');
         setSuccess('');
         setLoading(true);
         try {
-            const ok = await loginWithOTP(email, otpString, role);
-            if (ok) router.replace(routes.dashboard);
+            const data = await verifyLoginOTP({ email, otp: otpString, role });
+            await completeLogin(data.access_token, data.user);
         } catch (err) {
             const message = err instanceof Error ? err.message : 'Invalid OTP. Please try again.';
             setError(message);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    // Step 3: Shelter selected from popup
+    const handleShelterSelect = async (shelter: Shelter) => {
+        if (!pendingToken || !pendingUser) return;
+        setLoading(true);
+        try {
+            const ok = await loginDirect(pendingToken, {
+                ...pendingUser,
+                shelterId: shelter._id,
+                shelterName: shelter.name,
+                shelterCode: shelter.code,
+            });
+            if (ok) {
+                selectCompanyShelter({ id: shelter._id, name: shelter.name, code: shelter.code ?? undefined });
+                router.replace(routes.dashboard);
+            }
         } finally {
             setLoading(false);
         }
@@ -81,8 +221,21 @@ export default function LoginPage() {
         setSuccess('');
         setLoading(true);
         try {
-            await requestLoginOTP({ email, password });
-            setSuccess('OTP resent to your email.');
+            const payload =
+                loginMethod === 'email'
+                    ? { loginMethod: 'email' as const, email: email.trim(), password }
+                    : {
+                        loginMethod: 'mobile' as const,
+                        mobileNumber: phone.replace(/\D/g, ''),
+                        countryCode: phoneCode,
+                        password,
+                    };
+            const res = await requestCompanyLoginOTP(payload);
+            setSuccess(
+                (res.channel || loginMethod) === 'sms'
+                    ? 'OTP resent to your mobile.'
+                    : 'OTP resent to your email.',
+            );
         } catch (err) {
             const message = err instanceof Error ? err.message : 'Failed to resend OTP.';
             setError(message);
@@ -90,6 +243,13 @@ export default function LoginPage() {
             setLoading(false);
         }
     };
+
+    const filteredShelters = shelters.filter((s) =>
+        !shelterSearch.trim() ||
+        s.name.toLowerCase().includes(shelterSearch.toLowerCase()) ||
+        s.city?.toLowerCase().includes(shelterSearch.toLowerCase()) ||
+        s.code?.toLowerCase().includes(shelterSearch.toLowerCase())
+    );
 
     if (isLoading) {
         return (
@@ -111,6 +271,84 @@ export default function LoginPage() {
             <div className="min-h-screen relative flex items-center justify-center p-4 overflow-auto scrollbar-thin" style={{ backgroundImage: 'url(/login-bg.jpg)', backgroundSize: 'cover', backgroundPosition: 'center' }}>
                 <div className="absolute inset-0 bg-linear-to-br from-primary/80 via-primary/70 to-chart-4/80" />
 
+                {/* ── Facility picker modal overlay ── */}
+                {step === 'select-facility' && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+                        <div className="w-full max-w-lg bg-card rounded-2xl shadow-2xl overflow-hidden animate-fade-in-scale">
+                            {/* Modal header */}
+                            <div className="flex items-center justify-between px-6 py-5 border-b border-border">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-9 h-9 rounded-xl bg-[#ff2d78]/10 flex items-center justify-center">
+                                        <Building2 className="w-5 h-5 text-[#ff2d78]" />
+                                    </div>
+                                    <div>
+                                        <h2 className="text-base font-semibold text-foreground">Select a Facility</h2>
+                                        <p className="text-xs text-muted-foreground">Choose which facility to manage</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Search */}
+                            <div className="px-6 pt-4 pb-2">
+                                <div className="relative">
+                                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                                    <input
+                                        type="text"
+                                        placeholder="Search by name, city or code..."
+                                        value={shelterSearch}
+                                        onChange={(e) => setShelterSearch(e.target.value)}
+                                        className="w-full pl-9 pr-4 py-2 rounded-lg border border-border bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-[#ff2d78]/40 text-sm"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Shelter list */}
+                            <div className="px-6 pb-6 max-h-[380px] overflow-y-auto space-y-2 mt-2">
+                                {isFetchingShelters ? (
+                                    <div className="flex justify-center py-10">
+                                        <div className="animate-spin rounded-full h-7 w-7 border-b-2 border-[#ff2d78]" />
+                                    </div>
+                                ) : filteredShelters.length === 0 ? (
+                                    <p className="text-center py-10 text-sm text-muted-foreground">
+                                        {shelterSearch ? 'No facilities match your search.' : 'No facilities found.'}
+                                    </p>
+                                ) : (
+                                    filteredShelters.map((shelter) => (
+                                        <button
+                                            key={shelter._id}
+                                            onClick={() => handleShelterSelect(shelter)}
+                                            disabled={loading}
+                                            className="w-full flex items-center gap-3 p-3.5 rounded-xl border border-border bg-background hover:border-[#ff2d78]/60 hover:bg-[#ff2d78]/5 transition-all text-left group disabled:opacity-60"
+                                        >
+                                            <div className="flex-shrink-0 w-10 h-10 rounded-xl bg-[#ff2d78]/10 flex items-center justify-center">
+                                                {shelter.logo ? (
+                                                    <img src={shelter.logo} alt={shelter.name} className="w-8 h-8 rounded-lg object-cover" />
+                                                ) : (
+                                                    <Building2 className="w-5 h-5 text-[#ff2d78]" />
+                                                )}
+                                            </div>
+                                            <div className="flex-1 min-w-0">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="font-medium text-sm text-foreground truncate">{shelter.name}</span>
+                                                    <span className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded font-mono flex-shrink-0">{shelter.code}</span>
+                                                </div>
+                                                {(shelter.city || shelter.state) && (
+                                                    <span className="flex items-center gap-1 text-xs text-muted-foreground mt-0.5">
+                                                        <MapPin className="w-3 h-3" />
+                                                        {[shelter.city, shelter.state].filter(Boolean).join(', ')}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-[#ff2d78] transition-colors flex-shrink-0" />
+                                        </button>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* ── Login card ── */}
                 <div className="relative z-10 w-full max-w-md shadow-2xl border-0 bg-card/95 backdrop-blur-md rounded-lg animate-fade-in-scale">
                     <div className="text-center pb-2 pt-8 px-8">
                         {step === 'otp' && (
@@ -135,7 +373,9 @@ export default function LoginPage() {
                                     </svg>
                                 </div>
                                 <h1 className="text-2xl font-bold bg-linear-to-r from-primary to-chart-4 bg-clip-text text-transparent">Verify OTP</h1>
-                                <p className="text-muted-foreground mt-1 text-sm">We&apos;ve sent a 6-digit code to {email}</p>
+                                <p className="text-muted-foreground mt-1 text-sm">
+                                    We&apos;ve sent a 6-digit code to {otpDestination || email}
+                                </p>
                             </>
                         ) : (
                             <>
@@ -146,7 +386,7 @@ export default function LoginPage() {
                                     <span className="text-xs font-semibold tracking-widest uppercase text-primary">Company Portal</span>
                                 </div>
                                 <h1 className="text-2xl font-bold bg-linear-to-r from-primary to-chart-4 bg-clip-text text-transparent">Company Login</h1>
-                                <p className="text-muted-foreground mt-1 text-sm">Sign in to manage your organization</p>
+                                <p className="text-muted-foreground mt-1 text-sm">Sign in with email or mobile.</p>
                             </>
                         )}
                     </div>
@@ -164,43 +404,86 @@ export default function LoginPage() {
                         )}
 
                         {step === 'credentials' && (
-                            <form onSubmit={handleSignIn} className="space-y-5">
-                                <div className="space-y-2">
-                                    <label htmlFor="email" className="text-sm font-medium text-foreground">Email</label>
-                                    <div className="relative">
-                                        <svg className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                                        </svg>
-                                        <input
-                                            id="email"
-                                            type="email"
-                                            placeholder="admin@gmail.com"
-                                            value={email}
-                                            onChange={(e) => setEmail(e.target.value)}
-                                            className="w-full pl-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary outline-none transition-all"
-                                            required
+                            <form onSubmit={handleContinue} className="space-y-5">
+                                {/* Email / Mobile tabs */}
+                                <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-muted/60">
+                                    <button
+                                        type="button"
+                                        onClick={() => setLoginMethod('email')}
+                                        className={`flex items-center justify-center gap-2 py-2.5 rounded-md text-sm font-medium transition-all ${
+                                            loginMethod === 'email'
+                                                ? 'bg-white text-gray-900 shadow-sm'
+                                                : 'text-muted-foreground hover:text-foreground'
+                                        }`}
+                                    >
+                                        <Mail className="w-4 h-4" />
+                                        Email
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setLoginMethod('mobile')}
+                                        className={`flex items-center justify-center gap-2 py-2.5 rounded-md text-sm font-medium transition-all ${
+                                            loginMethod === 'mobile'
+                                                ? 'bg-white text-gray-900 shadow-sm'
+                                                : 'text-muted-foreground hover:text-foreground'
+                                        }`}
+                                    >
+                                        <Phone className="w-4 h-4" />
+                                        Mobile
+                                    </button>
+                                </div>
+
+                                {loginMethod === 'email' ? (
+                                    <div className="space-y-2">
+                                        <label htmlFor="email" className="text-sm font-medium text-gray-700">Email Address</label>
+                                        <div className="relative">
+                                            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                            <input
+                                                id="email"
+                                                type="email"
+                                                placeholder="company@example.com"
+                                                value={email}
+                                                onChange={(e) => setEmail(e.target.value)}
+                                                className="w-full pl-10 h-11 px-4 py-2 border border-input rounded-md bg-white text-gray-900 focus:ring-2 focus:ring-primary outline-none transition-all"
+                                                required
+                                            />
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-2">
+                                        <label htmlFor="phone" className="text-sm font-medium text-gray-700">Mobile Number</label>
+                                        <PhoneCountryInput
+                                            countryCode={phoneCode}
+                                            phone={phone}
+                                            onCountryCodeChange={setPhoneCode}
+                                            onPhoneChange={setPhone}
+                                            placeholder="Enter mobile number"
+                                            selectClassName="w-28 px-2 py-2 h-11 border border-input rounded-md bg-white text-gray-900 focus:ring-2 focus:ring-primary outline-none"
+                                            inputClassName="flex-1 h-11 px-4 py-2 border border-input rounded-md bg-white text-gray-900 focus:ring-2 focus:ring-primary outline-none"
                                         />
                                     </div>
-                                </div>
+                                )}
+
                                 <div className="space-y-2">
-                                    <label htmlFor="password" className="text-sm font-medium text-foreground">Password</label>
+                                    <label htmlFor="password" className="text-sm font-medium text-gray-700">Password</label>
                                     <div className="relative">
                                         <svg className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                                         </svg>
                                         <input
                                             id="password"
-                                            type={showPassword ? "text" : "password"}
+                                            type={showPassword ? 'text' : 'password'}
                                             placeholder="••••••••"
                                             value={password}
                                             onChange={(e) => setPassword(e.target.value)}
-                                            className="w-full pl-10 h-11 px-4 py-2 border border-input rounded-md bg-card text-foreground focus:ring-2 focus:ring-primary outline-none transition-all"
+                                            className="w-full pl-10 pr-10 h-11 px-4 py-2 border border-input rounded-md bg-white text-gray-900 focus:ring-2 focus:ring-primary outline-none transition-all"
                                             required
                                         />
                                         <button
                                             type="button"
                                             onClick={() => setShowPassword(!showPassword)}
                                             className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                            aria-label={showPassword ? 'Hide password' : 'Show password'}
                                         >
                                             {showPassword ? (
                                                 <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -215,29 +498,22 @@ export default function LoginPage() {
                                         </button>
                                     </div>
                                 </div>
-                                <div className="flex items-center justify-between text-sm">
-                                    <label className="flex items-center gap-2 cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={rememberMe}
-                                            onChange={(e) => setRememberMe(e.target.checked)}
-                                            className="rounded border-border text-primary focus:ring-primary"
-                                        />
-                                        <span className="text-muted-foreground">Remember me</span>
-                                    </label>
+
+                                <div className="flex justify-end text-sm">
                                     <Link href={routes.forgotPassword} className="text-primary hover:underline font-medium">
                                         Forgot password?
                                     </Link>
                                 </div>
+
                                 <button
                                     type="submit"
-                                    disabled={loading}
+                                    disabled={loading || isFetchingShelters}
                                     className="w-full h-11 bg-linear-to-r from-primary to-chart-4 hover:from-primary/90 hover:to-chart-4/90 text-primary-foreground font-semibold rounded-md shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
-                                    {loading ? 'Checking...' : 'Sign In'}
+                                    {loading || isFetchingShelters ? 'Please wait...' : 'Continue'}
                                 </button>
                                 <div className="mt-6 text-center text-sm text-muted-foreground space-y-2">
-                                    <p>Don&apos;t have an account? <Link href="/signup" className="text-primary hover:underline font-medium">Sign up</Link></p>
+                                    <p>Don&apos;t have an account? <Link href="/signup" className="text-primary hover:underline font-medium">Register Company</Link></p>
                                     <p>Admin? <Link href={routes.adminLogin} className="text-primary hover:underline font-medium">Login as Admin</Link></p>
                                 </div>
                             </form>
@@ -246,14 +522,16 @@ export default function LoginPage() {
                         {step === 'otp' && (
                             <OTPVerifyScreen
                                 email={email}
+                                destinationLabel={otpDestination}
                                 onSubmit={handleVerifyOTP}
                                 onResend={handleResendOTP}
                                 onBack={handleBack}
                                 loading={loading}
                                 error={error}
                                 success={success}
-                                submitLabel="Sign In"
+                                submitLabel="Continue"
                                 inputIdPrefix="login-otp"
+                                otpExpiresInSeconds={120}
                             />
                         )}
                     </div>

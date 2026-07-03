@@ -7,7 +7,7 @@ import type { ExtendedClient } from './clients';
 export interface Bed {
   bedNumber: string;
   isActive: boolean; // Keep for backward compatibility
-  status?: 'vacant' | 'out of order' | 'occupied'; // New status field
+  status?: 'vacant' | 'out of order' | 'occupied' | 'deleted'; // New status field
   assignedUserId?: number | null;
   assignedClientName?: string | null;
   assignedUser?: {
@@ -18,6 +18,7 @@ export interface Bed {
     email?: string;
     phone?: string;
   } | null;
+  caresId?: string;
 }
 
 export interface RoomWithAssignments {
@@ -111,9 +112,12 @@ export interface Room {
   floor: number;
   beds: Bed[];
   shelterId?: string | null;
+  shelterName?: string | null;
+  shelterCode?: string | null;
   shelter?: {
     _id: string;
     name: string;
+    code?: string | null;
   } | null;
   createdAt?: string;
   updatedAt?: string;
@@ -128,7 +132,8 @@ export interface CreateBedRequest {
 export interface CreateRoomWithBedsRequest {
   roomNumber: string;
   floor: number;
-  beds: CreateBedRequest[];
+  beds?: CreateBedRequest[];
+  shelterId?: string; // optional: include shelter id when creating a room
 }
 
 export interface UpdateBedStatusRequest {
@@ -438,6 +443,35 @@ export async function deleteBed(roomId: string, bedNumber: string): Promise<ApiR
 }
 
 /**
+ * Restore a previously soft-deleted bed back to vacant
+ */
+export async function restoreBed(roomId: string, bedNumber: string): Promise<ApiResponse<void>> {
+  try {
+    const response = await axiosInstance.patch<{
+      statusCode: number;
+      message: string;
+      error?: string;
+    }>(API_CONFIG.ENDPOINTS.ROOMS.RESTORE_BED(roomId, bedNumber));
+
+    // Handle success response
+    if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+      return {
+        message: response.data.message || 'Bed restored successfully',
+      };
+    }
+
+    // Handle error response - prioritize message field as it contains detailed error info
+    return {
+      error: response.data.message || response.data.error || 'Failed to restore bed',
+    };
+  } catch (error) {
+    return {
+      error: extractApiErrorMessage(error, 'Failed to restore bed'),
+    };
+  }
+}
+
+/**
  * Assign a bed to a client
  */
 export interface AssignBedRequest {
@@ -645,15 +679,21 @@ export async function getAllBeds(shelterId?: string): Promise<ApiResponse<BedsRe
 
 /**
  * Get unassigned clients (clients without bed assignments)
+ * Optionally filter by shelterId
  */
-export async function getUnassignedClients(): Promise<ApiResponse<ExtendedClient[]>> {
+export async function getUnassignedClients(shelterId?: string): Promise<ApiResponse<ExtendedClient[]>> {
   try {
+    let endpoint = API_CONFIG.ENDPOINTS.ROOMS.UNASSIGNED_CLIENTS;
+    if (shelterId) {
+      endpoint += `?shelterId=${encodeURIComponent(shelterId)}`;
+    }
+
     const response = await axiosInstance.get<{
       statusCode: number;
       message: string;
       error?: string;
       data?: ExtendedClient[];
-    }>(API_CONFIG.ENDPOINTS.ROOMS.UNASSIGNED_CLIENTS);
+    }>(endpoint);
 
     // Handle success response
     if (response.data.statusCode === 200 || response.data.statusCode === 201) {

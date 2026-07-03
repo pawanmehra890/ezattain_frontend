@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import toast from 'react-hot-toast';
 import {
   getTeamMembers,
@@ -13,6 +13,9 @@ import { getRoles, type Role } from '@/lib/api/roles';
 import { generateSecurePassword, validatePasswordStrength } from '@/lib/utils/password';
 import Modal from '@/components/Modal';
 import { useAuth } from '@/contexts/AuthContext';
+import SearchablePhoneDropdown from '@/components/SearchablePhoneDropdown';
+import { parsePhoneWithCountryCode } from '@/lib/constants/countryCodes';
+import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
 const PlusIcon = () => (
@@ -58,6 +61,31 @@ export default function TeamMembersPage() {
     firstName: '', lastName: '', mobileNumber: '', customRole: '', isActive: true, password: '',
   });
 
+  const [addPhoneCode, setAddPhoneCode] = useState('+1');
+  const [editPhoneCode, setEditPhoneCode] = useState('+1');
+
+  // Search filter state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [appliedQuery, setAppliedQuery] = useState('');
+
+  const filteredMembers = useMemo(() => {
+    const query = appliedQuery.trim().toLowerCase();
+    if (!query) return members;
+
+    return members.filter((m) => {
+      const fullName = [m.firstName, m.lastName].filter(Boolean).join(' ').toLowerCase();
+      const email = (m.email || '').toLowerCase();
+      const phone = (m.mobileNumber || '').replace(/\D/g, '');
+      const queryPhone = query.replace(/\D/g, '');
+
+      const matchName = fullName.includes(query);
+      const matchEmail = email.includes(query);
+      const matchPhone = queryPhone !== '' && phone.includes(queryPhone);
+
+      return matchName || matchEmail || matchPhone;
+    });
+  }, [members, appliedQuery]);
+
   // ── Fetch ──────────────────────────────────────────────────────────────────
   const fetchAll = useCallback(async () => {
     setIsLoading(true);
@@ -86,6 +114,7 @@ export default function TeamMembersPage() {
 
   const resetAddForm = () => {
     setAddForm({ firstName: '', lastName: '', email: '', mobileNumber: '', customRole: '', password: '' });
+    setAddPhoneCode('+1');
     setAddPwdValidation(null);
   };
 
@@ -93,11 +122,13 @@ export default function TeamMembersPage() {
   const openAdd = () => { resetAddForm(); setIsAddOpen(true); };
   const openEdit = (m: TeamMember) => {
     setSelected(m);
+    const parsed = parsePhoneWithCountryCode(m.mobileNumber || '');
+    setEditPhoneCode(parsed.code);
     setEditForm({
       firstName: m.firstName ?? '',
       lastName: m.lastName ?? '',
-      mobileNumber: m.mobileNumber ?? '',
-      customRole: m.customRole,
+      mobileNumber: parsed.number ? formatPhoneNumber(parsed.number) : '',
+      customRole: m.customRole ?? 'sub_admin',
       isActive: m.isActive,
       password: '',
     });
@@ -108,10 +139,14 @@ export default function TeamMembersPage() {
   // ── Submit handlers ────────────────────────────────────────────────────────
   const handleAdd = async () => {
     if (!addForm.email.trim()) { toast.error('Email is required'); return; }
-    if (!addForm.customRole) { toast.error('Role is required'); return; }
     if (!addForm.password) { toast.error('Password is required'); return; }
     const v = validatePasswordStrength(addForm.password);
     if (!v.isValid) { toast.error(v.message); return; }
+    const phoneDigits = removePhoneFormatting(addForm.mobileNumber);
+    if (addForm.mobileNumber.trim() && phoneDigits.length !== 10) {
+      toast.error('Mobile number must contain exactly 10 digits');
+      return;
+    }
     setIsSubmitting(true);
     try {
       await createTeamMember({
@@ -119,8 +154,7 @@ export default function TeamMembersPage() {
         password: addForm.password,
         firstName: addForm.firstName.trim() || undefined,
         lastName: addForm.lastName.trim() || undefined,
-        mobileNumber: addForm.mobileNumber.trim() || undefined,
-        customRole: addForm.customRole,
+        mobileNumber: addForm.mobileNumber.trim() ? `${addPhoneCode}${phoneDigits}` : undefined,
       });
       toast.success('Team member added');
       setIsAddOpen(false);
@@ -133,18 +167,21 @@ export default function TeamMembersPage() {
 
   const handleEdit = async () => {
     if (!selected) return;
-    if (!editForm.customRole) { toast.error('Role is required'); return; }
     if (editForm.password) {
       const v = validatePasswordStrength(editForm.password);
       if (!v.isValid) { toast.error(v.message); return; }
+    }
+    const phoneDigits = removePhoneFormatting(editForm.mobileNumber);
+    if (editForm.mobileNumber.trim() && phoneDigits.length !== 10) {
+      toast.error('Mobile number must contain exactly 10 digits');
+      return;
     }
     setIsSubmitting(true);
     try {
       await updateTeamMember(selected.id, {
         firstName: editForm.firstName.trim() || undefined,
         lastName: editForm.lastName.trim() || undefined,
-        mobileNumber: editForm.mobileNumber.trim() || undefined,
-        customRole: editForm.customRole,
+        mobileNumber: editForm.mobileNumber.trim() ? `${editPhoneCode}${phoneDigits}` : undefined,
         isActive: editForm.isActive,
         password: editForm.password || undefined,
       });
@@ -170,7 +207,7 @@ export default function TeamMembersPage() {
   };
 
   // ── Render ─────────────────────────────────────────────────────────────────
-  if (user?.role !== 'admin') {
+  if (user?.role !== 'admin' || user?.customRole === 'sub_admin') {
     return (
       <div className="text-center py-8">
         <p className="text-gray-600 dark:text-gray-400">You don&apos;t have permission to access this page.</p>
@@ -194,6 +231,57 @@ export default function TeamMembersPage() {
         </button>
       </div>
 
+      {/* Search Filters */}
+      <div className="bg-white dark:bg-gray-800 p-4 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 mb-6">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="w-[300px]">
+            <label htmlFor="searchQuery" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Search (Name, Email, Phone Number)
+            </label>
+            <input
+              id="searchQuery"
+              type="text"
+              placeholder="Enter search term..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  setAppliedQuery(searchQuery);
+                }
+              }}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-[#ff2d78] focus:border-transparent outline-none transition"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setAppliedQuery(searchQuery)}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
+            >
+              <svg
+                className="w-4 h-4"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              Search
+            </button>
+            {(searchQuery || appliedQuery) && (
+              <button
+                onClick={() => {
+                  setSearchQuery('');
+                  setAppliedQuery('');
+                }}
+                className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
       {/* Table */}
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
         <div className="p-4 border-b border-gray-200 dark:border-gray-700">
@@ -201,7 +289,7 @@ export default function TeamMembersPage() {
             <div>
               <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Team Members</h2>
               <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                Total: {members.length} records
+                Showing {filteredMembers.length} of {members.length} records
               </p>
             </div>
           </div>
@@ -224,19 +312,25 @@ export default function TeamMembersPage() {
                   </svg>
                   Loading...
                 </td></tr>
-              ) : members.length === 0 ? (
+              ) : filteredMembers.length === 0 ? (
                 <tr><td colSpan={7} className="px-6 py-10 text-center text-gray-500 dark:text-gray-400">
-                  No team members yet. Click "Add Member" to get started.
+                  {members.length === 0 ? 'No team members yet. Click "Add Member" to get started.' : 'No team members match your search criteria.'}
                 </td></tr>
-              ) : members.map((m, idx) => (
+              ) : filteredMembers.map((m, idx) => (
                 <tr key={m.id} className="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
                   <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{idx + 1}</td>
                   <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">{getFullName(m)}</td>
                   <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{m.email}</td>
-                  <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{m.mobileNumber || '—'}</td>
+                  <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                    {(() => {
+                      if (!m.mobileNumber) return '—';
+                      const parsed = parsePhoneWithCountryCode(m.mobileNumber);
+                      return `${parsed.code} ${formatPhoneNumber(parsed.number)}`;
+                    })()}
+                  </td>
                   <td className="px-4 py-3 whitespace-nowrap text-sm">
                     <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">
-                      {m.customRole}
+                      {m.customRole === 'sub_admin' ? 'Sub Admin' : (m.customRole || 'Sub Admin')}
                     </span>
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-sm">
@@ -300,25 +394,37 @@ export default function TeamMembersPage() {
                 placeholder="john@example.com"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 outline-none transition" />
             </div>
-            <div>
+            <div className="sm:col-span-2">
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Mobile</label>
-              <input type="tel" value={addForm.mobileNumber} onChange={(e) => setAddForm((p) => ({ ...p, mobileNumber: e.target.value }))}
-                placeholder="+1 234 567 8900"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 outline-none transition" />
+              <div className="flex gap-2">
+                <SearchablePhoneDropdown
+                  value={addPhoneCode}
+                  onChange={(code) => setAddPhoneCode(code)}
+                />
+                <input
+                  type="tel"
+                  value={addForm.mobileNumber}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                    setAddForm((p) => ({ ...p, mobileNumber: formatPhoneNumber(digits) }));
+                  }}
+                  placeholder="Enter mobile number"
+                  className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 outline-none transition"
+                />
+              </div>
             </div>
           </div>
 
           <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Assignment</p>
           <div className="mb-5">
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Role <span className="text-red-500">*</span></label>
-            <select required value={addForm.customRole} onChange={(e) => setAddForm((p) => ({ ...p, customRole: e.target.value }))}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition">
-              <option value="" disabled>Select a role</option>
-              {roles.map((r) => <option key={r.id} value={r.name}>{r.name}</option>)}
-            </select>
-            {roles.length === 0 && (
-              <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">No active roles found. Create roles in Roles &amp; Permissions first.</p>
-            )}
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Role</label>
+            <input
+              type="text"
+              readOnly
+              value="Sub Admin"
+              className="w-full px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg bg-gray-50 dark:bg-gray-900/50 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+            />
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Team members are created as admin with sub_admin role.</p>
           </div>
 
           <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Security</p>
@@ -384,12 +490,25 @@ export default function TeamMembersPage() {
               <input type="text" value={editForm.lastName} onChange={(e) => setEditForm((p) => ({ ...p, lastName: e.target.value }))}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition" />
             </div>
-            <div>
+            <div className="sm:col-span-2">
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Mobile</label>
-              <input type="tel" value={editForm.mobileNumber} onChange={(e) => setEditForm((p) => ({ ...p, mobileNumber: e.target.value }))}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition" />
+              <div className="flex gap-2">
+                <SearchablePhoneDropdown
+                  value={editPhoneCode}
+                  onChange={(code) => setEditPhoneCode(code)}
+                />
+                <input
+                  type="tel"
+                  value={editForm.mobileNumber}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                    setEditForm((p) => ({ ...p, mobileNumber: formatPhoneNumber(digits) }));
+                  }}
+                  className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition"
+                />
+              </div>
             </div>
-            <div>
+            <div className="sm:col-span-2">
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Status</label>
               <select value={editForm.isActive ? 'active' : 'inactive'} onChange={(e) => setEditForm((p) => ({ ...p, isActive: e.target.value === 'active' }))}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition">
@@ -400,12 +519,13 @@ export default function TeamMembersPage() {
           </div>
           <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Assignment</p>
           <div className="mb-5">
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Role <span className="text-red-500">*</span></label>
-            <select required value={editForm.customRole} onChange={(e) => setEditForm((p) => ({ ...p, customRole: e.target.value }))}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition">
-              <option value="" disabled>Select a role</option>
-              {roles.map((r) => <option key={r.id} value={r.name}>{r.name}</option>)}
-            </select>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Role</label>
+            <input
+              type="text"
+              readOnly
+              value={selected?.customRole === 'sub_admin' ? 'Sub Admin' : (selected?.customRole || 'Sub Admin')}
+              className="w-full px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg bg-gray-50 dark:bg-gray-900/50 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+            />
           </div>
           <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Change Password <span className="font-normal normal-case text-gray-400">(optional)</span></p>
           <div>

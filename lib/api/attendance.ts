@@ -7,6 +7,7 @@ export interface AttendanceRecord {
     id: number;
     staffId: number;
     staffNumber: string;
+    caresId?: string | null;
     enrollId: number;
     staffName: string;
     type: 0 | 1 | 2 | 3; // 0: Equipment check-in, 1: Geographic check-in, 2: Supplementary check-in, 3: Field check-in
@@ -56,6 +57,7 @@ export interface GetAttendanceRecordsParams {
     enddate?: string; // Format: YYYY-MM-DD
     enrollId?: number;
     staffNumber?: string;
+    caresId?: string;
     staffName?: string;
     series?: string;
     pageNum?: number;
@@ -75,6 +77,7 @@ export interface GetAttendanceRecordsParams {
     event?: string;
     sortBy?: string;
     sortOrder?: 'ASC' | 'DESC';
+    phone?: string; // Mobile Number filter
 }
 
 export interface ApiResponse<T> {
@@ -223,7 +226,9 @@ function filterAttendanceRecords(
  */
 export async function syncAttendance(): Promise<ApiResponse<{ success: boolean; message: string }>> {
     try {
-        const response = await axiosInstance.post(API_CONFIG.ENDPOINTS.ATTENDANCE.SYNC);
+        const response = await axiosInstance.post(API_CONFIG.ENDPOINTS.ATTENDANCE.SYNC, undefined, {
+            skipFacilitySwitchTracking: true,
+        });
 
         // Check for rate limiting in response - suppress this error
         if (response.data?.statusCode === 400 &&
@@ -315,6 +320,9 @@ export async function getAttendanceRecords(
         if (params.staffNumber) {
             queryString += `&staffNumber=${encodeURIComponent(params.staffNumber)}`;
         }
+        if (params.caresId) {
+            queryString += `&caresId=${encodeURIComponent(params.caresId)}`;
+        }
         if (params.staffName) {
             queryString += `&clientName=${encodeURIComponent(params.staffName)}`;
         }
@@ -350,6 +358,10 @@ export async function getAttendanceRecords(
         }
         if (params.event) {
             queryString += `&event=${encodeURIComponent(params.event)}`;
+        }
+        if (params.phone) {
+            queryString += `&phone=${encodeURIComponent(params.phone)}`;
+            queryString += `&mobile=${encodeURIComponent(params.phone)}`;
         }
         if (params.sortBy) queryString += `&sortBy=${encodeURIComponent(params.sortBy)}`;
         if (params.sortOrder) queryString += `&sortOrder=${encodeURIComponent(params.sortOrder)}`;
@@ -392,6 +404,7 @@ export async function getAttendanceRecords(
             id: row.id || 0,
             staffId: row.staffId || 0,
             staffNumber: row.staffNumber || '',
+            caresId: row.caresId ?? null,
             enrollId: row.enrollId || 0,
             staffName: row.staffName || '',
             type: (row.type !== undefined ? row.type : 0) as 0 | 1 | 2 | 3,
@@ -566,6 +579,9 @@ export async function getManualAttendanceRecords(
         if (params.staffNumber) {
             queryParams.append('staffNumber', params.staffNumber);
         }
+        if (params.caresId) {
+            queryParams.append('caresId', params.caresId);
+        }
         if (params.staffName) {
             queryParams.append('clientName', params.staffName);
         }
@@ -593,6 +609,10 @@ export async function getManualAttendanceRecords(
         if (params.shelterId) {
             queryParams.append('shelterId', params.shelterId);
         }
+        if (params.phone) {
+            queryParams.append('phone', params.phone);
+            queryParams.append('mobile', params.phone);
+        }
         if (params.sortBy) {
             queryParams.append('sortBy', params.sortBy);
         }
@@ -618,6 +638,7 @@ export async function getManualAttendanceRecords(
                 id: row.id || row._id || 0,
                 staffId: row.staffId || 0,
                 staffNumber: row.staffNumber || '',
+                caresId: row.caresId ?? null,
                 enrollId: row.enrollId || 0,
                 staffName: row.staffName || '',
                 type: (row.type !== undefined ? row.type : 0) as 0 | 1 | 2 | 3,

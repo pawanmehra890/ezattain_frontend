@@ -108,7 +108,7 @@ export default function CheckInPage() {
   const fetchBeds = async (roomNumber: string) => {
     setIsLoadingBeds(true);
     try {
-      const response = await getRoomBeds(roomNumber);
+      const response = await getRoomBeds(roomNumber, user?.shelterId || undefined);
       if (response.error) {
         toast.error(response.error);
         setBeds([]);
@@ -131,7 +131,7 @@ export default function CheckInPage() {
   const fetchBedUser = async (roomNumber: string, bedNumber: string) => {
     setIsLoadingBedUser(true);
     try {
-      const response = await getBedUser(roomNumber, bedNumber);
+      const response = await getBedUser(roomNumber, bedNumber, user?.shelterId || undefined);
       if (response.error) {
         // Bed might not have a user, that's okay
         setBedUserDetails(null);

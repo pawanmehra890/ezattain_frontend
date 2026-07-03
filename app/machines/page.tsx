@@ -1,9 +1,11 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { resolveCompanyFromUrlParams } from '@/lib/utils/notificationUrlParams';
 import { SortableHeader, SortOrder } from '@/components/SortableHeader';
 import toast from 'react-hot-toast';
-import { addDevice, getDevices, getDeviceStatus, updateDevice, deleteDevice, requestDeviceDeletion, type AddDeviceRequest, type UpdateDeviceRequest, type Device, getDeviceTypeLabel } from '@/lib/api/machines';
+import { addDevice, getDevices, getDeviceStatus, getDeviceModelNames, updateDevice, deleteDevice, requestDeviceDeletion, getDeviceDeleteRequests, getDeletedDevices, approveDeviceDeleteRequest, rejectDeviceDeleteRequest, type AddDeviceRequest, type UpdateDeviceRequest, type Device, type DeletedDevice, type DeviceModelNameOption, getDeviceTypeLabel } from '@/lib/api/machines';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { getDepartments, syncDepartments } from '@/lib/api/departments';
 import { getShelters, getShelterById, getCurrentShelter } from '@/lib/api/shelters';
@@ -15,9 +17,11 @@ import { getPermissions } from '@/lib/permissions';
 import { formatDateMDY } from '@/lib/utils/date';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp } from '@/lib/utils/timezone';
-import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
+import { setupPDFHeader, addPDFFooter, drawPDFReportMeta, renderPDFReportTable } from '@/lib/utils/pdfHelpers';
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
+import { formatFacilityDisplay, formatFacilityFromRecord, formatFacilityById } from '@/lib/utils/facilityDisplay';
+import { type Company } from '@/lib/api/companies';
 import moment from 'moment';
 
 interface DeviceStatus {
@@ -28,8 +32,10 @@ interface DeviceStatus {
 }
 
 export default function MachinesPage() {
+    const searchParams = useSearchParams();
+    const urlParamsAppliedRef = useRef(false);
     const { user } = useAuth();
-  const timezone = useTimezone();
+    const timezone = useTimezone();
     const permissions = getPermissions(user);
     const [devices, setDevices] = useState<Device[]>([]);
     const [isLoading, setIsLoading] = useState(false);
@@ -37,6 +43,14 @@ export default function MachinesPage() {
     const [currentPage, setCurrentPage] = useState(1);
     const [totalDevices, setTotalDevices] = useState(0);
     const [pageSize, setPageSize] = useState(15);
+    const [activeTab, setActiveTab] = useState<'devices' | 'deleteRequests' | 'deletedDevices'>('devices');
+    const [deleteRequests, setDeleteRequests] = useState<Device[]>([]);
+    const [totalDeleteRequests, setTotalDeleteRequests] = useState(0);
+    const [deletedDevices, setDeletedDevices] = useState<DeletedDevice[]>([]);
+    const [totalDeletedDevices, setTotalDeletedDevices] = useState(0);
+    const [deleteRequestToAction, setDeleteRequestToAction] = useState<Device | null>(null);
+    const [deleteRequestActionType, setDeleteRequestActionType] = useState<'approve' | 'reject' | null>(null);
+    const [isDeleteRequestActionLoading, setIsDeleteRequestActionLoading] = useState(false);
     const [deviceStatuses, setDeviceStatuses] = useState<Record<string, DeviceStatus>>({});
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
@@ -52,8 +66,14 @@ export default function MachinesPage() {
     }, [error]);
     const [selectedDevice, setSelectedDevice] = useState<Device | null>(null);
     const [departments, setDepartments] = useState<Array<{ id: number; name: string; parentId?: number | string }>>([]);
-    const [shelters, setShelters] = useState<Array<{ _id: string; name: string; customerId?: number }>>([]);
+    const [shelters, setShelters] = useState<Array<{ _id: string; name: string; customerId?: number; organisationId?: string }>>([]);
     const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+    const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
+    // Facility selected inside the Add Device modal (company role only)
+    const [addModalFacilityId, setAddModalFacilityId] = useState<string>('');
+    const [addModalFacilityError, setAddModalFacilityError] = useState<string>('');
+    const [deviceModelNames, setDeviceModelNames] = useState<DeviceModelNameOption[]>([]);
+    const [deviceModelNamesLoading, setDeviceModelNamesLoading] = useState(false);
     const [formData, setFormData] = useState<AddDeviceRequest>({
         series: '',
         type: 9, // Default to AI dynamic face machine
@@ -73,19 +93,51 @@ export default function MachinesPage() {
         shelterId: '',
         departmentIds: [],
     });
-
     // Delete states
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [deviceToDelete, setDeviceToDelete] = useState<Device | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
+    const [deleteConfirmText, setDeleteConfirmText] = useState('');
+
+    useEffect(() => {
+        if (urlParamsAppliedRef.current || user?.role !== 'admin') return;
+
+        const tab = searchParams.get('tab');
+        const shelterId = searchParams.get('shelterId');
+        const companyId = searchParams.get('companyId');
+        const companyName = searchParams.get('companyName');
+
+        if (!tab && !shelterId && !companyId) return;
+
+        urlParamsAppliedRef.current = true;
+
+        if (tab === 'deleteRequests' || tab === 'deletedDevices') {
+            setActiveTab(tab);
+            setCurrentPage(1);
+        }
+
+        if (shelterId) {
+            setSelectedShelterId(shelterId);
+            setCurrentPage(1);
+        }
+
+        if (companyId) {
+            resolveCompanyFromUrlParams(companyId, companyName).then((company) => {
+                if (company) {
+                    setSelectedCompany(company);
+                    setCurrentPage(1);
+                }
+            });
+        }
+    }, [searchParams, user?.role]);
 
     // Fetch departments, shelters and devices on mount (with auto-sync for departments)
     useEffect(() => {
         const initializeData = async () => {
-            // Sync departments from live server to database (admin only)
-            if (user?.role === 'admin') {
+            // Sync departments when a facility is known (admin needs selectedShelterId; shelter uses JWT)
+            if (user?.role === 'shelter' || (user?.role === 'admin' && selectedShelterId)) {
                 try {
-                    syncDepartments();
+                    syncDepartments(user?.role === 'admin' ? selectedShelterId : undefined);
                 } catch (err) {
                     console.error('Failed to sync departments:', err);
                 }
@@ -93,11 +145,14 @@ export default function MachinesPage() {
 
             // Then fetch latest departments and shelters
             // Pass shelterId so shelter-role users only see their own departments on init
-            await fetchDepartments(user?.shelterId || undefined);
+            // Company/staff users: departments are loaded on-demand when a facility is selected in the modal
+            if (user?.role !== 'company' && user?.role !== 'staff') {
+                await fetchDepartments(user?.shelterId || undefined);
+            }
             await fetchShelters();
 
-            // For shelter users, set their shelter ID
-            if (user?.role === 'shelter' && user?.shelterId) {
+            // For shelter/staff/company users, set their shelter ID
+            if ((user?.role === 'shelter' || user?.role === 'staff' || user?.role === 'company') && user?.shelterId) {
                 setSelectedShelterId(user.shelterId);
             }
         };
@@ -105,10 +160,16 @@ export default function MachinesPage() {
         initializeData();
     }, [user?.role, user?.shelterId]);
 
-    // Fetch devices when shelter filter or page changes
+    // Fetch devices or delete requests when filters / tab / page changes
     useEffect(() => {
-        fetchDevices();
-    }, [selectedShelterId, currentPage, pageSize]);
+        if (activeTab === 'deleteRequests' && user?.role === 'admin') {
+            fetchDeleteRequests();
+        } else if (activeTab === 'deletedDevices' && user?.role === 'admin') {
+            fetchDeletedDevices();
+        } else {
+            fetchDevices();
+        }
+    }, [selectedShelterId, currentPage, pageSize, activeTab, user?.role]);
 
     const [sortBy, setSortBy] = useState<string>('name');
     const [sortOrder, setSortOrder] = useState<SortOrder>('ASC');
@@ -123,7 +184,11 @@ export default function MachinesPage() {
     const fetchDevices = async (sortByOverride?: string, sortOrderOverride?: 'ASC' | 'DESC') => {
         setIsLoading(true);
         try {
-            const shelterIdToUse = selectedShelterId || (user?.role === 'shelter' && user?.shelterId ? user.shelterId : undefined);
+            const shelterIdToUse = selectedShelterId || (
+                (user?.role === 'shelter' || user?.role === 'staff' || user?.role === 'company') && user?.shelterId
+                    ? user.shelterId
+                    : undefined
+            );
             const response = await getDevices(shelterIdToUse, currentPage, pageSize, sortByOverride ?? sortBy, sortOrderOverride ?? sortOrder);
             if (response.error) {
                 toast.error(response.error);
@@ -151,6 +216,96 @@ export default function MachinesPage() {
         }
     };
 
+    const fetchDeleteRequests = async () => {
+        setIsLoading(true);
+        try {
+            const response = await getDeviceDeleteRequests({
+                shelterId: selectedShelterId || undefined,
+                page: currentPage,
+                limit: pageSize,
+            });
+            if (response.error) {
+                toast.error(response.error);
+                return;
+            }
+            const list = (Array.isArray(response.data) ? response.data : []).map((device) => ({
+                ...device,
+                _id: device._id || device.id || '',
+            }));
+            setDeleteRequests(list);
+            setTotalDeleteRequests(response.pagination?.total ?? list.length);
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to fetch delete requests');
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const fetchDeletedDevices = async () => {
+        setIsLoading(true);
+        try {
+            const response = await getDeletedDevices({
+                shelterId: selectedShelterId || undefined,
+                page: currentPage,
+                limit: pageSize,
+            });
+            if (response.error) {
+                toast.error(response.error);
+                return;
+            }
+            const list = Array.isArray(response.data) ? response.data : [];
+            setDeletedDevices(list);
+            setTotalDeletedDevices(response.pagination?.total ?? list.length);
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to fetch deleted devices');
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const handleDeleteRequestActionClick = (request: Device, action: 'approve' | 'reject') => {
+        setDeleteRequestToAction(request);
+        setDeleteRequestActionType(action);
+    };
+
+    const handleCloseDeleteRequestActionModal = () => {
+        setDeleteRequestToAction(null);
+        setDeleteRequestActionType(null);
+    };
+
+    const handleDeleteRequestActionConfirm = async () => {
+        if (!deleteRequestToAction || !deleteRequestActionType) return;
+
+        setIsDeleteRequestActionLoading(true);
+        try {
+            const deviceId = deleteRequestToAction._id || deleteRequestToAction.id;
+            if (!deviceId) {
+                toast.error('Invalid device ID');
+                return;
+            }
+            const response = deleteRequestActionType === 'approve'
+                ? await approveDeviceDeleteRequest(deviceId)
+                : await rejectDeviceDeleteRequest(deviceId);
+
+            if (response.error) {
+                toast.error(response.error);
+                return;
+            }
+
+            toast.success(
+                deleteRequestActionType === 'approve'
+                    ? 'Delete request approved and device removed'
+                    : 'Delete request rejected',
+            );
+            handleCloseDeleteRequestActionModal();
+            await fetchDeleteRequests();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to process delete request');
+        } finally {
+            setIsDeleteRequestActionLoading(false);
+        }
+    };
+
     const fetchDepartments = async (shelterId?: string) => {
         try {
             const response = await getDepartments(shelterId ? { shelterId } : {});
@@ -166,18 +321,67 @@ export default function MachinesPage() {
         }
     };
 
+    const fetchDepartmentsByCustomerId = async (customerId: number) => {
+        try {
+            const response = await getDepartments({ customerId });
+            if (response.data && response.data.data) {
+                const uniqueDepartments = Array.from(
+                    new Map(response.data.data.map((dept: any) => [dept.id, dept])).values()
+                );
+                setDepartments(uniqueDepartments);
+            } else {
+                setDepartments([]);
+            }
+        } catch (err) {
+            console.error('Failed to fetch departments by customerId:', err);
+            setDepartments([]);
+        }
+    };
+
+    // Fetch device model names when Add Device modal opens
+    useEffect(() => {
+        if (!isModalOpen) return;
+        const fetchModelNames = async () => {
+            setDeviceModelNamesLoading(true);
+            try {
+                const res = await getDeviceModelNames();
+                if (res.error) {
+                    toast.error(res.error);
+                    setDeviceModelNames([]);
+                } else {
+                    setDeviceModelNames(res.data?.data ?? []);
+                }
+            } catch {
+                toast.error('Failed to load device model names');
+                setDeviceModelNames([]);
+            } finally {
+                setDeviceModelNamesLoading(false);
+            }
+        };
+        fetchModelNames();
+    }, [isModalOpen]);
+
     const fetchShelters = async () => {
         try {
-            const response = await getShelters({ noPagination: true });
+            const response = await getShelters({ noPagination: true, requireCredentials: true });
             if (response.data?.data) {
                 const sheltersData = Array.isArray(response.data.data) ? response.data.data : [];
-                setShelters(sheltersData.map(s => ({ _id: s._id, name: s.name })));
+                setShelters(sheltersData.map(s => ({ _id: s._id, name: s.name, customerId: s.customerId, organisationId: s.organisationId })));
             }
         } catch (err) {
             console.error('Failed to fetch facilities:', err);
         }
     };
 
+
+    const getDeviceFacilityDisplay = (item: { shelterName?: string | null; shelterCode?: string | null; customerId?: number | string | null }) => {
+        if (item.shelterName || item.shelterCode) {
+            return formatFacilityDisplay(item.shelterName, item.shelterCode);
+        }
+        const shelter = shelters.find((s) => s.customerId === item.customerId || s._id === item.customerId?.toString());
+        if (shelter) return formatFacilityDisplay(shelter.name, (shelter as { code?: string }).code);
+        return item.customerId ? `Customer ID: ${item.customerId}` : '-';
+    };
 
     const handleOpenModal = () => {
         setFormData({
@@ -190,6 +394,8 @@ export default function MachinesPage() {
             machineType: '',
             machineFor: '',
         });
+        setAddModalFacilityId('');
+        setAddModalFacilityError('');
         setError(null);
         setIsModalOpen(true);
     };
@@ -197,6 +403,8 @@ export default function MachinesPage() {
     const handleCloseModal = () => {
         setIsModalOpen(false);
         setError(null);
+        setAddModalFacilityId('');
+        setAddModalFacilityError('');
         setFormData({
             series: '',
             type: 9,
@@ -288,6 +496,13 @@ export default function MachinesPage() {
         setIsSubmitting(true);
         setError(null);
 
+        // Company users must select a facility
+        if (user?.role === 'company' && !addModalFacilityId) {
+            setAddModalFacilityError('Please select a facility.');
+            setIsSubmitting(false);
+            return;
+        }
+
         if (!formData.series || !formData.name || !formData.modelname) {
             setError('Please fill in all required fields: Series, Name, and Model Name');
             setIsSubmitting(false);
@@ -301,7 +516,11 @@ export default function MachinesPage() {
         }
 
         try {
-            const response = await addDevice(formData);
+            const payload: AddDeviceRequest = { ...formData };
+            if (user?.role === 'company') {
+                payload.facilityId = addModalFacilityId;
+            }
+            const response = await addDevice(payload);
             if (response.error) {
                 // Backend returns the correct message for all 4 conflict cases
                 toast.error(response.error);
@@ -375,12 +594,24 @@ export default function MachinesPage() {
     // Handle delete device click
     const handleDeleteClick = (device: Device) => {
         setDeviceToDelete(device);
+        setDeleteConfirmText('');
         setIsDeleteModalOpen(true);
+    };
+
+    const handleCloseDeleteModal = () => {
+        setIsDeleteModalOpen(false);
+        setDeviceToDelete(null);
+        setDeleteConfirmText('');
     };
 
     // Handle delete confirmation
     const handleDeleteConfirm = async () => {
         if (!deviceToDelete) return;
+
+        if (user?.role === 'admin' && deleteConfirmText.trim().toLowerCase() !== 'yes') {
+            toast.error('Type "yes" to confirm deletion');
+            return;
+        }
 
         setIsDeleting(true);
         try {
@@ -391,19 +622,18 @@ export default function MachinesPage() {
                     toast.error(response.error);
                 } else {
                     toast.success('Device deleted successfully!');
-                    setIsDeleteModalOpen(false);
-                    setDeviceToDelete(null);
+                    handleCloseDeleteModal();
                     await fetchDevices();
                 }
-            } else if (user?.role === 'shelter') {
-                // Shelter sends delete request to admin
+            } else if (permissions.canDeleteDevice) {
+                // Shelter/company sends delete request to admin
                 const response = await requestDeviceDeletion(deviceToDelete.series);
                 if (response.error) {
                     toast.error(response.error);
                 } else {
                     toast.success('Delete request sent successfully! An email has been sent to the admin for review.', { duration: 5000 });
-                    setIsDeleteModalOpen(false);
-                    setDeviceToDelete(null);
+                    handleCloseDeleteModal();
+                    await fetchDevices();
                 }
             }
         } catch (err) {
@@ -436,9 +666,20 @@ export default function MachinesPage() {
             }
 
             // Fetch all devices for export (no pagination limit)
-            const shelterIdToUse = selectedShelterId || (user?.role === 'shelter' && user?.shelterId ? user.shelterId : undefined);
+            const shelterIdToUse = selectedShelterId || (
+                (user?.role === 'shelter' || user?.role === 'staff' || user?.role === 'company') && user?.shelterId
+                    ? user.shelterId
+                    : undefined
+            );
             const allResponse = await getDevices(shelterIdToUse, 1, 10000);
-            const allDevices = allResponse.data?.data ?? devices;
+            const rawData = allResponse.data?.data as unknown;
+            const allDevices: Device[] = Array.isArray(rawData)
+                ? rawData
+                : Array.isArray((rawData as any)?.data)
+                    ? (rawData as any).data
+                    : Array.isArray(devices)
+                        ? devices
+                        : [];
 
             const doc = new jsPDF('landscape', 'mm', 'a4');
             const pageWidth = doc.internal.pageSize.getWidth();
@@ -538,26 +779,15 @@ export default function MachinesPage() {
                 ? 'Ezattain'
                 : (currentShelter?.name || 'Ezattain');
 
-            const rightMargin = 10;
-            let yPos = headerYPos;
-            doc.setFontSize(8);
-            doc.setFont('helvetica', 'normal');
-
-            const reportTypeText = 'Report type: Devices Report';
-            doc.text(reportTypeText, pageWidth - rightMargin - doc.getTextWidth(reportTypeText), yPos);
-            yPos += 5;
-
-            const totalText = `Total Records: ${allDevices.length}`;
-            doc.text(totalText, pageWidth - rightMargin - doc.getTextWidth(totalText), yPos);
-            yPos += 5;
-
-            const generatedText = `Generated: ${formatFullDateTimeInTimezone(new Date(), timezone)}`;
-            doc.text(generatedText, pageWidth - rightMargin - doc.getTextWidth(generatedText), yPos);
-            yPos += 5;
-
-            const generatedByText = `Generated by: ${generatedByName}`;
-            doc.text(generatedByText, pageWidth - rightMargin - doc.getTextWidth(generatedByText), yPos);
-            yPos += 8;
+            const yPos = drawPDFReportMeta({
+                doc,
+                startY: headerYPos,
+                pageWidth,
+                reportType: 'Devices Report',
+                totalRecords: allDevices.length,
+                generatedAt: formatFullDateTimeInTimezone(new Date(), timezone),
+                generatedBy: generatedByName,
+            });
 
             const headers = ['#', 'Series', 'Name', 'Type', 'Model', 'Location', 'Device Type', 'Status', 'Created At'];
 
@@ -579,44 +809,14 @@ export default function MachinesPage() {
                 ];
             });
 
-            autoTable(doc, {
+            renderPDFReportTable({
+                doc,
                 startY: yPos,
-                head: [headers],
+                pageWidth,
+                headers,
                 body: tableData,
-                theme: 'grid',
-                tableWidth: pageWidth - 20,
-                margin: { left: 10, right: 10, bottom: 25 },
-                headStyles: {
-                    fillColor: [12, 95, 242],
-                    textColor: [255, 255, 255],
-                    fontStyle: 'bold',
-                    fontSize: 7,
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.5,
-                    cellPadding: 2,
-                },
-                bodyStyles: {
-                    fillColor: [255, 255, 255],
-                    textColor: [75, 85, 99],
-                    fontSize: 7,
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.5,
-                    cellPadding: 2,
-                },
-                alternateRowStyles: { fillColor: [255, 255, 255] },
-                styles: {
-                    fontSize: 7,
-                    cellPadding: 2,
-                    overflow: 'linebreak',
-                },
-                columnStyles: (() => {
-                    const machinesTableWidth = pageWidth - 20;
-                    const rawW = [8, 28, 28, 22, 22, 28, 22, 35, 18, 22];
-                    const rawTotal = rawW.reduce((a, b) => a + b, 0);
-                    const s = machinesTableWidth / rawTotal;
-                    const scaled = rawW.map((w) => Math.round(w * s * 10) / 10);
-                    return Object.fromEntries(scaled.map((w, i) => [i, { cellWidth: w }]));
-                })(),
+                rawColWidths: [8, 28, 28, 22, 22, 28, 22, 35, 18],
+                centerColumns: [0],
             });
 
             addPDFFooter(doc, {
@@ -656,35 +856,30 @@ export default function MachinesPage() {
                 )}
             </div>
 
-            {/* Shelter Filter / Actions — shown to all for Generate Report; facility dropdown + Reset only for admin */}
-            <div className="mb-6">
-                <div className="flex flex-row gap-4 items-end justify-between">
-                    {user?.role === 'admin' && (
-                        <div className="w-full sm:w-60">
-                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Shelter
-                            </label>
-                            <select
-                                value={selectedShelterId}
-                                onChange={(e) => { setSelectedShelterId(e.target.value); setCurrentPage(1); }}
-                                className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                            >
-                                <option value="">All Facilities</option>
-                                {shelters.map((shelter) => (
-                                    <option key={shelter._id} value={shelter._id}>
-                                        {shelter.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                    )}
-                    <div className="flex gap-3 items-center justify-end">
+            {/* Filters Section */}
+            <div className="mb-6 bg-white dark:bg-gray-800 p-4 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 items-end">
+                    <CompanyFacilityFilters
+                        selectedCompanyId={selectedCompany?.id}
+                        onCompanyChange={(company) => {
+                            setSelectedCompany(company);
+                            setSelectedShelterId('');
+                            setCurrentPage(1);
+                        }}
+                        selectedShelterId={selectedShelterId}
+                        onShelterChange={(shelterId) => {
+                            setSelectedShelterId(shelterId);
+                            setCurrentPage(1);
+                        }}
+                    />
+
+                    <div className="flex items-center gap-2 h-10">
                         {user?.role === 'admin' && (
                             <button
-                                onClick={() => { setSelectedShelterId(''); setCurrentPage(1); }}
-                                className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                                onClick={() => { setSelectedShelterId(''); setSelectedCompany(null); setCurrentPage(1); }}
+                                className="inline-flex items-center justify-center gap-2 px-4 border border-gray-300 dark:border-gray-600 rounded-md text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 h-10 transition-colors cursor-pointer"
                             >
-                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                                 </svg>
                                 Reset
@@ -692,10 +887,10 @@ export default function MachinesPage() {
                         )}
                         <button
                             onClick={exportPDF}
-                            disabled={isExportingPDF || totalDevices === 0}
-                            className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            disabled={isExportingPDF || totalDevices === 0 || !selectedShelterId}
+                            className="inline-flex items-center justify-center gap-2 px-4 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-md h-10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                         >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                             </svg>
                             {isExportingPDF ? 'Generating…' : 'Generate Report'}
@@ -705,12 +900,33 @@ export default function MachinesPage() {
             </div>
 
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+                {user?.role === 'admin' && (
+                    <div className="flex border-b border-gray-200 dark:border-gray-700">
+                        {(['devices', 'deleteRequests', 'deletedDevices'] as const).map((tab) => (
+                            <button
+                                key={tab}
+                                onClick={() => {
+                                    setActiveTab(tab);
+                                    setCurrentPage(1);
+                                }}
+                                className={`px-6 py-3 text-sm font-medium transition-colors border-b-2 -mb-px ${activeTab === tab
+                                    ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400'
+                                    : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
+                                    }`}
+                            >
+                                {tab === 'devices' ? 'Devices' : tab === 'deleteRequests' ? 'Delete Requests' : 'Deleted Devices'}
+                            </button>
+                        ))}
+                    </div>
+                )}
                 <div className="p-4 border-b border-gray-200 dark:border-gray-700">
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                         <div>
-                            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Devices</h2>
+                            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                                {activeTab === 'deleteRequests' ? 'Delete Requests' : activeTab === 'deletedDevices' ? 'Deleted Devices' : 'Devices'}
+                            </h2>
                             <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                                Total: {totalDevices} records | Page {currentPage} of {Math.ceil(totalDevices / pageSize) || 1}
+                                Total: {activeTab === 'deleteRequests' ? totalDeleteRequests : activeTab === 'deletedDevices' ? totalDeletedDevices : totalDevices} records | Page {currentPage} of {Math.ceil((activeTab === 'deleteRequests' ? totalDeleteRequests : activeTab === 'deletedDevices' ? totalDeletedDevices : totalDevices) / pageSize) || 1}
                             </p>
                         </div>
                         <div className="flex items-center gap-2">
@@ -733,24 +949,171 @@ export default function MachinesPage() {
                 </div>
 
                 <div className="overflow-x-auto">
+                    {activeTab === 'deletedDevices' && user?.role === 'admin' ? (
+                        <table className="w-full">
+                            <thead className="bg-gray-50 dark:bg-gray-900">
+                                <tr>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Serial No.</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Name</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Type</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Model</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Location</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Device Type</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Departments</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Deleted At</th>
+                                </tr>
+                            </thead>
+                            <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                                {isLoading ? (
+                                    <tr>
+                                        <td colSpan={10} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                            Loading deleted devices...
+                                        </td>
+                                    </tr>
+                                ) : deletedDevices.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={10} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                            No deleted devices found
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    deletedDevices.map((device, index) => (
+                                        <tr key={device.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {(currentPage - 1) * pageSize + index + 1}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                                                {device.series}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {device.name}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {getDeviceTypeLabel(device.type)}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {device.modelname || '-'}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {device.location || '-'}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {device.machineType || '-'}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {device.departmentIds && device.departmentIds.length > 0 ? device.departmentIds.join(', ') : '-'}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {getDeviceFacilityDisplay(device)}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {device.createdAt ? formatDateMDY(device.createdAt, timezone) : '-'}
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    ) : activeTab === 'deleteRequests' && user?.role === 'admin' ? (
+                        <table className="w-full">
+                            <thead className="bg-gray-50 dark:bg-gray-900">
+                                <tr>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Serial No.</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Name</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Type</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Model</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Location</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Requested At</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                                {isLoading ? (
+                                    <tr>
+                                        <td colSpan={9} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                            Loading delete requests...
+                                        </td>
+                                    </tr>
+                                ) : deleteRequests.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={9} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                            No pending delete requests
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    deleteRequests.map((request, index) => (
+                                        <tr key={request._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {(currentPage - 1) * pageSize + index + 1}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                                                {request.series}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {request.name}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {getDeviceTypeLabel(request.type)}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {request.modelname || '-'}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {request.location || '-'}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {formatFacilityFromRecord(request)}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                {request.createdAt ? formatDateMDY(request.createdAt, timezone) : '-'}
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm font-medium">
+                                                <div className="flex items-center gap-2">
+                                                    <button
+                                                        onClick={() => handleDeleteRequestActionClick(request, 'approve')}
+                                                        className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-md transition-colors cursor-pointer"
+                                                        title="Approve and delete device"
+                                                    >
+                                                        Approve
+                                                    </button>
+                                                    {/* <button
+                                                        onClick={() => handleDeleteRequestActionClick(request, 'reject')}
+                                                        className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-gray-900/20 hover:bg-gray-100 dark:hover:bg-gray-900/30 rounded-md transition-colors cursor-pointer"
+                                                        title="Reject delete request"
+                                                    >
+                                                        Reject
+                                                    </button> */}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    ) : (
                     <table className="w-full">
-              <thead className="bg-gray-50 dark:bg-gray-900">
-                <tr>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
-                  <SortableHeader label="Serial No." field="series" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                  <SortableHeader label="Name" field="name" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Type</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Model</th>
-                  <SortableHeader label="Location" field="location" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                  <SortableHeader label="Device Type" field="machineType" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Category</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Departments</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
-                  <SortableHeader label="Created At" field="createdAt" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
-                </tr>
-              </thead>
+                        <thead className="bg-gray-50 dark:bg-gray-900">
+                            <tr>
+                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
+                                <SortableHeader label="Serial No." field="series" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                                <SortableHeader label="Name" field="name" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Type</th>
+                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Model</th>
+                                <SortableHeader label="Location" field="location" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                                <SortableHeader label="Device Type" field="machineType" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Category</th>
+                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Departments</th>
+                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
+                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
+                                <SortableHeader label="Created At" field="createdAt" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Updated At</th>
+                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
+                            </tr>
+                        </thead>
                         <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                             {isLoading ? (
                                 <tr>
@@ -759,7 +1122,7 @@ export default function MachinesPage() {
                                     </td>
                                 </tr>
                             ) : devices.length === 0 ? (
-                                <tr>
+                                <tr key={'header'}>
                                     <td colSpan={14} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         No devices found
                                     </td>
@@ -790,9 +1153,9 @@ export default function MachinesPage() {
                                             <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {device.machineType || '-'}
                                             </td>
-                                            {/* <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400 capitalize">
                                                 {device.machineFor || '-'}
-                                            </td> */}
+                                            </td>
                                             <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                 {device.departmentIds.length > 0 ? device.departmentIds.join(', ') : '-'}
                                             </td>
@@ -870,16 +1233,28 @@ export default function MachinesPage() {
                                                             Update
                                                         </button>
                                                     )}
-                                                    {permissions.canDeleteDevice && (
+                                                    {permissions.canAdminDeleteDevice && (
                                                         <button
                                                             onClick={() => handleDeleteClick(device)}
                                                             className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-md transition-colors cursor-pointer"
-                                                            title={user?.role === 'admin' ? 'Delete Device' : 'Request Delete'}
+                                                            title="Delete Device"
                                                         >
                                                             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                                                             </svg>
-                                                            {user?.role === 'admin' ? 'Delete' : 'Request Delete'}
+                                                            Delete
+                                                        </button>
+                                                    )}
+                                                    {permissions.canDeleteDevice && !permissions.canAdminDeleteDevice && (
+                                                        <button
+                                                            onClick={() => handleDeleteClick(device)}
+                                                            className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-md transition-colors cursor-pointer"
+                                                            title="Request Delete"
+                                                        >
+                                                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                                            </svg>
+                                                            Request Delete
                                                         </button>
                                                     )}
                                                 </div>
@@ -890,17 +1265,36 @@ export default function MachinesPage() {
                             )}
                         </tbody>
                     </table>
+                    )}
                 </div>
                 {/* Pagination */}
-                {totalDevices > 0 && (
+                {(activeTab === 'deleteRequests' ? totalDeleteRequests : activeTab === 'deletedDevices' ? totalDeletedDevices : totalDevices) > 0 && (
                     <Pagination
                         currentPage={currentPage}
-                        total={totalDevices}
+                        total={activeTab === 'deleteRequests' ? totalDeleteRequests : activeTab === 'deletedDevices' ? totalDeletedDevices : totalDevices}
                         pageSize={pageSize}
                         onPageChange={setCurrentPage}
                     />
                 )}
             </div>
+
+            <ConfirmationModal
+                isOpen={!!deleteRequestToAction && !!deleteRequestActionType}
+                onClose={handleCloseDeleteRequestActionModal}
+                onConfirm={handleDeleteRequestActionConfirm}
+                title={deleteRequestActionType === 'approve' ? 'Approve Delete Request' : 'Reject Delete Request'}
+                message={
+                    deleteRequestToAction
+                        ? deleteRequestActionType === 'approve'
+                            ? `Approve deletion of device "${deleteRequestToAction.name}" (Serial: ${deleteRequestToAction.series})? This will permanently remove the device.`
+                            : `Reject the deletion request for device "${deleteRequestToAction.name}" (Serial: ${deleteRequestToAction.series})? The device will remain active.`
+                        : ''
+                }
+                confirmText={deleteRequestActionType === 'approve' ? 'Approve & Delete' : 'Reject'}
+                cancelText="Cancel"
+                confirmButtonColor={deleteRequestActionType === 'approve' ? 'red' : 'yellow'}
+                isLoading={isDeleteRequestActionLoading}
+            />
 
             {/* Add Device Modal */}
             <Modal
@@ -924,7 +1318,7 @@ export default function MachinesPage() {
                         <button
                             type="submit"
                             form="add-device-form"
-                            disabled={isSubmitting}
+                            disabled={isSubmitting || !formData.departmentIds || formData.departmentIds.length === 0}
                             className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
                         >
                             {isSubmitting && (
@@ -947,6 +1341,46 @@ export default function MachinesPage() {
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                             </svg>
                             <p className="text-sm text-red-800 dark:text-red-200">{error}</p>
+                        </div>
+                    )}
+
+                    {/* ── Facility selector (company role only) ── */}
+                    {user?.role === 'company' && (
+                        <div className="mb-5">
+                            <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Facility</p>
+                            <div className="relative">
+                                <select
+                                    value={addModalFacilityId}
+                                    onChange={(e) => {
+                                        setAddModalFacilityId(e.target.value);
+                                        if (e.target.value) setAddModalFacilityError('');
+                                        // Load departments scoped to the selected facility's customerId
+                                        if (e.target.value) {
+                                            const selected = shelters.find(s => s._id === e.target.value);
+                                            if (selected?.customerId) {
+                                                fetchDepartmentsByCustomerId(selected.customerId);
+                                            } else {
+                                                setDepartments([]);
+                                            }
+                                        } else {
+                                            setDepartments([]);
+                                        }
+                                    }}
+                                    className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none appearance-none pr-8 ${addModalFacilityError ? 'border-red-400 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'
+                                        }`}
+                                >
+                                    <option value="">— Select a facility —</option>
+                                    {shelters.map((s) => (
+                                        <option key={s._id} value={s._id}>{s.name}</option>
+                                    ))}
+                                </select>
+                                <svg className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </div>
+                            {addModalFacilityError && (
+                                <p className="mt-1 text-xs text-red-500">{addModalFacilityError}</p>
+                            )}
                         </div>
                     )}
 
@@ -981,13 +1415,22 @@ export default function MachinesPage() {
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                 Model Name <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="text" required
+                            <select
+                                required
                                 value={formData.modelname || ''}
                                 onChange={(e) => setFormData({ ...formData, modelname: e.target.value })}
-                                placeholder="e.g., EZ08T"
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
-                            />
+                                disabled={deviceModelNamesLoading}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition appearance-none"
+                            >
+                                <option value="">
+                                    {deviceModelNamesLoading ? 'Loading models...' : 'Select model name'}
+                                </option>
+                                {deviceModelNames.map((option) => (
+                                    <option key={option.id} value={option.name}>
+                                        {option.name}
+                                    </option>
+                                ))}
+                            </select>
                         </div>
                         <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -1048,12 +1491,16 @@ export default function MachinesPage() {
                     <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Departments <span className="text-red-500">*</span></p>
                     <div className="mb-5">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-lg p-3 bg-gray-50 dark:bg-gray-800/50">
-                            {departments.length === 0 ? (
+                            {user?.role === 'company' && !addModalFacilityId ? (
+                                <p className="text-xs text-gray-500 dark:text-gray-400 px-1 py-1 col-span-2">
+                                    Select a facility above to load its departments.
+                                </p>
+                            ) : departments.filter(d => d.parentId).length === 0 ? (
                                 <p className="text-xs text-gray-500 dark:text-gray-400 px-1 py-1 col-span-2">
                                     No departments found. Please sync departments first.
                                 </p>
                             ) : (
-                                departments.map((dept) => {
+                                departments.filter(d => d.parentId).map((dept) => {
                                     const checked = formData.departmentIds.includes(dept.id);
                                     return (
                                         <label key={dept.id} className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
@@ -1082,21 +1529,61 @@ export default function MachinesPage() {
                 </form>
             </Modal>
 
-            {/* Delete Device Confirmation Modal */}
-            <ConfirmationModal
-                isOpen={isDeleteModalOpen}
-                onClose={() => {
-                    setIsDeleteModalOpen(false);
-                    setDeviceToDelete(null);
-                }}
-                onConfirm={handleDeleteConfirm}
-                title={user?.role === 'admin' ? 'Delete Device' : 'Request Device Deletion'}
-                message={getDeleteModalMessage()}
-                confirmText={user?.role === 'admin' ? 'Delete' : 'Send Request'}
-                cancelText="Cancel"
-                confirmButtonColor="red"
-                isLoading={isDeleting}
-            />
+            {/* Admin delete: type "yes" to confirm */}
+            {user?.role === 'admin' ? (
+                <Modal
+                    isOpen={isDeleteModalOpen}
+                    onClose={handleCloseDeleteModal}
+                    title="Delete Device"
+                    maxWidth="md"
+                    accent="yellow"
+                >
+                    <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+                        {getDeleteModalMessage()}
+                    </p>
+                    <p className="text-sm text-gray-700 dark:text-gray-300 mb-2">
+                        Type <strong>yes</strong> below to confirm permanent deletion:
+                    </p>
+                    <input
+                        type="text"
+                        value={deleteConfirmText}
+                        onChange={(e) => setDeleteConfirmText(e.target.value)}
+                        placeholder="yes"
+                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-red-500 focus:border-transparent outline-none mb-6"
+                        autoComplete="off"
+                    />
+                    <div className="flex justify-end gap-3">
+                        <button
+                            type="button"
+                            onClick={handleCloseDeleteModal}
+                            disabled={isDeleting}
+                            className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors disabled:opacity-50"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleDeleteConfirm}
+                            disabled={isDeleting || deleteConfirmText.trim().toLowerCase() !== 'yes'}
+                            className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {isDeleting ? 'Deleting...' : 'Delete'}
+                        </button>
+                    </div>
+                </Modal>
+            ) : (
+                <ConfirmationModal
+                    isOpen={isDeleteModalOpen}
+                    onClose={handleCloseDeleteModal}
+                    onConfirm={handleDeleteConfirm}
+                    title="Request Device Deletion"
+                    message={getDeleteModalMessage()}
+                    confirmText="Send Request"
+                    cancelText="Cancel"
+                    confirmButtonColor="red"
+                    isLoading={isDeleting}
+                />
+            )}
 
             {/* Update Device Modal */}
             <Modal
@@ -1314,4 +1801,3 @@ export default function MachinesPage() {
         </div>
     );
 }
-

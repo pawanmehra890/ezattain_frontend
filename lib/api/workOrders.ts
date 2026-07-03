@@ -25,6 +25,7 @@ export interface WorkOrder {
   completedWorkInspectedDate?: string;
   shelterId?: string | { _id: string; name: string; code?: string };
   shelterName?: string;
+  shelterCode?: string;
   createdAt?: string;
   updatedAt?: string;
   history?: WorkOrderHistory[];
@@ -45,6 +46,7 @@ export interface CreateWorkOrderRequest {
   description?: string;
   categoryId?: string;
   emails?: string[]; // Array of email addresses to notify
+  shelterId?: string;
 }
 
 export interface UpdateWorkOrderRequest {
@@ -60,6 +62,7 @@ export interface UpdateWorkOrderRequest {
   completedWorkInspected?: boolean;
   completedWorkInspectedDate?: string;
   description?: string;
+  categoryId?: string;
 }
 
 export interface GetWorkOrdersParams {
@@ -450,6 +453,7 @@ export interface CreateWorkOrderEmailRequest {
   isActive?: boolean;
   name?: string;
   categoryId?: string;
+  shelterId?: string;
 }
 
 export interface UpdateWorkOrderEmailRequest {
@@ -457,6 +461,7 @@ export interface UpdateWorkOrderEmailRequest {
   isActive?: boolean;
   name?: string;
   categoryId?: string;
+  shelterId?: string;
 }
 
 interface WorkOrderEmailApiResponse {
@@ -470,10 +475,14 @@ interface WorkOrderEmailApiResponse {
   };
 }
 
-export async function getWorkOrderEmails(): Promise<ApiResponse<WorkOrderEmail[]>> {
+export async function getWorkOrderEmails(shelterId?: string): Promise<ApiResponse<WorkOrderEmail[]>> {
   try {
+    const params: Record<string, string> = {};
+    if (shelterId) params.shelterId = shelterId;
+
     const response = await axiosInstance.get<WorkOrderEmailApiResponse>(
-      getApiUrl(API_CONFIG.ENDPOINTS.WORK_ORDERS.EMAILS.BASE)
+      getApiUrl(API_CONFIG.ENDPOINTS.WORK_ORDERS.EMAILS.BASE),
+      { params }
     );
 
     if (response.data.statusCode === 200 && response.data.data) {
@@ -529,9 +538,14 @@ export async function getWorkOrderEmailById(id: string): Promise<ApiResponse<Wor
 
 export async function createWorkOrderEmail(data: CreateWorkOrderEmailRequest): Promise<ApiResponse<WorkOrderEmail>> {
   try {
+    const { shelterId, ...body } = data;
+    const params: Record<string, string> = {};
+    if (shelterId) params.shelterId = shelterId;
+
     const response = await axiosInstance.post<WorkOrderEmailApiResponse>(
       getApiUrl(API_CONFIG.ENDPOINTS.WORK_ORDERS.EMAILS.BASE),
-      data
+      body,
+      { params }
     );
 
     if (response.data.statusCode === 200 || response.data.statusCode === 201) {
@@ -557,9 +571,14 @@ export async function createWorkOrderEmail(data: CreateWorkOrderEmailRequest): P
 
 export async function updateWorkOrderEmail(id: string, data: UpdateWorkOrderEmailRequest): Promise<ApiResponse<WorkOrderEmail>> {
   try {
+    const { shelterId, ...body } = data;
+    const params: Record<string, string> = {};
+    if (shelterId) params.shelterId = shelterId;
+
     const response = await axiosInstance.put<WorkOrderEmailApiResponse>(
       getApiUrl(API_CONFIG.ENDPOINTS.WORK_ORDERS.EMAILS.BY_ID(id)),
-      data
+      body,
+      { params }
     );
 
     if (response.data.statusCode === 200 || response.data.statusCode === 201) {
@@ -583,10 +602,14 @@ export async function updateWorkOrderEmail(id: string, data: UpdateWorkOrderEmai
   }
 }
 
-export async function deleteWorkOrderEmail(id: string): Promise<ApiResponse<{ success: boolean; message: string }>> {
+export async function deleteWorkOrderEmail(id: string, shelterId?: string): Promise<ApiResponse<{ success: boolean; message: string }>> {
   try {
+    const params: Record<string, string> = {};
+    if (shelterId) params.shelterId = shelterId;
+
     const response = await axiosInstance.delete<WorkOrderEmailApiResponse>(
-      getApiUrl(API_CONFIG.ENDPOINTS.WORK_ORDERS.EMAILS.BY_ID(id))
+      getApiUrl(API_CONFIG.ENDPOINTS.WORK_ORDERS.EMAILS.BY_ID(id)),
+      { params }
     );
 
     if (response.data.statusCode === 200 || response.data.statusCode === 204) {
@@ -654,12 +677,14 @@ export interface CreateWorkOrderCategoryRequest {
   name: string;
   description?: string;
   isActive?: boolean;
+  shelterId?: string;
 }
 
 export interface UpdateWorkOrderCategoryRequest {
   name?: string;
   description?: string;
   isActive?: boolean;
+  shelterId?: string;
 }
 
 interface WorkOrderCategoryApiResponse {
@@ -673,10 +698,12 @@ interface WorkOrderCategoryApiResponse {
   };
 }
 
-export async function getWorkOrderCategories(): Promise<ApiResponse<WorkOrderCategory[]>> {
+export async function getWorkOrderCategories(shelterId?: string): Promise<ApiResponse<WorkOrderCategory[]>> {
   try {
+    const url = getApiUrl(`${API_CONFIG.ENDPOINTS.WORK_ORDERS.BASE}/categories`);
     const response = await axiosInstance.get<WorkOrderCategoryApiResponse>(
-      getApiUrl(`${API_CONFIG.ENDPOINTS.WORK_ORDERS.BASE}/categories`)
+      url,
+      shelterId ? { params: { shelterId } } : undefined
     );
 
     if (response.data.statusCode === 200 && response.data.data) {
@@ -733,9 +760,14 @@ export async function createWorkOrderCategory(data: CreateWorkOrderCategoryReque
 
 export async function updateWorkOrderCategory(id: string, data: UpdateWorkOrderCategoryRequest): Promise<ApiResponse<WorkOrderCategory>> {
   try {
+    const { shelterId, ...body } = data;
+    const params: Record<string, string> = {};
+    if (shelterId) params.shelterId = shelterId;
+
     const response = await axiosInstance.put<WorkOrderCategoryApiResponse>(
       getApiUrl(`${API_CONFIG.ENDPOINTS.WORK_ORDERS.BASE}/categories/${id}`),
-      data
+      body,
+      { params }
     );
 
     if (response.data.statusCode === 200 || response.data.statusCode === 201) {

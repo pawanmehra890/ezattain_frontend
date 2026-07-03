@@ -1,13 +1,16 @@
 'use client';
 
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import type { AxiosError } from 'axios';
 import { API_CONFIG } from '@/lib/config';
 import axiosInstance from '@/lib/api/interceptor';
 import { getShelterLogo } from '@/lib/api/logos';
-import { getShelterProfile, getEmployeeProfile } from '@/lib/api/profile';
+import { getShelterProfile, getEmployeeProfile, getAdminProfile } from '@/lib/api/profile';
 import { verifyLoginOTP } from '@/lib/api/auth';
 import type { LoginRequest, LoginResponse, AuthUser } from '@/types/auth';
+import { loadsCustomRolePermissions } from '@/types/auth';
+import { beginFacilitySwitch, getFacilitySwitchState, subscribeFacilitySwitch } from '@/lib/facilitySwitch';
+import { getCompanySubscription } from '@/lib/api/memberPlans';
 
 interface AuthContextType {
     isAuthenticated: boolean;
@@ -19,6 +22,10 @@ interface AuthContextType {
     loginDirect: (access_token: string, apiUser: any) => Promise<boolean>;
     logout: () => void;
     updateUser: (patch: Partial<AuthUser>) => void;
+    selectCompanyShelter: (shelter: { id: string; name: string; code?: string } | null) => void;
+    isFacilitySwitching: boolean;
+    /** Re-fetches the active plan's features and updates user.planFeatures in context + localStorage */
+    refreshPlanFeatures: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -39,11 +46,77 @@ async function fetchAndStoreTeamMemberPermissions(): Promise<AuthUser['permissio
     return undefined;
 }
 
+/** Fetches plan features and client count for a company or staff user.
+ *  Must be called AFTER the access_token has been written to localStorage. */
+async function fetchAndStorePlanFeatures(): Promise<{
+    features: AuthUser['planFeatures'];
+    clientCount: AuthUser['planClientCount'];
+    hasPlan?: boolean;
+}> {
+    try {
+        const res = await getCompanySubscription();
+        const features = res.data?.features;
+        const clientCount = res.data?.clientCount ?? null;
+        const hasPlan = res.data?.hasPlan;
+        if (features && features.length > 0) {
+            localStorage.setItem('company_plan_features', JSON.stringify(features));
+        } else {
+            localStorage.removeItem('company_plan_features');
+        }
+        if (clientCount != null) {
+            localStorage.setItem('company_plan_client_count', String(clientCount));
+        }
+        return { features, clientCount, hasPlan };
+    } catch (e) {
+        console.warn('Could not fetch company plan features:', e);
+    }
+    return { features: undefined, clientCount: null };
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
     const [isAuthenticated, setIsAuthenticated] = useState(false);
     const [user, setUser] = useState<AuthUser | null>(null);
     const [accessToken, setAccessToken] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [isFacilitySwitching, setIsFacilitySwitching] = useState(false);
+    // Guard: prevents the plan-features auto-fetch from looping when the company
+    // has no active plan (API returns no features, so planFeatures stays empty
+    // and the effect would re-fire on every setUser call).
+    const hasFetchedPlanFeatures = useRef(false);
+
+    useEffect(() => {
+        return subscribeFacilitySwitch(() => {
+            setIsFacilitySwitching(getFacilitySwitchState().isActive);
+        });
+    }, []);
+
+    // Whenever a company or staff user is authenticated but planFeatures haven't been loaded yet,
+    // fetch them from the API. This handles:
+    //   1. Users already logged in before this feature was deployed
+    //   2. Any case where planFeatures is missing from the stored session
+    // NOTE: We use a ref guard (hasFetchedPlanFeatures) so that when a company has no active
+    // plan the API returns no features, planFeatures stays empty, and we do NOT loop.
+    useEffect(() => {
+        if (!isAuthenticated || isLoading) return;
+        if (!user) return;
+        if (user.role !== 'company' && user.role !== 'staff') return;
+        if (user.planFeatures && user.planFeatures.length > 0) return; // already loaded
+        if (hasFetchedPlanFeatures.current) return; // already attempted — don't loop
+
+        hasFetchedPlanFeatures.current = true;
+        fetchAndStorePlanFeatures().then(({ features, clientCount, hasPlan }) => {
+            setUser((prev) => {
+                if (!prev) return null;
+                const updated = { ...prev, planFeatures: features, planClientCount: clientCount };
+                if (hasPlan !== undefined) {
+                    updated.hasPlan = hasPlan;
+                }
+                localStorage.setItem('user', JSON.stringify(updated));
+                return updated;
+            });
+        });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isAuthenticated, isLoading, user?.role, user?.planFeatures]);
 
     // Check for existing session on mount
     useEffect(() => {
@@ -57,10 +130,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     try {
                         const parsedUser = JSON.parse(userData) as AuthUser;
                         // Restore team_member permissions from localStorage
-                        if (parsedUser.role === 'team_member') {
+                        if (loadsCustomRolePermissions(parsedUser)) {
                             const storedPerms = localStorage.getItem('team_member_permissions');
                             if (storedPerms) {
                                 try { parsedUser.permissions = JSON.parse(storedPerms); } catch { /* ignore */ }
+                            }
+                        }
+                        // Restore plan features from localStorage for company and staff
+                        if (parsedUser.role === 'company' || parsedUser.role === 'staff') {
+                            const storedFeatures = localStorage.getItem('company_plan_features');
+                            const storedClientCount = localStorage.getItem('company_plan_client_count');
+                            if (storedFeatures) {
+                                try { parsedUser.planFeatures = JSON.parse(storedFeatures); } catch { /* ignore */ }
+                            }
+                            if (storedClientCount) {
+                                try { parsedUser.planClientCount = Number(storedClientCount); } catch { /* ignore */ }
+                            }
+                        }
+                        // Restore company/staff selected shelter from localStorage
+                        if (parsedUser.role === 'company' || parsedUser.role === 'staff') {
+                            const savedShelterId = localStorage.getItem('company_selected_shelter_id');
+                            const savedShelterName = localStorage.getItem('company_selected_shelter_name');
+                            if (savedShelterId && savedShelterName) {
+                                parsedUser.shelterId = savedShelterId;
+                                parsedUser.shelterName = savedShelterName;
+                            } else if (parsedUser.role === 'company') {
+                                // Clear any stale shelterId so the select page shows
+                                parsedUser.shelterId = undefined;
+                                parsedUser.shelterName = undefined;
                             }
                         }
                         setIsAuthenticated(true);
@@ -68,14 +165,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                         setAccessToken(token);
                         setIsLoading(false);
 
-                        // If team_member still has no permissions after restore, re-fetch from API
-                        if (parsedUser.role === 'team_member' && !parsedUser.permissions) {
+                        // Always re-fetch granular permissions from the API on restore so that
+                        // role permission changes propagate on reload (not only after re-login).
+                        // Cached perms (restored above) are used as the initial value to avoid a flash.
+                        if (loadsCustomRolePermissions(parsedUser)) {
                             fetchAndStoreTeamMemberPermissions().then((perms) => {
                                 if (perms) {
-                                    const updated = { ...parsedUser, permissions: perms };
-                                    setUser(updated);
-                                    localStorage.setItem('user', JSON.stringify(updated));
+                                    setUser(prev => {
+                                        if (!prev) return null;
+                                        const updated = { ...prev, permissions: perms };
+                                        localStorage.setItem('user', JSON.stringify(updated));
+                                        return updated;
+                                    });
                                 }
+                            });
+                        }
+
+                        // Re-fetch active plan features on restore for company and staff
+                        if (parsedUser.role === 'company' || parsedUser.role === 'staff') {
+                            fetchAndStorePlanFeatures().then(({ features, clientCount, hasPlan }) => {
+                                setUser(prev => {
+                                    if (!prev) return null;
+                                    const updated = { ...prev, planFeatures: features, planClientCount: clientCount };
+                                    if (hasPlan !== undefined) {
+                                        updated.hasPlan = hasPlan;
+                                    }
+                                    localStorage.setItem('user', JSON.stringify(updated));
+                                    return updated;
+                                });
                             });
                         }
 
@@ -95,6 +212,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                                 setUser(updated);
                                 localStorage.setItem('user', JSON.stringify(updated));
                             }).catch(() => { /* non-critical — silently ignore */ });
+                        }
+
+                        // Backfill staff/employee name for header display
+                        if ((parsedUser.role === 'staff' || parsedUser.role === 'employee') && !parsedUser.firstName && !parsedUser.name) {
+                            getEmployeeProfile().then((profile) => {
+                                const fullName =
+                                    profile.fullName?.trim() ||
+                                    [profile.firstName, profile.lastName].filter(Boolean).join(' ');
+                                const f = profile.firstName?.[0]?.toUpperCase() || '';
+                                const l = profile.lastName?.[0]?.toUpperCase() || '';
+                                const initials = (f + l) || parsedUser.initials;
+                                const updated = {
+                                    ...parsedUser,
+                                    ...(profile.firstName && { firstName: profile.firstName }),
+                                    ...(profile.lastName && { lastName: profile.lastName }),
+                                    ...(fullName && { name: fullName }),
+                                    initials,
+                                };
+                                setUser(updated);
+                                localStorage.setItem('user', JSON.stringify(updated));
+                            }).catch(() => { /* non-critical */ });
+                        }
+
+                        // Backfill admin/company/team_member name for header display
+                        if ((parsedUser.role === 'admin' || parsedUser.role === 'company' || parsedUser.role === 'team_member') && !parsedUser.firstName) {
+                            getAdminProfile().then((profile) => {
+                                const fullName = [profile.firstName, profile.lastName].filter(Boolean).join(' ');
+                                const f = profile.firstName?.[0]?.toUpperCase() || '';
+                                const l = profile.lastName?.[0]?.toUpperCase() || '';
+                                const initials = (f + l) || parsedUser.initials;
+                                const updated = {
+                                    ...parsedUser,
+                                    ...(profile.firstName && { firstName: profile.firstName }),
+                                    ...(profile.lastName && { lastName: profile.lastName }),
+                                    ...(fullName && { name: fullName }),
+                                    ...(parsedUser.role === 'company' && profile.companyName && { companyName: profile.companyName }),
+                                    initials,
+                                };
+                                setUser(updated);
+                                localStorage.setItem('user', JSON.stringify(updated));
+                            }).catch(() => { /* non-critical */ });
                         }
                     } catch (parseError) {
                         console.error('Failed to parse user data from localStorage:', parseError);
@@ -152,6 +310,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     shelterName: apiUser.shelterName,
                     dhsid: (apiUser as any).dhsid,
                     customRole: apiUser.customRole,
+                    ...(apiUser.role === 'company' && {
+                        companyId: (apiUser as any).userId,
+                        hasPlan: apiUser.hasPlan ?? false,
+                    }),
                 };
 
                 setIsAuthenticated(true);
@@ -167,14 +329,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                         localStorage.setItem('shelter_name', apiUser.shelterName);
                     }
 
-                    // Fetch and store permissions for team_member
-                    if (apiUser.role === 'team_member') {
+                    // Fetch and store permissions for team_member / sub_admin / staff (customRole)
+                    if (loadsCustomRolePermissions(apiUser)) {
                         const perms = await fetchAndStoreTeamMemberPermissions();
                         if (perms) {
                             userData.permissions = perms;
                             setUser({ ...userData });
                             localStorage.setItem('user', JSON.stringify(userData));
                         }
+                    }
+
+                    // Fetch and store active plan features for company and staff
+                    if (apiUser.role === 'company' || apiUser.role === 'staff') {
+                        const { features, clientCount, hasPlan } = await fetchAndStorePlanFeatures();
+                        userData.planFeatures = features;
+                        userData.planClientCount = clientCount;
+                        if (hasPlan !== undefined) {
+                            userData.hasPlan = hasPlan;
+                        }
+                        setUser({ ...userData });
+                        localStorage.setItem('user', JSON.stringify(userData));
                     }
 
                     // Store profile/logo images based on role for use in header/profile button
@@ -232,14 +406,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                                 : `data:image/png;base64,${profilePicture}`;
                             localStorage.setItem('employee_profile_picture', pictureData);
                         }
-                        // Fetch shelter timezone from the employee profile (inherited from shelter)
+                        // Fetch employee profile details for header display
                         getEmployeeProfile().then((profile) => {
-                            if (profile.timezone) {
-                                const updated = { ...userData, timezone: profile.timezone };
-                                setUser(updated);
-                                localStorage.setItem('user', JSON.stringify(updated));
-                            }
+                            const fullName =
+                                profile.fullName?.trim() ||
+                                [profile.firstName, profile.lastName].filter(Boolean).join(' ');
+                            const f = profile.firstName?.[0]?.toUpperCase() || '';
+                            const l = profile.lastName?.[0]?.toUpperCase() || '';
+                            const initials = (f + l) || userData.initials;
+                            const updated = {
+                                ...userData,
+                                ...(profile.firstName && { firstName: profile.firstName }),
+                                ...(profile.lastName && { lastName: profile.lastName }),
+                                ...(fullName && { name: fullName }),
+                                ...(profile.timezone && { timezone: profile.timezone }),
+                                initials,
+                            };
+                            setUser(updated);
+                            localStorage.setItem('user', JSON.stringify(updated));
                         }).catch(() => { /* non-critical */ });
+                    } else if (apiUser.role === 'company') {
+                        if ((apiUser as any).profilePicture) {
+                            const profilePicture = (apiUser as any).profilePicture;
+                            const pictureData = typeof profilePicture === 'string' && (profilePicture.startsWith('data:') || profilePicture.startsWith('http'))
+                                ? profilePicture
+                                : `data:image/png;base64,${profilePicture}`;
+                            localStorage.setItem('company_profile_picture', pictureData);
+                        }
                     }
                 }
 
@@ -285,6 +478,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 shelterName: apiUser.shelterName,
                 dhsid: (apiUser as any).dhsid,
                 customRole: (apiUser as any).customRole,
+                ...(apiUser.role === 'company' && {
+                    companyId: (apiUser as any).userId,
+                    hasPlan: apiUser.hasPlan ?? false,
+                }),
             };
 
             setIsAuthenticated(true);
@@ -299,14 +496,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     localStorage.setItem('shelter_name', apiUser.shelterName);
                 }
 
-                // Fetch and store permissions for team_member
-                if (apiUser.role === 'team_member') {
+                // Fetch and store permissions for team_member / sub_admin / staff (customRole)
+                if (loadsCustomRolePermissions(apiUser)) {
                     const perms = await fetchAndStoreTeamMemberPermissions();
                     if (perms) {
                         userData.permissions = perms;
                         setUser({ ...userData });
                         localStorage.setItem('user', JSON.stringify(userData));
                     }
+                }
+
+                // Fetch and store active plan features for company and staff
+                if (apiUser.role === 'company' || apiUser.role === 'staff') {
+                    const { features, clientCount, hasPlan } = await fetchAndStorePlanFeatures();
+                    userData.planFeatures = features;
+                    userData.planClientCount = clientCount;
+                    if (hasPlan !== undefined) {
+                        userData.hasPlan = hasPlan;
+                    }
+                    setUser({ ...userData });
+                    localStorage.setItem('user', JSON.stringify(userData));
                 }
 
                 if (apiUser.role === 'shelter') {
@@ -354,14 +563,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                             : `data:image/png;base64,${picture}`;
                         localStorage.setItem('employee_profile_picture', pictureData);
                     }
-                    // Fetch shelter timezone from the employee profile (inherited from shelter)
+                    // Fetch employee profile details for header display
                     getEmployeeProfile().then((profile) => {
-                        if (profile.timezone) {
-                            const updated = { ...userData, timezone: profile.timezone };
-                            setUser(updated);
-                            localStorage.setItem('user', JSON.stringify(updated));
-                        }
+                        const fullName =
+                            profile.fullName?.trim() ||
+                            [profile.firstName, profile.lastName].filter(Boolean).join(' ');
+                        const f = profile.firstName?.[0]?.toUpperCase() || '';
+                        const l = profile.lastName?.[0]?.toUpperCase() || '';
+                        const initials = (f + l) || userData.initials;
+                        const updated = {
+                            ...userData,
+                            ...(profile.firstName && { firstName: profile.firstName }),
+                            ...(profile.lastName && { lastName: profile.lastName }),
+                            ...(fullName && { name: fullName }),
+                            ...(profile.timezone && { timezone: profile.timezone }),
+                            initials,
+                        };
+                        setUser(updated);
+                        localStorage.setItem('user', JSON.stringify(updated));
                     }).catch(() => { /* non-critical */ });
+                } else if (apiUser.role === 'company') {
+                    if ((apiUser as any).profilePicture) {
+                        const picture = (apiUser as any).profilePicture;
+                        const pictureData = typeof picture === 'string' && (picture.startsWith('data:') || picture.startsWith('http'))
+                            ? picture
+                            : `data:image/png;base64,${picture}`;
+                        localStorage.setItem('company_profile_picture', pictureData);
+                    }
                 }
             }
 
@@ -396,6 +624,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             shelterName: apiUser.shelterName,
             dhsid: apiUser.dhsid,
             customRole: apiUser.customRole,
+            ...(apiUser.role === 'company' && {
+                companyId: apiUser.userId,
+                hasPlan: apiUser.hasPlan ?? false,
+            }),
         };
 
         setIsAuthenticated(true);
@@ -408,14 +640,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             localStorage.setItem('access_token', access_token);
             if (apiUser.shelterName) localStorage.setItem('shelter_name', apiUser.shelterName);
 
-            // Fetch and store permissions for team_member
-            if (apiUser.role === 'team_member') {
+            // Fetch and store permissions for team_member / sub_admin / staff (customRole)
+            if (loadsCustomRolePermissions(apiUser)) {
                 const perms = await fetchAndStoreTeamMemberPermissions();
                 if (perms) {
                     userData.permissions = perms;
                     setUser({ ...userData });
                     localStorage.setItem('user', JSON.stringify(userData));
                 }
+            }
+
+            // Fetch and store active plan features for company and staff
+            if (apiUser.role === 'company' || apiUser.role === 'staff') {
+                const { features, clientCount, hasPlan } = await fetchAndStorePlanFeatures();
+                userData.planFeatures = features;
+                userData.planClientCount = clientCount;
+                if (hasPlan !== undefined) {
+                    userData.hasPlan = hasPlan;
+                }
+                setUser({ ...userData });
+                localStorage.setItem('user', JSON.stringify(userData));
             }
             if (apiUser.role === 'shelter') {
                 if (apiUser.profileLogo) {
@@ -445,14 +689,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                         ? apiUser.profilePicture : `data:image/png;base64,${apiUser.profilePicture}`;
                     localStorage.setItem('employee_profile_picture', picData);
                 }
-                // Fetch shelter timezone from the employee profile (inherited from shelter)
+                // Fetch employee profile details for header display
                 getEmployeeProfile().then((profile) => {
-                    if (profile.timezone) {
-                        const updated = { ...userData, timezone: profile.timezone };
-                        setUser(updated);
-                        localStorage.setItem('user', JSON.stringify(updated));
-                    }
+                    const fullName =
+                        profile.fullName?.trim() ||
+                        [profile.firstName, profile.lastName].filter(Boolean).join(' ');
+                    const f = profile.firstName?.[0]?.toUpperCase() || '';
+                    const l = profile.lastName?.[0]?.toUpperCase() || '';
+                    const initials = (f + l) || userData.initials;
+                    const updated = {
+                        ...userData,
+                        ...(profile.firstName && { firstName: profile.firstName }),
+                        ...(profile.lastName && { lastName: profile.lastName }),
+                        ...(fullName && { name: fullName }),
+                        ...(profile.timezone && { timezone: profile.timezone }),
+                        initials,
+                    };
+                    setUser(updated);
+                    localStorage.setItem('user', JSON.stringify(updated));
                 }).catch(() => { /* non-critical */ });
+            } else if (apiUser.role === 'company') {
+                if (apiUser.profilePicture) {
+                    const picData = typeof apiUser.profilePicture === 'string' && (apiUser.profilePicture.startsWith('data:') || apiUser.profilePicture.startsWith('http'))
+                        ? apiUser.profilePicture
+                        : `data:image/png;base64,${apiUser.profilePicture}`;
+                    localStorage.setItem('company_profile_picture', picData);
+                }
             }
         }
         return true;
@@ -462,6 +724,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setIsAuthenticated(false);
         setUser(null);
         setAccessToken(null);
+        hasFetchedPlanFeatures.current = false; // reset so next login re-fetches
 
         if (typeof window !== 'undefined') {
             localStorage.removeItem('isAuthenticated');
@@ -471,11 +734,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             localStorage.removeItem('shelter_profile_logo');
             localStorage.removeItem('shelter_name');
             localStorage.removeItem('employee_profile_picture');
+            localStorage.removeItem('company_profile_picture');
             localStorage.removeItem('team_member_permissions');
+            localStorage.removeItem('company_plan_features');
+            localStorage.removeItem('company_selected_shelter_id');
+            localStorage.removeItem('company_selected_shelter_name');
         }
     };
 
-    const updateUser = (patch: Partial<AuthUser>) => {
+    const updateUser = useCallback((patch: Partial<AuthUser>) => {
         setUser((prev) => {
             if (!prev) return prev;
             const updated = { ...prev, ...patch };
@@ -484,6 +751,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             }
             return updated;
         });
+    }, []);
+
+    /** Company & staff: set the active facility so pages scope data to it */
+    const selectCompanyShelter = (shelter: { id: string; name: string; code?: string } | null) => {
+        let shouldBeginSwitch = false;
+
+        setUser((prev) => {
+            if (!prev) return prev;
+            const nextShelterId = shelter?.id ?? undefined;
+            shouldBeginSwitch = (prev.role === 'company' || prev.role === 'staff') && prev.shelterId !== nextShelterId;
+
+            const updated: AuthUser = {
+                ...prev,
+                shelterId: nextShelterId,
+                shelterName: shelter?.name ?? undefined,
+                shelterCode: shelter?.code ?? undefined,
+            };
+            if (typeof window !== 'undefined') {
+                localStorage.setItem('user', JSON.stringify(updated));
+                if (shelter) {
+                    localStorage.setItem('company_selected_shelter_id', shelter.id);
+                    localStorage.setItem('company_selected_shelter_name', shelter.name);
+                } else {
+                    localStorage.removeItem('company_selected_shelter_id');
+                    localStorage.removeItem('company_selected_shelter_name');
+                }
+            }
+            return updated;
+        });
+
+        if (shouldBeginSwitch) {
+            beginFacilitySwitch();
+        }
     };
 
     const contextValue: AuthContextType = {
@@ -496,6 +796,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loginDirect,
         logout,
         updateUser,
+        selectCompanyShelter,
+        isFacilitySwitching,
+        refreshPlanFeatures: async () => {
+            const { features, clientCount, hasPlan } = await fetchAndStorePlanFeatures();
+            setUser((prev) => {
+                if (!prev) return null;
+                const updated = { ...prev, planFeatures: features, planClientCount: clientCount };
+                if (hasPlan !== undefined) {
+                    updated.hasPlan = hasPlan;
+                }
+                localStorage.setItem('user', JSON.stringify(updated));
+                return updated;
+            });
+        },
     };
 
     return (

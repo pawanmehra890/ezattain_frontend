@@ -1,24 +1,41 @@
 /**
- * Helper function to format phone number as XXX-XXX-XXXX
- * @param value - Phone number string (can contain digits and dashes)
- * @returns Formatted phone number string (XXX-XXX-XXXX)
+ * Helper function to format phone number.
+ * Preserves international numbers starting with '+' and formats standard 10-digit US/Canada numbers.
+ * @param value - Phone number string
+ * @returns Formatted phone number string
  */
 export function formatPhoneNumber(value: string): string {
-  const numericValue = value.replace(/\D/g, '').slice(0, 10);
-  if (numericValue.length <= 3) {
-    return numericValue;
-  } else if (numericValue.length <= 6) {
-    return `${numericValue.slice(0, 3)}-${numericValue.slice(3)}`;
-  } else {
-    return `${numericValue.slice(0, 3)}-${numericValue.slice(3, 6)}-${numericValue.slice(6)}`;
+  if (!value) return '';
+  const clean = value.trim();
+
+  // If it starts with '+', it's an international number - return as is
+  if (clean.startsWith('+')) {
+    return clean;
   }
+
+  const numericValue = clean.replace(/\D/g, '');
+  
+  // If numeric length is greater than 10, treat as a potential international number and return clean
+  if (numericValue.length > 10) {
+    return clean;
+  }
+
+  const slicedNumeric = numericValue.slice(0, 10);
+  return slicedNumeric;
 }
 
 /**
- * Helper function to remove formatting (dashes) from phone number
- * @param value - Phone number string (can contain digits and dashes)
- * @returns Phone number string with only digits
+ * Helper function to remove formatting (dashes, spaces, etc.) from phone number.
+ * Preserves a leading '+' for international codes if present.
+ * @param value - Phone number string
+ * @returns Phone number string with only digits, optionally prefixed with '+'
  */
 export function removePhoneFormatting(value: string): string {
-  return value.replace(/\D/g, '');
+  if (!value) return '';
+  const clean = value.trim();
+  if (clean.startsWith('+')) {
+    return '+' + clean.replace(/\D/g, '');
+  }
+  return clean.replace(/\D/g, '');
 }
+

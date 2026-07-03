@@ -15,10 +15,18 @@ import {
     type CreateWorkOrderCategoryRequest,
     type UpdateWorkOrderCategoryRequest,
 } from '@/lib/api/workOrders';
+import { getShelters, type Shelter } from '@/lib/api/shelters';
+import { formatFacilityFromRecord, formatFacilityById } from '@/lib/utils/facilityDisplay';
 
 export default function WorkOrderCategoriesPage() {
     const { user } = useAuth();
     const permissions = getPermissions(user);
+    const isAdmin = user?.role === 'admin';
+    const isShelter = user?.role === 'shelter';
+    const isStaff = user?.role === 'staff';
+    const isCompany = user?.role === 'company';
+    const activeShelterId = user?.shelterId || '';
+
     const [categories, setCategories] = useState<WorkOrderCategory[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -28,9 +36,12 @@ export default function WorkOrderCategoriesPage() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
 
-    const isShelter = user?.role === 'shelter';
+    // Admin create modal — pick facility when JWT has no shelterId
+    const [shelters, setShelters] = useState<Shelter[]>([]);
+    const [createShelterId, setCreateShelterId] = useState<string>('');
+
     // Allow shelter users AND team_members with work order edit/add permissions
-    const canAccess = isShelter || permissions.canAddWorkOrder || permissions.canEditWorkOrder;
+    const canAccess = isShelter || isAdmin || isStaff || isCompany || permissions.canAddWorkOrder || permissions.canEditWorkOrder;
 
     const [formData, setFormData] = useState<CreateWorkOrderCategoryRequest>({
         name: '',
@@ -38,16 +49,44 @@ export default function WorkOrderCategoriesPage() {
         isActive: true,
     });
 
+    // Fetch shelters for admin or company write modals
     useEffect(() => {
-        if (canAccess) {
-            fetchCategories();
-        }
-    }, [canAccess]);
+        if (!isAdmin && !isCompany) return;
+        const fetchShelterList = async () => {
+            try {
+                let res;
+                if (isCompany && user?.companyId) {
+                    const { getSheltersByCompanyId } = await import('@/lib/api/shelters');
+                    res = await getSheltersByCompanyId({
+                        companyId: user.companyId,
+                        noPagination: true,
+                        requireCredentials: true,
+                    });
+                } else {
+                    res = await getShelters({ noPagination: true, requireCredentials: true });
+                }
+                if (res.data?.data) {
+                    const list = Array.isArray(res.data.data) ? res.data.data : [];
+                    setShelters(list.filter((s) => s.isActive !== false));
+                }
+            } catch (err) {
+                console.error('Failed to fetch shelters:', err);
+            }
+        };
+        fetchShelterList();
+    }, [isAdmin, isCompany, user?.companyId]);
 
-    const fetchCategories = async () => {
+    // Load categories from header-selected facility (company) or JWT shelter
+    useEffect(() => {
+        if (!canAccess) return;
+        const shelterId = isAdmin ? undefined : (activeShelterId || undefined);
+        fetchCategories(shelterId);
+    }, [canAccess, isAdmin, isCompany, activeShelterId]);
+
+    const fetchCategories = async (shelterId?: string) => {
         setIsLoading(true);
         try {
-            const response = await getWorkOrderCategories();
+            const response = await getWorkOrderCategories(shelterId);
             if (response.error) {
                 toast.error(response.error);
             } else if (response.data) {
@@ -60,7 +99,39 @@ export default function WorkOrderCategoriesPage() {
         }
     };
 
+    const getShelterIdString = (shelterId: string | null | { _id: string; name: string; code?: string } | undefined): string => {
+        if (!shelterId) return '';
+        if (typeof shelterId === 'string') return shelterId;
+        return shelterId._id;
+    };
+
+    // Filter categories - show global categories (shelterId is null) + those belonging to the user's facilities
+    const filteredCategories = categories.filter((category) => {
+        const catShelterId = getShelterIdString(category.shelterId);
+
+        // If a specific facility is currently selected
+        if (activeShelterId) {
+            return !catShelterId || catShelterId === activeShelterId;
+        }
+
+        // If "All Facilities" is selected (only possible for company/admin role)
+        // Show categories that belong to one of the user's facilities, or global/null shelterId categories
+        const myShelterIds = shelters.map((s) => s._id);
+        return !catShelterId || myShelterIds.includes(catShelterId);
+    });
+
+    const getFacilityDisplay = (item: any) => {
+        const fromRecord = formatFacilityFromRecord(item);
+        if (fromRecord !== '-') return fromRecord;
+        const shelterId = typeof item.shelterId === 'object' ? item.shelterId?._id : item.shelterId;
+        return formatFacilityById(shelterId, shelters);
+    };
+
+    const resolveShelterIdForWrite = () =>
+        (isAdmin || isCompany) ? (createShelterId || undefined) : (activeShelterId || undefined);
+
     const handleOpenCreateModal = () => {
+        setCreateShelterId(activeShelterId || '');
         setFormData({
             name: '',
             description: '',
@@ -125,6 +196,7 @@ export default function WorkOrderCategoriesPage() {
                     name: formData.name.trim(),
                     description: formData.description?.trim() || undefined,
                     isActive: formData.isActive,
+                    shelterId: getShelterIdString(selectedCategory.shelterId) || resolveShelterIdForWrite(),
                 };
 
                 const response = await updateWorkOrderCategory(selectedCategory._id || (selectedCategory as any).id, updateData);
@@ -133,14 +205,22 @@ export default function WorkOrderCategoriesPage() {
                 } else {
                     toast.success('Category updated successfully');
                     handleCloseEditModal();
-                    await fetchCategories();
+                    await fetchCategories(isAdmin ? undefined : activeShelterId || undefined);
                 }
             } else {
+                const writeShelterId = resolveShelterIdForWrite();
+                if (!writeShelterId) {
+                    toast.error('Select a facility first');
+                    setIsSubmitting(false);
+                    return;
+                }
+
                 // Create new category
                 const createData: CreateWorkOrderCategoryRequest = {
                     name: formData.name.trim(),
                     description: formData.description?.trim() || undefined,
                     isActive: formData.isActive,
+                    shelterId: writeShelterId,
                 };
 
                 const response = await createWorkOrderCategory(createData);
@@ -149,7 +229,7 @@ export default function WorkOrderCategoriesPage() {
                 } else {
                     toast.success('Category created successfully');
                     handleCloseCreateModal();
-                    await fetchCategories();
+                    await fetchCategories(isAdmin ? undefined : activeShelterId || undefined);
                 }
             }
         } catch (err) {
@@ -170,7 +250,7 @@ export default function WorkOrderCategoriesPage() {
             } else {
                 toast.success('Category deleted successfully');
                 handleCloseDeleteModal();
-                await fetchCategories();
+                await fetchCategories(isAdmin ? undefined : activeShelterId || undefined);
             }
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Failed to delete category');
@@ -183,6 +263,7 @@ export default function WorkOrderCategoriesPage() {
         try {
             const updateData: UpdateWorkOrderCategoryRequest = {
                 isActive: !category.isActive,
+                shelterId: getShelterIdString(category.shelterId) || undefined,
             };
 
             const response = await updateWorkOrderCategory(category._id || (category as any).id, updateData);
@@ -190,7 +271,7 @@ export default function WorkOrderCategoriesPage() {
                 toast.error(response.error);
             } else {
                 toast.success(`Category ${!category.isActive ? 'activated' : 'deactivated'} successfully`);
-                await fetchCategories();
+                await fetchCategories(isAdmin ? undefined : activeShelterId || undefined);
             }
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Failed to update category status');
@@ -219,7 +300,7 @@ export default function WorkOrderCategoriesPage() {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
                         </svg>
                         <span className="text-sm text-gray-600 dark:text-gray-400">
-                            {categories.length} categor{categories.length !== 1 ? 'ies' : 'y'} configured
+                            {filteredCategories.length} categor{filteredCategories.length !== 1 ? 'ies' : 'y'} configured
                         </span>
                     </div>
                     <button
@@ -240,6 +321,7 @@ export default function WorkOrderCategoriesPage() {
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">S. No</th>
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Name</th>
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Description</th>
+                                <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Facility</th>
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Status</th>
                                 <th className="px-6 py-3 text-left text-xs font-bold tracking-wider">Actions</th>
                             </tr>
@@ -247,18 +329,18 @@ export default function WorkOrderCategoriesPage() {
                         <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                             {isLoading ? (
                                 <tr key="loading">
-                                    <td colSpan={5} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={6} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         Loading categories...
                                     </td>
                                 </tr>
-                            ) : categories.length === 0 ? (
+                            ) : filteredCategories.length === 0 ? (
                                 <tr key="empty">
-                                    <td colSpan={5} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                    <td colSpan={6} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                                         No categories configured. Click "Add Category" to get started.
                                     </td>
                                 </tr>
                             ) : (
-                                categories.map((category, index) => (
+                                filteredCategories.map((category, index) => (
                                     <tr key={category._id || (category as any).id || index} className="hover:bg-gray-50 dark:hover:bg-gray-700">
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                             {index + 1}
@@ -268,6 +350,9 @@ export default function WorkOrderCategoriesPage() {
                                         </td>
                                         <td className="px-6 py-4 text-sm text-gray-600 dark:text-gray-400">
                                             {category.description || '-'}
+                                        </td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                            {getFacilityDisplay(category)}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm">
                                             <button
@@ -329,6 +414,25 @@ export default function WorkOrderCategoriesPage() {
                 description={selectedCategory ? 'Update the category information below' : 'Enter the category information below'}
             >
                 <form onSubmit={handleSubmit} className="space-y-4">
+                    {(isAdmin || isCompany) && !selectedCategory && (
+                        <div className="mb-6 flex flex-wrap items-end gap-4">
+                            <div className="w-full">
+                                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                                    Facility
+                                </label>
+                                <select
+                                    value={createShelterId}
+                                    onChange={(e) => setCreateShelterId(e.target.value)}
+                                    className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                                >
+                                    <option value="">— Select a facility —</option>
+                                    {shelters.map((s) => (
+                                        <option key={s._id} value={s._id}>{s.name}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+                    )}
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                             Category Name <span className="text-red-500">*</span>

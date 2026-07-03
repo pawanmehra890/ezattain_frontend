@@ -2,6 +2,7 @@ import axiosInstance from './interceptor';
 import { API_CONFIG, getApiUrl } from '@/lib/config';
 import type { AxiosError } from 'axios';
 import { extractApiErrorMessage } from './errorHandler';
+import type { LoginUser } from '@/types/auth';
 
 export interface RequestOTPRequest {
     email: string;
@@ -46,11 +47,23 @@ export interface RequestLoginOTPRequest {
     email: string;
     password: string;
 }
+
+export interface CompanyLoginRequest {
+    loginMethod: 'email' | 'mobile';
+    email?: string;
+    mobileNumber?: string;
+    countryCode?: string;
+    password: string;
+}
 export interface RequestLoginOTPResponse {
     message?: string;
     email?: string;
     emailSent?: boolean;
     role?: string;
+    channel?: 'email' | 'sms';
+    mobileNumber?: string;
+    countryCode?: string;
+    expiresIn?: string;
     // When MFA is disabled, backend returns token directly
     mfaEnabled?: boolean;
     access_token?: string;
@@ -59,12 +72,8 @@ export interface RequestLoginOTPResponse {
 
 interface LoginOTPResponseData {
     access_token: string;
-    user: {
-        email: string;
-        role: string;
-        shelterCode?: string;
-        shelterId?: string;
-        shelterName?: string;
+    user: LoginUser & {
+        userId?: string;
         logo?: string;
         profileLogo?: string;
         profilePicture?: string;
@@ -130,6 +139,25 @@ export async function resetPassword(data: ResetPasswordRequest): Promise<ResetPa
         throw new Error(response.data.message || 'Failed to reset password');
     } catch (error) {
         const errorMessage = extractApiErrorMessage(error, 'Failed to reset password');
+        throw new Error(errorMessage);
+    }
+}
+
+export async function requestCompanyLoginOTP(data: CompanyLoginRequest): Promise<RequestLoginOTPResponse> {
+    try {
+        const response = await axiosInstance.post<ApiResponseWrapper<RequestLoginOTPResponse>>(
+            getApiUrl('/auth/company/login'),
+            data,
+            { skipAuth: true },
+        );
+
+        if (response.data.statusCode === 200 && response.data.data) {
+            return response.data.data;
+        }
+
+        throw new Error(response.data.message || 'Failed to send OTP');
+    } catch (error) {
+        const errorMessage = extractApiErrorMessage(error, 'Failed to send OTP');
         throw new Error(errorMessage);
     }
 }
@@ -203,6 +231,41 @@ export async function updateMfaStatus(mfaEnabled: boolean): Promise<{ mfaEnabled
         throw new Error(response.data.message || 'Failed to update MFA status');
     } catch (error) {
         const errorMessage = extractApiErrorMessage(error, 'Failed to update MFA status');
+        throw new Error(errorMessage);
+    }
+}
+
+// ─── Company Signup ───────────────────────────────────────────────────────────
+
+export interface SignupRequest {
+    email: string;
+    password: string;
+    firstName: string;
+    lastName: string;
+    mobileNumber: string;
+    role: 'company';
+}
+
+export interface SignupResponse {
+    message: string;
+    email?: string;
+}
+
+export async function signupCompany(data: Omit<SignupRequest, 'role'>): Promise<SignupResponse> {
+    try {
+        const response = await axiosInstance.post<ApiResponseWrapper<SignupResponse>>(
+            getApiUrl('/auth/signup'),
+            { ...data, role: 'company' } satisfies SignupRequest,
+            { skipAuth: true }
+        );
+
+        if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+            return response.data.data ?? { message: response.data.message };
+        }
+
+        throw new Error(response.data.message || 'Signup failed');
+    } catch (error) {
+        const errorMessage = extractApiErrorMessage(error, 'Signup failed');
         throw new Error(errorMessage);
     }
 }

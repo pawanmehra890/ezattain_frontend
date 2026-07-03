@@ -10,6 +10,7 @@ export interface Client {
     lastName: string;
     phone: string;
     email?: string;
+    isEmailVerified?: boolean;
     caresId?: string;
     language?: string;
     country?: string;
@@ -18,6 +19,7 @@ export interface Client {
     status: 'Checked In' | 'Checked Out' | 'AWOL' | 'checked in' | 'checked out' | 'awol';
     checkInDate?: string;
     machineId?: string;
+    isActive?: boolean;
 }
 
 export interface CreateClientRequest {
@@ -35,17 +37,19 @@ export interface CreateClientRequest {
 
 // Employee API Request interfaces
 export interface AddEmployeeRequest {
-    enrollId: number;
-    staffNumber: string;
+    enrollId?: number;
+    staffNumber?: string;
     name: string;
     departmentId: number;
     punchPwd?: string;
     sex?: number; // 0 for male, 1 for female (kept for backward compatibility)
     gender?: 'male' | 'female'; // Gender as string: "male" or "female"
     shelterId?: string; // Shelter ID for the client
-    email: string; // Email address (required)
-    phone: string; // Phone number (required, digits only)
+    email?: string; // Email address (optional)
+    phone?: string; // Phone number (optional, local digits only)
+    countryCode?: string; // Phone country code (e.g. +1)
     caresId?: string; // CARES ID
+    phoneOtp?: string; // OTP verified on phone before save
 }
 
 export interface UpdateEmployeeRequest {
@@ -79,9 +83,11 @@ export interface UpdateUserRequest {
     punchPwd?: string;
     email: string;
     phone: string;
+    countryCode?: string;
     gender?: 'male' | 'female'; // Gender as string: "male" or "female"
     shelterId?: string;
     caresId?: string; // CARES ID
+    phoneOtp?: string; // Required when phone number changes
 }
 
 export interface RemoveEmployeeRequest {
@@ -95,6 +101,11 @@ export interface EmployeeApiResponse {
     errCode?: number;
     msg?: string;
     data?: string;
+    localUser?: {
+        enrollId?: string | number;
+        staffUserId?: number;
+        staffNumber?: string;
+    };
 }
 
 export interface UploadExcelRequest {
@@ -122,7 +133,7 @@ export interface GetEmployeesParams {
   sortOrder?: string;
 }
 
-// Employee interface (from Yunatt API / employee JSON)
+// Employee interface (from employee JSON)
 export interface Employee {
     id: number;
     enrollId: string;
@@ -283,6 +294,14 @@ export interface ExtendedClient extends Client {
     remark?: string;
     shelterId?: string;
     shelterName?: string;
+    shelterCode?: string;
+    countryCode?: string;
+    whatsappNumber?: string;
+    whatsappCountryCode?: string;
+    isPhoneVerified?: boolean;
+    isWhatsappVerified?: boolean;
+    isEmailVerified?: boolean;
+    isActive?: boolean;
 }
 
 /**
@@ -379,19 +398,129 @@ export async function uploadClientExcel(file: string): Promise<ApiResponse<any>>
 }
 
 /**
+ * Send OTP to client phone before add/update
+ */
+export async function sendClientPhoneOtp(phone: string, countryCode?: string): Promise<{ message?: string; error?: string }> {
+    try {
+        const response = await axiosInstance.post<{
+            statusCode?: number;
+            message?: string;
+            data?: { message?: string };
+            error?: string;
+        }>(API_CONFIG.ENDPOINTS.CLIENTS.SEND_PHONE_OTP, {
+            phone,
+            countryCode: countryCode || '+1',
+        });
+        const msg = response.data.data?.message || response.data.message;
+        if (response.data.statusCode && response.data.statusCode >= 400) {
+            return { error: response.data.error || msg || 'Failed to send OTP' };
+        }
+        return { message: msg || 'OTP sent to phone number' };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to send OTP') };
+    }
+}
+
+/**
+ * Validate new client data before phone OTP (active-record uniqueness for email, phone, CARES ID)
+ */
+export async function validateAddClient(employeeData: AddEmployeeRequest): Promise<{ message?: string; error?: string }> {
+    try {
+        const requestBody: Record<string, unknown> = {
+            name: employeeData.name,
+            departmentId: employeeData.departmentId,
+            ...(employeeData.enrollId != null && { enrollId: employeeData.enrollId }),
+            ...(employeeData.staffNumber && { staffNumber: employeeData.staffNumber }),
+            ...(employeeData.punchPwd && { punchPwd: employeeData.punchPwd }),
+            ...(employeeData.shelterId && { shelterId: employeeData.shelterId }),
+            email: employeeData.email,
+            phone: employeeData.phone,
+            countryCode: employeeData.countryCode || '+1',
+            caresId: employeeData.caresId || '',
+        };
+        if (employeeData.gender) {
+            requestBody.gender = employeeData.gender;
+        }
+
+        const response = await axiosInstance.post<{
+            statusCode?: number;
+            message?: string;
+            data?: { message?: string };
+            error?: string;
+        }>(API_CONFIG.ENDPOINTS.CLIENTS.VALIDATE_ADD, requestBody);
+
+        if (response.data.statusCode && response.data.statusCode >= 400) {
+            return { error: response.data.error || response.data.message || 'Validation failed' };
+        }
+        return { message: response.data.data?.message || response.data.message || 'Validation passed' };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Validation failed') };
+    }
+}
+
+/**
+ * Inactivate a client permanently (cannot be reactivated)
+ */
+export async function inactivateClient(enrollId: number | string): Promise<{ message?: string; error?: string }> {
+    try {
+        if (!enrollId) {
+            return { error: 'Enroll ID is required' };
+        }
+        const response = await axiosInstance.post<{
+            statusCode?: number;
+            message?: string;
+            data?: { message?: string };
+            error?: string;
+        }>(API_CONFIG.ENDPOINTS.CLIENTS.INACTIVATE, { enrollId });
+
+        if (response.data.statusCode && response.data.statusCode >= 400) {
+            return { error: response.data.error || response.data.message || 'Failed to inactivate client' };
+        }
+        return { message: response.data.data?.message || response.data.message || 'Client inactivated successfully' };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to inactivate client') };
+    }
+}
+
+/**
+ * Verify client email via link token (public)
+ */
+export async function verifyClientEmail(token: string): Promise<{ message: string; email?: string; name?: string }> {
+    const response = await axiosInstance.get<{
+        statusCode?: number;
+        message?: string;
+        data?: { message?: string; email?: string; name?: string };
+        error?: string;
+    }>(API_CONFIG.ENDPOINTS.CLIENTS.VERIFY_EMAIL, {
+        params: { token },
+        skipAuth: true,
+    });
+    const body = response.data.data || response.data;
+    const message = (body as { message?: string }).message || response.data.message;
+    if (response.data.statusCode && response.data.statusCode >= 400) {
+        throw new Error(response.data.error || message || 'Verification failed');
+    }
+    return {
+        message: message || 'Email verified successfully',
+        email: (body as { email?: string }).email,
+        name: (body as { name?: string }).name,
+    };
+}
+
+/**
  * Add employee using local API
  */
 export async function addEmployee(employeeData: AddEmployeeRequest): Promise<ApiResponse<EmployeeApiResponse>> {
     try {
         const requestBody: any = {
-            enrollId: employeeData.enrollId,
-            staffNumber: employeeData.staffNumber,
             name: employeeData.name,
             departmentId: employeeData.departmentId,
+            ...(employeeData.enrollId != null && { enrollId: employeeData.enrollId }),
+            ...(employeeData.staffNumber && { staffNumber: employeeData.staffNumber }),
             ...(employeeData.punchPwd && { punchPwd: employeeData.punchPwd }),
             ...(employeeData.shelterId && { shelterId: employeeData.shelterId }),
-            email: employeeData.email,
-            phone: employeeData.phone,
+            ...(employeeData.email?.trim() && { email: employeeData.email.trim() }),
+            ...(employeeData.phone?.trim() && { phone: employeeData.phone.trim(), countryCode: employeeData.countryCode || '+1' }),
         };
 
         // Always include gender if provided (as "male" or "female" string)
@@ -401,6 +530,10 @@ export async function addEmployee(employeeData: AddEmployeeRequest): Promise<Api
 
         // Always include caresId (even if empty string)
         requestBody.caresId = employeeData.caresId || '';
+
+        if (employeeData.phoneOtp) {
+            requestBody.phoneOtp = employeeData.phoneOtp;
+        }
 
         const response = await axiosInstance.post<{
             statusCode?: number;
@@ -426,14 +559,27 @@ export async function addEmployee(employeeData: AddEmployeeRequest): Promise<Api
 
         // Handle success response (statusCode 201)
         if (response.data.statusCode === 201) {
+            const payload = response.data.data;
+            const ext = payload?.externalApiResponse;
+            const localUser = payload?.localUser;
+            const failedOnDevice =
+                ext?.result != null && ext.result !== 200 ||
+                payload?.message === 'User not added' ||
+                (localUser && typeof localUser === 'object' && Object.keys(localUser).length === 0);
+            if (failedOnDevice) {
+                return {
+                    error: ext?.msg || payload?.message || 'Failed to add client on attendance device',
+                };
+            }
             return {
                 data: {
                     statusCode: 201,
-                    message: response.data.message || response.data.data?.message || 'Success',
-                    result: response.data.data?.externalApiResponse?.result || 200,
-                    errCode: response.data.data?.externalApiResponse?.errCode || 0,
-                    msg: response.data.data?.externalApiResponse?.msg || 'success',
-                    data: response.data.data?.externalApiResponse?.data || '',
+                    message: response.data.message || payload?.message || 'Success',
+                    result: ext?.result || 200,
+                    errCode: ext?.errCode || 0,
+                    msg: ext?.msg || 'success',
+                    data: ext?.data || '',
+                    localUser: localUser,
                 } as EmployeeApiResponse
             };
         }
@@ -488,6 +634,7 @@ export async function updateUser(userData: UpdateUserRequest): Promise<ApiRespon
             ...(userData.shelterId && { shelterId: userData.shelterId }),
             email: userData.email,
             phone: userData.phone,
+            countryCode: userData.countryCode || '+1',
         };
 
         // Always include gender if provided (as "male" or "female" string)
@@ -497,6 +644,10 @@ export async function updateUser(userData: UpdateUserRequest): Promise<ApiRespon
 
         // Always include caresId (even if empty string)
         requestBody.caresId = userData.caresId || '';
+
+        if (userData.phoneOtp) {
+            requestBody.phoneOtp = userData.phoneOtp;
+        }
 
         const response = await axiosInstance.post<{
             statusCode?: number;
@@ -551,7 +702,7 @@ export async function updateUser(userData: UpdateUserRequest): Promise<ApiRespon
 }
 
 /**
- * Update employee using Yunatt API
+ * Update employee
  */
 export async function updateEmployee(employeeData: UpdateEmployeeRequest): Promise<ApiResponse<EmployeeApiResponse>> {
     try {
@@ -805,7 +956,7 @@ export async function getClientByEnrollId(enrollId: string | number): Promise<Ap
     }
 }
 
-export async function getAllClients(params: GetEmployeesParams & { clientId?: string; bedNumber?: string; roomNumber?: string; shelterId?: string } = {}): Promise<ApiResponse<ExtendedClient[]> & { pagination?: { total: number; page: number; limit: number; totalPages: number } }> {
+export async function getAllClients(params: GetEmployeesParams & { clientId?: string; bedNumber?: string; roomNumber?: string; shelterId?: string; isActive?: boolean } = {}): Promise<ApiResponse<ExtendedClient[]> & { pagination?: { total: number; page: number; limit: number; totalPages: number } }> {
     try {
         // Build query parameters
         const queryParams = new URLSearchParams();
@@ -851,6 +1002,7 @@ export async function getAllClients(params: GetEmployeesParams & { clientId?: st
         }
         if (params.sortBy) queryParams.append('sortBy', params.sortBy);
         if (params.sortOrder) queryParams.append('sortOrder', params.sortOrder);
+        if (params.isActive === false) queryParams.append('isActive', 'false');
 
         // Call API endpoint /api/users with query parameters
         const endpoint = queryParams.toString()
@@ -906,7 +1058,14 @@ export async function getAllClients(params: GetEmployeesParams & { clientId?: st
                 firstName,
                 lastName,
                 phone: user.mobile || user.phone || '',
+                countryCode: user.countryCode,
+                whatsappNumber: user.whatsappNumber,
+                whatsappCountryCode: user.whatsappCountryCode,
+                isPhoneVerified: user.isPhoneVerified === true,
+                isWhatsappVerified: user.isWhatsappVerified === true,
                 email: user.email,
+                isEmailVerified: user.isEmailVerified === true,
+                isActive: user.isActive !== false,
                 caresId: user.caresId || '',
                 language: '',
                 country: '',
@@ -951,6 +1110,7 @@ export async function getAllClients(params: GetEmployeesParams & { clientId?: st
                 remark: user.remark,
                 shelterId: user.shelterId,
                 shelterName: user.shelterName,
+                shelterCode: user.shelterCode,
             };
         });
 
@@ -1029,7 +1189,7 @@ export async function updateClient(
 }
 
 /**
- * Delete a client by ID using Yunatt API (removeEmployee)
+ * Delete a client by ID (removeEmployee)
  */
 export async function deleteClient(enrollId: number | string): Promise<ApiResponse<void>> {
     try {
@@ -1130,5 +1290,129 @@ export async function getBedHistory(enrollId: string): Promise<ApiResponse<BedHi
         return {
             error: extractApiErrorMessage(error, 'Failed to fetch bed history'),
         };
+    }
+}
+
+/**
+ * Verify client phone OTP (SMS)
+ */
+export async function verifyClientSmsOtp(enrollId: string | number, phone: string, otp: string, countryCode?: string): Promise<{ message?: string; error?: string }> {
+    try {
+        const response = await axiosInstance.post<{
+            statusCode?: number;
+            message?: string;
+            data?: { message?: string };
+            error?: string;
+        }>(API_CONFIG.ENDPOINTS.CLIENTS.VERIFY_SMS_OTP, {
+            enrollId,
+            phone,
+            countryCode: countryCode || '+1',
+            otp,
+        });
+        const msg = response.data.data?.message || response.data.message;
+        if (response.data.statusCode && response.data.statusCode >= 400) {
+            return { error: response.data.error || msg || 'Failed to verify OTP' };
+        }
+        return { message: msg || 'SMS OTP verified successfully' };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to verify OTP') };
+    }
+}
+
+/**
+ * Send OTP to client WhatsApp
+ */
+export async function sendClientWhatsappOtp(phone: string, countryCode?: string): Promise<{ message?: string; error?: string }> {
+    try {
+        const response = await axiosInstance.post<{
+            statusCode?: number;
+            message?: string;
+            data?: { message?: string };
+            error?: string;
+        }>(API_CONFIG.ENDPOINTS.CLIENTS.SEND_WHATSAPP_OTP, {
+            phone,
+            countryCode: countryCode || '+1',
+        });
+        const msg = response.data.data?.message || response.data.message;
+        if (response.data.statusCode && response.data.statusCode >= 400) {
+            return { error: response.data.error || msg || 'Failed to send WhatsApp OTP' };
+        }
+        return { message: msg || 'WhatsApp OTP sent successfully' };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to send WhatsApp OTP') };
+    }
+}
+
+/**
+ * Verify client WhatsApp OTP
+ */
+export async function verifyClientWhatsappOtp(enrollId: string | number, phone: string, otp: string, countryCode?: string): Promise<{ message?: string; error?: string }> {
+    try {
+        const response = await axiosInstance.post<{
+            statusCode?: number;
+            message?: string;
+            data?: { message?: string };
+            error?: string;
+        }>(API_CONFIG.ENDPOINTS.CLIENTS.VERIFY_WHATSAPP_OTP, {
+            enrollId,
+            phone,
+            countryCode: countryCode || '+1',
+            otp,
+        });
+        const msg = response.data.data?.message || response.data.message;
+        if (response.data.statusCode && response.data.statusCode >= 400) {
+            return { error: response.data.error || msg || 'Failed to verify WhatsApp OTP' };
+        }
+        return { message: msg || 'WhatsApp OTP verified successfully' };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to verify WhatsApp OTP') };
+    }
+}
+
+/**
+ * Send OTP to client Email
+ */
+export async function sendClientEmailOtp(enrollId: string | number, email: string): Promise<{ message?: string; error?: string }> {
+    try {
+        const response = await axiosInstance.post<{
+            statusCode?: number;
+            message?: string;
+            data?: { message?: string };
+            error?: string;
+        }>(API_CONFIG.ENDPOINTS.CLIENTS.SEND_EMAIL_OTP, {
+            enrollId,
+            email,
+        });
+        const msg = response.data.data?.message || response.data.message;
+        if (response.data.statusCode && response.data.statusCode >= 400) {
+            return { error: response.data.error || msg || 'Failed to send Email OTP' };
+        }
+        return { message: msg || 'Email OTP sent successfully' };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to send Email OTP') };
+    }
+}
+
+/**
+ * Verify client Email OTP
+ */
+export async function verifyClientEmailOtp(enrollId: string | number, otp: string): Promise<{ message?: string; error?: string }> {
+    try {
+        const response = await axiosInstance.post<{
+            statusCode?: number;
+            message?: string;
+            data?: { message?: string };
+            error?: string;
+        }>(API_CONFIG.ENDPOINTS.CLIENTS.VERIFY_EMAIL_OTP, {
+            enrollId,
+            otp,
+        });
+        const msg = response.data.data?.message || response.data.message;
+        if (response.data.statusCode && response.data.statusCode >= 400) {
+            return { error: response.data.error || msg || 'Failed to verify Email OTP' };
+        }
+        return { message: msg || 'Email OTP verified successfully' };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to verify Email OTP') };
     }
 }

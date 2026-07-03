@@ -9,12 +9,12 @@ import { useAuth } from '@/contexts/AuthContext';
 import Modal from '@/components/Modal';
 
 const SYNC_MODULES: { key: SyncModule; label: string; description: string; icon: string }[] = [
-  { key: 'attendance',    label: 'Attendance',    description: 'Card punch-in/out records from biometric devices', icon: '🕐' },
-  { key: 'departments',   label: 'Departments',   description: 'Department list and hierarchy',                    icon: '🏢' },
-  { key: 'users',         label: 'Staff Users',   description: 'Staff/employee records from device API',           icon: '👤' },
-  { key: 'day-reports',   label: 'Day Reports',   description: 'Daily attendance summary reports',                 icon: '📅' },
-  { key: 'month-reports', label: 'Month Reports', description: 'Monthly attendance summary reports',               icon: '📆' },
-  { key: 'leave-records', label: 'Leave Records', description: 'Staff leave and absence records',                  icon: '🗓️' },
+  { key: 'attendance', label: 'Attendance', description: 'Card punch-in/out records from biometric devices', icon: '🕐' },
+  { key: 'departments', label: 'Departments', description: 'Department list and hierarchy', icon: '🏢' },
+  { key: 'users', label: 'Staff Users', description: 'Staff/employee records from device API', icon: '👤' },
+  { key: 'day-reports', label: 'Day Reports', description: 'Daily attendance summary reports', icon: '📅' },
+  { key: 'month-reports', label: 'Month Reports', description: 'Monthly attendance summary reports', icon: '📆' },
+  { key: 'leave-records', label: 'Leave Records', description: 'Staff leave and absence records', icon: '🗓️' },
 ];
 
 type ModuleStatus = 'idle' | 'running' | 'success' | 'error' | 'rate-limited' | 'conflict';
@@ -31,22 +31,22 @@ function classifyError(msg?: string): 'rate-limited' | 'conflict' | 'error' {
 }
 
 function StatusIcon({ status }: { status: ModuleStatus }) {
-  if (status === 'running')      return <Loader2 size={18} className="animate-spin text-blue-500" />;
-  if (status === 'success')      return <CheckCircle size={18} className="text-green-500" />;
+  if (status === 'running') return <Loader2 size={18} className="animate-spin text-blue-500" />;
+  if (status === 'success') return <CheckCircle size={18} className="text-green-500" />;
   if (status === 'rate-limited') return <Timer size={18} className="text-orange-500" />;
-  if (status === 'conflict')     return <AlertCircle size={18} className="text-yellow-500" />;
-  if (status === 'error')        return <XCircle size={18} className="text-red-500" />;
+  if (status === 'conflict') return <AlertCircle size={18} className="text-yellow-500" />;
+  if (status === 'error') return <XCircle size={18} className="text-red-500" />;
   return <Clock size={18} className="text-gray-400" />;
 }
 
 function StatusBadge({ status }: { status: ModuleStatus }) {
   const map: Record<ModuleStatus, { label: string; cls: string }> = {
-    idle:           { label: 'Idle',         cls: 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400' },
-    running:        { label: 'Syncing…',     cls: 'bg-blue-100 text-blue-600 dark:bg-blue-900 dark:text-blue-300' },
-    success:        { label: 'Synced',       cls: 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300' },
-    error:          { label: 'Failed',       cls: 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300' },
+    idle: { label: 'Idle', cls: 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400' },
+    running: { label: 'Syncing…', cls: 'bg-blue-100 text-blue-600 dark:bg-blue-900 dark:text-blue-300' },
+    success: { label: 'Synced', cls: 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300' },
+    error: { label: 'Failed', cls: 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300' },
     'rate-limited': { label: 'Rate Limited', cls: 'bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300' },
-    conflict:       { label: 'In Progress',  cls: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900 dark:text-yellow-300' },
+    conflict: { label: 'In Progress', cls: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900 dark:text-yellow-300' },
   };
   const { label, cls } = map[status];
   return <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${cls}`}>{label}</span>;
@@ -63,7 +63,7 @@ function RateLimitBanner({ seconds, onDone }: { seconds: number; onDone: () => v
     <div className="flex items-start gap-3 p-4 bg-orange-50 dark:bg-orange-900/20 rounded-xl border border-orange-200 dark:border-orange-700">
       <Timer size={18} className="text-orange-500 mt-0.5 shrink-0" />
       <div className="text-sm text-orange-700 dark:text-orange-300">
-        <strong>Yunatt rate limit hit.</strong> The device API is temporarily blocking requests.
+        <strong>Rate limit hit.</strong> The API is temporarily blocking requests.
         {remaining > 0
           ? <span> Please wait <strong>{remaining}s</strong> before retrying.</span>
           : <span> You can retry now.</span>}
@@ -86,7 +86,7 @@ function ShelterSelector({
         <span className="ml-1 text-xs text-red-500">*</span>
       </div>
       <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
-        As admin, choose which facility to sync. All modules will sync data for the selected facility only.
+        As an admin or company user, choose which facility to sync. All modules will sync data for the selected facility only.
       </p>
       {loading ? (
         <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
@@ -118,7 +118,7 @@ interface AttendanceDateModalProps {
 function AttendanceDateModal({ isOpen, syncing, onClose, onSubmit }: AttendanceDateModalProps) {
   const today = toYmd(new Date());
   const [startdate, setStartdate] = useState('');
-  const [enddate, setEnddate]     = useState(today);
+  const [enddate, setEnddate] = useState(today);
   const [dateError, setDateError] = useState('');
 
   useEffect(() => {
@@ -127,10 +127,10 @@ function AttendanceDateModal({ isOpen, syncing, onClose, onSubmit }: AttendanceD
 
   const validate = (start: string, end: string): string => {
     if (!start) return 'Start date is required.';
-    if (!end)   return 'End date is required.';
+    if (!end) return 'End date is required.';
     const s = new Date(start), e = new Date(end), todayDate = new Date(today);
     if (e > todayDate) return 'End date cannot be in the future.';
-    if (s > e)         return 'Start date must be before or equal to end date.';
+    if (s > e) return 'Start date must be before or equal to end date.';
     if ((e.getTime() - s.getTime()) / (1000 * 60 * 60 * 24) > 92)
       return 'Date range cannot exceed 3 months (~92 days).';
     return '';
@@ -144,7 +144,7 @@ function AttendanceDateModal({ isOpen, syncing, onClose, onSubmit }: AttendanceD
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Sync Attendance"
-      description="Choose the date range to pull from Yunatt. Maximum span is 3 months."
+      description="Choose the date range to pull attendance data. Maximum span is 3 months."
       maxWidth="sm" accent="blue"
       footer={
         <div className="flex justify-end gap-3">
@@ -195,12 +195,14 @@ function AttendanceDateModal({ isOpen, syncing, onClose, onSubmit }: AttendanceD
 // ── Main page ──────────────────────────────────────────────────────────────────
 export default function SyncPage() {
   const { user } = useAuth();
-  const isAdmin   = user?.role === 'admin';
+  const isAdmin = user?.role === 'admin';
   const isShelter = user?.role === 'shelter';
-  const canAccessSync = isAdmin || isShelter;
+  const isCompany = user?.role === 'company';
+  const isStaff = user?.role === 'staff' || user?.role === 'employee';
+  const canAccessSync = isAdmin || isShelter || isCompany || isStaff;
 
   // Admin: shelter list + selected shelter
-  const [shelters, setShelters]           = useState<Shelter[]>([]);
+  const [shelters, setShelters] = useState<Shelter[]>([]);
   const [sheltersLoading, setSheltersLoading] = useState(false);
   const [selectedShelterId, setSelectedShelterId] = useState('');
 
@@ -209,16 +211,16 @@ export default function SyncPage() {
     Object.fromEntries(SYNC_MODULES.map(m => [m.key, { status: 'idle' }])) as Record<SyncModule, ModuleState>
   );
   const [attendanceModalOpen, setAttendanceModalOpen] = useState(false);
-  const [attendanceSyncing,   setAttendanceSyncing]   = useState(false);
-  const [syncingAll,          setSyncingAll]           = useState(false);
-  const [rateLimitCountdown,  setRateLimitCountdown]   = useState<number | null>(null);
+  const [attendanceSyncing, setAttendanceSyncing] = useState(false);
+  const [syncingAll, setSyncingAll] = useState(false);
+  const [rateLimitCountdown, setRateLimitCountdown] = useState<number | null>(null);
   const syncAllAbort = useRef(false);
 
-  // Load shelters for admin
+  // Load shelters for admin and company (they can pick a facility)
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!isAdmin && !isCompany) return;
     setSheltersLoading(true);
-    getShelters({ noPagination: true })
+    getShelters({ noPagination: true, requireCredentials: true })
       .then(res => {
         const raw = res.data?.data;
         // ShelterApiResponse.data is Shelter | Shelter[] | { data: Shelter[]; total: number; ... }
@@ -237,9 +239,9 @@ export default function SyncPage() {
       .finally(() => setSheltersLoading(false));
   }, [isAdmin]);
 
-  // Effective shelterId: admin uses picker, shelter user uses JWT
-  const effectiveShelterId = isAdmin ? selectedShelterId : (user?.shelterId ?? '');
-  const shelterRequired = isAdmin && !selectedShelterId;
+  // Effective shelterId: admin/company use picker, shelter/staff/company users may use JWT
+  const effectiveShelterId = (isAdmin || isCompany) ? selectedShelterId : (user?.shelterId ?? '');
+  const shelterRequired = (isAdmin || isCompany) && !selectedShelterId;
 
   const applyResult = useCallback((result: SyncResult, startedMs: number) => {
     const errType = result.status === 'error' ? classifyError(result.message) : null;
@@ -255,12 +257,12 @@ export default function SyncPage() {
     }));
   }, []);
 
-  // Build body — always include shelterId for admin, let backend ignore it for shelter users
+  // Build body — include shelterId from selected facility or user's shelterId
   const buildBody = useCallback((extra?: Record<string, string>) => {
     const body: Record<string, string> = { ...extra };
-    if (isAdmin && selectedShelterId) body.shelterId = selectedShelterId;
+    if (effectiveShelterId) body.shelterId = effectiveShelterId;
     return body;
-  }, [isAdmin, selectedShelterId]);
+  }, [effectiveShelterId]);
 
   const handleAttendanceSync = useCallback(async (startdate: string, enddate: string) => {
     setAttendanceSyncing(true);
@@ -270,7 +272,7 @@ export default function SyncPage() {
     applyResult(result, startedMs);
     setAttendanceSyncing(false);
     setAttendanceModalOpen(false);
-    if (result.status === 'success') toast.success('Attendance sync completed');
+    if (result.status === 'success') toast.success(result.message || 'Attendance sync started');
   }, [applyResult, buildBody]);
 
   const handleSyncOne = useCallback(async (mod: SyncModule) => {
@@ -296,14 +298,14 @@ export default function SyncPage() {
     setSyncingAll(false);
   }, [applyResult, buildBody]);
 
-  const anyRunning    = Object.values(states).some(s => s.status === 'running');
+  const anyRunning = Object.values(states).some(s => s.status === 'running');
   const isRateLimited = rateLimitCountdown !== null && rateLimitCountdown > 0;
 
   if (!canAccessSync) {
     return (
       <div className="flex items-center gap-3 p-6 bg-yellow-50 dark:bg-yellow-900/20 rounded-xl border border-yellow-200 dark:border-yellow-700 max-w-md mt-8 mx-auto">
         <AlertCircle size={20} className="text-yellow-500 shrink-0" />
-        <p className="text-sm text-yellow-700 dark:text-yellow-300">Only administrators can manage Yunatt sync.</p>
+        <p className="text-sm text-yellow-700 dark:text-yellow-300">Only administrators, company, and staff users can manage sync.</p>
       </div>
     );
   }
@@ -323,10 +325,10 @@ export default function SyncPage() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
             <RefreshCw size={24} className="text-blue-500" />
-            Yunatt Sync
+            Sync
           </h1>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            Manually pull data from the Yunatt biometric device API into the local database.
+            Manually pull data from the biometric device into the local database.
           </p>
         </div>
         <button
@@ -341,7 +343,7 @@ export default function SyncPage() {
       </div>
 
       {/* Admin shelter selector */}
-      {isAdmin && (
+      {(isAdmin || isCompany) && (
         <ShelterSelector
           shelters={shelters}
           loading={sheltersLoading}
@@ -370,7 +372,7 @@ export default function SyncPage() {
                 Syncing facility: <strong>{selectedShelterName}</strong>
               </span>
             )}
-            {isShelter && (
+            {(isShelter || isStaff) && (
               <span className="block mt-1">
                 As a facility user, syncs will only fetch data for <strong>your facility</strong>.
               </span>
@@ -392,12 +394,12 @@ export default function SyncPage() {
       {/* Module cards */}
       <div className="grid gap-4 sm:grid-cols-2">
         {SYNC_MODULES.map(mod => {
-          const state        = states[mod.key];
-          const isRunning    = state.status === 'running';
-          const isModRL      = state.status === 'rate-limited';
-          const isConflict   = state.status === 'conflict';
+          const state = states[mod.key];
+          const isRunning = state.status === 'running';
+          const isModRL = state.status === 'rate-limited';
+          const isConflict = state.status === 'conflict';
           const isAttendance = mod.key === 'attendance';
-          const disabled     = anyRunning || isRateLimited || shelterRequired;
+          const disabled = anyRunning || isRateLimited || shelterRequired;
 
           return (
             <div key={mod.key}
@@ -417,12 +419,11 @@ export default function SyncPage() {
               </div>
 
               {state.message && state.status !== 'idle' && state.status !== 'running' && (
-                <p className={`text-xs rounded-lg px-3 py-2 leading-relaxed ${
-                  isModRL    ? 'bg-orange-50 text-orange-700 dark:bg-orange-900/20 dark:text-orange-300' :
+                <p className={`text-xs rounded-lg px-3 py-2 leading-relaxed ${isModRL ? 'bg-orange-50 text-orange-700 dark:bg-orange-900/20 dark:text-orange-300' :
                   isConflict ? 'bg-yellow-50 text-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-300' :
-                  state.status === 'error' ? 'bg-red-50 text-red-600 dark:bg-red-900/20 dark:text-red-400' :
-                               'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400'
-                }`}>
+                    state.status === 'error' ? 'bg-red-50 text-red-600 dark:bg-red-900/20 dark:text-red-400' :
+                      'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400'
+                  }`}>
                   {isModRL ? '⏱ Rate limited — wait for the countdown, then retry.' : state.message}
                   {state.duration !== undefined && state.status === 'success' && (
                     <span className="ml-1 opacity-70">({state.duration}s)</span>

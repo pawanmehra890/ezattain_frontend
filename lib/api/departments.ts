@@ -1,10 +1,12 @@
 import axios, { AxiosError } from 'axios';
 import axiosInstance from './interceptor';
-import { DEPARTMENT_API_CONFIG, API_CONFIG } from '../config';
+import { DEPARTMENT_API_CONFIG, API_CONFIG, getApiUrl } from '../config';
 import { extractApiErrorMessage } from './errorHandler';
 
 export interface Department {
     id: number;
+    _id?: string;                   // MongoDB record ID (present for company-created records)
+    departmentId?: number | null;   // Device numeric ID; null/undefined means not yet synced
     name: string;
     code: string;
     phone: string;
@@ -26,6 +28,7 @@ export interface GetDepartmentsParams {
     deptId?: number;
     deptName?: string;
     shelterId?: string;
+    customerId?: number;
 }
 
 export interface ApiResponse<T> {
@@ -95,9 +98,12 @@ function filterDepartments(
 /**
  * Sync departments from live server to database
  */
-export async function syncDepartments(): Promise<ApiResponse<{ success: boolean; message: string }>> {
+export async function syncDepartments(shelterId?: string): Promise<ApiResponse<{ success: boolean; message: string; status?: string }>> {
     try {
-        const response = await axiosInstance.post(API_CONFIG.ENDPOINTS.DEPARTMENTS.SYNC);
+        const response = await axiosInstance.post(
+            API_CONFIG.ENDPOINTS.DEPARTMENTS.SYNC,
+            shelterId ? { shelterId } : undefined,
+        );
 
         // Check for rate limiting in response
         if (response.data?.statusCode === 400 && response.data?.message === 'Too many requests') {
@@ -125,9 +131,13 @@ export async function getDepartments(
         const response = await axiosInstance.get<{
             statusCode: number;
             message: string;
-            data: any[];
+            data: any;
         }>(API_CONFIG.ENDPOINTS.DEPARTMENTS.BASE, {
-            params: params.shelterId ? { shelterId: params.shelterId } : undefined,
+            params: params.customerId
+                ? { customerId: params.customerId }
+                : params.shelterId
+                    ? { shelterId: params.shelterId }
+                    : undefined,
         });
 
         if (response.data.statusCode !== 200 || !response.data.data) {
@@ -136,17 +146,32 @@ export async function getDepartments(
             };
         }
 
+        const apiData = response.data.data as any;
+        const departmentItems: any[] = Array.isArray(apiData)
+            ? apiData
+            : Array.isArray(apiData?.departments)
+                ? apiData.departments
+                : [];
+
+        if (!Array.isArray(departmentItems)) {
+            return { error: 'Unexpected departments response format' };
+        }
+
         // Map API response to Department format
-        // Backend stores Yunatt numeric ID in `departmentId`; use that as the stable key
-        const departments: Department[] = response.data.data.map((dept: any) => ({
+        // Backend stores device numeric ID in `departmentId`; use that as the stable key
+        const departments: Department[] = departmentItems.map((dept: any) => ({
             id: dept.departmentId ?? dept.id,   // prefer numeric departmentId as the tree key
+            // MongoDB record ID: use _id if present, otherwise fall back to `id` for pending
+            // records (where departmentId is null and `id` is the MongoDB string ID)
+            _id: dept._id ?? (!dept.departmentId ? String(dept.id) : undefined),
+            departmentId: dept.departmentId ?? null,  // raw device ID; null = not yet synced
             name: dept.name || '',
             code: dept.code || '',
             phone: dept.phone || '',
             createDate: dept.createDate || '',
             createDateStr: dept.createDateStr || '',
             remark: dept.remark || '',
-            parentId: dept.parentId ?? '',       // numeric parentId from Yunatt
+            parentId: dept.parentId ?? '',       // numeric parentId from device
             customerId: dept.customerId || 0,
         }));
 
@@ -231,3 +256,257 @@ export async function getDepartmentById(id: number): Promise<ApiResponse<Departm
     }
 }
 
+
+// ── Department name options (master list) ─────────────────────────────────────
+
+export interface DepartmentNameOption {
+    id: string;
+    name: string;
+    isActive?: boolean;
+    sortOrder?: number;
+}
+
+export interface DepartmentNamesResponse {
+    statusCode: number;
+    message: string;
+    data: DepartmentNameOption[];
+}
+
+/**
+ * GET /api/departments/names
+ * Returns active department name options for the Add Department dropdown.
+ */
+export async function getDepartmentNames(): Promise<ApiResponse<DepartmentNamesResponse>> {
+    try {
+        const response = await axiosInstance.get<any>(
+            getApiUrl(API_CONFIG.ENDPOINTS.DEPARTMENT_MASTER.BASE),
+            { params: { isActive: true } }
+        );
+        const inner = response.data?.data ?? response.data;
+        const rawList = Array.isArray(inner?.data)
+            ? inner.data
+            : Array.isArray(inner)
+                ? inner
+                : [];
+        const list: DepartmentNameOption[] = rawList.map((item: any) => ({
+            id: item.id,
+            name: item.title || item.name || '',
+            isActive: item.isActive ?? true,
+        }));
+        return {
+            data: {
+                statusCode: 200,
+                message: inner?.message ?? 'OK',
+                data: list,
+            },
+        };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to fetch department names') };
+    }
+}
+
+// ── Company create departments ────────────────────────────────────────────────
+
+export interface DepartmentRowPayload {
+    name: string;
+    code?: string;
+    phone?: string;
+    remark?: string;
+}
+
+export interface CompanyCreateDepartmentPayload {
+    facilityId: string;
+    departments: DepartmentRowPayload[];
+}
+
+export interface CreatedDepartment {
+    id: string;
+    name: string;
+    code?: string;
+    phone?: string;
+    remark?: string;
+    shelterId?: string;
+    companyId?: string;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface CompanyCreateDepartmentResponse {
+    statusCode: number;
+    message: string;
+    data: CreatedDepartment[];
+}
+
+/**
+ * POST /api/departments/company
+ * Creates one or more departments for the logged-in company user.
+ * facilityId is mapped to shelterId on the backend.
+ * companyId is derived from the JWT token on the backend.
+ * Status defaults to "pending".
+ */
+export async function companyCreateDepartments(
+    payload: CompanyCreateDepartmentPayload
+): Promise<ApiResponse<CompanyCreateDepartmentResponse>> {
+    try {
+        const response = await axiosInstance.post<CompanyCreateDepartmentResponse>(
+            API_CONFIG.ENDPOINTS.DEPARTMENTS.COMPANY_CREATE,
+            payload
+        );
+
+        if (response.data.statusCode === 201 || response.data.statusCode === 200) {
+            return { data: response.data };
+        }
+
+        return { error: (response.data as any).message || 'Failed to create departments' };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to create departments') };
+    }
+}
+
+// ── Company update department (pending only) ──────────────────────────────────
+
+export interface UpdateDepartmentPayload {
+    name?: string;
+    code?: string;
+    phone?: string;
+    remark?: string;
+}
+
+export interface UpdateDepartmentResponse {
+    statusCode: number;
+    message: string;
+    data: CreatedDepartment;
+}
+
+/**
+ * PATCH /api/departments/company/:id
+ * Updates a pending (not-yet-synced) department created by the company user.
+ */
+export async function updateDepartment(
+    id: string,
+    payload: UpdateDepartmentPayload
+): Promise<ApiResponse<UpdateDepartmentResponse>> {
+    try {
+        const response = await axiosInstance.patch<UpdateDepartmentResponse>(
+            API_CONFIG.ENDPOINTS.DEPARTMENTS.COMPANY_UPDATE(id),
+            payload
+        );
+
+        if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+            return { data: response.data };
+        }
+
+        return { error: (response.data as any).message || 'Failed to update department' };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to update department') };
+    }
+}
+
+/**
+ * DELETE /api/departments/company/:id
+ * Deletes a pending (not-yet-synced) department created by the company user.
+ */
+export async function deleteDepartment(
+    id: string
+): Promise<ApiResponse<{ statusCode: number; message: string }>> {
+    try {
+        const response = await axiosInstance.delete<{ statusCode: number; message: string }>(
+            API_CONFIG.ENDPOINTS.DEPARTMENTS.COMPANY_UPDATE(id)
+        );
+
+        if (response.data.statusCode === 200 || response.data.statusCode === 201) {
+            return { data: response.data };
+        }
+
+        return { error: (response.data as any).message || 'Failed to delete department' };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to delete department') };
+    }
+}
+
+// ── Admin: Department Requests ────────────────────────────────────────────────
+
+export interface PendingFacility {
+    shelterId: string;
+    facilityName: string;
+    facilityCode: string;
+    companyName: string;
+    pendingCount: number;
+}
+
+export interface PendingFacilitiesResponse {
+    statusCode: number;
+    message: string;
+    data: PendingFacility[];
+}
+
+export interface PendingDepartment {
+    id: string;
+    name: string;
+    code?: string;
+    phone?: string;
+    remark?: string;
+    shelterId?: string;
+    companyId?: string;
+    companyName?: string;
+    departmentId?: number | null;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface PendingDepartmentsResponse {
+    statusCode: number;
+    message: string;
+    data: PendingDepartment[];
+}
+
+/**
+ * GET /api/departments/pending-facilities
+ * Admin only — returns facilities that have at least one pending department request.
+ */
+export async function getPendingFacilities(): Promise<ApiResponse<PendingFacilitiesResponse>> {
+    try {
+        const response = await axiosInstance.get<any>(
+            API_CONFIG.ENDPOINTS.DEPARTMENTS.PENDING_FACILITIES
+        );
+        // Response is double-wrapped: { statusCode, message, data: { statusCode, message, data: [...] } }
+        const inner = response.data?.data ?? response.data;
+        const list: PendingFacility[] = Array.isArray(inner?.data) ? inner.data : [];
+        return {
+            data: {
+                statusCode: 200,
+                message: inner?.message ?? 'OK',
+                data: list,
+            },
+        };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to fetch pending facilities') };
+    }
+}
+
+/**
+ * GET /api/departments/pending-by-facility/:shelterId
+ * Admin only — returns all pending departments for a given facility.
+ */
+export async function getPendingDepartmentsByFacility(
+    shelterId: string | null
+): Promise<ApiResponse<PendingDepartmentsResponse>> {
+    try {
+        console.log('shelterId', shelterId)
+        const response = await axiosInstance.get<any>(
+            API_CONFIG.ENDPOINTS.DEPARTMENTS.PENDING_BY_FACILITY(shelterId ? shelterId : '')
+        );
+        // Response is double-wrapped: { statusCode, message, data: { statusCode, message, data: [...] } }
+        const inner = response.data?.data ?? response.data;
+        const list: PendingDepartment[] = Array.isArray(inner?.data) ? inner.data : [];
+        return {
+            data: {
+                statusCode: 200,
+                message: inner?.message ?? 'OK',
+                data: list,
+            },
+        };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to fetch pending departments') };
+    }
+}

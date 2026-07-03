@@ -8,6 +8,7 @@ export interface Employee {
     fullName: string;
     email: string;
     phone: string;
+    countryCode?: string;
     department: string;
     shelterId: {
         id: string;
@@ -28,6 +29,11 @@ export interface Employee {
     customRole?: string;
     isActive?: boolean;
     isDeleted?: boolean;
+    whatsappNumber?: string;
+    whatsappCountryCode?: string;
+    isPhoneVerified?: boolean;
+    isWhatsappVerified?: boolean;
+    isEmailVerified?: boolean;
     sex?: number; // 0 or 1
     createdAt?: string;
     updatedAt?: string;
@@ -39,6 +45,7 @@ export interface CreateEmployeeRequest {
     fullName: string;
     email: string;
     phone: string;
+    countryCode: string;
     department: string;
     shelterId?: string; // Optional - will be set by backend based on logged-in user
     status: string;
@@ -72,6 +79,8 @@ export interface GetEmployeesParams {
     limit?: number;
   sortBy?: string;
   sortOrder?: string;
+  mobile?: string;
+  phone?: string;
 }
 
 export interface BulkUploadRequest {
@@ -86,6 +95,7 @@ export interface UpdateEmployeeRequest {
     fullName: string;
     email: string;
     phone: string;
+    countryCode?: string;
     department: string;
     sex?: number; // 0 or 1
     status: string;
@@ -100,6 +110,11 @@ export interface AssignEmployeeRoleRequest {
 export interface ActiveEmployeeEmail {
     email: string;
     fullName: string;
+    phone?: string;
+    countryCode?: string;
+    whatsappNumber?: string;
+    whatsappCountryCode?: string;
+    isWhatsappVerified?: boolean;
 }
 
 export interface ActiveEmployeeEmailsResponse {
@@ -148,9 +163,10 @@ export async function getActiveEmployeeEmails(shelterId?: string): Promise<ApiRe
  * Get all employees from API
  */
 export async function getEmployees(params?: GetEmployeesParams): Promise<ApiResponse<EmployeeApiResponse>> {
+    console.log('queryParams', params)
     try {
         const queryParams: Record<string, string | number> = {};
-
+        
         if (params?.shelterId) {
             queryParams.shelterId = params.shelterId;
         }
@@ -159,6 +175,12 @@ export async function getEmployees(params?: GetEmployeesParams): Promise<ApiResp
         }
         if (params?.search && params.search.trim() !== '') {
             queryParams.search = params.search.trim();
+        }
+        if (params?.mobile && params.mobile.trim() !== '') {
+            queryParams.mobile = params.mobile.trim();
+        }
+        if (params?.phone && params.phone.trim() !== '') {
+            queryParams.phone = params.phone.trim();
         }
         if (params?.isDeleted !== undefined) {
             queryParams.isDeleted = params.isDeleted ? 'true' : 'false';
@@ -388,6 +410,130 @@ export async function getMe(): Promise<ApiResponse<Employee>> {
 /**
  * Assign (or remove) a role for an employee
  */
+export async function sendEmployeePhoneOtp(phone: string, countryCode?: string): Promise<{ message?: string; error?: string }> {
+  try {
+    const response = await axiosInstance.post(API_CONFIG.ENDPOINTS.EMPLOYEES.SEND_PHONE_OTP, {
+      phone,
+      countryCode: countryCode || '+1',
+    });
+    const msg = response.data?.data?.message || response.data?.message;
+    if (response.data?.statusCode >= 400) {
+      return { error: response.data?.error || msg || 'Failed to send OTP' };
+    }
+    return { message: msg || 'OTP sent to phone number' };
+  } catch (error) {
+    const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+    return { error: axiosError.response?.data?.message || axiosError.response?.data?.error || 'Failed to send OTP' };
+  }
+}
+
+export async function verifyEmployeeSmsOtp(
+  employeeId: string,
+  phone: string,
+  otp: string,
+  countryCode?: string,
+): Promise<{ message?: string; error?: string }> {
+  try {
+    const response = await axiosInstance.post(API_CONFIG.ENDPOINTS.EMPLOYEES.VERIFY_SMS_OTP, {
+      employeeId,
+      phone,
+      countryCode: countryCode || '+1',
+      otp,
+    });
+    const msg = response.data?.data?.message || response.data?.message;
+    if (response.data?.statusCode >= 400) {
+      return { error: response.data?.error || msg || 'Failed to verify OTP' };
+    }
+    return { message: msg || 'SMS OTP verified successfully' };
+  } catch (error) {
+    const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+    return { error: axiosError.response?.data?.message || axiosError.response?.data?.error || 'Failed to verify OTP' };
+  }
+}
+
+export async function sendEmployeeWhatsappOtp(phone: string, countryCode?: string): Promise<{ message?: string; error?: string }> {
+  try {
+    const response = await axiosInstance.post(API_CONFIG.ENDPOINTS.EMPLOYEES.SEND_WHATSAPP_OTP, {
+      phone,
+      countryCode: countryCode || '+1',
+    });
+    const msg = response.data?.data?.message || response.data?.message;
+    if (response.data?.statusCode >= 400) {
+      return { error: response.data?.error || msg || 'Failed to send WhatsApp OTP' };
+    }
+    return { message: msg || 'WhatsApp OTP sent successfully' };
+  } catch (error) {
+    const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+    return { error: axiosError.response?.data?.message || axiosError.response?.data?.error || 'Failed to send WhatsApp OTP' };
+  }
+}
+
+export async function verifyEmployeeWhatsappOtp(
+  employeeId: string,
+  phone: string,
+  otp: string,
+  countryCode?: string,
+): Promise<{ message?: string; error?: string }> {
+  try {
+    const response = await axiosInstance.post(API_CONFIG.ENDPOINTS.EMPLOYEES.VERIFY_WHATSAPP_OTP, {
+      employeeId,
+      phone,
+      countryCode: countryCode || '+1',
+      otp,
+    });
+    const msg = response.data?.data?.message || response.data?.message;
+    if (response.data?.statusCode >= 400) {
+      return { error: response.data?.error || msg || 'Failed to verify WhatsApp OTP' };
+    }
+    return { message: msg || 'WhatsApp OTP verified successfully' };
+  } catch (error) {
+    const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+    return { error: axiosError.response?.data?.message || axiosError.response?.data?.error || 'Failed to verify WhatsApp OTP' };
+  }
+}
+
+export async function sendEmployeeEmailVerification(
+  employeeId: string,
+  email: string,
+): Promise<{ message?: string; error?: string }> {
+  try {
+    const response = await axiosInstance.post(API_CONFIG.ENDPOINTS.EMPLOYEES.SEND_EMAIL_VERIFICATION, {
+      employeeId,
+      email,
+    });
+    const msg = response.data?.data?.message || response.data?.message;
+    if (response.data?.statusCode >= 400) {
+      return { error: response.data?.error || msg || 'Failed to send verification email' };
+    }
+    return { message: msg || 'Verification email sent' };
+  } catch (error) {
+    const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+    return { error: axiosError.response?.data?.message || axiosError.response?.data?.error || 'Failed to send verification email' };
+  }
+}
+
+export async function verifyEmployeeEmail(token: string): Promise<{ message: string; email?: string; name?: string }> {
+  const response = await axiosInstance.get<{
+    statusCode?: number;
+    message?: string;
+    data?: { message?: string; email?: string; name?: string };
+    error?: string;
+  }>(API_CONFIG.ENDPOINTS.EMPLOYEES.VERIFY_EMAIL, {
+    params: { token },
+    skipAuth: true,
+  });
+  const body = response.data?.data || response.data;
+  const message = (body as { message?: string }).message || response.data?.message;
+  if (response.data?.statusCode && response.data.statusCode >= 400) {
+    throw new Error(response.data.error || message || 'Verification failed');
+  }
+  return {
+    message: message || 'Email verified successfully',
+    email: (body as { email?: string }).email,
+    name: (body as { name?: string }).name,
+  };
+}
+
 export async function assignEmployeeRole(
   employeeId: string,
   customRole: string | null,

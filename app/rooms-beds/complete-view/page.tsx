@@ -4,7 +4,14 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { getCompleteRoomsData, type CompleteRoomsData, type CompleteRoom, type CompleteRoomBed, type AssignmentHistoryEntry } from '@/lib/api/rooms';
-import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
+import {
+  setupPDFHeader,
+  addPDFFooter,
+  drawPDFReportMeta,
+  getPDFAutoTableStyles,
+  buildPDFColumnStyles,
+  scalePDFColumnWidths,
+} from '@/lib/utils/pdfHelpers';
 import { getMe } from '@/lib/api/employees';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
@@ -37,7 +44,7 @@ export default function CompleteRoomsViewPage() {
     useEffect(() => {
         const fetchShelters = async () => {
             try {
-                const response = await getShelters({ noPagination: true });
+                const response = await getShelters({ noPagination: true, requireCredentials: true });
                 if (response.error) {
                     console.error('Failed to fetch facilities:', response.error);
                 } else if (response.data?.data) {
@@ -62,14 +69,21 @@ export default function CompleteRoomsViewPage() {
         fetchShelters();
     }, [user?.role, user?.name]);
 
+    // Sync selectedShelterId with the globally active facility (user.shelterId)
     useEffect(() => {
-        fetchCompleteData();
-    }, []);
+        if (user?.role === 'admin' || user?.role === 'company' || user?.role === 'staff') {
+            setSelectedShelterId(user?.shelterId || '');
+        }
+    }, [user?.shelterId, user?.role]);
 
-    const fetchCompleteData = async () => {
+    useEffect(() => {
+        fetchCompleteData(selectedShelterId || user?.shelterId || undefined);
+    }, [selectedShelterId, user?.shelterId]);
+
+    const fetchCompleteData = async (shelterId?: string) => {
         setIsLoading(true);
         try {
-            const response = await getCompleteRoomsData();
+            const response = await getCompleteRoomsData(shelterId);
             if (response.error) {
                 toast.error(response.error);
             } else if (response.data) {
@@ -235,12 +249,12 @@ export default function CompleteRoomsViewPage() {
             let shelterUserLogo: string | null = null;
             let shelterOrganisationName: string | null = null;
 
-            if (user?.role === 'admin' && selectedShelterId) {
+            if (user?.role === 'admin' && activeShelterId) {
                 try {
-                    const shelterRes = await getShelterById(selectedShelterId);
+                    const shelterRes = await getShelterById(activeShelterId);
                     if (shelterRes.data) customShelter = shelterRes.data;
                     const { getShelterLogo } = await import('@/lib/api/logos');
-                    const shelterLogoResponse = await getShelterLogo(selectedShelterId);
+                    const shelterLogoResponse = await getShelterLogo(activeShelterId);
                     if (shelterLogoResponse.data) {
                         adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
                         adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
@@ -304,43 +318,13 @@ export default function CompleteRoomsViewPage() {
                 customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,
                 customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || adminOrganisationLogo || null,
                 customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
-                selectedShelterId: user?.role === 'admin' ? (selectedShelterId || undefined) : undefined,
+                selectedShelterId: user?.role === 'admin' ? (activeShelterId || undefined) : undefined,
                 customShelter: customShelter || undefined,
             });
 
             const organizationName = user?.role === 'admin'
                 ? 'Ezattain'
                 : (currentShelter?.name || 'Ezattain');
-
-            // Report details section - small text (8pt, 5mm spacing)
-            let yPos = headerYPos;
-            doc.setFontSize(8);
-            doc.setFont('helvetica', 'normal');
-
-            doc.text(`Report type: Complete Rooms & Beds Report`, 20, yPos);
-            yPos += 5;
-
-            if (data) {
-                doc.text(`Total Rooms: ${data.summary.totalRooms} | Total Beds: ${data.summary.totalBeds} | Active: ${data.summary.totalActiveBeds} | Occupied: ${data.summary.totalOccupiedBeds} | Available: ${data.summary.totalAvailableBeds}`, 20, yPos);
-                yPos += 5;
-            }
-
-            doc.text(`Total Records: ${filteredRooms.reduce((sum, room) => {
-                return sum + room.beds.reduce((bedSum, bed) => {
-                    if (bed.assignmentHistory && bed.assignmentHistory.length > 0) {
-                        return bedSum + bed.assignmentHistory.length;
-                    }
-                    return bedSum + 1;
-                }, 0);
-            }, 0)}`, 20, yPos);
-
-            const generatedText = `Generated: ${formatFullDateTimeInTimezone(new Date(), timezone)}`;
-            const generatedTextWidth = doc.getTextWidth(generatedText);
-            doc.text(generatedText, pageWidth - 20 - generatedTextWidth, yPos);
-            yPos += 5;
-
-            doc.text(`Generated by: ${generatedByName}`, 20, yPos);
-            yPos += 8;
 
             // Prepare table data - flatten rooms and beds
             const tableData: any[] = [];
@@ -378,53 +362,34 @@ export default function CompleteRoomsViewPage() {
                 });
             });
 
-            // Table spans full page width with 10mm margins on each side
+            const extraFields = data
+                ? [{ label: 'Summary', value: `Rooms: ${data.summary.totalRooms} | Beds: ${data.summary.totalBeds} | Occupied: ${data.summary.totalOccupiedBeds} | Available: ${data.summary.totalAvailableBeds}` }]
+                : undefined;
+
+            const yPos = drawPDFReportMeta({
+                doc,
+                startY: headerYPos,
+                pageWidth,
+                reportType: 'Complete Rooms & Beds Report',
+                totalRecords: tableData.length,
+                generatedAt: formatFullDateTimeInTimezone(new Date(), timezone),
+                generatedBy: generatedByName,
+                extraFields,
+            });
+
             const pageMargin = 10;
             const maxTableWidth = pageWidth - pageMargin * 2;
-            const rawWidths = [20, 25, 25, 40, 20, 25, 35];
-            const rawSum = rawWidths.reduce((a, b) => a + b, 0);
-            const scale = maxTableWidth / rawSum;
-            const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
-            const equalMargin = pageMargin;
             const tableFontSize = 7;
-
-            const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
-            colWidths.forEach((w, i) => {
-                columnStyles[i] = { cellWidth: w, halign: (i === 0 || i === 4 || i === 5 ? 'center' : 'left') as 'left' | 'center' };
-            });
+            const colWidths = scalePDFColumnWidths([20, 25, 25, 40, 20, 25, 35], maxTableWidth);
+            const columnStyles = buildPDFColumnStyles(colWidths, [0, 4, 5]);
 
             autoTable(doc, {
                 startY: yPos,
                 head: [['S.No.', 'Room No.', 'Bed No.', 'Client Name', 'Floor', 'Status', 'Assigned At']],
                 body: tableData,
-                theme: 'grid',
                 tableWidth: maxTableWidth,
-                margin: { left: equalMargin, right: equalMargin, bottom: 25 },
-                headStyles: {
-                    fillColor: [12, 95, 242],
-                    textColor: [255, 255, 255],
-                    fontStyle: 'bold',
-                    fontSize: tableFontSize,
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.5,
-                    cellPadding: 2,
-                },
-                bodyStyles: {
-                    fillColor: [255, 255, 255],
-                    textColor: [75, 85, 99],
-                    fontSize: tableFontSize,
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.5,
-                    cellPadding: 2,
-                },
-                alternateRowStyles: { fillColor: [255, 255, 255] },
-                styles: {
-                    fontSize: tableFontSize,
-                    cellPadding: 2,
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.5,
-                    overflow: 'linebreak',
-                },
+                margin: { left: pageMargin, right: pageMargin, bottom: 25 },
+                ...getPDFAutoTableStyles(tableFontSize),
                 columnStyles,
                 didParseCell: (data) => {
                     // Status column is index 5
@@ -466,6 +431,8 @@ export default function CompleteRoomsViewPage() {
         }
     };
 
+    const activeShelterId = selectedShelterId || user?.shelterId || '';
+
     if (!permissions.canViewRooms) {
         return (
             <div className="text-center py-8">
@@ -499,7 +466,7 @@ table thead th {
                 <div className="flex gap-2">
                     <button
                         onClick={handleExportPDF}
-                        disabled={isExportingPDF || !filteredRooms || filteredRooms.length === 0}
+                        disabled={isExportingPDF || !filteredRooms || filteredRooms.length === 0 || !activeShelterId}
                         className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

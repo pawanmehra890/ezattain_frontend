@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { getAttendanceRecords, type AttendanceRecord } from '@/lib/api/attendance';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
@@ -12,12 +12,10 @@ import {
     formatFilenameTimestamp,
     formatDateInTimezone,
 } from '@/lib/utils/timezone';
-import { getShelterLogo, getAdminLogo } from '@/lib/api/logos';
-import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
-import { getShelterProfile } from '@/lib/api/profile';
+import { getShelterLogo } from '@/lib/api/logos';
+import { setupPDFHeader, addPDFFooter, drawPDFReportMeta, renderPDFReportTable, PDF_THEME } from '@/lib/utils/pdfHelpers';
 import { getShelters } from '@/lib/api/shelters';
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import toast from 'react-hot-toast';
 import { FileDown, ChevronDown, ChevronUp, CalendarDays } from 'lucide-react';
 
@@ -67,8 +65,8 @@ export default function DailyReportPage() {
     // Section state
     const [sections, setSections] = useState<Record<SectionKey, SectionState>>({
         attendance: { records: [], loading: false, error: null, total: 0, expanded: true },
-        meals:      { records: [], loading: false, error: null, total: 0, expanded: true },
-        curfew:     { records: [], loading: false, error: null, total: 0, expanded: true },
+        meals: { records: [], loading: false, error: null, total: 0, expanded: true },
+        curfew: { records: [], loading: false, error: null, total: 0, expanded: true },
     });
 
     const [isFetching, setIsFetching] = useState(false);
@@ -80,11 +78,19 @@ export default function DailyReportPage() {
     const [shelterList, setShelterList] = useState<Array<{ _id: string; name: string }>>([]);
     const [shelterListLoaded, setShelterListLoaded] = useState(false);
 
+    // Staff/shelter/company scope by their own facility — keep the selection aligned with the
+    // header dropdown (which only updates the auth user, so the JWT token is unchanged).
+    useEffect(() => {
+        if (user?.role !== 'admin') {
+            setSelectedShelterId(user?.shelterId || '');
+        }
+    }, [user?.role, user?.shelterId]);
+
     // Fetch shelter list once for admin
     const loadShelterList = useCallback(async () => {
         if (shelterListLoaded || user?.role !== 'admin') return;
         try {
-            const res = await getShelters({ page: 1, limit: 500 });
+            const res = await getShelters({ noPagination: true, requireCredentials: true });
             const raw = res.data?.data as any;
             const list = raw && typeof raw === 'object' && 'data' in raw ? raw.data : Array.isArray(raw) ? raw : [];
             setShelterList(list);
@@ -136,13 +142,13 @@ export default function DailyReportPage() {
         setHasFetched(false);
         setSections((prev) => ({
             attendance: { ...prev.attendance, records: [], total: 0, error: null },
-            meals:      { ...prev.meals,      records: [], total: 0, error: null },
-            curfew:     { ...prev.curfew,     records: [], total: 0, error: null },
+            meals: { ...prev.meals, records: [], total: 0, error: null },
+            curfew: { ...prev.curfew, records: [], total: 0, error: null },
         }));
         await Promise.all([
             fetchSection('attendance', selectedDate, selectedShelterId),
-            fetchSection('meals',      selectedDate, selectedShelterId),
-            fetchSection('curfew',     selectedDate, selectedShelterId),
+            fetchSection('meals', selectedDate, selectedShelterId),
+            fetchSection('curfew', selectedDate, selectedShelterId),
         ]);
         setIsFetching(false);
         setHasFetched(true);
@@ -160,67 +166,49 @@ export default function DailyReportPage() {
         try {
             const doc = new jsPDF('portrait', 'mm', 'a4');
             const pageWidth = doc.internal.pageSize.getWidth();
+            const pageHeight = doc.internal.pageSize.getHeight();
 
-            // ── Logo + header ──
-            let logoBase64: string | null = null;
-            try {
-                const logoRes = user?.role === 'admin' ? await getAdminLogo() : await getShelterLogo(selectedShelterId || user?.shelterId || '');
-                logoBase64 = logoRes.data?.logo || logoRes.data?.file || null;
-                if (logoBase64 && logoBase64.startsWith('http')) {
-                    const r = await fetch(logoBase64);
-                    const blob = await r.blob();
-                    logoBase64 = await new Promise<string>((res) => {
-                        const fr = new FileReader();
-                        fr.onloadend = () => res(fr.result as string);
-                        fr.readAsDataURL(blob);
-                    });
-                }
-            } catch { /* non-fatal */ }
-
-            let orgName = 'EZAttain';
-            try {
-                const profileRes = await getShelterProfile();
-                orgName = profileRes?.name || orgName;
-            } catch { /* non-fatal */ }
+            let customLeftLogo: string | null = null;
+            if (user?.role === 'shelter') {
+                try {
+                    const logoRes = await getShelterLogo(user?.shelterId);
+                    customLeftLogo = logoRes.data?.organisationLogo || null;
+                } catch { /* non-fatal */ }
+            }
 
             const displayDate = formatDateInTimezone(selectedDate, timezone);
-            const title = `Daily Report — ${displayDate}`;
+            const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
+                doc,
+                user,
+                reportTitle: `Daily Report — ${displayDate}`,
+                pageWidth,
+                pageHeight,
+                headerY: 30,
+                customLeftLogo,
+                selectedShelterId: selectedShelterId || undefined,
+            });
 
-            // Draw header
-            const headerY = 30;
-            if (logoBase64) {
-                try {
-                    const img = new Image();
-                    await new Promise<void>((res) => { img.onload = () => res(); img.onerror = () => res(); img.src = logoBase64!; });
-                    const ar = img.naturalWidth / img.naturalHeight;
-                    const lh = 16; const lw = Math.min(lh * ar, 28);
-                    doc.addImage(logoBase64, 'PNG', 10, headerY - lh / 2, lw, lh);
-                } catch { /* skip */ }
-            }
-            doc.setFontSize(16); doc.setFont('helvetica', 'bold');
-            const tw = doc.getTextWidth(title);
-            doc.text(title, (pageWidth - tw) / 2, headerY);
-            doc.setLineWidth(0.5); doc.setDrawColor(0, 0, 0);
-            doc.line((pageWidth - tw) / 2, headerY + 2, (pageWidth + tw) / 2, headerY + 2);
+            const orgName = user?.role === 'admin'
+                ? 'Ezattain'
+                : (currentShelter?.name || 'Ezattain');
 
-            const rightX = pageWidth - 10;
-            let yPos = headerY + 12;
-            doc.setFontSize(8); doc.setFont('helvetica', 'normal');
-            doc.text(`Generated: ${formatFullDateTimeInTimezone(new Date(), timezone)}`, rightX, yPos, { align: 'right' });
-            yPos += 5;
-            doc.text(`Generated by: ${user?.name || 'Admin'}`, rightX, yPos, { align: 'right' });
-            yPos += 10;
+            const totalRecords = sections.attendance.records.length + sections.meals.records.length + sections.curfew.records.length;
 
-            // ── Section helper ──
+            let yPos = drawPDFReportMeta({
+                doc,
+                startY: headerYPos,
+                pageWidth,
+                reportType: `Daily Report — ${displayDate}`,
+                totalRecords,
+                generatedAt: formatFullDateTimeInTimezone(new Date(), timezone),
+                generatedBy: user?.name || 'Admin',
+                extraFields: [{ label: 'Date', value: displayDate }],
+            });
+
             const addSection = (key: SectionKey, startY: number): number => {
                 const recs = sections[key].records;
-                const color: [number, number, number] =
-                    key === 'attendance' ? [37, 99, 235] :
-                    key === 'meals'      ? [22, 163, 74]  :
-                                          [220, 38, 38];
 
-                // Section heading
-                doc.setFillColor(...color);
+                doc.setFillColor(...PDF_THEME.primary);
                 doc.rect(10, startY, pageWidth - 20, 7, 'F');
                 doc.setFontSize(9); doc.setFont('helvetica', 'bold'); doc.setTextColor(255, 255, 255);
                 doc.text(`${SECTION_LABELS[key]}  (${recs.length} record${recs.length !== 1 ? 's' : ''})`, 13, startY + 5);
@@ -233,9 +221,9 @@ export default function DailyReportPage() {
                     return startY + 10;
                 }
 
-                const tableHead = key === 'meals'
-                    ? [['#', 'Client Name', 'Client No.', 'Room', 'Bed', 'Date', 'Time', 'Meal Type']]
-                    : [['#', 'Client Name', 'Client No.', 'Room', 'Bed', 'Date', 'Time', 'Type']];
+                const tableHeaders = key === 'meals'
+                    ? ['#', 'Client Name', 'Client No.', 'Room', 'Bed', 'Date', 'Time', 'Meal Type']
+                    : ['#', 'Client Name', 'Client No.', 'Room', 'Bed', 'Date', 'Time', 'Type'];
 
                 const tableBody = recs.map((r, i) => {
                     const dt = parseArriveTimeInTimezone(r.arriveTimeStr, r.arriveTime, timezone);
@@ -254,17 +242,14 @@ export default function DailyReportPage() {
                     ];
                 });
 
-                autoTable(doc, {
+                renderPDFReportTable({
+                    doc,
                     startY,
-                    head: tableHead,
+                    pageWidth,
+                    headers: tableHeaders,
                     body: tableBody,
-                    theme: 'grid',
-                    margin: { left: 10, right: 10 },
-                    headStyles: { fillColor: color, textColor: [255, 255, 255], fontSize: 7, fontStyle: 'bold', cellPadding: 2 },
-                    bodyStyles: { fontSize: 7, textColor: [75, 85, 99], cellPadding: 2 },
-                    alternateRowStyles: { fillColor: [249, 250, 251] },
-                    styles: { lineColor: [229, 231, 235], lineWidth: 0.3, overflow: 'linebreak' },
-                    columnStyles: { 0: { cellWidth: 8, halign: 'center' } },
+                    rawColWidths: [8, 28, 22, 18, 18, 22, 18, 28],
+                    centerColumns: [0],
                 });
 
                 return (doc as any).lastAutoTable.finalY + 8;
@@ -276,7 +261,7 @@ export default function DailyReportPage() {
             if (yPos > 240) { doc.addPage(); yPos = 15; }
             addSection('curfew', yPos);
 
-            addPDFFooter(doc, { organizationName: orgName, reportType: 'Daily Report' });
+            addPDFFooter(doc, { organizationName: orgName, reportType: 'Daily Report', format: 'column' });
 
             doc.save(`daily-report-${formatFilenameTimestamp(new Date(), timezone)}.pdf`);
             toast.success('PDF exported successfully!', { id: 'daily-pdf' });
@@ -339,7 +324,7 @@ export default function DailyReportPage() {
                                 value={selectedShelterId}
                                 onFocus={loadShelterList}
                                 onChange={(e) => setSelectedShelterId(e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm cursor-pointer"
                             >
                                 <option value="">Select facility…</option>
                                 {shelterList.map((s) => (
@@ -352,18 +337,20 @@ export default function DailyReportPage() {
                     {/* Generate button */}
                     <button
                         onClick={handleGenerate}
-                        disabled={isFetching || !selectedDate || (user?.role === 'admin' && !selectedShelterId)}
-                        className="px-5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors text-sm"
+                        disabled={isFetching || !selectedDate || !selectedShelterId}
+                        className="px-5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors text-sm cursor-pointer"
+                        title={!selectedShelterId ? 'Please select a facility first' : ''}
                     >
-                        {isFetching ? 'Loading…' : 'Generate Report'}
+                        {isFetching ? 'Loading…' : 'Search Report'}
                     </button>
 
                     {/* Generate Report */}
                     {hasFetched && (
                         <button
                             onClick={handleExportPDF}
-                            disabled={isExportingPDF}
-                            className="inline-flex items-center gap-2 px-5 py-2 bg-green-600 hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors text-sm"
+                            disabled={isExportingPDF || !selectedShelterId}
+                            className="inline-flex items-center gap-2 px-5 py-2 bg-green-600 hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors text-sm cursor-pointer"
+                            title={!selectedShelterId ? 'Please select a facility first' : ''}
                         >
                             <FileDown className="w-4 h-4" />
                             {isExportingPDF ? 'Generating…' : 'Generate Report'}
@@ -379,8 +366,8 @@ export default function DailyReportPage() {
                         const s = sections[key];
                         const colorMap = {
                             attendance: 'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300',
-                            meals:      'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800 text-green-700 dark:text-green-300',
-                            curfew:     'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300',
+                            meals: 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800 text-green-700 dark:text-green-300',
+                            curfew: 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300',
                         };
                         return (
                             <div key={key} className={`rounded-lg border p-4 ${colorMap[key]}`}>
@@ -419,8 +406,8 @@ export default function DailyReportPage() {
                                 )}
                                 {s.loading && (
                                     <svg className="animate-spin h-4 w-4 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
-                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/>
+                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
                                     </svg>
                                 )}
                             </div>
@@ -441,8 +428,8 @@ export default function DailyReportPage() {
                                 {s.loading && (
                                     <div className="px-5 py-8 text-center text-gray-500 dark:text-gray-400 text-sm">
                                         <svg className="animate-spin h-6 w-6 mx-auto mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
-                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/>
+                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
                                         </svg>
                                         Loading {SECTION_LABELS[key]}…
                                     </div>

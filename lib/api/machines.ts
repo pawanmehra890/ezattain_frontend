@@ -1,6 +1,7 @@
 import { AxiosError } from 'axios';
 import { API_CONFIG, getApiUrl } from '../config';
 import axiosInstance from './interceptor';
+import { extractApiErrorMessage } from './errorHandler';
 
 export interface AddDeviceRequest {
     series: string; // Required - serial number
@@ -11,8 +12,9 @@ export interface AddDeviceRequest {
     location?: string; // Optional - location
     machineType?: string; // Optional - Type/category of machine (e.g., "check in", "check out")
     machineFor?: string; // Optional - What the machine is used for (e.g., "client", "staff", "visitor")
-  sortBy?: string;
-  sortOrder?: string;
+    facilityId?: string; // Required for company role — maps to shelterId on the backend
+    sortBy?: string;
+    sortOrder?: string;
 }
 
 export interface UpdateDeviceRequest {
@@ -41,6 +43,9 @@ export interface Device {
     customerId: number;
     shelterId?: string; // Shelter ID from API
     shelterName?: string; // Shelter name from API
+    shelterCode?: string | null;
+    deleteRequest?: number;
+    id?: string;
     createdAt: string;
     updatedAt: string;
     __v: number;
@@ -128,6 +133,49 @@ export async function checkDevice(series: string): Promise<ApiResponse<{ inYunat
 }
 
 /**
+ * Device model name options (master list)
+ */
+export interface DeviceModelNameOption {
+    id: string;
+    name: string;
+    isActive?: boolean;
+    sortOrder?: number;
+}
+
+export interface DeviceModelNamesResponse {
+    statusCode: number;
+    message: string;
+    data: DeviceModelNameOption[];
+}
+
+/**
+ * GET /api/devices/model-names
+ * Returns active device model name options for the Add Device dropdown.
+ */
+export async function getDeviceModelNames(): Promise<ApiResponse<DeviceModelNamesResponse>> {
+    try {
+        const response = await axiosInstance.get<any>(
+            getApiUrl(API_CONFIG.ENDPOINTS.DEVICES.MODEL_NAMES),
+        );
+        const inner = response.data?.data ?? response.data;
+        const list: DeviceModelNameOption[] = Array.isArray(inner?.data)
+            ? inner.data
+            : Array.isArray(inner)
+                ? inner
+                : [];
+        return {
+            data: {
+                statusCode: 200,
+                message: inner?.message ?? 'OK',
+                data: list,
+            },
+        };
+    } catch (error) {
+        return { error: extractApiErrorMessage(error, 'Failed to fetch device model names') };
+    }
+}
+
+/**
  * Add device using local API
  */
 export async function addDevice(deviceData: AddDeviceRequest): Promise<ApiResponse<DeviceApiResponse>> {
@@ -141,6 +189,7 @@ export async function addDevice(deviceData: AddDeviceRequest): Promise<ApiRespon
             ...(deviceData.location && { location: deviceData.location }),
             ...(deviceData.machineType && { machineType: deviceData.machineType }),
             ...(deviceData.machineFor && { machineFor: deviceData.machineFor }),
+            ...(deviceData.facilityId && { facilityId: deviceData.facilityId }),
         };
 
         const response = await axiosInstance.post<DeviceApiResponse>(
@@ -331,6 +380,185 @@ export async function requestDeviceDeletion(series: string): Promise<ApiResponse
                 axiosError.response?.data?.error ||
                 axiosError.message ||
                 'Failed to send delete request',
+        };
+    }
+}
+
+export interface DeviceDeleteRequest extends Device {
+    deleteRequest: number;
+}
+
+export interface DeviceDeleteRequestsListResponse {
+    statusCode: number;
+    message: string;
+    data: Device[];
+    pagination?: {
+        total: number;
+        page: number;
+        limit: number;
+        totalPages: number;
+    };
+}
+
+export async function getDeviceDeleteRequests(
+    params: { shelterId?: string; page?: number; limit?: number } = {},
+): Promise<ApiResponse<Device[]> & { pagination?: DeviceDeleteRequestsListResponse['pagination'] }> {
+    try {
+        const queryParams = new URLSearchParams();
+        if (params.shelterId) queryParams.append('shelterId', params.shelterId);
+        if (params.page) queryParams.append('page', params.page.toString());
+        if (params.limit) queryParams.append('limit', params.limit.toString());
+
+        const endpoint = queryParams.toString()
+            ? `${API_CONFIG.ENDPOINTS.DEVICES.DELETE_REQUESTS}?${queryParams.toString()}`
+            : API_CONFIG.ENDPOINTS.DEVICES.DELETE_REQUESTS;
+
+        const response = await axiosInstance.get<
+            DeviceDeleteRequestsListResponse
+            | { statusCode: number; message: string; data: DeviceDeleteRequestsListResponse }
+        >(getApiUrl(endpoint));
+
+        const payload = response.data;
+        const inner = payload.data as DeviceDeleteRequestsListResponse | Device[] | undefined;
+
+        let requests: Device[] = [];
+        let pagination: DeviceDeleteRequestsListResponse['pagination'];
+
+        if (Array.isArray(inner)) {
+            requests = inner;
+        } else if (inner && Array.isArray(inner.data)) {
+            requests = inner.data;
+            pagination = inner.pagination;
+        } else if (Array.isArray(payload.data)) {
+            requests = payload.data as Device[];
+            pagination = (payload as DeviceDeleteRequestsListResponse).pagination;
+        }
+
+        if (!Array.isArray(requests)) {
+            return { error: 'Failed to fetch delete requests' };
+        }
+
+        return { data: requests, pagination };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to fetch delete requests',
+        };
+    }
+}
+
+export interface DeletedDevice {
+    id: string;
+    series: string;
+    type: number;
+    name: string;
+    departmentIds: number[];
+    modelname?: string;
+    customerId?: number;
+    location?: string;
+    machineType?: string;
+    machineFor?: string;
+    shelterId: string;
+    shelterName?: string | null;
+    companyId?: string;
+    deletedBy: string;
+    createdAt: string;
+}
+
+export interface DeletedDevicesListResponse {
+    statusCode: number;
+    message: string;
+    data: DeletedDevice[];
+    pagination?: {
+        total: number;
+        page: number;
+        limit: number;
+        totalPages: number;
+    };
+}
+
+export async function getDeletedDevices(
+    params: { shelterId?: string; page?: number; limit?: number } = {},
+): Promise<ApiResponse<DeletedDevice[]> & { pagination?: DeletedDevicesListResponse['pagination'] }> {
+    try {
+        const queryParams = new URLSearchParams();
+        if (params.shelterId) queryParams.append('shelterId', params.shelterId);
+        if (params.page) queryParams.append('page', params.page.toString());
+        if (params.limit) queryParams.append('limit', params.limit.toString());
+
+        const endpoint = queryParams.toString()
+            ? `${API_CONFIG.ENDPOINTS.DEVICES.DELETED}?${queryParams.toString()}`
+            : API_CONFIG.ENDPOINTS.DEVICES.DELETED;
+
+        const response = await axiosInstance.get<DeletedDevicesListResponse>(getApiUrl(endpoint));
+
+        const payload = response.data;
+        const inner = payload.data as DeletedDevicesListResponse | DeletedDevice[] | undefined;
+
+        let devices: DeletedDevice[] = [];
+        let pagination: DeletedDevicesListResponse['pagination'];
+
+        if (Array.isArray(inner)) {
+            devices = inner;
+            pagination = payload.pagination;
+        } else if (inner && Array.isArray((inner as DeletedDevicesListResponse).data)) {
+            devices = (inner as DeletedDevicesListResponse).data;
+            pagination = (inner as DeletedDevicesListResponse).pagination;
+        }
+
+        if (!Array.isArray(devices)) {
+            return { error: 'Failed to fetch deleted devices' };
+        }
+
+        return { data: devices, pagination };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to fetch deleted devices',
+        };
+    }
+}
+
+export async function approveDeviceDeleteRequest(id: string): Promise<ApiResponse<{ message?: string }>> {
+    try {
+        const response = await axiosInstance.post<{ message?: string }>(
+            getApiUrl(API_CONFIG.ENDPOINTS.DEVICES.DELETE_REQUEST_APPROVE(id)),
+        );
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to approve delete request',
+        };
+    }
+}
+
+export async function rejectDeviceDeleteRequest(id: string): Promise<ApiResponse<{ message?: string }>> {
+    try {
+        const response = await axiosInstance.post<{ message?: string }>(
+            getApiUrl(API_CONFIG.ENDPOINTS.DEVICES.DELETE_REQUEST_REJECT(id)),
+        );
+        return { data: response.data };
+    } catch (error) {
+        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        return {
+            error:
+                axiosError.response?.data?.message ||
+                axiosError.response?.data?.error ||
+                axiosError.message ||
+                'Failed to reject delete request',
         };
     }
 }

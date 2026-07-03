@@ -3,28 +3,64 @@
 import { useState, useEffect } from 'react';
 import { SortableHeader, SortOrder } from '@/components/SortableHeader';
 import { useSearchParams } from 'next/navigation';
-import { getAnnouncements, createAnnouncement, deleteAnnouncement, Announcement } from '@/lib/api/announcements';
-import { getActiveEmployeeEmails, getEmployees, getMe } from '@/lib/api/employees';
-import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
+import Link from 'next/link';
+import { getAnnouncements, createAnnouncement, deleteAnnouncement, getAnnouncementHistory, Announcement, type AnnouncementHistoryEntry } from '@/lib/api/announcements';
+import { getActiveEmployeeEmails, getMe } from '@/lib/api/employees';
+import { getShelters, getShelterById, getCurrentShelter, getMyFacilities, type Shelter } from '@/lib/api/shelters';
 import { getAllClients } from '@/lib/api/clients';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateTimeMMDDYYYYHHmmInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
-import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
+import { addPDFFooter, renderPDFReportTable, setupStandardPDFReportSection } from '@/lib/utils/pdfHelpers';
 import Pagination from '@/components/Pagination';
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import moment from 'moment';
 import Modal from '@/components/Modal';
+import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
+import { formatFacilityDisplay, formatFacilityFromRecord } from '@/lib/utils/facilityDisplay';
+import type { Company } from '@/lib/api/companies';
+import { formatPhoneNumber } from '@/lib/utils/phone';
+import { Mail, Phone, MessageCircle } from 'lucide-react';
 
 interface Recipient {
   id: string;
   name: string;
   email: string;
+  phone?: string;
+  countryCode?: string;
+  whatsappNumber?: string;
+  whatsappCountryCode?: string;
+  isWhatsappVerified?: boolean;
   type: 'client' | 'employee';
 }
+
+const ANNOUNCEMENT_MESSAGE_MAX_LENGTH = 120;
+
+const formatRecipientPhone = (phone?: string, countryCode?: string) => {
+  if (!phone?.trim()) return '';
+  if (countryCode) {
+    return `${countryCode} ${formatPhoneNumber(phone)}`;
+  }
+  return formatPhoneNumber(phone);
+};
+
+const buildSmsPhone = (phone?: string, countryCode?: string): string | null => {
+  const digits = phone?.replace(/\D/g, '');
+  if (!digits) return null;
+  const rawCode = (countryCode || '+1').trim();
+  const normalizedCode = rawCode.startsWith('+') ? rawCode : `+${rawCode.replace(/\D/g, '')}`;
+  return `${normalizedCode}${digits}`;
+};
+
+const buildWhatsappPhone = (recipient: Recipient): string | null => {
+  if (!recipient.isWhatsappVerified || !recipient.whatsappNumber?.trim()) return null;
+  return buildSmsPhone(recipient.whatsappNumber, recipient.whatsappCountryCode || recipient.countryCode);
+};
+
+const hasVerifiedWhatsapp = (recipient: Recipient) =>
+  recipient.isWhatsappVerified === true && !!recipient.whatsappNumber?.trim();
 
 export default function AnnouncementsPage() {
   const { user } = useAuth();
@@ -35,6 +71,8 @@ export default function AnnouncementsPage() {
   const [loading, setLoading] = useState(true);
   const [isExportingPDF, setIsExportingPDF] = useState(false);
   const [recipients, setRecipients] = useState<Recipient[]>([]);
+  const [recipientDirectory, setRecipientDirectory] = useState<Record<string, Recipient>>({});
+  const [loadingModalRecipients, setLoadingModalRecipients] = useState(false);
   const [shelters, setShelters] = useState<Shelter[]>([]); // New state for shelters
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formData, setFormData] = useState({
@@ -42,11 +80,16 @@ export default function AnnouncementsPage() {
     message: '',
     selectedRecipients: [] as string[], // Array of emails
     selectedShelterId: '', // New field for shelter selection
+    sendEmail: true,
+    sendSms: false,
+    sendWhatsapp: false,
   });
   const [sending, setSending] = useState(false);
   const [recipientView, setRecipientView] = useState<'client' | 'employee'>('client');
   const [viewRecipientsModalOpen, setViewRecipientsModalOpen] = useState(false);
   const [viewRecipientsList, setViewRecipientsList] = useState<string[]>([]);
+  const [viewRecipientsHistory, setViewRecipientsHistory] = useState<AnnouncementHistoryEntry[]>([]);
+  const [loadingRecipientsHistory, setLoadingRecipientsHistory] = useState(false);
 
   // View Announcement Details State
   const [viewAnnouncement, setViewAnnouncement] = useState<Announcement | null>(null);
@@ -68,16 +111,36 @@ export default function AnnouncementsPage() {
   // Date filter states
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
-  // Shelter filter state (for admin)
+  // Shelter filter state — initialised empty; synced from user once auth context loads
   const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+  const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
   const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
 
-  // Auto-open create modal when navigated with ?create=true
+  const isAdmin = user?.role === 'admin';
+  const isShelter = user?.role === 'shelter';
+  const isStaff = user?.role === 'staff';
+  const isCompany = user?.role === 'company';
+
+  // Tracks whether the initial shelterId has been resolved from the auth context
+  const [shelterIdReady, setShelterIdReady] = useState(false);
+
+  // Once user loads, set selectedShelterId and mark as ready
   useEffect(() => {
-    if (searchParams.get('create') === 'true') {
-      setIsModalOpen(true);
+    if (!user) return; // auth context not loaded yet
+    if (isCompany && user.shelterId) {
+      setSelectedShelterId(user.shelterId);
+    } else if (!isAdmin && (isShelter || isStaff) && user.shelterId) {
+      setSelectedShelterId(user.shelterId);
     }
-  }, [searchParams]);
+    setShelterIdReady(true);
+  }, [user?.role, user?.shelterId, isAdmin, isCompany, isShelter, isStaff]);
+
+  // Company users: list follows the header facility dropdown
+  useEffect(() => {
+    if (!isCompany) return;
+    setSelectedShelterId(user?.shelterId || '');
+    setPagination((prev) => ({ ...prev, page: 1 }));
+  }, [user?.shelterId, isCompany]);
 
   const [sortBy, setSortBy] = useState<string>('createdAt');
   const [sortOrder, setSortOrder] = useState<SortOrder>('DESC');
@@ -90,6 +153,81 @@ export default function AnnouncementsPage() {
 
   const handleSearch = () => { fetchData(); };
 
+  const getEffectiveShelterId = (): string => {
+    if (isCompany) return user?.shelterId || '';
+    return selectedShelterId;
+  };
+
+  const fetchModalRecipients = async (shelterId: string, type: 'client' | 'employee') => {
+    if (!shelterId) {
+      setRecipients([]);
+      return;
+    }
+
+    setLoadingModalRecipients(true);
+    try {
+      const loadedRecipients: Recipient[] = [];
+
+      if (type === 'employee') {
+        const employeesRes = await getActiveEmployeeEmails(shelterId);
+        const empList = employeesRes.data?.employees;
+        if (Array.isArray(empList)) {
+          empList.forEach((emp) => {
+            if (emp?.email) {
+              loadedRecipients.push({
+                id: emp.email,
+                name: emp.fullName || emp.email,
+                email: emp.email,
+                phone: emp.phone?.trim() || undefined,
+                countryCode: emp.countryCode || '+1',
+                whatsappNumber: emp.isWhatsappVerified ? emp.whatsappNumber?.trim() : undefined,
+                whatsappCountryCode: emp.isWhatsappVerified ? (emp.whatsappCountryCode || emp.countryCode || '+1') : undefined,
+                isWhatsappVerified: emp.isWhatsappVerified === true,
+                type: 'employee',
+              });
+            }
+          });
+        }
+      } else {
+        const clientsRes = await getAllClients({ shelterId, pageNum: 1, limit: 10000 });
+        if (clientsRes?.data) {
+          clientsRes.data.forEach((client) => {
+            if (client?.email) {
+              loadedRecipients.push({
+                id: client._id || client.email,
+                name: `${client.firstName} ${client.lastName}`.trim() || client.email,
+                email: client.email,
+                phone: client.phone?.trim() || undefined,
+                countryCode: client.countryCode || '+1',
+                whatsappNumber: client.isWhatsappVerified ? client.whatsappNumber?.trim() : undefined,
+                whatsappCountryCode: client.isWhatsappVerified
+                  ? (client.whatsappCountryCode || client.countryCode || '+1')
+                  : undefined,
+                isWhatsappVerified: client.isWhatsappVerified === true,
+                type: 'client',
+              });
+            }
+          });
+        }
+      }
+
+      setRecipients(loadedRecipients);
+      setRecipientDirectory((prev) => {
+        const next = { ...prev };
+        loadedRecipients.forEach((recipient) => {
+          next[recipient.email] = recipient;
+        });
+        return next;
+      });
+    } catch (error) {
+      console.error('Failed to fetch modal recipients', error);
+      setRecipients([]);
+      toast.error(`Failed to load ${type === 'client' ? 'clients' : 'employees'} for the selected facility`);
+    } finally {
+      setLoadingModalRecipients(false);
+    }
+  };
+
   const fetchData = async (sortByOverride?: string, sortOrderOverride?: 'ASC' | 'DESC') => {
     setLoading(true);
     try {
@@ -99,7 +237,7 @@ export default function AnnouncementsPage() {
         limit: pagination.limit,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
-        shelterId: user?.role === 'admin' && selectedShelterId ? selectedShelterId : undefined,
+        shelterId: getEffectiveShelterId() || undefined,
         sortBy: sortByOverride ?? sortBy,
         sortOrder: sortOrderOverride ?? sortOrder,
       });
@@ -108,89 +246,19 @@ export default function AnnouncementsPage() {
         setPagination(announcementsResponse.data.pagination);
       }
 
-      // Fetch potential recipients and shelters (if Admin)
+      // Load shelters for filters and create modal dropdown
       const userIsAdmin = user?.role === 'admin';
-      // Admin: active-emails API only when shelter selected. Shelter + Employee: use getEmployees (regular employees API)
-      const getShelterIdForUser = (): string | undefined => {
-        if (userIsAdmin) return selectedShelterId || undefined;
-        const sid = user?.shelterId;
-        if (typeof sid === 'string') return sid;
-        if (sid && typeof sid === 'object' && (sid as { _id?: string })._id) return (sid as { _id: string })._id;
-        return undefined;
-      };
-      let shelterIdForEmployees = getShelterIdForUser();
-
-      // For employee/staff: if no shelterId on user, fetch from profile
-      if (!shelterIdForEmployees && (user?.role === 'employee' || user?.role === 'staff')) {
-        try {
-          const meRes = await getMe();
-          const emp = meRes.data as any;
-          if (emp?.shelterId) {
-            shelterIdForEmployees = typeof emp.shelterId === 'string' ? emp.shelterId : emp.shelterId?._id;
-          }
-        } catch (_) { /* ignore */ }
-      }
-
-      const promises: Promise<any>[] = [getAllClients()];
-      const useActiveEmailsApi = userIsAdmin && shelterIdForEmployees;
-      if (useActiveEmailsApi) {
-        promises.unshift(getActiveEmployeeEmails(shelterIdForEmployees));
-      } else if (shelterIdForEmployees && (user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff')) {
-        promises.unshift(getEmployees({ shelterId: shelterIdForEmployees }));
-      }
-      if (userIsAdmin) {
-        promises.push(getShelters({ noPagination: true }));
-      }
-
-      const results = await Promise.all(promises);
-      const employeesRes = (useActiveEmailsApi || shelterIdForEmployees) ? results[0] : null;
-      const clientsRes = (useActiveEmailsApi || shelterIdForEmployees) ? results[1] : results[0];
-      const sheltersRes = userIsAdmin ? results[results.length - 1] : null;
+      const sheltersRes = (userIsAdmin || user?.role === 'company' || user?.role === 'staff' || user?.role === 'employee' || user?.role === 'shelter')
+        ? await getShelters({ noPagination: true, requireCredentials: true })
+        : null;
 
       if (sheltersRes?.data?.data) {
-        const shelterPayload = sheltersRes.data.data;
-        const shelterArr: Shelter[] = Array.isArray(shelterPayload)
-          ? shelterPayload
-          : Array.isArray((shelterPayload as any)?.data)
-            ? (shelterPayload as any).data
-            : [];
+        const raw = sheltersRes.data.data as Shelter[] | { data: Shelter[] };
+        const shelterArr = (Array.isArray(raw) ? raw : Array.isArray((raw as any)?.data) ? (raw as any).data : [])
+          .map((s: Shelter) => ({ ...s, _id: s._id || s.id || '' }))
+          .filter((s: Shelter) => s._id && s.isActive !== false);
         setShelters(shelterArr);
       }
-
-      const loadedRecipients: Recipient[] = [];
-
-      if (employeesRes?.data) {
-        const empData = employeesRes.data as any;
-        // active-emails API returns { employees: [...] }; getEmployees returns { data: [...] }
-        const empList = empData?.employees || (Array.isArray(empData?.data) ? empData.data : [empData?.data].filter(Boolean));
-        if (Array.isArray(empList)) {
-          empList.forEach((emp: { _id?: string; email: string; fullName?: string }) => {
-            if (emp?.email) {
-              loadedRecipients.push({
-                id: emp._id || emp.email,
-                name: emp.fullName || emp.email,
-                email: emp.email,
-                type: 'employee',
-              });
-            }
-          });
-        }
-      }
-
-      if (clientsRes.data) {
-        clientsRes.data.forEach((client: any) => {
-          if (client.email) {
-            loadedRecipients.push({
-              id: client._id || client.email,
-              name: `${client.firstName} ${client.lastName}`.trim() || client.email,
-              email: client.email,
-              type: 'client',
-            });
-          }
-        });
-      }
-
-      setRecipients(loadedRecipients);
 
     } catch (error) {
       console.error('Failed to fetch data', error);
@@ -201,60 +269,32 @@ export default function AnnouncementsPage() {
   };
 
   useEffect(() => {
+    if (!shelterIdReady) return; // wait until shelterId is resolved from auth context
     fetchData();
-  }, [pagination.page, pagination.limit, startDate, endDate, selectedShelterId]);
+  }, [shelterIdReady, pagination.page, pagination.limit, startDate, endDate, selectedShelterId, user?.shelterId, isCompany]);
 
-  // Fetch full shelter details when admin selects a shelter (for PDF header center)
+  // Fetch full shelter details when a shelter is selected (for PDF header)
   useEffect(() => {
-    if (!selectedShelterId || user?.role !== 'admin') {
+    const shelterIdForDetails = getEffectiveShelterId();
+    if (!shelterIdForDetails) {
       setSelectedShelterDetails(null);
       return;
     }
     (async () => {
       try {
-        const res = await getShelterById(selectedShelterId);
+        const res = await getShelterById(shelterIdForDetails);
         if (res.data) setSelectedShelterDetails(res.data);
         else setSelectedShelterDetails(null);
       } catch {
         setSelectedShelterDetails(null);
       }
     })();
-  }, [selectedShelterId, user?.role]);
+  }, [selectedShelterId, user?.shelterId, user?.role, isCompany]);
 
   const handleShelterChange = async (shelterId: string) => {
     setFormData(prev => ({ ...prev, selectedShelterId: shelterId, selectedRecipients: [] }));
-    setRecipientView('employee');
-
-    if (!shelterId) {
-      // Clear employees when no shelter selected - keep clients only
-      setRecipients(prev => prev.filter(r => r.type === 'client'));
-      return;
-    }
-
-    try {
-      // Admin: call /api/employees/active-emails?shelterId=XXX when shelter is selected
-      const employeesRes = await getActiveEmployeeEmails(shelterId);
-      const newRecipients: Recipient[] = [];
-      const existingClients = recipients.filter(r => r.type === 'client');
-
-      if (employeesRes.data?.employees && Array.isArray(employeesRes.data.employees)) {
-        employeesRes.data.employees.forEach((emp: { email: string; fullName: string }) => {
-          if (emp.email) {
-            newRecipients.push({
-              id: emp.email,
-              name: emp.fullName || emp.email,
-              email: emp.email,
-              type: 'employee',
-            });
-          }
-        });
-      }
-      setRecipients([...existingClients, ...newRecipients]);
-
-    } catch (err) {
-      console.error("Failed to fetch shelter employees", err);
-      toast.error("Failed to load employees for shelter");
-    }
+    setRecipientDirectory({});
+    await fetchModalRecipients(shelterId, recipientView);
   };
 
   const handleOpenModal = () => {
@@ -263,19 +303,58 @@ export default function AnnouncementsPage() {
       message: '',
       selectedRecipients: [],
       selectedShelterId: '',
+      sendEmail: true,
+      sendSms: false,
+      sendWhatsapp: false,
     });
+    setRecipientView('client');
+    setRecipients([]);
+    setRecipientDirectory({});
     setIsModalOpen(true);
   };
 
   const handleCloseModal = () => {
     setIsModalOpen(false);
+    setRecipients([]);
+    setRecipientDirectory({});
     setFormData({
       subject: '',
       message: '',
       selectedRecipients: [],
       selectedShelterId: '',
+      sendEmail: true,
+      sendSms: false,
+      sendWhatsapp: false,
     });
   };
+
+  const handleRecipientViewChange = (type: 'client' | 'employee') => {
+    setRecipientView(type);
+    if (formData.selectedShelterId) {
+      fetchModalRecipients(formData.selectedShelterId, type);
+    } else {
+      setRecipients([]);
+    }
+  };
+
+  // Auto-open create modal when navigated with ?create=true
+  useEffect(() => {
+    if (searchParams.get('create') !== 'true' || !shelterIdReady) return;
+
+    setFormData({
+      subject: '',
+      message: '',
+      selectedRecipients: [],
+      selectedShelterId: '',
+      sendEmail: true,
+      sendSms: false,
+      sendWhatsapp: false,
+    });
+    setRecipientView('client');
+    setRecipients([]);
+    setRecipientDirectory({});
+    setIsModalOpen(true);
+  }, [searchParams, shelterIdReady]);
 
   const handleRecipientToggle = (email: string) => {
     setFormData((prev) => ({
@@ -320,20 +399,28 @@ export default function AnnouncementsPage() {
       return;
     }
 
-    // If Shelter selected and NO recipients selected, auto-select ALL employees of that shelter
+    if (!formData.selectedShelterId) {
+      toast.error('Please select a facility');
+      return;
+    }
+
+    if (!formData.sendEmail && !formData.sendSms && !formData.sendWhatsapp) {
+      toast.error('Select at least one delivery method (Email, SMS or WhatsApp)');
+      return;
+    }
+
+    // If facility selected and NO recipients selected, auto-select ALL of the current recipient type
     let finalRecipients = [...formData.selectedRecipients];
 
-    if (user?.role === 'admin' && formData.selectedShelterId && recipientView === 'employee' && finalRecipients.length === 0) {
-      // Get all employee emails currently in the list (which are already filtered by shelter)
-      const allShelterEmployeeEmails = recipients
-        .filter(r => r.type === 'employee')
+    if (formData.selectedShelterId && finalRecipients.length === 0) {
+      const allTypeEmails = recipients
+        .filter(r => r.type === recipientView)
         .map(r => r.email);
 
-      if (allShelterEmployeeEmails.length > 0) {
-        finalRecipients = allShelterEmployeeEmails;
-        // toast.success(`Auto-selected all ${finalRecipients.length} employees of the shelter.`);
+      if (allTypeEmails.length > 0) {
+        finalRecipients = allTypeEmails;
       } else {
-        toast.error('No employees found in this shelter to send to.');
+        toast.error(`No ${recipientView === 'client' ? 'clients' : 'employees'} found in this facility to send to.`);
         return;
       }
     } else if (finalRecipients.length === 0) {
@@ -341,21 +428,94 @@ export default function AnnouncementsPage() {
       return;
     }
 
+    const smsRecipientMap = new Map<string, { phone: string; recipientName: string }>();
+    finalRecipients.forEach((email) => {
+      const recipient = recipientDirectory[email];
+      const phone = recipient ? buildSmsPhone(recipient.phone, recipient.countryCode) : null;
+      if (phone && recipient) {
+        smsRecipientMap.set(phone, { phone, recipientName: recipient.name });
+      }
+    });
+    const smsRecipients = [...smsRecipientMap.values()];
+
+    const whatsappRecipientMap = new Map<string, { phone: string; recipientName: string }>();
+    finalRecipients.forEach((email) => {
+      const recipient = recipientDirectory[email];
+      const phone = recipient ? buildWhatsappPhone(recipient) : null;
+      if (phone && recipient) {
+        whatsappRecipientMap.set(phone, { phone, recipientName: recipient.name });
+      }
+    });
+    const whatsappRecipients = [...whatsappRecipientMap.values()];
+
+    if (formData.sendSms && smsRecipients.length === 0) {
+      toast.error('Selected recipients do not have phone numbers for SMS delivery');
+      return;
+    }
+
+    if (formData.sendWhatsapp && whatsappRecipients.length === 0) {
+      toast.error('Selected recipients do not have verified WhatsApp numbers for WhatsApp delivery');
+      return;
+    }
+
+    const facilityName =
+      selectedShelterDetails?.name ||
+      shelters.find((s) => s.id === formData.selectedShelterId)?.name ||
+      '';
+    const companyName =
+      (selectedShelterDetails as Shelter & { companyName?: string })?.companyName ||
+      selectedCompany?.companyName ||
+      'Management Team';
+
+    if (formData.sendEmail && finalRecipients.length === 0) {
+      toast.error('Please select at least one recipient for email delivery');
+      return;
+    }
+
     setSending(true);
+
+    const historyRecipients = finalRecipients
+      .map((email) => {
+        const recipient = recipientDirectory[email];
+        if (!recipient) return null;
+        return {
+          recipientsType: recipient.type,
+          recipientName: recipient.name || undefined,
+          email: recipient.email || undefined,
+          phoneNumber: buildSmsPhone(recipient.phone, recipient.countryCode) || undefined,
+          whatsappNumber: buildWhatsappPhone(recipient) || undefined,
+        };
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => !!entry);
 
     try {
       const response = await createAnnouncement({
         subject: formData.subject,
         message: formData.message,
         emails: finalRecipients,
+        shelterId: formData.selectedShelterId,
+        sendEmail: formData.sendEmail,
+        sendSms: formData.sendSms,
+        sendWhatsapp: formData.sendWhatsapp,
+        smsRecipients: formData.sendSms ? smsRecipients : undefined,
+        whatsappRecipients: formData.sendWhatsapp ? whatsappRecipients : undefined,
+        facilityName: formData.sendWhatsapp ? facilityName : undefined,
+        companyName: formData.sendWhatsapp ? companyName : undefined,
+        historyRecipients,
       });
 
       if (response.error) {
         toast.error(response.error);
       } else {
-        toast.success('Announcement sent successfully!');
+        const msg = response.message || 'Announcement sent successfully.';
+        const delivery = (response as { delivery?: { whatsappFailed?: number } }).delivery;
+        if (delivery?.whatsappFailed && delivery.whatsappFailed > 0) {
+          toast.error(msg, { duration: 8000 });
+        } else {
+          toast.success(msg);
+        }
         handleCloseModal();
-        fetchData(); // Refresh list
+        fetchData();
       }
     } catch (error) {
       toast.error('An error occurred while sending the announcement.');
@@ -380,9 +540,29 @@ export default function AnnouncementsPage() {
     }
   };
 
-  const handleViewRecipients = (emails: string[]) => {
-    setViewRecipientsList(emails);
+  const handleViewRecipients = async (announcement: Announcement) => {
+    setViewRecipientsList(announcement.emails || []);
+    setViewRecipientsHistory([]);
     setViewRecipientsModalOpen(true);
+    const announcementId = announcement._id || (announcement as any).id;
+    if (!announcementId) return;
+
+    setLoadingRecipientsHistory(true);
+    try {
+      const response = await getAnnouncementHistory({
+        announcementId,
+        page: 1,
+        limit: 1000,
+        sortOrder: 'ASC',
+      });
+      if (response.data) {
+        setViewRecipientsHistory(response.data.data);
+      }
+    } catch {
+      // fall back to plain email list
+    } finally {
+      setLoadingRecipientsHistory(false);
+    }
   };
 
 
@@ -407,125 +587,36 @@ export default function AnnouncementsPage() {
       const pageHeight = doc.internal.pageSize.getHeight();
 
       const generatedByName = user?.name || 'Admin';
-
-      let employeeShelterLogo: string | null = null;
-      let employeeOrganisationLogo: string | null = null;
-      let employeeOrganisationName: string | null = null;
-      if (user?.role === 'employee' || user?.role === 'staff') {
-        try {
-          const employeeProfileResponse = await getMe();
-          if (employeeProfileResponse.data?.shelterId && typeof employeeProfileResponse.data.shelterId === 'object') {
-            const shelterId = employeeProfileResponse.data.shelterId as any;
-            employeeShelterLogo = shelterId.logo || null;
-            employeeOrganisationLogo = shelterId.organisationId?.logo || null;
-            employeeOrganisationName = shelterId.organisationId?.name || null;
-          }
-        } catch (error) {
-          console.error('Failed to fetch employee profile for logo:', error);
-        }
-      }
-
-      let adminOrganisationLogo: string | null = null;
-      let adminShelterLogo: string | null = null;
-      let adminOrganisationName: string | null = null;
-      if (user?.role === 'admin' && selectedShelterId) {
-        try {
-          const { getShelterLogo } = await import('@/lib/api/logos');
-          const shelterLogoResponse = await getShelterLogo(selectedShelterId);
-          if (shelterLogoResponse.data) {
-            adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
-            adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
-            adminOrganisationName = (shelterLogoResponse.data as any).organisationName || null;
-          }
-        } catch (error) {
-          console.error('Failed to fetch shelter logos for admin:', error);
-        }
-      }
-
-      // Shelter user: fetch shelter details, right-side logo, and organisation name (from organisationId) for PDF
-      let shelterUserLogo: string | null = null;
-      let shelterUserDetails: Shelter | null = null;
-      let shelterOrganisationName: string | null = null;
-      if (user?.role === 'shelter' && user?.shelterId) {
-        try {
-          const shelterRes = await getCurrentShelter();
-          if (shelterRes.data) {
-            shelterUserDetails = shelterRes.data;
-            shelterUserLogo = shelterRes.data.logo || null;
-            shelterOrganisationName = (shelterRes.data as any).organisationId?.name || null;
-          }
-          // Always call getShelterLogo — returns shelter logo AND organisation logo
-          if (user.shelterId) {
-            const { getShelterLogo } = await import('@/lib/api/logos');
-            const logoRes = await getShelterLogo(user.shelterId);
-            if (logoRes.data) {
-              shelterUserLogo = shelterUserLogo || logoRes.data.logo || logoRes.data.file || null;
-              shelterOrganisationName = shelterOrganisationName || (logoRes.data as any).organisationName || null;
-              if (!adminOrganisationLogo && !employeeOrganisationLogo) {
-                adminOrganisationLogo = (logoRes.data as any).organisationLogo || null;
-              }
-            }
-          }
-        } catch (error) {
-          console.error('Failed to fetch shelter logo for PDF:', error);
-        }
-      }
-
-      const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
-        doc,
-        user,
-        reportTitle: 'Announcements Report',
-        pageWidth,
-        pageHeight,
-        headerY: 30,
-        hideAdminLogo: true,
-        useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
-        customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,
-        customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || adminOrganisationLogo || null,
-        customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
-        selectedShelterId: selectedShelterId || undefined,
-        customShelter: selectedShelterDetails || shelterUserDetails || undefined,
-      });
-
-      // Get organization name for footer
-      const organizationName = user?.role === 'admin'
-        ? 'Ezattain'
-        : (currentShelter?.name || 'Ezattain');
+      const pdfShelterId = getEffectiveShelterId();
 
       // Fetch all announcements for PDF (bypass pagination)
       const allAnnouncementsResponse = await getAnnouncements({
         page: 1,
         limit: 10000,
-        ...(selectedShelterId && { shelterId: selectedShelterId }),
+        ...(pdfShelterId && { shelterId: pdfShelterId }),
         ...(startDate && { startDate }),
         ...(endDate && { endDate }),
       });
       const allAnnouncements = allAnnouncementsResponse.data?.data ?? announcements;
 
-      // Report details - small text, right-aligned (same as attendance)
-      const rightMargin = 10;
-      let yPos = headerYPos;
-      doc.setFontSize(8);
-      doc.setFont('helvetica', 'normal');
+      const extraFields =
+        startDate || endDate
+          ? [{ label: 'Date Range', value: `${startDate ? moment(startDate).format('MM/DD/YYYY') : 'Start'} to ${endDate ? moment(endDate).format('MM/DD/YYYY') : 'Present'}` }]
+          : undefined;
 
-      doc.text(`Report type: Announcements Report`, pageWidth - rightMargin - doc.getTextWidth(`Report type: Announcements Report`), yPos);
-      yPos += 5;
-
-      if (startDate || endDate) {
-        const dateRangeText = `Date Range: ${startDate || 'Start'} to ${endDate || 'Present'}`;
-        doc.text(dateRangeText, pageWidth - rightMargin - doc.getTextWidth(dateRangeText), yPos);
-        yPos += 5;
-      }
-
-      doc.text(`Total Records: ${allAnnouncements.length}`, pageWidth - rightMargin - doc.getTextWidth(`Total Records: ${allAnnouncements.length}`), yPos);
-      yPos += 5;
-
-      const generatedText = `Generated: ${formatFullDateTimeInTimezone(new Date(), timezone)}`;
-      doc.text(generatedText, pageWidth - rightMargin - doc.getTextWidth(generatedText), yPos);
-      yPos += 5;
-
-      doc.text(`Generated by: ${generatedByName}`, pageWidth - rightMargin - doc.getTextWidth(`Generated by: ${generatedByName}`), yPos);
-      yPos += 8;
+      const { tableStartY: yPos, organizationName } = await setupStandardPDFReportSection({
+        doc,
+        user,
+        pageWidth,
+        pageHeight,
+        reportTitle: 'Announcements Report',
+        reportType: 'Announcements Report',
+        totalRecords: allAnnouncements.length,
+        generatedAt: formatFullDateTimeInTimezone(new Date(), timezone),
+        generatedBy: generatedByName,
+        selectedShelterId: pdfShelterId || undefined,
+        extraFields,
+      });
 
       const isAdmin = user?.role === 'admin';
 
@@ -538,7 +629,8 @@ export default function AnnouncementsPage() {
       };
 
       const tableData = allAnnouncements.map((announcement, index) => {
-        const createdBy = typeof announcement.createdBy === 'object' && announcement.createdBy?.name ? announcement.createdBy.name : '-';
+        const createdBy = announcement.createdByName
+          || (typeof announcement.createdBy === 'object' && announcement.createdBy?.name ? announcement.createdBy.name : '-');
 
         const row: any[] = [
           index + 1,
@@ -554,60 +646,16 @@ export default function AnnouncementsPage() {
         return row;
       });
 
-      const headers: string[] = ['S. No', 'Date & Time', 'Subject'];
-      headers.push('Message', 'Created By');
+      const headers: string[] = ['S. No', 'Date & Time', 'Subject', 'Message', 'Created By'];
 
-      // Table spans full page width with 10mm margins on each side
-      const pageMargin = 10;
-      const maxTableWidth = pageWidth - pageMargin * 2;
-      const rawWidths = [15, 35, 35, 60, 25]; // S.No, Date, Subject, Message, Created By
-      const rawSum = rawWidths.reduce((a, b) => a + b, 0);
-      const scale = maxTableWidth / rawSum;
-      const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
-      const equalMargin = pageMargin;
-      const tableFontSize = 7;
-
-      const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
-      colWidths.forEach((w, i) => {
-        columnStyles[i] = {
-          cellWidth: w,
-          halign: (i === 0 ? 'center' : 'left') as 'left' | 'center',
-        };
-      });
-
-      autoTable(doc, {
+      renderPDFReportTable({
+        doc,
         startY: yPos,
-        head: [headers],
+        pageWidth,
+        headers,
         body: tableData,
-        theme: 'grid',
-        tableWidth: maxTableWidth,
-        margin: { left: equalMargin, right: equalMargin, bottom: 25 },
-        headStyles: {
-          fillColor: [12, 95, 242],
-          textColor: [255, 255, 255],
-          fontStyle: 'bold',
-          fontSize: tableFontSize,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          cellPadding: 2,
-        },
-        bodyStyles: {
-          fillColor: [255, 255, 255],
-          textColor: [75, 85, 99],
-          fontSize: tableFontSize,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          cellPadding: 2,
-        },
-        alternateRowStyles: { fillColor: [255, 255, 255] },
-        styles: {
-          fontSize: tableFontSize,
-          cellPadding: 2,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          overflow: 'linebreak',
-        },
-        columnStyles,
+        rawColWidths: [15, 35, 35, 60, 25],
+        centerColumns: [0],
       });
 
       // Add Footer with column format
@@ -627,6 +675,24 @@ export default function AnnouncementsPage() {
     } finally {
       setIsExportingPDF(false);
     }
+  };
+
+  const getAnnouncementShelterName = (announcement: Announcement): string => {
+    if (announcement.shelterName || (announcement as { shelterCode?: string }).shelterCode) {
+      return formatFacilityDisplay(announcement.shelterName, (announcement as { shelterCode?: string }).shelterCode);
+    }
+    if (typeof announcement.shelterId === 'object' && announcement.shelterId?.name) {
+      return formatFacilityDisplay(announcement.shelterId.name, (announcement.shelterId as { code?: string }).code);
+    }
+    const shelterId = typeof announcement.shelterId === 'string' ? announcement.shelterId : undefined;
+    if (shelterId) {
+      const shelter = shelters.find((s) => s._id === shelterId);
+      if (shelter?.name) return formatFacilityDisplay(shelter.name, shelter.code);
+    }
+    if (isCompany && user?.shelterName && shelterId === user?.shelterId) {
+      return formatFacilityDisplay(user.shelterName, user.shelterCode);
+    }
+    return '-';
   };
 
   const sortAnnouncements = (items: typeof announcements, direction: 'asc' | 'desc' = 'desc') => {
@@ -649,11 +715,20 @@ export default function AnnouncementsPage() {
           <p className="text-gray-600 dark:text-gray-400">Create and send announcements via email</p>
         </div>
         <div className="flex items-center gap-3">
+          <Link
+            href="/announcements/history"
+            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 font-medium rounded-md transition-colors"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            History
+          </Link>
           <button
             onClick={handleExportPDF}
-            disabled={isExportingPDF || announcements.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
+            disabled={isExportingPDF || announcements.length === 0 || !getEffectiveShelterId()}
             className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
+            title={!getEffectiveShelterId() ? 'Please select a facility first' : ''}
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -676,9 +751,23 @@ export default function AnnouncementsPage() {
       </div>
 
       {/* Filters Section */}
-      <div className="mb-6">
-        <div className="flex flex-wrap items-end gap-4">
-          <div className="flex-1 min-w-[140px]">
+      <div className="mb-6 bg-white dark:bg-gray-800 p-4 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 items-end">
+          <CompanyFacilityFilters
+            selectedCompanyId={selectedCompany?.id}
+            onCompanyChange={(company) => {
+              setSelectedCompany(company);
+              setSelectedShelterId('');
+              setPagination((prev) => ({ ...prev, page: 1 }));
+            }}
+            selectedShelterId={selectedShelterId}
+            onShelterChange={(shelterId) => {
+              setSelectedShelterId(shelterId);
+              setPagination((prev) => ({ ...prev, page: 1 }));
+            }}
+          />
+
+          <div className="w-full">
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
               Start Date
             </label>
@@ -689,11 +778,11 @@ export default function AnnouncementsPage() {
                 setStartDate(e.target.value);
                 setPagination(prev => ({ ...prev, page: 1 }));
               }}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none h-10 text-sm"
             />
           </div>
 
-          <div className="flex-1 min-w-[140px]">
+          <div className="w-full">
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
               End Date
             </label>
@@ -704,45 +793,25 @@ export default function AnnouncementsPage() {
                 setEndDate(e.target.value);
                 setPagination(prev => ({ ...prev, page: 1 }));
               }}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none h-10 text-sm"
             />
           </div>
 
-          {/* Shelter filter for admin users */}
-          {user?.role === 'admin' && (
-            <div className="flex-1 min-w-[160px]">
-              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Facility
-              </label>
-              <select
-                value={selectedShelterId}
-                onChange={(e) => {
-                  setSelectedShelterId(e.target.value);
-                  setPagination(prev => ({ ...prev, page: 1 }));
-                }}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              >
-                <option value="">All Facilities</option>
-                {shelters.map((shelter) => (
-                  <option key={shelter._id} value={shelter._id}>
-                    {shelter.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          <div className="flex items-end">
+          <div className="flex items-end h-10">
             <button
               onClick={() => {
                 setStartDate('');
                 setEndDate('');
-                setSelectedShelterId('');
+                if (isAdmin) {
+                  setSelectedShelterId('');
+                } else if (!isCompany) {
+                  setSelectedShelterId(user?.shelterId ?? '');
+                }
                 setPagination(prev => ({ ...prev, page: 1 }));
               }}
-              className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+              className="inline-flex items-center justify-center gap-2 px-4 border border-gray-300 dark:border-gray-600 rounded-md text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 h-10 transition-colors cursor-pointer"
             >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
               </svg>
               Reset
@@ -788,38 +857,30 @@ export default function AnnouncementsPage() {
               Loading announcements...
             </div>
           ) : (
-          <table className="w-full min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-            <thead className="bg-gray-50 dark:bg-gray-900">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S. No</th>
-                <SortableHeader label="Date & Time" field="createdAt" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                <SortableHeader label="Subject" field="subject" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Message</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Recipients</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Created By</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
-              </tr>
-            </thead>
+            <table className="w-full min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+              <thead className="bg-gray-50 dark:bg-gray-900">
+                <tr>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S. No</th>
+                  <SortableHeader label="Date & Time" field="createdAt" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                  <SortableHeader label="Subject" field="subject" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Message</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Recipients</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Created By</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
+                </tr>
+              </thead>
               <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                 {announcements.length === 0 ? (
                   <tr>
-                    <td colSpan={user?.role === 'admin' ? 8 : 7} className="px-6 py-4 text-center text-sm text-gray-500 dark:text-gray-400">
+                    <td colSpan={8} className="px-6 py-4 text-center text-sm text-gray-500 dark:text-gray-400">
                       No announcements yet.
                     </td>
                   </tr>
                 ) : (
                   announcements.map((announcement, index) => {
-                    const getShelterName = () => {
-                      if (announcement.shelterName) return announcement.shelterName;
-                      if (typeof announcement.shelterId === 'object' && announcement.shelterId?.name) {
-                        return announcement.shelterId.name;
-                      }
-                      return '-';
-                    };
-
                     return (
-                      <tr key={announcement._id} className="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors cursor-pointer">
+                      <tr key={announcement._id || (announcement as any).id} className="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors cursor-pointer">
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
                           {(pagination.page - 1) * pagination.limit + index + 1}
                         </td>
@@ -829,11 +890,9 @@ export default function AnnouncementsPage() {
                         <td className="px-4 py-3 text-sm font-bold text-gray-900 dark:text-white">
                           {announcement.subject}
                         </td>
-                        {user?.role === 'admin' && (
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                            {getShelterName()}
-                          </td>
-                        )}
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                          {getAnnouncementShelterName(announcement)}
+                        </td>
                         <td className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400 max-w-[200px]">
                           <div className="truncate" title={announcement.message}>
                             {announcement.message}
@@ -845,7 +904,7 @@ export default function AnnouncementsPage() {
                               {announcement.emails.length} recipient(s)
                             </span>
                             <button
-                              onClick={() => handleViewRecipients(announcement.emails)}
+                              onClick={() => handleViewRecipients(announcement)}
                               className="text-gray-500 hover:text-blue-600 dark:text-gray-400 dark:hover:text-blue-400"
                               title="View Recipients"
                             >
@@ -857,7 +916,8 @@ export default function AnnouncementsPage() {
                           </div>
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                          {typeof announcement.createdBy === 'object' && announcement.createdBy?.name ? announcement.createdBy.name : '-'}
+                          {announcement.createdByName
+                            || (typeof announcement.createdBy === 'object' && announcement.createdBy?.name ? announcement.createdBy.name : '-')}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-right text-sm font-bold">
                           <div className="flex justify-end gap-3">
@@ -872,15 +932,15 @@ export default function AnnouncementsPage() {
                               </svg>
                             </button>
                             {permissions.canDeleteAnnouncement && (
-                            <button
-                              onClick={() => handleDelete(announcement._id)}
-                              className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 transition-colors cursor-pointer"
-                              title="Delete Announcement"
-                            >
-                              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                              </svg>
-                            </button>
+                              <button
+                                onClick={() => handleDelete(announcement._id)}
+                                className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 transition-colors cursor-pointer"
+                                title="Delete Announcement"
+                              >
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                              </button>
                             )}
                           </div>
                         </td>
@@ -940,7 +1000,27 @@ export default function AnnouncementsPage() {
         }
       >
         <form id="announcement-form" onSubmit={handleSubmit} className="space-y-5">
-          {/* Subject */}
+          {/* Facility */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Facility <span className="text-red-500">*</span>
+            </label>
+            <select
+              value={formData.selectedShelterId}
+              onChange={(e) => handleShelterChange(e.target.value)}
+              required
+              disabled={isShelter}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition disabled:bg-gray-100 disabled:dark:bg-gray-700 disabled:cursor-not-allowed"
+            >
+              <option value="">Select a facility</option>
+              {shelters.map((shelter) => (
+                <option key={shelter._id} value={shelter._id || shelter.id}>
+                  {shelter.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
               Subject <span className="text-red-500">*</span>
@@ -955,40 +1035,73 @@ export default function AnnouncementsPage() {
             />
           </div>
 
-          {/* Facility (admin only) */}
-          {user?.role === 'admin' && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Facility <span className="text-xs text-gray-400 font-normal">(select to load employee list)</span>
-              </label>
-              <select
-                value={formData.selectedShelterId}
-                onChange={(e) => handleShelterChange(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
-              >
-                <option value="">— All Facilities —</option>
-                {shelters.map((shelter) => (
-                  <option key={shelter._id} value={shelter._id}>
-                    {shelter.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
           {/* Message */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Message <span className="text-red-500">*</span>
-            </label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                Message <span className="text-red-500">*</span>
+              </label>
+              <span className={`text-xs ${formData.message.length >= ANNOUNCEMENT_MESSAGE_MAX_LENGTH ? 'text-red-500' : 'text-gray-500 dark:text-gray-400'}`}>
+                {formData.message.length}/{ANNOUNCEMENT_MESSAGE_MAX_LENGTH}
+              </span>
+            </div>
             <textarea
               required
               rows={5}
+              maxLength={ANNOUNCEMENT_MESSAGE_MAX_LENGTH}
               value={formData.message}
-              onChange={(e) => setFormData({ ...formData, message: e.target.value })}
+              onChange={(e) => setFormData({ ...formData, message: e.target.value.slice(0, ANNOUNCEMENT_MESSAGE_MAX_LENGTH) })}
               placeholder="Enter your announcement message…"
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition resize-none"
             />
+          </div>
+
+          {/* Delivery channels */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Send Via <span className="text-red-500">*</span>
+            </label>
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="flex items-center gap-2 cursor-pointer text-sm text-gray-700 dark:text-gray-300">
+                <input
+                  type="checkbox"
+                  checked={formData.sendEmail}
+                  onChange={(e) => setFormData({ ...formData, sendEmail: e.target.checked })}
+                  className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                />
+                Email
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer text-sm text-gray-700 dark:text-gray-300">
+                <input
+                  type="checkbox"
+                  checked={formData.sendSms}
+                  onChange={(e) => setFormData({ ...formData, sendSms: e.target.checked })}
+                  className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                />
+                SMS
+              </label>
+
+              <label className="flex items-center gap-2 cursor-pointer text-sm text-gray-700 dark:text-gray-300">
+                <input
+                  type="checkbox"
+                  checked={formData.sendWhatsapp}
+                  onChange={(e) => setFormData({ ...formData, sendWhatsapp: e.target.checked })}
+                  className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                />
+                Whatsapp
+              </label>
+
+            </div>
+            {/* {formData.sendWhatsapp && (
+              <p className="mt-2 text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-md px-3 py-2">
+                WhatsApp announcements require an approved UTILITY template on Zavu/Meta. If delivery fails, also enable SMS — the system will send SMS automatically when WhatsApp cannot be delivered.
+              </p>
+            )} */}
+            {/* {formData.sendSms && (
+              <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                SMS will be sent to phone numbers of selected recipients. Both channels can be used together.
+              </p>
+            )} */}
           </div>
 
           {/* Recipients */}
@@ -1000,8 +1113,9 @@ export default function AnnouncementsPage() {
             <div className="flex items-center gap-3 mb-2">
               <select
                 value={recipientView}
-                onChange={(e) => setRecipientView(e.target.value as 'client' | 'employee')}
-                className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm transition"
+                onChange={(e) => handleRecipientViewChange(e.target.value as 'client' | 'employee')}
+                disabled={!formData.selectedShelterId || loadingModalRecipients}
+                className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm transition disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <option value="client">Clients</option>
                 <option value="employee">Employees</option>
@@ -1026,7 +1140,15 @@ export default function AnnouncementsPage() {
             </div>
 
             <div className="border border-gray-200 dark:border-gray-700 rounded-lg max-h-48 overflow-y-auto bg-gray-50 dark:bg-gray-800/60">
-              {recipients.filter(r => r.type === recipientView).length === 0 ? (
+              {!formData.selectedShelterId ? (
+                <p className="text-center text-gray-500 dark:text-gray-400 text-sm py-6">
+                  Select a facility to load {recipientView === 'client' ? 'clients' : 'employees'}.
+                </p>
+              ) : loadingModalRecipients ? (
+                <p className="text-center text-gray-500 dark:text-gray-400 text-sm py-6">
+                  Loading {recipientView === 'client' ? 'clients' : 'employees'}…
+                </p>
+              ) : recipients.filter(r => r.type === recipientView).length === 0 ? (
                 <p className="text-center text-gray-500 dark:text-gray-400 text-sm py-6">
                   No {recipientView}s found.
                 </p>
@@ -1044,7 +1166,39 @@ export default function AnnouncementsPage() {
                         className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500 shrink-0"
                       />
                       <span className="text-sm font-medium text-gray-900 dark:text-white">{recipient.name}</span>
-                      <span className="text-xs text-gray-400 dark:text-gray-500 ml-auto">{recipient.email}</span>
+                      <div className="flex flex-col items-end text-right ml-auto shrink-0 gap-1.5">
+                        {formData.sendEmail && (
+                          <div className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-300 font-medium">
+                            <span>{recipient.email}</span>
+                            <Mail className="w-3.5 h-3.5 text-gray-400 dark:text-gray-500" />
+                          </div>
+                        )}
+                        {formData.sendSms && (
+                          <div className="flex items-center gap-1 text-[11px] text-gray-400 dark:text-gray-500">
+                            {recipient.phone ? (
+                              <>
+                                <span>{formatRecipientPhone(recipient.phone, recipient.countryCode)}</span>
+                                <Phone className="w-3.5 h-3.5 text-gray-400 dark:text-gray-500" />
+                              </>
+                            ) : (
+                              <span className="text-[10px] text-yellow-600 dark:text-yellow-500/80 italic">No phone number</span>
+                            )}
+                          </div>
+                        )}
+                        {formData.sendWhatsapp && hasVerifiedWhatsapp(recipient) && (
+                          <div className="flex items-center gap-1 text-[11px] text-gray-400 dark:text-gray-500">
+                            <span>
+                              {formatRecipientPhone(recipient.whatsappNumber, recipient.whatsappCountryCode)}
+                            </span>
+                            <svg className="w-3.5 h-3.5 text-green-500 fill-current shrink-0" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                              <path d="M12.011 2c-5.502 0-9.982 4.48-9.982 9.982 0 1.911.537 3.707 1.478 5.247L2 22l4.909-1.291c1.512.825 3.228 1.29 5.099 1.29 5.502 0 9.981-4.48 9.981-9.982 0-2.671-1.04-5.183-2.926-7.071C17.185 3.061 14.673 2 12.011 2zM17.75 16.2c-.25.7-.95 1.25-1.45 1.35-.45.1-1.05.1-3.05-.75-2.55-1.05-4.15-3.65-4.3-3.8-.15-.15-1.05-1.4-1.05-2.65 0-1.25.65-1.85.9-2.1.25-.25.5-.3.65-.3h.45c.15 0 .35-.05.55.45.2.5.7 1.7.75 1.8.05.1.1.25 0 .4-.1.15-.15.25-.25.4-.1.15-.25.25-.35.35-.1.1-.2.25-.1.5.15.25.65 1.05 1.4 1.7.95.85 1.75 1.1 2 1.2.25.1.4.1.55-.05.15-.15.65-.75.8-1 .15-.25.3-.2.55-.1.25.1 1.5.7 1.75.8.25.1.4.2.45.3.05.1.05.65-.2 1.35z" />
+                            </svg>
+                          </div>
+                        )}
+                        {!formData.sendEmail && !formData.sendSms && !formData.sendWhatsapp && (
+                          <span className="text-xs text-gray-400 dark:text-gray-500 italic">Select channel above</span>
+                        )}
+                      </div>
                     </label>
                   ))}
                 </div>
@@ -1059,14 +1213,61 @@ export default function AnnouncementsPage() {
         isOpen={viewRecipientsModalOpen}
         onClose={() => setViewRecipientsModalOpen(false)}
         title="Announcement Recipients"
-        maxWidth="md"
+        maxWidth="lg"
       >
         <div className="max-h-96 overflow-y-auto">
-          {viewRecipientsList.length > 0 ? (
+          {loadingRecipientsHistory ? (
+            <p className="py-4 text-center text-sm text-gray-500 dark:text-gray-400">Loading recipients...</p>
+          ) : viewRecipientsHistory.length > 0 ? (
+            <table className="w-full min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+              <thead className="bg-gray-50 dark:bg-gray-900 sticky top-0">
+                <tr>
+                  <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email</th>
+                  <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Phone</th>
+                  <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">WhatsApp</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
+                {viewRecipientsHistory.map((entry) => (
+                  <tr key={entry.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+                    <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-700 dark:text-gray-300">
+                      {entry.email ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Mail className="w-4 h-4 text-blue-500 shrink-0" aria-hidden />
+                          {entry.email}
+                        </span>
+                      ) : '—'}
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-700 dark:text-gray-300">
+                      {entry.phoneNumber ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Phone className="w-4 h-4 text-gray-500 dark:text-gray-400 shrink-0" aria-hidden />
+                          {entry.phoneNumber}
+                        </span>
+                      ) : '—'}
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-700 dark:text-gray-300">
+                      {entry.whatsappNumber ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <svg className="w-4 h-4 text-green-500 fill-current shrink-0" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden>
+                            <path d="M12.011 2c-5.502 0-9.982 4.48-9.982 9.982 0 1.911.537 3.707 1.478 5.247L2 22l4.909-1.291c1.512.825 3.228 1.29 5.099 1.29 5.502 0 9.981-4.48 9.981-9.982 0-2.671-1.04-5.183-2.926-7.071C17.185 3.061 14.673 2 12.011 2zM17.75 16.2c-.25.7-.95 1.25-1.45 1.35-.45.1-1.05.1-3.05-.75-2.55-1.05-4.15-3.65-4.3-3.8-.15-.15-1.05-1.4-1.05-2.65 0-1.25.65-1.85.9-2.1.25-.25.5-.3.65-.3h.45c.15 0 .35-.05.55.45.2.5.7 1.7.75 1.8.05.1.1.25 0 .4-.1.15-.15.25-.25.4-.1.15-.25.25-.35.35-.1.1-.2.25-.1.5.15.25.65 1.05 1.4 1.7.95.85 1.75 1.1 2 1.2.25.1.4.1.55-.05.15-.15.65-.75.8-1 .15-.25.3-.2.55-.1.25.1 1.5.7 1.75.8.25.1.4.2.45.3.05.1.05.65-.2 1.35z" />
+                          </svg>
+                          {entry.whatsappNumber}
+                        </span>
+                      ) : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : viewRecipientsList.length > 0 ? (
             <ul className="divide-y divide-gray-200 dark:divide-gray-700">
               {viewRecipientsList.map((email, idx) => (
                 <li key={idx} className="py-2 px-1 text-sm text-gray-700 dark:text-gray-300">
-                  {email}
+                  <span className="inline-flex items-center gap-1.5">
+                    <Mail className="w-4 h-4 text-blue-500 shrink-0" aria-hidden />
+                    {email}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -1113,7 +1314,8 @@ export default function AnnouncementsPage() {
               <div>
                 <span className="text-gray-500 dark:text-gray-400">Sent By:</span>
                 <span className="ml-2 font-medium text-gray-900 dark:text-white">
-                  {typeof viewAnnouncement.createdBy === 'object' && viewAnnouncement.createdBy?.name ? viewAnnouncement.createdBy.name : '-'}
+                  {viewAnnouncement.createdByName
+                    || (typeof viewAnnouncement.createdBy === 'object' && viewAnnouncement.createdBy?.name ? viewAnnouncement.createdBy.name : '-')}
                 </span>
               </div>
               <div>

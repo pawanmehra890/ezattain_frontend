@@ -7,7 +7,7 @@ import { getMe } from '@/lib/api/employees';
 import { getAllBeds } from '@/lib/api/rooms';
 import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
 import { getShelterLogo } from '@/lib/api/logos';
-import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
+import { addPDFFooter, renderPDFReportTable, setupStandardPDFReportSection } from '@/lib/utils/pdfHelpers';
 import Pagination from '@/components/Pagination';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
@@ -15,16 +15,18 @@ import moment from 'moment';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateInTimezone, parseArriveTimeInTimezone } from '@/lib/utils/timezone';
+import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
+import { formatFacilityFromRecord } from '@/lib/utils/facilityDisplay';
+import { type Company } from '@/lib/api/companies';
 
 export default function MealsPage() {
     const { user } = useAuth();
-  const timezone = useTimezone();
+    const timezone = useTimezone();
 
-  console.log('timezone', timezone)
+    console.log('timezone', timezone)
     const [records, setRecords] = useState<AttendanceRecord[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [isExportingPDF, setIsExportingPDF] = useState(false);
@@ -119,6 +121,7 @@ export default function MealsPage() {
         enddate: undefined,
         enrollId: undefined,
         staffNumber: '',
+        caresId: '',
         staffName: '',
         series: '',
         pageNum: 1,
@@ -131,6 +134,7 @@ export default function MealsPage() {
         bedNumber: '',
         roomNumber: '',
         remark: '',
+        phone: '',
     });
 
     // State for rooms dropdown
@@ -144,7 +148,20 @@ export default function MealsPage() {
 
     // State for shelter and bed filters
     const [shelters, setShelters] = useState<Shelter[]>([]);
-    const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+    const [selectedShelterId, setSelectedShelterId] = useState<string>(() => {
+        if (typeof window === 'undefined') return '';
+        try {
+            const stored = localStorage.getItem('user');
+            if (stored) {
+                const parsed = JSON.parse(stored);
+                if ((parsed.role === 'shelter' || parsed.role === 'employee' || parsed.role === 'company' || parsed.role === 'staff') && parsed.shelterId) {
+                    return parsed.shelterId;
+                }
+            }
+        } catch { /* ignore */ }
+        return '';
+    });
+    const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
     const [selectedShelterLogo, setSelectedShelterLogo] = useState<string | null>(null);
     const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
 
@@ -161,7 +178,7 @@ export default function MealsPage() {
                     // Deduplicate by resolved _id
                     const uniqueShelters = Array.from(new Map(sheltersData.map(s => [s._id, s])).values());
 
-                    if ((user?.role === 'shelter' || user?.role === 'employee') && user?.shelterId) {
+                    if ((user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'company' || user?.role === 'staff') && user?.shelterId) {
                         const userShelterId = typeof user.shelterId === 'string' ? user.shelterId : (user.shelterId as any)?._id || (user.shelterId as any)?.id;
                         const userShelter = uniqueShelters.find(
                             (shelter) => shelter._id === userShelterId || (shelter as any).id === userShelterId
@@ -267,18 +284,18 @@ export default function MealsPage() {
         };
 
         fetchRooms();
-        // Only fetch logo for admin users (shelter/employee users already have their logo)
+        // Only fetch logo for admin users (shelter/employee/company users already have their logo)
         if (user?.role === 'admin') {
             fetchShelterLogo();
-        } else if (user?.role === 'shelter' || user?.role === 'employee') {
-            // For shelter/employee users, fetch their own logo
+        } else if (user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'company') {
+            // For shelter/employee/company users, fetch their own logo
             fetchShelterLogo();
         }
     }, [selectedShelterId, user?.role]);
 
     // Fetch full shelter details when admin selects a shelter (for PDF header center)
     useEffect(() => {
-        if (!selectedShelterId || user?.role !== 'admin') {
+        if (!selectedShelterId || !(user?.role === 'admin' || user?.role === 'company' || user?.role === 'staff')) {
             setSelectedShelterDetails(null);
             return;
         }
@@ -307,6 +324,15 @@ export default function MealsPage() {
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    // When a company/staff user switches facility from the header dropdown, update selectedShelterId and re-fetch
+    useEffect(() => {
+        if (user?.role !== 'company' && user?.role !== 'staff') return;
+        const newShelterId = user?.shelterId || '';
+        setSelectedShelterId(newShelterId);
+        fetchRecords({ shelterIdOverride: newShelterId });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user?.shelterId]);
 
     // Visibility/focus auto-sync REMOVED — tab switching no longer triggers sync
 
@@ -559,16 +585,16 @@ export default function MealsPage() {
     };
 
     const [sortBy, setSortBy] = useState<string>('arriveTime');
-  const [sortOrder, setSortOrder] = useState<SortOrder>('DESC');
+    const [sortOrder, setSortOrder] = useState<SortOrder>('DESC');
 
-  const handleSort = (field: string, order: SortOrder) => {
-    setSortBy(field);
-    setSortOrder(order);
-    setCurrentPage(1);
-    fetchRecords({ sortBy: field, sortOrder: order });
-  };
+    const handleSort = (field: string, order: SortOrder) => {
+        setSortBy(field);
+        setSortOrder(order);
+        setCurrentPage(1);
+        fetchRecords({ sortBy: field, sortOrder: order });
+    };
 
-  const handleSearch = () => {
+    const handleSearch = () => {
         setCurrentPage(1);
         fetchRecords();
     };
@@ -581,6 +607,7 @@ export default function MealsPage() {
             enddate: undefined,
             enrollId: undefined,
             staffNumber: '',
+            caresId: '',
             staffName: '',
             series: '',
             pageNum: 1,
@@ -593,12 +620,14 @@ export default function MealsPage() {
             bedNumber: '',
             roomNumber: '',
             remark: '',
+            phone: '',
         };
         setFilters(defaultFilters);
         setCurrentPage(1);
         const resetShelterId = (user?.role !== 'shelter' && user?.role !== 'employee') ? '' : selectedShelterId;
         if (user?.role !== 'shelter' && user?.role !== 'employee') {
             setSelectedShelterId('');
+            setSelectedCompany(null);
             setRooms([]);
         }
         setCanExport(false);
@@ -761,12 +790,9 @@ export default function MealsPage() {
 
             // Sort records by room number, then bed number
 
-            // Get shelter name - show actual shelter name if selected
-            // If admin generated without selecting shelter, show "Admin" instead of "All Shelters"
             const selectedShelter = selectedShelterId
                 ? shelters.find(s => s._id === selectedShelterId)
                 : null;
-            const shelterName = selectedShelter?.name || (user?.role === 'admin' ? 'Admin' : 'All Facilities');
 
             // Create PDF in portrait mode
             const doc = new jsPDF('portrait', 'mm', 'a4');
@@ -789,127 +815,29 @@ export default function MealsPage() {
             const startDateFormatted = formatDateForDisplay(filters.startdate);
             const endDateFormatted = formatDateForDisplay(filters.enddate);
 
-            // For employee/staff: fetch employee profile for shelter and organisation logos + name
-            let employeeShelterLogo: string | null = null;
-            let employeeOrganisationLogo: string | null = null;
-            let employeeOrganisationName: string | null = null;
-            if (user?.role === 'employee' || user?.role === 'staff') {
-                try {
-                    const employeeProfileResponse = await getMe();
-                    if (employeeProfileResponse.data?.shelterId && typeof employeeProfileResponse.data.shelterId === 'object') {
-                        const shelterId = employeeProfileResponse.data.shelterId as any;
-                        employeeShelterLogo = shelterId.logo || null;
-                        employeeOrganisationLogo = shelterId.organisationId?.logo || null;
-                        employeeOrganisationName = shelterId.organisationId?.name || null;
-                    }
-                } catch (error) {
-                    console.error('Failed to fetch employee profile for logo:', error);
-                }
-            }
+            const hasDateRange = filters.startdate && filters.enddate && startDateFormatted !== 'N/A' && endDateFormatted !== 'N/A';
 
-            // For admin: fetch logos and organisation name when shelter is selected
-            let adminOrganisationLogo: string | null = null;
-            let adminShelterLogo: string | null = null;
-            let adminOrganisationName: string | null = null;
-            if (user?.role === 'admin' && selectedShelterId) {
-                try {
-                    const { getShelterLogo } = await import('@/lib/api/logos');
-                    const shelterLogoResponse = await getShelterLogo(selectedShelterId);
-                    if (shelterLogoResponse.data) {
-                        adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
-                        adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
-                        adminOrganisationName = (shelterLogoResponse.data as any).organisationName || null;
-                    }
-                } catch (error) {
-                    console.error('Failed to fetch shelter logos for admin:', error);
-                }
-            }
-
-            // Shelter user: fetch shelter details, right-side logo, and organisation name (from organisationId) for PDF
-            let shelterUserLogo: string | null = null;
-            let shelterUserDetails: Shelter | null = null;
-            let shelterOrganisationName: string | null = null;
-            if (user?.role === 'shelter' && user?.shelterId) {
-                try {
-                    const shelterRes = await getCurrentShelter();
-                    if (shelterRes.data) {
-                        shelterUserDetails = shelterRes.data;
-                        shelterUserLogo = shelterRes.data.logo || null;
-                        shelterOrganisationName = (shelterRes.data as any).organisationId?.name || null;
-                    }
-                    // Always call getShelterLogo — returns shelter logo AND organisation logo
-                    if (user.shelterId) {
-                        const { getShelterLogo } = await import('@/lib/api/logos');
-                        const logoRes = await getShelterLogo(user.shelterId);
-                        if (logoRes.data) {
-                            shelterUserLogo = shelterUserLogo || logoRes.data.logo || logoRes.data.file || null;
-                            shelterOrganisationName = shelterOrganisationName || (logoRes.data as any).organisationName || null;
-                            if (!adminOrganisationLogo && !employeeOrganisationLogo) {
-                                adminOrganisationLogo = (logoRes.data as any).organisationLogo || null;
-                            }
-                        }
-                    }
-                } catch (error) {
-                    console.error('Failed to fetch shelter logo for PDF:', error);
-                }
-            }
-
-            const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
+            const { tableStartY: yPos, organizationName } = await setupStandardPDFReportSection({
                 doc,
                 user,
-                reportTitle: 'Meals Report',
                 pageWidth,
                 pageHeight,
-                headerY: 20,
-                hideAdminLogo: true,
-                useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
-                customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,
-                customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || adminOrganisationLogo || null,
-                customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
+                reportTitle: 'Meals Report',
+                reportType: 'Meals Report',
+                totalRecords: allRecords.length,
+                generatedAt: formatFullDateTimeInTimezone(new Date(), timezone),
+                generatedBy: generatedByName,
                 selectedShelterId: selectedShelterId || undefined,
-                customShelter: selectedShelterDetails || shelterUserDetails || undefined,
+                prefetchedShelterDetails: selectedShelter || undefined,
+                extraFields: hasDateRange
+                    ? [{ label: 'Date Range', value: `${startDateFormatted} - ${endDateFormatted}` }]
+                    : undefined,
             });
-
-            // Get organization name for footer
-            const organizationName = user?.role === 'admin'
-                ? 'Ezattain'
-                : (currentShelter?.name || selectedShelter?.name || 'Ezattain');
-
-            // Report details section - right-aligned to match table right edge (same as attendance)
-            const rightMargin = 10;
-            let yPos = headerYPos;
-            doc.setFontSize(8);
-            doc.setFont('helvetica', 'normal');
-
-            const reportTypeText = `Report type: Meals Report`;
-            doc.text(reportTypeText, pageWidth - rightMargin - doc.getTextWidth(reportTypeText), yPos);
-            yPos += 5;
-
-            const hasDateRange = filters.startdate && filters.enddate && startDateFormatted !== 'N/A' && endDateFormatted !== 'N/A';
-            if (hasDateRange) {
-                const dateRangeText = `Date Range: ${startDateFormatted} - ${endDateFormatted}`;
-                doc.text(dateRangeText, pageWidth - rightMargin - doc.getTextWidth(dateRangeText), yPos);
-                yPos += 5;
-            }
-
-            const totalRecordsText = `Total Records: ${allRecords.length}`;
-            doc.text(totalRecordsText, pageWidth - rightMargin - doc.getTextWidth(totalRecordsText), yPos);
-            yPos += 5;
-
-            const generatedText = `Generated: ${formatFullDateTimeInTimezone(new Date(), timezone)}`;
-            doc.text(generatedText, pageWidth - rightMargin - doc.getTextWidth(generatedText), yPos);
-            yPos += 5;
-
-            const generatedByText = `Generated by: ${generatedByName}`;
-            doc.text(generatedByText, pageWidth - rightMargin - doc.getTextWidth(generatedByText), yPos);
-            yPos += 8;
 
             // Prepare table data - matching the mock-up format
             const tableData = allRecords.map((record, index) => {
                 const machineType = record.machineType || '';
                 const dateTime = parseArriveTime(record.arriveTimeStr, record.arriveTime);
-
-                
 
                 const normalizedMachineType = machineType === 'check in' ? 'arrival' :
                     machineType === 'check out' ? 'departure' : machineType;
@@ -926,78 +854,38 @@ export default function MealsPage() {
                     ? dateTime.time
                     : '-';
 
-                // Client Name (just the name, not with number)
-                const clientName = record.staffName || record.staffNumber || '-';
+                const clientName = record.staffName || '-';
+                const caresId = record.caresId || record.staffNumber || '-';
 
-                // Mode display
-                const modeDisplay = getModeDisplayLabel(record.mode);
+                const arrivalDateTime = (isArrival && formattedDate !== '-' && formattedTime !== '-')
+                    ? `${formattedDate} ${formattedTime}`
+                    : '-';
 
-                const displayDeviceType = normalizedMachineType || '-';
+                const departureDateTime = (isDeparture && formattedDate !== '-' && formattedTime !== '-')
+                    ? `${formattedDate} ${formattedTime}`
+                    : '-';
 
                 const baseRow = [
-                    index + 1, // Srno
-                    record.assignedRoomNumber || '-', // Room number
-                    record.assignedBedNumber || '-', // Bed number
+                    index + 1, // Sr. No.
                     clientName, // Client Name
-                    formattedDate, // Arrival Date
-                    formattedTime, // Arrival Time
-                    displayDeviceType, // Device Type
-                    modeDisplay, // Mode
+                    caresId, // Cares ID
+                    record.assignedRoomNumber || '-', // Room no
+                    record.assignedBedNumber || '-', // Bed no
+                    arrivalDateTime, // Arrival Date & Time
+                    departureDateTime, // Departure Date & Time
                 ];
 
                 return baseRow;
             });
 
-            // Max table width, centered on page
-            const pageMargin = 10;
-            const maxTableWidth = pageWidth - pageMargin * 2;
-            const rawWidths = [14, 15, 15, 34, 23, 20, 18, 32];
-            const rawSum = rawWidths.reduce((a, b) => a + b, 0);
-            const scale = maxTableWidth / rawSum;
-            const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
-            const equalMargin = pageMargin;
-            const tableFontSize = 7;
-
-            const headers = [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Arrival Date', 'Arrival Time', 'Device Type', 'Mode']];
-
-            const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
-            colWidths.forEach((w, i) => {
-                columnStyles[i] = { cellWidth: w, halign: i === 3 ? 'left' : 'center' };
-            });
-
-            autoTable(doc, {
+            renderPDFReportTable({
+                doc,
                 startY: yPos,
-                head: headers,
+                pageWidth,
+                headers: ['Sr. No.', 'Client Name', 'Cares ID', 'Room No.', 'Bed No.', 'Arrival Date & Time', 'Departure Date & Time'],
                 body: tableData,
-                theme: 'grid',
-                tableWidth: maxTableWidth,
-                margin: { left: equalMargin, right: equalMargin, bottom: 25 },
-                headStyles: {
-                    fillColor: [12, 95, 242],
-                    textColor: [255, 255, 255],
-                    fontStyle: 'bold',
-                    fontSize: tableFontSize,
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.5,
-                    cellPadding: 2,
-                },
-                bodyStyles: {
-                    fillColor: [255, 255, 255],
-                    textColor: [75, 85, 99],
-                    fontSize: tableFontSize,
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.5,
-                    cellPadding: 2,
-                },
-                alternateRowStyles: { fillColor: [255, 255, 255] },
-                styles: {
-                    fontSize: tableFontSize,
-                    cellPadding: 2,
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.5,
-                    overflow: 'linebreak',
-                },
-                columnStyles: columnStyles,
+                rawColWidths: [12, 45, 25, 20, 20, 35, 35],
+                centerColumns: [0, 3, 4, 5, 6],
             });
 
             addPDFFooter(doc, {
@@ -1031,9 +919,9 @@ export default function MealsPage() {
                 {hasSearched && (
                     <button
                         onClick={handleExportPDF}
-                        disabled={isExportingPDF || !canExport || (user?.role === 'admin' && !selectedShelterId)}
+                        disabled={isExportingPDF || !canExport || !selectedShelterId}
                         className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                        title={user?.role === 'admin' && !selectedShelterId ? 'Please select a facility first' : 'Export Meals Report as PDF'}
+                        title={!selectedShelterId ? 'Please select a facility first' : 'Export Meals Report as PDF'}
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -1050,133 +938,221 @@ export default function MealsPage() {
             )}
 
             {/* Filters Section */}
-            <div className="mb-6">
-                <div className="flex flex-wrap items-end gap-3">
-                        {user?.role === 'admin' && (
-                            <div className="min-w-[140px] flex-1">
-                                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                    Facility
-                                </label>
-                                <select
-                                    value={selectedShelterId}
-                                    onChange={(e) => {
-                                        setSelectedShelterId(e.target.value);
-                                        setRooms([]);
-                                    }}
-                                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                                >
-                                    <option value="">All Facilities</option>
-                                    {shelters.map((shelter, i) => (
-                                        <option key={shelter._id || i} value={shelter._id}>
-                                            {shelter.name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                        )}
+            <div className="mb-6 bg-white dark:bg-gray-800 p-4 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 items-end">
+                    <CompanyFacilityFilters
+                        selectedCompanyId={selectedCompany?.id}
+                        onCompanyChange={(company) => {
+                            setSelectedCompany(company);
+                            setSelectedShelterId('');
+                            setRooms([]);
+                        }}
+                        selectedShelterId={selectedShelterId}
+                        onShelterChange={(shelterId) => {
+                            setSelectedShelterId(shelterId);
+                            setRooms([]);
+                        }}
+                    />
 
-                        {/* Start Date */}
-                        <div className="min-w-[130px] flex-1">
-                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Start Date
-                            </label>
-                            <DatePicker
-                                selected={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : null}
-                                onChange={(date: Date | null) => {
-                                    if (date) {
-                                        const formattedDate = moment(date).format('MM-DD-YYYY');
-                                        handleFilterChange('startdate', formattedDate);
-                                    } else {
-                                        handleFilterChange('startdate', '');
-                                    }
-                                }}
-                                dateFormat="MM-dd-yyyy"
-                                placeholderText="MM-DD-YYYY"
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                                wrapperClassName="w-full"
-                            />
-                        </div>
+                    {/* Room Number */}
+                    <div className="w-full">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Room Number
+                        </label>
+                        <select
+                            value={filters.roomNumber || ''}
+                            onChange={(e) => handleFilterChange('roomNumber', e.target.value)}
+                            disabled={isLoadingRooms || (user?.role === 'admin' && !selectedShelterId)}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed text-sm h-10 cursor-pointer"
+                        >
+                            <option value="">All Rooms</option>
+                            {rooms.map((roomNumber) => (
+                                <option key={roomNumber} value={roomNumber}>
+                                    {roomNumber}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
 
-                        {/* End Date */}
-                        <div className="min-w-[130px] flex-1">
-                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                End Date
-                            </label>
-                            <DatePicker
-                                selected={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : null}
-                                onChange={(date: Date | null) => {
-                                    if (date) {
-                                        const formattedDate = moment(date).format('MM-DD-YYYY');
-                                        handleFilterChange('enddate', formattedDate);
-                                    } else {
-                                        handleFilterChange('enddate', '');
-                                    }
-                                }}
-                                dateFormat="MM-dd-yyyy"
-                                placeholderText="MM-DD-YYYY"
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                                wrapperClassName="w-full"
-                            />
-                        </div>
+                    {/* Bed Number */}
+                    <div className="w-full">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Bed Number
+                        </label>
+                        <input
+                            type="text"
+                            placeholder="Bed No."
+                            value={filters.bedNumber || ''}
+                            onChange={(e) => handleFilterChange('bedNumber', e.target.value)}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
+                        />
+                    </div>
 
-                        {/* Room Number */}
-                        <div className="min-w-[120px] flex-1">
-                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Room Number
-                            </label>
-                            <select
-                                value={filters.roomNumber || ''}
-                                onChange={(e) => handleFilterChange('roomNumber', e.target.value)}
-                                disabled={isLoadingRooms || (user?.role === 'admin' && !selectedShelterId)}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                                <option value="">All Rooms</option>
-                                {rooms.map((roomNumber) => (
-                                    <option key={roomNumber} value={roomNumber}>
-                                        {roomNumber}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
+                    {/* Meal Type */}
+                    <div className="w-full">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Meal Type
+                        </label>
+                        <select
+                            value={filters.remark || ''}
+                            onChange={(e) => handleFilterChange('remark', e.target.value)}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10 cursor-pointer"
+                        >
+                            <option value="">All Meals</option>
+                            <option value="Breakfast">Breakfast</option>
+                            <option value="Lunch">Lunch</option>
+                            <option value="Dinner">Dinner</option>
+                        </select>
+                    </div>
 
-                        {/* Meal Type */}
-                        <div className="min-w-[120px] flex-1">
-                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Meal Type
-                            </label>
-                            <select
-                                value={filters.remark || ''}
-                                onChange={(e) => handleFilterChange('remark', e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                            >
-                                <option value="">All Meals</option>
-                                <option value="Breakfast">Breakfast</option>
-                                <option value="Lunch">Lunch</option>
-                                <option value="Dinner">Dinner</option>
-                            </select>
-                        </div>
+                    {/* Device Type */}
+                    <div className="w-full">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Device Type
+                        </label>
+                        <select
+                            value={filters.checkIn === true ? 'true' : filters.checkIn === false ? 'false' : ''}
+                            onChange={(e) => handleFilterChange('checkIn', e.target.value === '' ? undefined : e.target.value === 'true')}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10 cursor-pointer"
+                        >
+                            <option value="">All Types</option>
+                            <option value="true">Arrival</option>
+                            <option value="false">Departure</option>
+                        </select>
+                    </div>
 
-                        {/* Actions */}
-                        <div className="flex items-center gap-3">
-                            <button
-                                onClick={handleSearch}
-                                className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
-                            >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                                </svg>
-                                Search
-                            </button>
-                            <button
-                                onClick={handleResetFilters}
-                                className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors cursor-pointer"
-                            >
-                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                                </svg>
-                                Reset
-                            </button>
-                        </div>
+                    {/* Client ID */}
+                    <div className="w-full">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Client ID
+                        </label>
+                        <input
+                            type="text"
+                            placeholder="Client ID"
+                            value={filters.enrollId || ''}
+                            onChange={(e) => {
+                                const val = e.target.value.replace(/\D/g, '');
+                                handleFilterChange('enrollId', val ? parseInt(val) : undefined);
+                            }}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
+                        />
+                    </div>
+
+                    {/* CARES ID */}
+                    <div className="w-full">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            CARES ID
+                        </label>
+                        <input
+                            type="text"
+                            placeholder="CARES ID"
+                            value={filters.caresId || ''}
+                            onChange={(e) => handleFilterChange('caresId', e.target.value)}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
+                        />
+                    </div>
+
+                    {/* Client Name */}
+                    <div className="w-full">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Client Name
+                        </label>
+                        <input
+                            type="text"
+                            placeholder="Client Name"
+                            value={filters.staffName || ''}
+                            onChange={(e) => handleFilterChange('staffName', e.target.value)}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
+                        />
+                    </div>
+
+                    {/* Mobile Number */}
+                    <div className="w-full">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Mobile Number
+                        </label>
+                        <input
+                            type="text"
+                            placeholder="Mobile Number"
+                            value={filters.phone || ''}
+                            onChange={(e) => handleFilterChange('phone', e.target.value)}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
+                        />
+                    </div>
+
+                    {/* Start Date */}
+                    <div className="w-full">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Start Date
+                        </label>
+                        <DatePicker
+                            selected={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : null}
+                            onChange={(date: Date | null) => {
+                                if (date) {
+                                    const formattedDate = moment(date).format('MM-DD-YYYY');
+                                    handleFilterChange('startdate', formattedDate);
+                                } else {
+                                    handleFilterChange('startdate', '');
+                                }
+                            }}
+                            selectsStart
+                            startDate={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : undefined}
+                            endDate={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : undefined}
+                            maxDate={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : undefined}
+                            dateFormat="MM-dd-yyyy"
+                            placeholderText="MM-DD-YYYY"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
+                            wrapperClassName="w-full"
+                        />
+                    </div>
+
+                    {/* End Date */}
+                    <div className="w-full">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            End Date
+                        </label>
+                        <DatePicker
+                            selected={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : null}
+                            onChange={(date: Date | null) => {
+                                if (date) {
+                                    const formattedDate = moment(date).format('MM-DD-YYYY');
+                                    handleFilterChange('enddate', formattedDate);
+                                } else {
+                                    handleFilterChange('enddate', '');
+                                }
+                            }}
+                            selectsEnd
+                            startDate={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : undefined}
+                            endDate={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : undefined}
+                            minDate={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : undefined}
+                            dateFormat="MM-dd-yyyy"
+                            placeholderText="MM-DD-YYYY"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
+                            wrapperClassName="w-full"
+                        />
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex items-center gap-2 h-10">
+                        <button
+                            onClick={handleSearch}
+                            className="inline-flex items-center justify-center gap-2 px-4 bg-[#ff2d78] hover:bg-[#e0266a] text-white text-sm font-medium rounded-md h-10 transition-colors"
+                        >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                            </svg>
+                            Search
+                        </button>
+                        <button
+                            onClick={handleResetFilters}
+                            className="inline-flex items-center justify-center gap-2 px-4 border border-gray-300 dark:border-gray-600 rounded-md text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 h-10 transition-colors cursor-pointer"
+                        >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                            </svg>
+                            Reset
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -1244,12 +1220,11 @@ export default function MealsPage() {
                                 <thead className="bg-gray-50 dark:bg-gray-900">
                                     <tr>
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
-                                        <SortableHeader label="Room no." field="roomNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Bed no.</th>
                                         <SortableHeader label="Client Name" field="staffName" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                                        {user?.role === 'admin' && (
-                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
-                                        )}
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">CARES ID</th>
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Client ID</th>
                                         <SortableHeader label="Meal Type" field="remark" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                                         <SortableHeader label="Meal Arrive Date" field="arriveTime" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Meal Arrive Time</th>
@@ -1295,19 +1270,20 @@ export default function MealsPage() {
                                                     {(currentPage - 1) * pageSize + index + 1}
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                    {record.assignedRoomNumber || '-'}
-                                                </td>
-                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {record.assignedBedNumber || '-'}
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                                                     {record.staffName}
                                                 </td>
-                                                {user?.role === 'admin' && (
-                                                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                        {record.shelterName || '-'}
-                                                    </td>
-                                                )}
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                    {formatFacilityFromRecord(record)}
+                                                </td>
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                    {record.caresId || record.staffNumber || '-'}
+                                                </td>
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                    {record.enrollId || '-'}
+                                                </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {record.event === 1 ? 'Breakfast' : record.event === 2 ? 'Lunch' : record.event === 3 ? 'Dinner' : '-'}
                                                 </td>

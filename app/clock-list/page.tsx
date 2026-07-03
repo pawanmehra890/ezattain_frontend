@@ -7,7 +7,7 @@ import { getAllBeds, getRooms, type Room } from '@/lib/api/rooms';
 import { getRoomBeds, getBedUser, checkIn, checkOut, type BedUser } from '@/lib/api/checkInOut';
 import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
 import { getShelterLogo } from '@/lib/api/logos';
-import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
+import { addPDFFooter, renderPDFReportTable, setupStandardPDFReportSection } from '@/lib/utils/pdfHelpers';
 import { getMe } from '@/lib/api/employees';
 import Modal from '@/components/Modal';
 import ConfirmationModal from '@/components/ConfirmationModal';
@@ -17,15 +17,16 @@ import moment from 'moment';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
+import { formatFacilityFromRecord } from '@/lib/utils/facilityDisplay';
+import { type Company } from '@/lib/api/companies';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
-
 export default function ClockListPage() {
     const { user } = useAuth();
-  const timezone = useTimezone();
+    const timezone = useTimezone();
     const permissions = getPermissions(user);
     const [records, setRecords] = useState<AttendanceRecord[]>([]);
     const [isLoading, setIsLoading] = useState(false);
@@ -35,14 +36,11 @@ export default function ClockListPage() {
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(15);
     const isInitialMount = useRef(true);
-
-    // Filter states
-    // NOTE: Do NOT send start/end date by default.
-    // They will only be added to the API when the user selects them.
     const [filters, setFilters] = useState<GetAttendanceRecordsParams>({
         startdate: undefined,
         enddate: undefined,
         enrollId: undefined,
+        caresId: '',
         staffNumber: '',
         staffName: '',
         series: '',
@@ -55,21 +53,21 @@ export default function ClockListPage() {
         checkIn: undefined,
         bedNumber: '',
         roomNumber: '',
+        phone: '',
     });
 
     // State for rooms dropdown
     const [rooms, setRooms] = useState<string[]>([]);
     const [isLoadingRooms, setIsLoadingRooms] = useState(false);
-
     // State for shelter and bed filters
     const [shelters, setShelters] = useState<Shelter[]>([]);
     const [selectedShelterId, setSelectedShelterId] = useState<string>('');
     const [selectedShelterLogo, setSelectedShelterLogo] = useState<string | null>(null);
     const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
-
-    // State for Add Manual Punch Modal
+    const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
     const [isAddPunchModalOpen, setIsAddPunchModalOpen] = useState(false);
     const [actionType, setActionType] = useState<'check-in' | 'check-out'>('check-in');
+    const [selectedPunchShelterId, setSelectedPunchShelterId] = useState<string>('');
     const [punchRooms, setPunchRooms] = useState<Room[]>([]);
     const [selectedPunchRoom, setSelectedPunchRoom] = useState<string>('');
     const [selectedPunchBed, setSelectedPunchBed] = useState<string>('');
@@ -118,7 +116,7 @@ export default function ClockListPage() {
     useEffect(() => {
         const fetchShelters = async () => {
             try {
-                const response = await getShelters({ noPagination: true });
+                const response = await getShelters({ noPagination: true, requireCredentials: true });
                 if (response.error) {
                     console.error('Failed to fetch facilities:', response.error);
                 } else if (response.data?.data) {
@@ -168,6 +166,10 @@ export default function ClockListPage() {
                                 setShelters(sheltersData);
                             }
                         }
+                    } else if (user?.role === 'company') {
+                        // Company user: show all their managed shelters, do NOT auto-select any
+                        setShelters(sheltersData);
+                        setSelectedShelterId('');
                     } else {
                         // Admin or other roles see all shelters
                         setShelters(sheltersData);
@@ -236,7 +238,7 @@ export default function ClockListPage() {
 
             setIsLoadingRooms(true);
             try {
-                const response = await getRooms({ shelterId: selectedShelterId, noPagination: true });
+                const response = await getRooms({ shelterId: selectedShelterId, noPagination: true, sortBy: 'roomNumber', sortOrder: 'ASC' });
                 if (response.error) {
                     console.error('Failed to fetch rooms:', response.error);
                     setRooms([]);
@@ -277,14 +279,14 @@ export default function ClockListPage() {
         };
 
         fetchRoomsForFilter();
-        if (user?.role === 'admin' || user?.role === 'shelter') {
+        if (user?.role === 'admin' || user?.role === 'shelter' || user?.role === 'company') {
             fetchShelterLogo();
         }
     }, [selectedShelterId, user?.role]);
 
     // Fetch full shelter details when admin selects a shelter (for PDF header center)
     useEffect(() => {
-        if (!selectedShelterId || user?.role !== 'admin') {
+        if (!selectedShelterId || (user?.role !== 'admin' && user?.role !== 'company')) {
             setSelectedShelterDetails(null);
             return;
         }
@@ -299,12 +301,25 @@ export default function ClockListPage() {
         })();
     }, [selectedShelterId, user?.role]);
 
-    // Fetch records on mount
+    // Fetch records on mount and when selected shelter changes
     useEffect(() => {
-        fetchRecords();
-        isInitialMount.current = false;
+        if (!user) return;
+        if (user.role === 'company' && user.shelterId && !selectedShelterId) return;
+        if ((user.role === 'shelter' || user.role === 'staff') && user.shelterId && !selectedShelterId) return;
+
+        setCurrentPage(1);
+        fetchRecordsWithParams(filters, 1, selectedShelterId);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [selectedShelterId, user]);
+
+    // Synchronize selectedShelterId with the globally active facility (user.shelterId)
+    useEffect(() => {
+        if (user?.role === 'company') {
+            setSelectedShelterId(user.shelterId || '');
+        } else if (user?.shelterId) {
+            setSelectedShelterId(user.shelterId);
+        }
+    }, [user?.shelterId, user?.role]);
 
     const handlePageChange = (page: number) => {
         setCurrentPage(page);
@@ -349,7 +364,7 @@ export default function ClockListPage() {
             }
 
             // Convert dates from MM-DD-YYYY to YYYY-MM-DD for API (only if user set them)
-            const params: any = {
+            const params: GetAttendanceRecordsParams = {
                 ...activeFilters,
                 startdate: activeFilters.startdate ? convertDateForAPI(activeFilters.startdate) : undefined,
                 enddate: activeFilters.enddate ? convertDateForAPI(activeFilters.enddate) : undefined,
@@ -358,6 +373,15 @@ export default function ClockListPage() {
                 shelterId: shelterId || undefined,
                 sortBy: sortByOverride ?? sortBy,
                 sortOrder: sortOrderOverride ?? sortOrder,
+                enrollId: activeFilters.enrollId != null && !Number.isNaN(activeFilters.enrollId)
+                    ? activeFilters.enrollId
+                    : undefined,
+                caresId: activeFilters.caresId?.trim() || undefined,
+                staffName: activeFilters.staffName?.trim() || undefined,
+                bedNumber: activeFilters.bedNumber?.trim() || undefined,
+                roomNumber: activeFilters.roomNumber?.trim() || undefined,
+                phone: activeFilters.phone?.trim() || undefined,
+                machineType: activeFilters.machineType?.trim() || undefined,
             };
 
             console.log('[Manual Punch Page] Fetching records with params:', params);
@@ -431,16 +455,16 @@ export default function ClockListPage() {
     };
 
     const [sortBy, setSortBy] = useState<string>('arriveTime');
-  const [sortOrder, setSortOrder] = useState<SortOrder>('DESC');
+    const [sortOrder, setSortOrder] = useState<SortOrder>('DESC');
 
-  const handleSort = (field: string, order: SortOrder) => {
-    setSortBy(field);
-    setSortOrder(order);
-    setCurrentPage(1);
-    fetchRecordsWithParams(filters, 1, selectedShelterId, field, order);
-  };
+    const handleSort = (field: string, order: SortOrder) => {
+        setSortBy(field);
+        setSortOrder(order);
+        setCurrentPage(1);
+        fetchRecordsWithParams(filters, 1, selectedShelterId, field, order);
+    };
 
-  const handleSearch = () => {
+    const handleSearch = () => {
         setCurrentPage(1);
         // If only one date is set, fill the other to match (single-day filter)
         let searchFilters = { ...filters };
@@ -455,10 +479,12 @@ export default function ClockListPage() {
     };
 
     const handleResetFilters = () => {
+        setSelectedCompany(null);
         const defaultFilters: GetAttendanceRecordsParams = {
             startdate: undefined,
             enddate: undefined,
             enrollId: undefined,
+            caresId: '',
             staffNumber: '',
             staffName: '',
             series: '',
@@ -471,6 +497,7 @@ export default function ClockListPage() {
             checkIn: undefined,
             bedNumber: '',
             roomNumber: '',
+            phone: '',
         };
         setFilters(defaultFilters);
         setCurrentPage(1);
@@ -481,6 +508,12 @@ export default function ClockListPage() {
             setRooms([]);
             // Fetch records with cleared filters directly (no shelter)
             fetchRecordsWithParams(defaultFilters, 1, '');
+        } else if (user?.role === 'company') {
+            // Company: reset to their default (login) shelter
+            const defaultShelterId = user?.shelterId || '';
+            setSelectedShelterId(defaultShelterId);
+            setRooms([]);
+            fetchRecordsWithParams(defaultFilters, 1, defaultShelterId);
         } else {
             // Shelter/staff: keep selectedShelterId, just reset rooms dropdown selection
             setFilters(prev => ({ ...defaultFilters, roomNumber: '' }));
@@ -602,8 +635,8 @@ export default function ClockListPage() {
     };
 
     // Fetch rooms for punch modal
-    const fetchPunchRooms = async () => {
-        if (!user?.shelterId) {
+    const fetchPunchRooms = async (shelterId: string) => {
+        if (!shelterId) {
             setPunchRooms([]);
             setIsLoadingPunchRooms(false);
             return;
@@ -611,7 +644,7 @@ export default function ClockListPage() {
 
         setIsLoadingPunchRooms(true);
         try {
-            const response = await getAllBeds(user.shelterId);
+            const response = await getAllBeds(shelterId);
             if (response.error) {
                 console.error('Failed to fetch rooms:', response.error);
                 setPunchRooms([]);
@@ -645,7 +678,18 @@ export default function ClockListPage() {
     // Open Add Manual Punch Modal
     const handleOpenAddPunchModal = () => {
         setIsAddPunchModalOpen(true);
-        fetchPunchRooms();
+        let initialShelterId = '';
+        if ((user?.role === 'shelter' || user?.role === 'staff' || user?.role === 'company') && user?.shelterId) {
+            initialShelterId = user.shelterId;
+        } else if (selectedShelterId) {
+            initialShelterId = selectedShelterId;
+        }
+        setSelectedPunchShelterId(initialShelterId);
+        if (initialShelterId) {
+            fetchPunchRooms(initialShelterId);
+        } else {
+            setPunchRooms([]);
+        }
         // Default date/time to "now" in the user's profile timezone, not browser OS time
         const now = new Date();
         const tzParts = new Intl.DateTimeFormat('en-US', {
@@ -663,6 +707,7 @@ export default function ClockListPage() {
     const handleCloseAddPunchModal = () => {
         setIsAddPunchModalOpen(false);
         setActionType('check-in');
+        setSelectedPunchShelterId('');
         setSelectedPunchRoom('');
         setSelectedPunchBed('');
         setPunchBeds([]);
@@ -675,7 +720,7 @@ export default function ClockListPage() {
     const fetchPunchBeds = async (roomNumber: string) => {
         setIsLoadingPunchBeds(true);
         try {
-            const response = await getRoomBeds(roomNumber);
+            const response = await getRoomBeds(roomNumber, selectedPunchShelterId || undefined);
             if (response.error) {
                 toast.error(response.error);
                 setPunchBeds([]);
@@ -697,7 +742,7 @@ export default function ClockListPage() {
     const fetchPunchBedUser = async (roomNumber: string, bedNumber: string) => {
         setIsLoadingPunchBedUser(true);
         try {
-            const response = await getBedUser(roomNumber, bedNumber);
+            const response = await getBedUser(roomNumber, bedNumber, selectedPunchShelterId || undefined);
             if (response.error) {
                 setPunchBedUserDetails(null);
             } else if (response.data) {
@@ -801,15 +846,19 @@ export default function ClockListPage() {
                     roomNumber: selectedPunchRoom,
                     bedNumber: selectedPunchBed,
                     enrollId: enrollId,
+                    shelterId: selectedPunchShelterId || undefined,
                     attendanceTime: attendanceDateTime,
                     tzOffsetMinutes,
+                    ...(selectedShelterId ? { shelterId: selectedShelterId } : {}),
                 })
                 : await checkOut({
                     roomNumber: selectedPunchRoom,
                     bedNumber: selectedPunchBed,
                     enrollId: enrollId,
+                    shelterId: selectedPunchShelterId || undefined,
                     attendanceTime: attendanceDateTime,
                     tzOffsetMinutes,
+                    ...(selectedShelterId ? { shelterId: selectedShelterId } : {}),
                 });
 
             if (response.error) {
@@ -877,11 +926,9 @@ export default function ClockListPage() {
                 return;
             }
 
-            // Get shelter name
             const selectedShelter = selectedShelterId
                 ? shelters.find(s => s._id === selectedShelterId)
                 : null;
-            const shelterName = selectedShelter?.name || (user?.role === 'admin' ? 'Admin' : 'All Facilities');
 
             // Create PDF in portrait mode
             const doc = new jsPDF('portrait', 'mm', 'a4');
@@ -903,112 +950,24 @@ export default function ClockListPage() {
             const startDateFormatted = formatDateForDisplay(filters.startdate);
             const endDateFormatted = formatDateForDisplay(filters.enddate);
 
-            let employeeShelterLogo: string | null = null;
-            let employeeOrganisationLogo: string | null = null;
-            let employeeOrganisationName: string | null = null;
-            if (user?.role === 'employee' || user?.role === 'staff') {
-                try {
-                    const employeeProfileResponse = await getMe();
-                    if (employeeProfileResponse.data?.shelterId && typeof employeeProfileResponse.data.shelterId === 'object') {
-                        const shelterId = employeeProfileResponse.data.shelterId as any;
-                        employeeShelterLogo = shelterId.logo || null;
-                        employeeOrganisationLogo = shelterId.organisationId?.logo || null;
-                        employeeOrganisationName = shelterId.organisationId?.name || null;
-                    }
-                } catch (error) {
-                    console.error('Failed to fetch employee profile for logo:', error);
-                }
-            }
+            const hasDateRange = filters.startdate && filters.enddate && startDateFormatted !== 'N/A' && endDateFormatted !== 'N/A';
 
-            let adminOrganisationLogo: string | null = null;
-            let adminShelterLogo: string | null = null;
-            let adminOrganisationName: string | null = null;
-            if (user?.role === 'admin' && selectedShelterId) {
-                try {
-                    const { getShelterLogo } = await import('@/lib/api/logos');
-                    const shelterLogoResponse = await getShelterLogo(selectedShelterId);
-                    if (shelterLogoResponse.data) {
-                        adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
-                        adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
-                        adminOrganisationName = (shelterLogoResponse.data as any).organisationName || null;
-                    }
-                } catch (error) {
-                    console.error('Failed to fetch shelter logos for admin:', error);
-                }
-            }
-
-            // Shelter user: fetch shelter details, right-side logo, and organisation name (from organisationId) for PDF
-            let shelterUserLogo: string | null = null;
-            let shelterUserDetails: Shelter | null = null;
-            let shelterOrganisationName: string | null = null;
-            if (user?.role === 'shelter' && user?.shelterId) {
-                try {
-                    const shelterRes = await getCurrentShelter();
-                    if (shelterRes.data) {
-                        shelterUserDetails = shelterRes.data;
-                        shelterUserLogo = shelterRes.data.logo || null;
-                        shelterOrganisationName = (shelterRes.data as any).organisationId?.name || null;
-                    }
-                    // Always call getShelterLogo — returns shelter logo AND organisation logo
-                    if (user.shelterId) {
-                        const { getShelterLogo } = await import('@/lib/api/logos');
-                        const logoRes = await getShelterLogo(user.shelterId);
-                        if (logoRes.data) {
-                            shelterUserLogo = shelterUserLogo || logoRes.data.logo || logoRes.data.file || null;
-                            shelterOrganisationName = shelterOrganisationName || (logoRes.data as any).organisationName || null;
-                            if (!adminOrganisationLogo && !employeeOrganisationLogo) {
-                                adminOrganisationLogo = (logoRes.data as any).organisationLogo || null;
-                            }
-                        }
-                    }
-                } catch (error) {
-                    console.error('Failed to fetch shelter logo for PDF:', error);
-                }
-            }
-
-            const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
+            const { tableStartY: yPos, organizationName } = await setupStandardPDFReportSection({
                 doc,
                 user,
-                reportTitle: 'Manual Punch Report',
                 pageWidth,
                 pageHeight,
-                headerY: 30,
-                hideAdminLogo: true,
-                useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
-                customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,
-                customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || adminOrganisationLogo || null,
-                customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
+                reportTitle: 'Manual Punch Report',
+                reportType: 'Manual Punch Report',
+                totalRecords: allRecords.length,
+                generatedAt: formatFullDateTimeInTimezone(new Date(), timezone),
+                generatedBy: generatedByName,
                 selectedShelterId: selectedShelterId || undefined,
-                customShelter: selectedShelterDetails || shelterUserDetails || undefined,
+                prefetchedShelterDetails: selectedShelter || undefined,
+                extraFields: hasDateRange
+                    ? [{ label: 'Date Range', value: `${startDateFormatted} - ${endDateFormatted}` }]
+                    : undefined,
             });
-
-            // Get organization name for footer - use the actual shelter name
-            const organizationName = shelterName || (user?.role === 'admin'
-                ? 'Ezattain'
-                : (currentShelter?.name || selectedShelter?.name || 'Ezattain'));
-
-            // Report details section - small text (same as attendance)
-            const rightMargin = 10;
-            let yPos = headerYPos;
-            doc.setFontSize(8);
-            doc.setFont('helvetica', 'normal');
-
-            doc.text(`Report type: Manual Punch Report`, pageWidth - rightMargin - doc.getTextWidth(`Report type: Manual Punch Report`), yPos);
-            yPos += 5;
-
-            doc.text(`Date Range: ${startDateFormatted} - ${endDateFormatted}`, pageWidth - rightMargin - doc.getTextWidth(`Date Range: ${startDateFormatted} - ${endDateFormatted}`), yPos);
-            yPos += 5;
-
-            doc.text(`Total Records: ${allRecords.length}`, pageWidth - rightMargin - doc.getTextWidth(`Total Records: ${allRecords.length}`), yPos);
-            yPos += 5;
-
-            const generatedText = `Generated: ${formatFullDateTimeInTimezone(new Date(), timezone)}`;
-            const generatedTextWidth = doc.getTextWidth(generatedText);
-            doc.text(generatedText, pageWidth - rightMargin - generatedTextWidth, yPos);
-            yPos += 5;
-
-            doc.text(`Generated by: ${generatedByName}`, pageWidth - rightMargin - doc.getTextWidth(`Generated by: ${generatedByName}`), yPos);
-            yPos += 8;
 
             const showCreatedByColumn = user?.role !== 'staff';
             // No Shelter/Facility column in PDF — same widths for all non-staff roles
@@ -1039,8 +998,9 @@ export default function ClockListPage() {
 
                 const row: (string | number)[] = [
                     index + 1, // Srno
-                    record.assignedRoomNumber || '-', // Room number
                     record.assignedBedNumber || '-', // Bed number
+                    record.caresId || '-', // CARES ID
+                    record.enrollId || '-', // Client ID
                     clientName, // Client Name
                 ];
 
@@ -1057,61 +1017,18 @@ export default function ClockListPage() {
                 return row;
             });
 
-            // Table spans full page width with 10mm margins on each side
-            const pageMargin = 10;
-            const maxTableWidth = pageWidth - pageMargin * 2;
-            const rawWidthsWithCreatedBy = [10, 12, 12, 28, 25, 16, 12, 18]; // with Created By column
-            const rawWidthsStaff = [10, 12, 12, 28, 16, 12, 18]; // staff: no Created By
-            const rawWidths = showCreatedByColumn ? rawWidthsWithCreatedBy : rawWidthsStaff;
-            const rawSum = rawWidths.reduce((a, b) => a + b, 0);
-            const scale = maxTableWidth / rawSum;
-            const colWidths = rawWidths.map((w) => Math.round(w * scale * 10) / 10);
-            const equalMargin = pageMargin;
-            const tableFontSize = 7;
-
-            const headerArray = ['Sr no.', 'Room no.', 'Bed no.', 'Client Name'];
+            const headerArray = ['Sr no.', 'Bed no.', 'CARES ID', 'Client ID', 'Client Name'];
             headerArray.push('Date', 'Time', 'Device Type', 'Mode');
             if (showCreatedByColumn) headerArray.push('Created By');
 
-            const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
-            colWidths.forEach((w, i) => {
-                const halign = (i <= 2 || (i >= headerArray.length - 5 && i <= headerArray.length - 1)) ? 'center' : 'left';
-                columnStyles[i] = { cellWidth: w, halign: halign as 'left' | 'center' };
-            });
-
-            autoTable(doc, {
+            renderPDFReportTable({
+                doc,
                 startY: yPos,
-                head: [headerArray],
+                pageWidth,
+                headers: headerArray,
                 body: tableData,
-                theme: 'grid',
-                tableWidth: maxTableWidth,
-                margin: { left: equalMargin, right: equalMargin, bottom: 25 },
-                headStyles: {
-                    fillColor: [12, 95, 242],
-                    textColor: [255, 255, 255],
-                    fontStyle: 'bold',
-                    fontSize: tableFontSize,
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.5,
-                    cellPadding: 2,
-                },
-                bodyStyles: {
-                    fillColor: [255, 255, 255],
-                    textColor: [75, 85, 99],
-                    fontSize: tableFontSize,
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.5,
-                    cellPadding: 2,
-                },
-                alternateRowStyles: { fillColor: [255, 255, 255] },
-                styles: {
-                    fontSize: tableFontSize,
-                    cellPadding: 2,
-                    lineColor: [229, 231, 235],
-                    lineWidth: 0.5,
-                    overflow: 'linebreak',
-                },
-                columnStyles,
+                rawColWidths: showCreatedByColumn ? [10, 12, 18, 16, 30, 18, 15, 20, 16, 25] : [10, 12, 18, 16, 30, 18, 15, 20, 16],
+                centerColumns: [0, 1, 2, 3, 5, 6, 7, 8],
             });
 
             // Add Footer with column format
@@ -1154,16 +1071,16 @@ export default function ClockListPage() {
                 <div className="flex items-center gap-3">
                     <button
                         onClick={handleExportPDF}
-                        disabled={isExportingPDF || records.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
+                        disabled={isExportingPDF || records.length === 0 || !selectedShelterId}
                         className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                        title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
+                        title={!selectedShelterId ? 'Please select a facility first' : records.length === 0 ? 'No records to export' : 'Export Manual Punch Report as PDF'}
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                         </svg>
                         {isExportingPDF ? 'Generating…' : 'Generate Report'}
                     </button>
-                    {permissions.canManualPunch && (
+                    {(user?.role === 'company' || user?.role === 'staff') && (
                         <button
                             onClick={handleOpenAddPunchModal}
                             className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
@@ -1184,138 +1101,216 @@ export default function ClockListPage() {
             )}
 
             {/* Filters Section */}
-            <div className="mb-6">
-                <div className="flex flex-wrap items-end gap-3">
-                        {/* Facility filter — admin only */}
-                        {user?.role === 'admin' && (
-                            <div className="flex-1 min-w-[140px]">
-                                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                    Facility
-                                </label>
-                                <select
-                                    value={selectedShelterId}
-                                    onChange={(e) => {
-                                        setSelectedShelterId(e.target.value);
-                                        setRooms([]);
-                                        setCurrentPage(1);
-                                    }}
-                                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                                >
-                                    <option value="">All Facilities</option>
-                                    {shelters.map((shelter) => (
-                                        <option key={shelter._id} value={shelter._id}>
-                                            {shelter.name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                        )}
+            <div className="mb-6 bg-white dark:bg-gray-800 p-4 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 items-end">
+                    <CompanyFacilityFilters
+                        selectedCompanyId={selectedCompany?.id}
+                        onCompanyChange={(company) => {
+                            setSelectedCompany(company);
+                            setSelectedShelterId('');
+                            setRooms([]);
+                            setCurrentPage(1);
+                        }}
+                        selectedShelterId={selectedShelterId}
+                        onShelterChange={(shelterId) => {
+                            setSelectedShelterId(shelterId);
+                            setRooms([]);
+                            setCurrentPage(1);
+                        }}
+                    />
 
-                        {/* Start Date */}
-                        <div className="flex-1 min-w-[130px]">
-                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Start Date
-                            </label>
-                            <DatePicker
-                                selected={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : null}
-                                onChange={(date: Date | null) => {
-                                    const formattedDate = date ? moment(date).format('MM-DD-YYYY') : undefined;
-                                    setFilters(prev => ({ ...prev, startdate: formattedDate }));
-                                    setCurrentPage(1);
-                                }}
-                                dateFormat="MM-dd-yyyy"
-                                placeholderText="MM-DD-YYYY"
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                                wrapperClassName="w-full"
-                            />
-                        </div>
+                    {/* Room Number */}
+                    <div className="min-w-[200px] flex-1">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Room Number
+                        </label>
+                        <select
+                            value={filters.roomNumber || ''}
+                            onChange={(e) => {
+                                const newFilters = { ...filters, roomNumber: e.target.value || undefined };
+                                setFilters(newFilters);
+                                setCurrentPage(1);
+                                fetchRecordsWithParams(newFilters, 1, selectedShelterId);
+                            }}
+                            disabled={isLoadingRooms || !selectedShelterId}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed text-sm cursor-pointer"
+                        >
+                            <option value="">All Rooms</option>
+                            {[...new Set(rooms)].map((roomNumber) => (
+                                <option key={roomNumber} value={roomNumber}>
+                                    {roomNumber}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
 
-                        {/* End Date */}
-                        <div className="flex-1 min-w-[130px]">
-                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                End Date
-                            </label>
-                            <DatePicker
-                                selected={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : null}
-                                onChange={(date: Date | null) => {
-                                    const formattedDate = date ? moment(date).format('MM-DD-YYYY') : undefined;
-                                    setFilters(prev => ({ ...prev, enddate: formattedDate }));
-                                    setCurrentPage(1);
-                                }}
-                                dateFormat="MM-dd-yyyy"
-                                placeholderText="MM-DD-YYYY"
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                                wrapperClassName="w-full"
-                            />
-                        </div>
+                    {/* Bed Number */}
+                    <div className="min-w-[200px] flex-1">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Bed Number
+                        </label>
+                        <input
+                            type="text"
+                            placeholder="Bed No."
+                            value={filters.bedNumber || ''}
+                            onChange={(e) => setFilters(prev => ({ ...prev, bedNumber: e.target.value }))}
+                            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+                        />
+                    </div>
 
-                        {/* Room Number */}
-                        <div className="flex-1 min-w-[120px]">
-                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Room Number
-                            </label>
-                            <select
-                                value={filters.roomNumber || ''}
-                                onChange={(e) => {
-                                    const newFilters = { ...filters, roomNumber: e.target.value || undefined };
-                                    setFilters(newFilters);
-                                    setCurrentPage(1);
-                                    fetchRecordsWithParams(newFilters, 1, selectedShelterId);
-                                }}
-                                disabled={isLoadingRooms || !selectedShelterId}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                                <option value="">All Rooms</option>
-                                {[...new Set(rooms)].map((roomNumber) => (
-                                    <option key={roomNumber} value={roomNumber}>
-                                        {roomNumber}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
+                    {/* Device Type */}
+                    <div className="min-w-[200px] flex-1">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Device Type
+                        </label>
+                        <select
+                            value={filters.machineType || ''}
+                            onChange={(e) => {
+                                const newFilters = { ...filters, machineType: e.target.value || '' };
+                                setFilters(newFilters);
+                                setCurrentPage(1);
+                                fetchRecordsWithParams(newFilters, 1, selectedShelterId);
+                            }}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm cursor-pointer"
+                        >
+                            <option value="">All Types</option>
+                            <option value="arrival">Arrival</option>
+                            <option value="departure">Departure</option>
+                        </select>
+                    </div>
 
-                        {/* Device Type */}
-                        <div className="flex-1 min-w-[120px]">
-                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Device Type
-                            </label>
-                            <select
-                                value={filters.machineType || ''}
-                                onChange={(e) => {
-                                    const newFilters = { ...filters, machineType: e.target.value || '' };
-                                    setFilters(newFilters);
-                                    setCurrentPage(1);
-                                    fetchRecordsWithParams(newFilters, 1, selectedShelterId);
-                                }}
-                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                            >
-                                <option value="">All Types</option>
-                                <option value="arrival">Arrival</option>
-                                <option value="departure">Departure</option>
-                            </select>
-                        </div>
+                    {/* Client ID */}
+                    <div className="min-w-[200px] flex-1">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Client ID
+                        </label>
+                        <input
+                            type="text"
+                            placeholder="Client ID"
+                            value={filters.enrollId || ''}
+                            onChange={(e) => {
+                                const val = e.target.value.replace(/\D/g, '');
+                                const newFilters = { ...filters, enrollId: val ? parseInt(val) : undefined };
+                                setFilters(newFilters);
+                            }}
+                            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+                        />
+                    </div>
 
-                        {/* Actions */}
-                        <div className="flex items-center gap-3">
-                            <button
-                                onClick={handleSearch}
-                                className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
-                            >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                                </svg>
-                                Search
-                            </button>
-                            <button
-                                onClick={handleResetFilters}
-                                className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
-                            >
-                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                                </svg>
-                                Reset
-                            </button>
-                        </div>
+                    {/* CARES ID */}
+                    <div className="min-w-[200px] flex-1">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            CARES ID
+                        </label>
+                        <input
+                            type="text"
+                            placeholder="CARES ID"
+                            value={filters.caresId || ''}
+                            onChange={(e) => setFilters(prev => ({ ...prev, caresId: e.target.value.replace(/\D/g, '') }))}
+                            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+                        />
+                    </div>
+
+                    {/* Client Name */}
+                    <div className="min-w-[200px] flex-1">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Client Name
+                        </label>
+                        <input
+                            type="text"
+                            placeholder="Client Name"
+                            value={filters.staffName || ''}
+                            onChange={(e) => setFilters(prev => ({ ...prev, staffName: e.target.value }))}
+                            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+                        />
+                    </div>
+
+                    {/* Mobile Number */}
+                    <div className="min-w-[200px] flex-1">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Mobile Number
+                        </label>
+                        <input
+                            type="text"
+                            placeholder="Mobile Number"
+                            value={filters.phone || ''}
+                            onChange={(e) => setFilters(prev => ({ ...prev, phone: e.target.value }))}
+                            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+                        />
+                    </div>
+
+                    {/* Start Date */}
+                    <div className="min-w-[200px] flex-1">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            Start Date
+                        </label>
+                        <DatePicker
+                            selected={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : null}
+                            onChange={(date: Date | null) => {
+                                const formattedDate = date ? moment(date).format('MM-DD-YYYY') : undefined;
+                                setFilters(prev => ({ ...prev, startdate: formattedDate }));
+                                setCurrentPage(1);
+                            }}
+                            selectsStart
+                            startDate={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : undefined}
+                            endDate={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : undefined}
+                            maxDate={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : undefined}
+                            dateFormat="MM-dd-yyyy"
+                            placeholderText="MM-DD-YYYY"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+                            wrapperClassName="w-full"
+                        />
+                    </div>
+
+                    {/* End Date */}
+                    <div className="min-w-[200px] flex-1">
+                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                            End Date
+                        </label>
+                        <DatePicker
+                            selected={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : null}
+                            onChange={(date: Date | null) => {
+                                const formattedDate = date ? moment(date).format('MM-DD-YYYY') : undefined;
+                                setFilters(prev => ({ ...prev, enddate: formattedDate }));
+                                setCurrentPage(1);
+                            }}
+                            selectsEnd
+                            startDate={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : undefined}
+                            endDate={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : undefined}
+                            minDate={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : undefined}
+                            dateFormat="MM-dd-yyyy"
+                            placeholderText="MM-DD-YYYY"
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm"
+                            wrapperClassName="w-full"
+                        />
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex items-center gap-3">
+                        <button
+                            onClick={handleSearch}
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
+                        >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                            </svg>
+                            Search
+                        </button>
+                        <button
+                            onClick={handleResetFilters}
+                            className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                        >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                            </svg>
+                            Reset
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -1383,16 +1378,15 @@ export default function ClockListPage() {
                                 <thead className="bg-gray-50 dark:bg-gray-900">
                                     <tr>
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
-                                        <SortableHeader label="Room no." field="roomNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Bed no.</th>
+                                        <SortableHeader label="Bed no." field="bedNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">CARES ID</th>
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Client ID</th>
                                         <SortableHeader label="Client Name" field="staffName" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                                         <SortableHeader label="Date" field="arriveTime" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Time</th>
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Device Type</th>
                                         <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Mode</th>
-                                        {user?.role === 'admin' && (
-                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility Name</th>
-                                        )}
+                                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility Name</th>
                                         {user?.role !== 'staff' && (
                                             <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Created By</th>
                                         )}
@@ -1421,10 +1415,13 @@ export default function ClockListPage() {
                                                     {(currentPage - 1) * pageSize + index + 1}
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                    {record.assignedRoomNumber || '-'}
+                                                    {record.assignedBedNumber || '-'}
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                    {record.assignedBedNumber || '-'}
+                                                    {record.caresId || '-'}
+                                                </td>
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                    {record.enrollId || '-'}
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                                                     {record.staffName}
@@ -1446,11 +1443,9 @@ export default function ClockListPage() {
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                     {record.entryType || '-'}
                                                 </td>
-                                                {user?.role === 'admin' && (
-                                                    <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                                                        {record.shelterName || '-'}
-                                                    </td>
-                                                )}
+                                                <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                                    {formatFacilityFromRecord(record)}
+                                                </td>
                                                 {user?.role !== 'staff' && (
                                                     <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                                                         {record.createdByName || '-'}
@@ -1493,6 +1488,35 @@ export default function ClockListPage() {
                     className="space-y-4"
                 >
                     {/* Action Type Selection */}
+                    {/* Facility Selection (for admin/company) */}
+                    {(user?.role === 'admin' || user?.role === 'company') && (
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                Facility <span className="text-red-500">*</span>
+                            </label>
+                            <select
+                                value={selectedPunchShelterId}
+                                onChange={(e) => {
+                                    const newShelterId = e.target.value;
+                                    setSelectedPunchShelterId(newShelterId);
+                                    setSelectedPunchRoom('');
+                                    setSelectedPunchBed('');
+                                    setPunchRoomSearch('');
+                                    setPunchBedSearch('');
+                                    setPunchBeds([]);
+                                    setPunchBedUserDetails(null);
+                                    fetchPunchRooms(newShelterId);
+                                }}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                            >
+                                <option value="" disabled>Select a facility</option>
+                                {shelters.map((s) => (
+                                    <option key={s._id} value={s._id}>{s.name}</option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
+
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                             Action Type <span className="text-red-500">*</span>
@@ -1511,6 +1535,7 @@ export default function ClockListPage() {
                             <option value="check-out">Departure</option>
                         </select>
                     </div>
+
 
                     {/* Room and Bed Selection */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1537,8 +1562,8 @@ export default function ClockListPage() {
                                         setShowPunchRoomDropdown(true);
                                     }}
                                     onBlur={() => setTimeout(() => setShowPunchRoomDropdown(false), 200)}
-                                    placeholder="Search or select a room"
-                                    disabled={isLoadingPunchRooms}
+                                    placeholder={selectedPunchShelterId ? "Search or select a room" : "Select a facility first"}
+                                    disabled={isLoadingPunchRooms || !selectedPunchShelterId}
                                     className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50"
                                 />
                                 {showPunchRoomDropdown && (

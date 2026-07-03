@@ -255,6 +255,7 @@ export default function ForgotPasswordPage() {
                             success={success}
                             submitLabel="Verify OTP"
                             inputIdPrefix="forgot-otp"
+                            otpExpiresInSeconds={600}
                             showBackToLogin
                         />
                     )}

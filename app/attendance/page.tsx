@@ -7,7 +7,8 @@ import { getMe } from '@/lib/api/employees';
 import { getAllBeds } from '@/lib/api/rooms';
 import { getShelters, getShelterById, getCurrentShelter, type Shelter } from '@/lib/api/shelters';
 import { getShelterLogo } from '@/lib/api/logos';
-import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
+import { addPDFFooter, renderPDFReportTable, setupStandardPDFReportSection } from '@/lib/utils/pdfHelpers';
+import { formatFacilityFromRecord } from '@/lib/utils/facilityDisplay';
 import Pagination from '@/components/Pagination';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
@@ -15,11 +16,12 @@ import moment from 'moment';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp, formatDateTimeInTimezone, formatDateInTimezone, getTodayInTimezone, parseArriveTimeInTimezone } from '@/lib/utils/timezone';
 import { formatPhoneNumber } from '@/lib/utils/phone';
+import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
+import { type Company } from '@/lib/api/companies';
 
 export default function AttendancePage() {
   const { user } = useAuth();
@@ -27,13 +29,14 @@ export default function AttendancePage() {
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isExportingPDF, setIsExportingPDF] = useState(false);
-  const [isSyncing, setIsSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [totalRecords, setTotalRecords] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
-  const isInitialMount = useRef(true);
-  // fetchTimerRef and isAutoSyncingRef removed — auto-sync disabled
+  const inFlightFetchKeyRef = useRef<string | null>(null);
+  const inFlightBedsShelterRef = useRef<string | null>(null);
+  const syncStartedRef = useRef(false);
+  const lastFetchedShelterRef = useRef<string | null>(null);
 
   // Helper function to convert MM-DD-YYYY to YYYY-MM-DD for API
   const convertDateForAPI = (dateStr: string): string => {
@@ -59,6 +62,7 @@ export default function AttendancePage() {
     enddate: undefined,
     enrollId: undefined,
     staffNumber: '',
+    caresId: '',
     staffName: '',
     series: '',
     pageNum: 1,
@@ -70,11 +74,15 @@ export default function AttendancePage() {
     checkIn: undefined,
     bedNumber: '',
     roomNumber: '',
+    phone: '',
   });
 
   // State for rooms dropdown
   const [rooms, setRooms] = useState<string[]>([]);
   const [isLoadingRooms, setIsLoadingRooms] = useState(false);
+
+  // State for company filter
+  const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
 
   // Control when export is allowed (after a successful search with results)
   const [canExport, setCanExport] = useState(false);
@@ -92,7 +100,7 @@ export default function AttendancePage() {
       const stored = localStorage.getItem('user');
       if (stored) {
         const parsed = JSON.parse(stored);
-        if ((parsed.role === 'shelter' || parsed.role === 'employee') && parsed.shelterId) {
+        if ((parsed.role === 'shelter' || parsed.role === 'employee' || parsed.role === 'company' || parsed.role === 'staff') && parsed.shelterId) {
           return parsed.shelterId;
         }
       }
@@ -101,6 +109,18 @@ export default function AttendancePage() {
   });
   const [selectedShelterLogo, setSelectedShelterLogo] = useState<string | null>(null);
   const [selectedShelterDetails, setSelectedShelterDetails] = useState<Shelter | null>(null);
+
+  /** Company/staff: header facility; admin/shelter: page dropdown */
+  const getEffectiveShelterId = useCallback(() => {
+    if (user?.role === 'company' || user?.role === 'staff') return user.shelterId || selectedShelterId || '';
+    return selectedShelterId;
+  }, [user?.role, user?.shelterId, selectedShelterId]);
+
+  /** Stable key for fetch dedup — company "All Facilities" uses __all__ */
+  const getAttendanceScopeKey = useCallback(() => {
+    if (user?.role === 'company') return user.shelterId || '__all__';
+    return getEffectiveShelterId() || '';
+  }, [user?.role, user?.shelterId, getEffectiveShelterId]);
 
   const fetchShelters = async () => {
     try {
@@ -115,17 +135,18 @@ export default function AttendancePage() {
     }
   };
 
-  // Fetch shelters on mount — only needed for admin (shelter/employee use shelterId directly)
+  // Fetch shelters on mount — only needed for admin
+  // (shelter/employee/company/staff scope by their own shelterId and must not list all facilities)
   useEffect(() => {
-    if (user?.role !== 'shelter' && user?.role !== 'employee') {
+    if (user?.role !== 'shelter' && user?.role !== 'employee' && user?.role !== 'company' && user?.role !== 'staff') {
       fetchShelters();
     }
   }, [user?.role, user?.name, user?.shelterId]);
 
-  // For shelter/employee: set selectedShelterId directly from user object on mount
+  // For shelter/employee/company: set selectedShelterId directly from user object on mount
   // For admin: auto-select by shelterId or shelterName once the shelter list loads
   useEffect(() => {
-    if (user?.role === 'shelter' || user?.role === 'employee') {
+    if (user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'company' || user?.role === 'staff') {
       if (user?.shelterId && !selectedShelterId) {
         setSelectedShelterId(user.shelterId);
       }
@@ -145,16 +166,22 @@ export default function AttendancePage() {
 
   // Fetch rooms and logo when shelter is selected
   useEffect(() => {
+    const bedsShelterId = getEffectiveShelterId();
+
     const fetchRooms = async () => {
-      if (!selectedShelterId) {
+      if (!bedsShelterId) {
         setRooms([]);
         setSelectedShelterLogo(null);
+        inFlightBedsShelterRef.current = null;
         return;
       }
 
+      if (inFlightBedsShelterRef.current === bedsShelterId) return;
+      inFlightBedsShelterRef.current = bedsShelterId;
+
       setIsLoadingRooms(true);
       try {
-        const response = await getAllBeds(selectedShelterId);
+        const response = await getAllBeds(bedsShelterId);
         if (response.error) {
           console.error('Failed to fetch rooms:', response.error);
         } else if (response.data) {
@@ -173,17 +200,20 @@ export default function AttendancePage() {
         console.error('Error fetching rooms:', error);
       } finally {
         setIsLoadingRooms(false);
+        if (inFlightBedsShelterRef.current === bedsShelterId) {
+          inFlightBedsShelterRef.current = null;
+        }
       }
     };
 
     const fetchShelterLogo = async () => {
-      if (!selectedShelterId) {
+      if (!bedsShelterId) {
         setSelectedShelterLogo(null);
         return;
       }
 
       try {
-        const logoResponse = await getShelterLogo(selectedShelterId);
+        const logoResponse = await getShelterLogo(bedsShelterId);
         if (logoResponse.data) {
           // Use logo URL if available, otherwise use base64 file
           const logoUrl = logoResponse.data.logo || logoResponse.data.file || null;
@@ -198,68 +228,108 @@ export default function AttendancePage() {
     };
 
     fetchRooms();
-    // Only fetch logo for admin users (shelter/employee users already have their logo)
-    if (user?.role === 'admin') {
+    // Fetch facility logo when a shelter is selected (admin dropdown or company header)
+    if (bedsShelterId && (user?.role === 'admin' || user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'company')) {
       fetchShelterLogo();
-    } else if (user?.role === 'shelter' || user?.role === 'employee') {
-      // For shelter/employee users, fetch their own logo
-      fetchShelterLogo();
+    } else if (!bedsShelterId) {
+      setSelectedShelterLogo(null);
     }
-  }, [selectedShelterId, user?.role]);
+  }, [selectedShelterId, user?.shelterId, user?.role, getEffectiveShelterId]);
 
-  // Fetch full shelter details when admin selects a shelter (for display + PDF export - same as shelter user view)
+  // Fetch shelter details for PDF header (admin/company facility picker or header dropdown)
   useEffect(() => {
-    if (!selectedShelterId) {
+    const detailsShelterId = getEffectiveShelterId();
+    if (!detailsShelterId) {
       setSelectedShelterDetails(null);
       return;
     }
-    if (user?.role !== 'admin') {
-      // For shelter/employee, use shelter from list
-      const shelterFromList = shelters.find((s) => s._id === selectedShelterId);
+    if (user?.role === 'shelter' || user?.role === 'employee') {
+      const shelterFromList = shelters.find((s) => s._id === detailsShelterId);
       setSelectedShelterDetails(shelterFromList || null);
       return;
     }
     const fetchShelterDetails = async () => {
       try {
-        const res = await getShelterById(selectedShelterId);
+        const res = await getShelterById(detailsShelterId);
         if (res.data) {
           setSelectedShelterDetails(res.data);
         } else {
-          const shelterFromList = shelters.find((s) => s._id === selectedShelterId);
+          const shelterFromList = shelters.find((s) => s._id === detailsShelterId);
           setSelectedShelterDetails(shelterFromList || null);
         }
       } catch {
-        const shelterFromList = shelters.find((s) => s._id === selectedShelterId);
+        const shelterFromList = shelters.find((s) => s._id === detailsShelterId);
         setSelectedShelterDetails(shelterFromList || null);
       }
     };
     fetchShelterDetails();
-  }, [selectedShelterId, user?.role, shelters]);
+  }, [selectedShelterId, user?.shelterId, user?.role, shelters, getEffectiveShelterId]);
 
-  // Auto-sync on mount REMOVED — sync is manual only (via Sync button)
+  // Company/staff header dropdown: keep page state aligned with auth facility
   useEffect(() => {
-    fetchRecords();
-    isInitialMount.current = false;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (user?.role !== 'company' && user?.role !== 'staff') return;
+    setSelectedShelterId(user?.shelterId || '');
+  }, [user?.shelterId, user?.role]);
 
-  // Visibility/focus auto-sync REMOVED — tab switching no longer triggers sync
-
-  // Fetch records when page, page size, or selected shelter changes (but not on initial mount)
+  // Fetch when user, facility (incl. company header / all facilities), page, or page size changes
   useEffect(() => {
-    if (!isInitialMount.current) {
-      fetchRecords();
+    if (!user) return;
+    const rolesRequiringShelter = ['shelter', 'employee', 'staff'];
+    const effectiveShelterId = getEffectiveShelterId();
+    if (rolesRequiringShelter.includes(user.role) && !effectiveShelterId) return;
+
+    const scopeKey = getAttendanceScopeKey();
+    const shelterIdForApi =
+      user.role === 'company' && !user.shelterId ? undefined : effectiveShelterId || undefined;
+
+    if (lastFetchedShelterRef.current !== scopeKey) {
+      inFlightFetchKeyRef.current = null;
+      inFlightBedsShelterRef.current = null;
+      lastFetchedShelterRef.current = scopeKey;
+      if (user.role === 'company') setCurrentPage(1);
     }
+
+    fetchRecords({ shelterIdOverride: shelterIdForApi });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPage, pageSize, selectedShelterId]);
+  }, [user?.email, user?.role, user?.shelterId, selectedShelterId, currentPage, pageSize]);
+
+  // sync-now once per browser tab session (also avoids Strict Mode double-fire)
+  useEffect(() => {
+    if (!user?.email || syncStartedRef.current) return;
+    syncStartedRef.current = true;
+    syncAttendanceInBackground();
+  }, [user?.email]);
 
   // Filters are applied only when Search button is clicked (handleSearch)
 
   const fetchRecords = async (overrides?: { sortBy?: string; sortOrder?: 'ASC' | 'DESC'; filtersOverride?: GetAttendanceRecordsParams; shelterIdOverride?: string }) => {
+    const effectiveFilters = overrides?.filtersOverride ?? filters;
+    const effectiveShelterId =
+      overrides?.shelterIdOverride !== undefined
+        ? overrides.shelterIdOverride
+        : user?.role === 'company' && !user?.shelterId
+          ? undefined
+          : getEffectiveShelterId() || undefined;
+    const scopeKeyForFetch =
+      user?.role === 'company' && !effectiveShelterId ? '__all__' : (effectiveShelterId ?? '');
+    const fetchKey = [
+      scopeKeyForFetch,
+      currentPage,
+      pageSize,
+      overrides?.sortBy ?? sortBy,
+      overrides?.sortOrder ?? sortOrder,
+      effectiveFilters.startdate,
+      effectiveFilters.enddate,
+      effectiveFilters.staffName,
+      effectiveFilters.roomNumber,
+      effectiveFilters.bedNumber,
+    ].join('|');
+
+    if (inFlightFetchKeyRef.current === fetchKey) return;
+    inFlightFetchKeyRef.current = fetchKey;
+
     setIsLoading(true);
     setError(null);
-    const effectiveFilters = overrides?.filtersOverride ?? filters;
-    const effectiveShelterId = overrides?.shelterIdOverride !== undefined ? overrides.shelterIdOverride : selectedShelterId;
 
     try {
       // Validate dates before making API call
@@ -388,76 +458,17 @@ export default function AttendancePage() {
       setTotalRecords(0);
     } finally {
       setIsLoading(false);
+      if (inFlightFetchKeyRef.current === fetchKey) {
+        inFlightFetchKeyRef.current = null;
+      }
     }
   };
 
-  // autoSyncAndScheduleFetch REMOVED — auto-sync on mount/focus/visibility is disabled.
-  // Sync is now manual only (user clicks the Sync button).
-
-  /**
-   * Manual sync and fetch records (for button click)
-   */
-  const syncAndFetchRecords = async () => {
-    setIsSyncing(true);
-    setError(null);
-
-    try {
-      // Step 1: Sync attendance from live server
-      console.log('[Attendance Page] Starting manual sync...');
-      const syncResponse = await syncAttendance();
-
-      if (syncResponse.error) {
-        // Check if it's a timeout or rate limiting error - don't show it
-        const isTimeoutError = syncResponse.error.toLowerCase().includes('timeout') ||
-          syncResponse.error.toLowerCase().includes('time out') ||
-          syncResponse.error.toLowerCase().includes('etimedout') ||
-          syncResponse.error.toLowerCase().includes('network error');
-
-        const isRateLimitError = syncResponse.error.toLowerCase().includes('rate limit') ||
-          syncResponse.error.toLowerCase().includes('rate limiting') ||
-          syncResponse.error.toLowerCase().includes('too many requests');
-
-        if (!isTimeoutError && !isRateLimitError) {
-          toast.error(syncResponse.error);
-          setError(syncResponse.error);
-        } else {
-          console.log('[Attendance Page] Error suppressed (timeout or rate limit)');
-        }
-        setIsSyncing(false);
-        return;
-      }
-
-      toast.success('Attendance synced successfully!');
-      console.log('[Attendance Page] Sync successful, fetching records...');
-
-      // Fetch immediately after sync
-      await fetchRecords();
-    } catch (err: any) {
-      console.error('[Attendance Page] Sync error:', err);
-
-      // Check if it's a timeout or rate limiting error - don't show it
-      const errorMessage = err?.response?.data?.error || err?.response?.data?.message || err?.message || '';
-      const isTimeoutError = errorMessage.toLowerCase().includes('timeout') ||
-        errorMessage.toLowerCase().includes('time out') ||
-        err?.code === 'ETIMEDOUT' ||
-        err?.code === 'ECONNABORTED' ||
-        err?.response?.status === 408;
-
-      const isRateLimitError = errorMessage.toLowerCase().includes('rate limit') ||
-        errorMessage.toLowerCase().includes('rate limiting') ||
-        errorMessage.toLowerCase().includes('too many requests') ||
-        err?.response?.status === 429;
-
-      if (!isTimeoutError && !isRateLimitError) {
-        const errorMsg = errorMessage || 'Failed to sync attendance data';
-        toast.error(errorMsg);
-        setError(errorMsg);
-      } else {
-        console.log('[Attendance Page] Error suppressed (timeout or rate limit)');
-      }
-    } finally {
-      setIsSyncing(false);
-    }
+  /** Fire-and-forget sync-now — no loader, no await, UI does not wait for response. */
+  const syncAttendanceInBackground = () => {
+    void syncAttendance().catch((err) => {
+      console.warn('[Attendance Page] Background sync failed:', err);
+    });
   };
 
   const handleFilterChange = (key: keyof GetAttendanceRecordsParams, value: any) => {
@@ -510,6 +521,7 @@ export default function AttendancePage() {
       enddate: undefined,
       enrollId: undefined,
       staffNumber: '',
+      caresId: '',
       staffName: '',
       series: '',
       pageNum: 1,
@@ -521,12 +533,14 @@ export default function AttendancePage() {
       checkIn: undefined,
       bedNumber: '',
       roomNumber: '',
+      phone: '',
     };
     setFilters(defaultFilters);
     setCurrentPage(1);
-    // Preserve shelter ID for shelter/employee users — they can't change it
-    const resetShelterId = (user?.role !== 'shelter' && user?.role !== 'employee') ? '' : selectedShelterId;
-    if (user?.role !== 'shelter' && user?.role !== 'employee') {
+    // Preserve shelter ID for shelter/employee/staff users — they scope by their own facility
+    const scopedRoles = user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff';
+    const resetShelterId = scopedRoles ? selectedShelterId : '';
+    if (!scopedRoles) {
       setSelectedShelterId('');
       setRooms([]);
     }
@@ -647,6 +661,8 @@ export default function AttendancePage() {
         }
       }
 
+      const pdfShelterId = getEffectiveShelterId() || undefined;
+
       // Fetch all records without pagination for PDF
       const params: any = {
         ...filters,
@@ -654,7 +670,7 @@ export default function AttendancePage() {
         enddate: filters.enddate ? convertDateForAPI(filters.enddate) : undefined,
         pageNum: 1,
         limit: 10000, // Large limit to get all records
-        shelterId: selectedShelterId || undefined,
+        shelterId: pdfShelterId,
         atten: true, // Add 'atten' query parameter for attendance page PDF export
         sortBy,
         sortOrder,
@@ -671,19 +687,20 @@ export default function AttendancePage() {
       let allRecords = response.data?.data?.rows || [];
 
       // Get shelter name - show actual shelter name if selected
-      const selectedShelter = selectedShelterId
-        ? shelters.find(s => s._id === selectedShelterId)
+      const selectedShelter = pdfShelterId
+        ? shelters.find((s) => s._id === pdfShelterId) || selectedShelterDetails
         : null;
 
-      // For admin: filter records to selected shelter only (align data for shelter)
-      if (user?.role === 'admin' && selectedShelterId && selectedShelter) {
+      // For admin/company with a facility: filter records to that shelter only
+      if (pdfShelterId && selectedShelter && (user?.role === 'admin' || user?.role === 'company')) {
         allRecords = allRecords.filter((r: AttendanceRecord) => {
           const recShelterId = (r as any).shelterId;
           const recShelterName = r.shelterName;
+          const shelterName = selectedShelter.name;
           return (
-            (typeof recShelterId === 'string' && recShelterId === selectedShelterId) ||
-            (recShelterId && typeof recShelterId === 'object' && recShelterId._id === selectedShelterId) ||
-            (recShelterName && recShelterName === selectedShelter.name)
+            (typeof recShelterId === 'string' && recShelterId === pdfShelterId) ||
+            (recShelterId && typeof recShelterId === 'object' && recShelterId._id === pdfShelterId) ||
+            (recShelterName && shelterName && recShelterName === shelterName)
           );
         });
       }
@@ -696,7 +713,11 @@ export default function AttendancePage() {
 
       // Sort records by time
 
-      const shelterName = selectedShelter?.name || (user?.role === 'admin' ? 'Admin' : 'All Facilities');
+      const shelterName =
+        selectedShelter?.name ||
+        selectedShelterDetails?.name ||
+        user?.shelterName ||
+        (user?.role === 'admin' || user?.role === 'company' ? 'All Facilities' : 'Attendance');
 
       // Create PDF in portrait mode
       const doc = new jsPDF('portrait', 'mm', 'a4');
@@ -719,123 +740,24 @@ export default function AttendancePage() {
       const startDateFormatted = formatDateForDisplay(filters.startdate);
       const endDateFormatted = formatDateForDisplay(filters.enddate);
 
-      // For employee/staff users: fetch employee profile to get shelter and organisation logos + name
-      let employeeShelterLogo: string | null = null; // For RIGHT side
-      let employeeOrganisationLogo: string | null = null; // For LEFT side
-      let employeeOrganisationName: string | null = null; // Below left logo
-      if (user?.role === 'employee' || user?.role === 'staff') {
-        try {
-          const employeeProfileResponse = await getMe();
-          if (employeeProfileResponse.data) {
-            const employeeProfile = employeeProfileResponse.data;
-            if (employeeProfile.shelterId && typeof employeeProfile.shelterId === 'object') {
-              const shelterId = employeeProfile.shelterId as any;
-              employeeShelterLogo = shelterId.logo || null;
-              employeeOrganisationLogo = shelterId.organisationId?.logo || null;
-              employeeOrganisationName = shelterId.organisationId?.name || null;
-            }
-          }
-        } catch (error) {
-          console.error('Failed to fetch employee profile for logo:', error);
-        }
-      }
+      const hasDateRange = filters.startdate && filters.enddate && startDateFormatted !== 'N/A' && endDateFormatted !== 'N/A';
 
-      // For admin users: fetch both logos and organisation name when shelter is selected
-      let adminOrganisationLogo: string | null = null; // For LEFT side
-      let adminShelterLogo: string | null = null; // For RIGHT side
-      let adminOrganisationName: string | null = null; // Shown below left logo (e.g. "NYC DHS")
-      if (user?.role === 'admin' && selectedShelterId) {
-        try {
-          const { getShelterLogo } = await import('@/lib/api/logos');
-          const shelterLogoResponse = await getShelterLogo(selectedShelterId);
-          if (shelterLogoResponse.data) {
-            adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
-            adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
-            adminOrganisationName = (shelterLogoResponse.data as any).organisationName || null;
-          }
-        } catch (error) {
-          console.error('Failed to fetch shelter logos for admin:', error);
-        }
-      }
-
-      // Shelter user: fetch shelter details, right-side logo, and organisation name (from organisationId) for PDF
-      let shelterUserLogo: string | null = null;
-      let shelterUserDetails: Shelter | null = null;
-      let shelterOrganisationName: string | null = null;
-      if (user?.role === 'shelter' && user?.shelterId) {
-        try {
-          const shelterRes = await getCurrentShelter();
-          if (shelterRes.data) {
-            shelterUserDetails = shelterRes.data;
-            shelterUserLogo = shelterRes.data.logo || null;
-            shelterOrganisationName = (shelterRes.data as any).organisationId?.name || null;
-          }
-          // Always call getShelterLogo — returns shelter logo AND organisation logo
-          if (user.shelterId) {
-            const { getShelterLogo } = await import('@/lib/api/logos');
-            const logoRes = await getShelterLogo(user.shelterId);
-            if (logoRes.data) {
-              shelterUserLogo = shelterUserLogo || logoRes.data.logo || logoRes.data.file || null;
-              shelterOrganisationName = shelterOrganisationName || (logoRes.data as any).organisationName || null;
-              if (!adminOrganisationLogo && !employeeOrganisationLogo) {
-                adminOrganisationLogo = (logoRes.data as any).organisationLogo || null;
-              }
-            }
-          }
-        } catch (error) {
-          console.error('Failed to fetch shelter logo for PDF:', error);
-        }
-      }
-
-      const { yPos: headerYPos, currentShelter } = await setupPDFHeader({
+      const { tableStartY: yPos, organizationName } = await setupStandardPDFReportSection({
         doc,
         user,
-        reportTitle: 'Attendance Report',
         pageWidth,
         pageHeight,
-        headerY: 20,
-        hideAdminLogo: true,
-        useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
-        customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,
-        customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || adminOrganisationLogo || null,
-        customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
-        selectedShelterId: selectedShelterId || undefined,
-        customShelter: selectedShelterDetails || shelterUserDetails || undefined,
+        reportTitle: 'Attendance Report',
+        reportType: 'Attendance Report',
+        totalRecords: allRecords.length,
+        generatedAt: formatFullDateTimeInTimezone(new Date(), timezone),
+        generatedBy: generatedByName,
+        selectedShelterId: pdfShelterId,
+        prefetchedShelterDetails: selectedShelter || selectedShelterDetails,
+        extraFields: hasDateRange
+          ? [{ label: 'Date Range', value: `${startDateFormatted} - ${endDateFormatted}` }]
+          : undefined,
       });
-
-      // Get organization name for footer
-      const organizationName = user?.role === 'admin'
-        ? 'Ezattain'
-        : (currentShelter?.name || selectedShelter?.name || 'Ezattain');
-
-      // Report details section – right-aligned to match table right edge; hide Date Range if not selected
-      const rightMargin = 10;
-      let yPos = headerYPos;
-      doc.setFontSize(8);
-      doc.setFont('helvetica', 'normal');
-
-      const reportTypeText = `Report type: Attendance Report`;
-      doc.text(reportTypeText, pageWidth - rightMargin - doc.getTextWidth(reportTypeText), yPos);
-      yPos += 5;
-
-      const hasDateRange = filters.startdate && filters.enddate && startDateFormatted !== 'N/A' && endDateFormatted !== 'N/A';
-      if (hasDateRange) {
-        const dateRangeText = `Date Range: ${startDateFormatted} - ${endDateFormatted}`;
-        doc.text(dateRangeText, pageWidth - rightMargin - doc.getTextWidth(dateRangeText), yPos);
-        yPos += 5;
-      }
-
-      const totalRecordsText = `Total Records: ${allRecords.length}`;
-      doc.text(totalRecordsText, pageWidth - rightMargin - doc.getTextWidth(totalRecordsText), yPos);
-      yPos += 5;
-
-      const generatedText = `Generated: ${formatFullDateTimeInTimezone(new Date(), timezone)}`;
-      doc.text(generatedText, pageWidth - rightMargin - doc.getTextWidth(generatedText), yPos);
-      yPos += 5;
-
-      const generatedByText = `Generated by: ${generatedByName}`;
-      doc.text(generatedByText, pageWidth - rightMargin - doc.getTextWidth(generatedByText), yPos);
-      yPos += 8;
 
       // Prepare table data - matching the mock-up format
       const tableData = allRecords.map((record, index) => {
@@ -856,107 +778,38 @@ export default function AttendancePage() {
           ? dateTime.time
           : '-';
 
-        const arriveDate = isArrival ? formattedDate : '-';
-        const arriveTime = isArrival ? formattedTime : '-';
-        const departureDate = isDeparture ? formattedDate : '-';
-        const departureTime = isDeparture ? formattedTime : '-';
+        const clientName = record.staffName || '-';
+        const caresId = record.caresId || record.staffNumber || '-';
 
-        // Client Name (just the name, not with number)
-        const clientName = record.staffName || record.staffNumber || '-';
+        const arrivalDateTime = (isArrival && formattedDate !== '-' && formattedTime !== '-')
+          ? `${formattedDate} ${formattedTime}`
+          : '-';
 
-        // Mode display
-        const modeDisplay = getModeDisplayLabel(record.mode, record.isManual);
+        const departureDateTime = (isDeparture && formattedDate !== '-' && formattedTime !== '-')
+          ? `${formattedDate} ${formattedTime}`
+          : '-';
 
         const baseRow = [
-          index + 1, // Srno
-          record.assignedRoomNumber || '-', // Room number
-          record.assignedBedNumber || '-', // Bed number
+          index + 1, // Sr. No.
           clientName, // Client Name
+          caresId, // Cares ID
+          record.assignedRoomNumber || '-', // Room no
+          record.assignedBedNumber || '-', // Bed no
+          arrivalDateTime, // Arrival Date & Time
+          departureDateTime, // Departure Date & Time
         ];
-
-        // Add shelter name for admin users
-        // const isAdmin = user?.role === 'admin';
-        // if (isAdmin) {
-        //   baseRow.push(record.shelterName || '-'); // Shelter
-        // }
-
-        baseRow.push(
-          arriveDate, // Arr Date
-          arriveTime, // Arr time
-          departureDate, // Dep Date
-          departureTime, // Dep time
-          modeDisplay, // mode
-        );
 
         return baseRow;
       });
 
-      // Max table width (real-PDF style), centered on page
-      const isAdmin = user?.role === 'admin';
-      const pageMargin = 10;
-      const maxTableWidth = pageWidth - pageMargin * 2; // mm
-      const rawWidthsAdmin = [15, 22, 22, 40, 22, 20, 22, 20, 25];
-      const rawWidthsNonAdmin = [15, 22, 22, 40, 22, 20, 22, 20, 25];
-      const rawSum = isAdmin ? rawWidthsAdmin.reduce((a, b) => a + b, 0) : rawWidthsNonAdmin.reduce((a, b) => a + b, 0);
-      const scale = maxTableWidth / rawSum;
-      const tableWidth = maxTableWidth;
-      const equalMargin = pageMargin;
-
-      // Scaled column widths so table fits max width
-      const colWidths = isAdmin
-        ? rawWidthsAdmin.map((w) => Math.round(w * scale * 10) / 10)
-        : rawWidthsNonAdmin.map((w) => Math.round(w * scale * 10) / 10);
-
-      // Prepare headers based on admin role
-      const headers = isAdmin
-        ? [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Arrival Date', 'Arrival Time', 'Departure Date', 'Departure Time', 'Mode']]
-        : [['Sr. No.', 'Room No.', 'Bed No.', 'Client Name', 'Arrival Date', 'Arrival Time', 'Departure Date', 'Departure Time', 'Mode']];
-
-      // Add table: small text, max width, centered
-      const tableFontSize = 7;
-      const columnStylesAdmin: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
-      const columnStylesNonAdmin: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
-      colWidths.forEach((w, i) => {
-        const style = { cellWidth: w, halign: (i === 3 || (isAdmin && i === 4) ? 'left' : 'center') as 'left' | 'center' };
-        if (isAdmin) columnStylesAdmin[i] = style;
-        else columnStylesNonAdmin[i] = style;
-      });
-
-      autoTable(doc, {
+      renderPDFReportTable({
+        doc,
         startY: yPos,
-        head: headers,
+        pageWidth,
+        headers: ['Sr. No.', 'Client Name', 'Cares ID', 'Room No.', 'Bed No.', 'Arrival Date & Time', 'Departure Date & Time'],
         body: tableData,
-        theme: 'grid',
-        tableWidth,
-        margin: { left: equalMargin, right: equalMargin, bottom: 25 }, // Reserve bottom so table doesn't overlap footer
-        headStyles: {
-          fillColor: [12, 95, 242],
-          textColor: [255, 255, 255],
-          fontStyle: 'bold',
-          fontSize: tableFontSize,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          cellPadding: 2,
-        },
-        bodyStyles: {
-          fillColor: [255, 255, 255],
-          textColor: [75, 85, 99],
-          fontSize: tableFontSize,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          cellPadding: 2,
-        },
-        alternateRowStyles: {
-          fillColor: [255, 255, 255],
-        },
-        styles: {
-          fontSize: tableFontSize,
-          cellPadding: 2,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          overflow: 'linebreak',
-        },
-        columnStyles: isAdmin ? columnStylesAdmin : columnStylesNonAdmin,
+        rawColWidths: [12, 45, 25, 20, 20, 35, 35],
+        centerColumns: [0, 3, 4, 5, 6],
       });
 
       // Add Footer with column format
@@ -990,9 +843,9 @@ export default function AttendancePage() {
         </div>
         <button
           onClick={handleExportPDF}
-          disabled={isExportingPDF || !canExport || (user?.role === 'admin' && !selectedShelterId)}
+          disabled={isExportingPDF || !canExport || !getEffectiveShelterId()}
           className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : 'Export Attendance Report as PDF'}
+          title={!getEffectiveShelterId() ? 'Please select a facility first' : 'Export Attendance Report as PDF'}
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -1007,136 +860,208 @@ export default function AttendancePage() {
       )}
 
       {/* Filters Section */}
-      <div className="mb-6">
-        <div className="flex flex-wrap items-end gap-3">
-            {/* Facility filter — admin only */}
-            {user?.role === 'admin' && (
-              <div className="min-w-[140px] flex-1">
-                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Facility
-                </label>
-                <select
-                  value={selectedShelterId}
-                  onChange={(e) => {
-                    setSelectedShelterId(e.target.value);
-                    setRooms([]);
-                    if (e.target.value !== '') {
-                      setHasSearched(true);
-                    }
-                  }}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                >
-                  <option value="">All Facilities</option>
-                  {shelters.map((shelter) => (
-                    <option key={shelter._id} value={shelter._id}>
-                      {shelter.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
+      <div className="mb-6 bg-white dark:bg-gray-800 p-4 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 items-end">
+          {/* Client ID */}
+          <CompanyFacilityFilters
+            selectedCompanyId={selectedCompany?.id}
+            onCompanyChange={(company) => {
+              setSelectedCompany(company);
+              setSelectedShelterId('');
+              setRooms([]);
+            }}
+            selectedShelterId={selectedShelterId}
+            onShelterChange={(shelterId) => {
+              setSelectedShelterId(shelterId);
+              setRooms([]);
+              if (shelterId !== '') {
+                setHasSearched(true);
+              }
+            }}
+          />
 
-            {/* Start Date */}
-            <div className="min-w-[130px] flex-1">
-              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Start Date
-              </label>
-              <DatePicker
-                selected={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : null}
-                onChange={(date: Date | null) => {
-                  if (date) {
-                    const formattedDate = moment(date).format('MM-DD-YYYY');
-                    handleFilterChange('startdate', formattedDate);
-                  } else {
-                    handleFilterChange('startdate', '');
-                  }
-                }}
-                dateFormat="MM-dd-yyyy"
-                placeholderText="MM-DD-YYYY"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                wrapperClassName="w-full"
-              />
-            </div>
+          {/* Room Number */}
+          <div className="w-full">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Room Number
+            </label>
+            <select
+              value={filters.roomNumber || ''}
+              onChange={(e) => handleFilterChange('roomNumber', e.target.value)}
+              disabled={isLoadingRooms || !selectedShelterId}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed text-sm h-10 cursor-pointer"
+            >
+              <option value="">All Rooms</option>
+              {rooms.map((roomNumber) => (
+                <option key={roomNumber} value={roomNumber}>
+                  {roomNumber}
+                </option>
+              ))}
+            </select>
+          </div>
 
-            {/* End Date */}
-            <div className="min-w-[130px] flex-1">
-              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                End Date
-              </label>
-              <DatePicker
-                selected={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : null}
-                onChange={(date: Date | null) => {
-                  if (date) {
-                    const formattedDate = moment(date).format('MM-DD-YYYY');
-                    handleFilterChange('enddate', formattedDate);
-                  } else {
-                    handleFilterChange('enddate', '');
-                  }
-                }}
-                dateFormat="MM-dd-yyyy"
-                placeholderText="MM-DD-YYYY"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-                wrapperClassName="w-full"
-              />
-            </div>
+          {/* Bed Number */}
+          <div className="w-full">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Bed Number
+            </label>
+            <input
+              type="text"
+              placeholder="Bed No."
+              value={filters.bedNumber || ''}
+              onChange={(e) => handleFilterChange('bedNumber', e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
+            />
+          </div>
 
-            {/* Room Number */}
-            <div className="min-w-[120px] flex-1">
-              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Room Number
-              </label>
-              <select
-                value={filters.roomNumber || ''}
-                onChange={(e) => handleFilterChange('roomNumber', e.target.value)}
-                disabled={isLoadingRooms || !selectedShelterId}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <option value="">All Rooms</option>
-                {rooms.map((roomNumber) => (
-                  <option key={roomNumber} value={roomNumber}>
-                    {roomNumber}
-                  </option>
-                ))}
-              </select>
-            </div>
+          {/* Device Type */}
+          <div className="w-full">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Device Type
+            </label>
+            <select
+              value={filters.checkIn === true ? 'true' : filters.checkIn === false ? 'false' : ''}
+              onChange={(e) => handleFilterChange('checkIn', e.target.value === '' ? undefined : e.target.value === 'true')}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10 cursor-pointer"
+            >
+              <option value="">All Types</option>
+              <option value="true">Arrival</option>
+              <option value="false">Departure</option>
+            </select>
+          </div>
 
-            {/* Device Type */}
-            <div className="min-w-[120px] flex-1">
-              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Device Type
-              </label>
-              <select
-                value={filters.checkIn === true ? 'true' : filters.checkIn === false ? 'false' : ''}
-                onChange={(e) => handleFilterChange('checkIn', e.target.value === '' ? undefined : e.target.value === 'true')}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              >
-                <option value="">All Types</option>
-                <option value="true">Arrival</option>
-                <option value="false">Departure</option>
-              </select>
-            </div>
+          {/* Client ID */}
+          <div className="w-full">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Client ID
+            </label>
+            <input
+              type="text"
+              placeholder="Client ID"
+              value={filters.enrollId || ''}
+              onChange={(e) => {
+                const val = e.target.value.replace(/\D/g, '');
+                handleFilterChange('enrollId', val ? parseInt(val) : undefined);
+              }}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
+            />
+          </div>
 
-            {/* Actions */}
-            <div className="flex items-center gap-3">
-              <button
-                onClick={handleSearch}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                </svg>
-                Search
-              </button>
-              <button
-                onClick={handleResetFilters}
-                className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                </svg>
-                Reset
-              </button>
-            </div>
+          {/* CARES ID */}
+          <div className="w-full">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              CARES ID
+            </label>
+            <input
+              type="text"
+              placeholder="CARES ID"
+              value={filters.caresId || ''}
+              onChange={(e) => handleFilterChange('caresId', e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
+            />
+          </div>
+
+          {/* Client Name */}
+          <div className="w-full">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Client Name
+            </label>
+            <input
+              type="text"
+              placeholder="Client Name"
+              value={filters.staffName || ''}
+              onChange={(e) => handleFilterChange('staffName', e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
+            />
+          </div>
+
+          {/* Mobile Number */}
+          <div className="w-full">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Mobile Number
+            </label>
+            <input
+              type="text"
+              placeholder="Mobile Number"
+              value={filters.phone || ''}
+              onChange={(e) => handleFilterChange('phone', e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
+            />
+          </div>
+
+          {/* Start Date */}
+          <div className="w-full">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Start Date
+            </label>
+            <DatePicker
+              selected={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : null}
+              onChange={(date: Date | null) => {
+                if (date) {
+                  const formattedDate = moment(date).format('MM-DD-YYYY');
+                  handleFilterChange('startdate', formattedDate);
+                } else {
+                  handleFilterChange('startdate', '');
+                }
+              }}
+              selectsStart
+              startDate={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : undefined}
+              endDate={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : undefined}
+              maxDate={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : undefined}
+              dateFormat="MM-dd-yyyy"
+              placeholderText="MM-DD-YYYY"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
+              wrapperClassName="w-full"
+            />
+          </div>
+
+          {/* End Date */}
+          <div className="w-full">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+              End Date
+            </label>
+            <DatePicker
+              selected={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : null}
+              onChange={(date: Date | null) => {
+                if (date) {
+                  const formattedDate = moment(date).format('MM-DD-YYYY');
+                  handleFilterChange('enddate', formattedDate);
+                } else {
+                  handleFilterChange('enddate', '');
+                }
+              }}
+              selectsEnd
+              startDate={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : undefined}
+              endDate={filters.enddate ? moment(filters.enddate, 'MM-DD-YYYY').toDate() : undefined}
+              minDate={filters.startdate ? moment(filters.startdate, 'MM-DD-YYYY').toDate() : undefined}
+              dateFormat="MM-dd-yyyy"
+              placeholderText="MM-DD-YYYY"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-sm h-10"
+              wrapperClassName="w-full"
+            />
+          </div>
+
+          {/* Actions */}
+          <div className="flex items-center gap-2 h-10">
+            <button
+              onClick={handleSearch}
+              className="inline-flex items-center justify-center gap-2 px-4 bg-[#ff2d78] hover:bg-[#e0266a] text-white text-sm font-medium rounded-md h-10 transition-colors"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              Search
+            </button>
+            <button
+              onClick={handleResetFilters}
+              className="inline-flex items-center justify-center gap-2 px-4 border border-gray-300 dark:border-gray-600 rounded-md text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 h-10 transition-colors"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              Reset
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1204,12 +1129,11 @@ export default function AttendancePage() {
                 <thead className="bg-gray-50 dark:bg-gray-900">
                   <tr>
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">S.No.</th>
-                    <SortableHeader label="Room no." field="roomNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Bed no.</th>
                     <SortableHeader label="Client Name" field="staffName" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                    {user?.role === 'admin' && (
+                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">CARES ID</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Client ID</th>
                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
-                    )}
                     <SortableHeader label="Arrive Date" field="arriveTime" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                     <SortableHeader label="Arrive Time" field="arriveTime" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                     <SortableHeader label="Departure Date" field="arriveTime" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
@@ -1257,19 +1181,20 @@ export default function AttendancePage() {
                           {(currentPage - 1) * pageSize + index + 1}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                          {record.assignedRoomNumber || '-'}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {record.assignedBedNumber || '-'}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                           {record.staffName}
                         </td>
-                        {user?.role === 'admin' && (
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                          {record.shelterName || '-'}
+                          {record.caresId || record.staffNumber || '-'}
                         </td>
-                        )}
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                          {record.enrollId || '-'}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                          {formatFacilityFromRecord(record)}
+                        </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                           {arriveDate}
                         </td>

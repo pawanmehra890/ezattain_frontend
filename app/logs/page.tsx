@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTimezone } from '@/hooks/useTimezone';
 import { toLocaleStringInTimezone } from '@/lib/utils/timezone';
+import { formatFacilityDisplay, formatFacilityFromRecord } from '@/lib/utils/facilityDisplay';
 import {
     getLoginOtpLogs,
     getApiSyncLogs,
@@ -270,7 +271,7 @@ export default function LogsPage() {
                                         <td className="px-5 py-4 text-sm font-mono font-semibold tracking-widest text-gray-900 dark:text-white">{log.otp || '-'}</td>
                                         <td className="px-5 py-4 text-sm font-medium text-gray-900 dark:text-white">{log.email}</td>
                                         <td className="px-5 py-4 text-sm">{roleBadge(log.role)}</td>
-                                        <td className="px-5 py-4 text-sm text-gray-600 dark:text-gray-400">{log.shelterName || '-'}</td>
+                                        <td className="px-5 py-4 text-sm text-gray-600 dark:text-gray-400">{formatFacilityDisplay(log.shelterName, log.shelterCode)}</td>
                                         <td className="px-5 py-4 text-sm text-gray-600 dark:text-gray-400">{log.shelterCode || '-'}</td>
                                         <td className="px-5 py-4 text-sm text-gray-600 dark:text-gray-400">{log.verifiedAt ? toLocaleStringInTimezone(log.verifiedAt, timezone) : '-'}</td>
                                     </tr>
@@ -348,7 +349,7 @@ export default function LogsPage() {
                                         </td>
                                         <td className="px-4 py-3 max-w-[160px]">
                                             {log.shelterName
-                                                ? <span className="text-sm font-medium text-gray-800 dark:text-gray-200 truncate block" title={log.shelterName}>{log.shelterName}</span>
+                                                ? <span className="text-sm font-medium text-gray-800 dark:text-gray-200 truncate block" title={formatFacilityFromRecord(log)}>{formatFacilityFromRecord(log)}</span>
                                                 : log.shelterId
                                                     ? <span className="text-xs font-mono text-gray-400 dark:text-gray-500 truncate block" title={log.shelterId}>{log.shelterId}</span>
                                                     : <span className="text-gray-400 dark:text-gray-600">—</span>}

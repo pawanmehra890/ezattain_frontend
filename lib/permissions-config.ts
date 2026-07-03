@@ -30,6 +30,7 @@ export const PERMISSION_PAGES: PermissionPage[] = [
   { key: 'attendance_curfew', label: 'Curfew Violations',   group: 'Attendance' },
 
   // Reports
+  { key: 'report_daily',         label: 'Daily Report',           group: 'Reports' },
   { key: 'report_occupancy',     label: 'Occupancy Report',       group: 'Reports' },
   { key: 'report_beds',          label: 'Beds Report',            group: 'Reports' },
   { key: 'report_clients',       label: 'Clients Report',         group: 'Reports' },
@@ -44,7 +45,7 @@ export const PERMISSION_PAGES: PermissionPage[] = [
 
   // Settings
   { key: 'facilities',       label: 'Facilities',        group: 'Settings' },
-  { key: 'devices',          label: 'Devices',           group: 'Settings' },
+  // { key: 'devices',          label: 'Devices',           group: 'Settings' },
   { key: 'departments',      label: 'Departments',       group: 'Settings' },
   { key: 'logos',            label: 'Logos',             group: 'Settings' },
   { key: 'roles_permissions',label: 'Roles & Permissions', group: 'Settings' },

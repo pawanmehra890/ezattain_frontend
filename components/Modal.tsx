@@ -10,23 +10,27 @@ interface ModalProps {
   children: React.ReactNode;
   /** Sticky footer content — render action buttons here so they never scroll away */
   footer?: React.ReactNode;
-  maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+  maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '5xl' | '7xl';
   showCloseButton?: boolean;
   /** Optional colored left-border accent: 'blue' | 'green' | 'purple' | 'indigo' | 'yellow' */
   accent?: 'blue' | 'green' | 'purple' | 'indigo' | 'yellow';
+  /** Allow dropdowns to overflow the modal panel boundaries without clipping */
+  overflowVisible?: boolean;
 }
 
 const maxWidthClasses: Record<string, string> = {
-  sm:  'max-w-sm',
-  md:  'max-w-md',
-  lg:  'max-w-lg',
-  xl:  'max-w-xl',
+  sm: 'max-w-sm',
+  md: 'max-w-md',
+  lg: 'max-w-lg',
+  xl: 'max-w-xl',
   '2xl': 'max-w-2xl',
+  '5xl': 'max-w-5xl',
+  '7xl': 'max-w-7xl',
 };
 
 const accentClasses: Record<string, string> = {
-  blue:   'border-l-blue-500',
-  green:  'border-l-green-500',
+  blue: 'border-l-blue-500',
+  green: 'border-l-green-500',
   purple: 'border-l-purple-500',
   indigo: 'border-l-indigo-500',
   yellow: 'border-l-yellow-500',
@@ -42,6 +46,7 @@ export default function Modal({
   maxWidth = 'lg',
   showCloseButton = true,
   accent = 'blue',
+  overflowVisible = false,
 }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -89,7 +94,7 @@ export default function Modal({
           'border border-gray-200 dark:border-gray-700',
           'border-l-4', accentClasses[accent],
           'animate-modalSlideIn',
-          'max-h-[90vh]',   // panel never exceeds viewport height
+          'max-h-[90vh] overflow-hidden',   // panel never exceeds viewport height
           maxWidthClasses[maxWidth],
         ].join(' ')}
       >
@@ -123,7 +128,7 @@ export default function Modal({
         </div>
 
         {/* ── Scrollable body ─────────────────────────────────── */}
-        <div className="overflow-y-auto overscroll-contain px-6 py-5 flex-1 min-h-0">
+        <div className={`overscroll-contain px-6 py-5 flex-1 min-h-0 ${overflowVisible ? 'overflow-visible' : 'overflow-y-auto'}`}>
           {children}
         </div>
 

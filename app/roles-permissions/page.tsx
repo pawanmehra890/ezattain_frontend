@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo, Fragment } from 'react';
 import toast from 'react-hot-toast';
 import Modal from '@/components/Modal';
 import {
@@ -14,55 +14,41 @@ import {
 import { PERMISSION_PAGES, buildDefaultPermissions } from '@/lib/permissions-config';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPermissions } from '@/lib/permissions';
+import { Plus, Pencil, Trash2, Shield, Search, Users, KeyRound } from 'lucide-react';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
 type Action = 'view' | 'add' | 'edit' | 'delete';
-const ACTIONS: { key: Action; label: string }[] = [
-  { key: 'view',   label: 'View'   },
-  { key: 'add',    label: 'Create' },
-  { key: 'edit',   label: 'Edit'   },
-  { key: 'delete', label: 'Delete' },
+
+const ACTIONS: { key: Action; label: string; short: string }[] = [
+  { key: 'view', label: 'View', short: 'V' },
+  { key: 'add', label: 'Create', short: 'C' },
+  { key: 'edit', label: 'Edit', short: 'E' },
+  { key: 'delete', label: 'Delete', short: 'D' },
 ];
 
-// Action badge color mapping
 const ACTION_COLORS: Record<Action, string> = {
-  view:   'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300',
-  add:    'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300',
-  edit:   'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
-  delete: 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
+  view: 'bg-blue-50 text-blue-700 ring-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:ring-blue-800',
+  add: 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:ring-emerald-800',
+  edit: 'bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:ring-amber-800',
+  delete: 'bg-red-50 text-red-700 ring-red-200 dark:bg-red-950/50 dark:text-red-300 dark:ring-red-800',
 };
 
-// ─── Icons ────────────────────────────────────────────────────────────────────
-const PlusIcon = () => (
-  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-  </svg>
-);
-const EditIcon = () => (
-  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-      d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-  </svg>
-);
-const TrashIcon = () => (
-  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-      d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-  </svg>
-);
-const ShieldIcon = () => (
-  <svg className="w-12 h-12 text-muted-foreground/40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
-      d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-  </svg>
-);
-const XIcon = () => (
-  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-  </svg>
-);
+const PERMISSION_GROUPS = [...new Set(PERMISSION_PAGES.map((p) => p.group))];
 
-// ─── Permission Table (used inside modal) ─────────────────────────────────────
+function countGrantedPermissions(role: Role) {
+  let modules = 0;
+  let actions = 0;
+  PERMISSION_PAGES.forEach((page) => {
+    const perms = role.permissions[page.key];
+    if (!perms) return;
+    const granted = ACTIONS.filter((a) => perms[a.key]).length;
+    if (granted > 0) {
+      modules += 1;
+      actions += granted;
+    }
+  });
+  return { modules, actions };
+}
+
 function PermissionTable({
   permissions,
   onChange,
@@ -78,21 +64,23 @@ function PermissionTable({
   };
 
   return (
-    <div className="border border-border rounded-lg overflow-hidden">
+    <div className="border border-gray-200 dark:border-gray-700 rounded-xl overflow-hidden max-h-[min(60vh,520px)] overflow-y-auto">
       <table className="w-full text-sm">
-        <thead>
-          <tr className="bg-muted/60 border-b border-border">
-            <th className="text-left px-4 py-3 font-semibold text-foreground">Module</th>
+        <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-gray-900 shadow-sm">
+          <tr className="border-b border-gray-200 dark:border-gray-700">
+            <th className="text-left px-4 py-3 font-semibold text-gray-900 dark:text-white min-w-[180px]">
+              Module
+            </th>
             {ACTIONS.map((a) => (
-              <th key={a.key} className="px-4 py-3 text-center font-semibold text-foreground w-20">
+              <th key={a.key} className="px-3 py-3 text-center font-semibold text-gray-900 dark:text-white w-[72px]">
                 <div className="flex flex-col items-center gap-1.5">
-                  <span>{a.label}</span>
+                  <span className="text-xs uppercase tracking-wide">{a.label}</span>
                   <input
                     type="checkbox"
                     title={`Select all ${a.label}`}
                     checked={isAllChecked(a.key)}
                     onChange={(e) => handleSelectAll(a.key, e.target.checked)}
-                    className="w-4 h-4 rounded border-2 border-border text-primary cursor-pointer"
+                    className="w-4 h-4 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
                   />
                 </div>
               </th>
@@ -100,23 +88,32 @@ function PermissionTable({
           </tr>
         </thead>
         <tbody>
-          {PERMISSION_PAGES.map((page, idx) => (
-            <tr
-              key={page.key}
-              className={`border-b border-border/50 last:border-0 ${idx % 2 === 0 ? 'bg-background' : 'bg-muted/20'}`}
-            >
-              <td className="px-4 py-3 text-foreground">{page.label}</td>
-              {ACTIONS.map((a) => (
-                <td key={a.key} className="px-4 py-3 text-center">
-                  <input
-                    type="checkbox"
-                    checked={permissions[page.key]?.[a.key] ?? false}
-                    onChange={(e) => onChange(page.key, a.key, e.target.checked)}
-                    className="w-4 h-4 rounded-full border-2 border-border text-primary cursor-pointer"
-                  />
+          {PERMISSION_GROUPS.map((group) => (
+            <Fragment key={group}>
+              <tr className="bg-primary/5 dark:bg-primary/10">
+                <td colSpan={5} className="px-4 py-2 text-xs font-bold uppercase tracking-wider text-primary">
+                  {group}
                 </td>
+              </tr>
+              {PERMISSION_PAGES.filter((p) => p.group === group).map((page) => (
+                <tr
+                  key={page.key}
+                  className="border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50/80 dark:hover:bg-gray-800/50 transition-colors"
+                >
+                  <td className="px-4 py-2.5 text-gray-800 dark:text-gray-200">{page.label}</td>
+                  {ACTIONS.map((a) => (
+                    <td key={a.key} className="px-3 py-2.5 text-center">
+                      <input
+                        type="checkbox"
+                        checked={permissions[page.key]?.[a.key] ?? false}
+                        onChange={(e) => onChange(page.key, a.key, e.target.checked)}
+                        className="w-4 h-4 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
+                      />
+                    </td>
+                  ))}
+                </tr>
               ))}
-            </tr>
+            </Fragment>
           ))}
         </tbody>
       </table>
@@ -124,9 +121,11 @@ function PermissionTable({
   );
 }
 
-// ─── Role Modal (create + edit) ───────────────────────────────────────────────
 function RoleModal({
-  mode, role, onClose, onSaved,
+  mode,
+  role,
+  onClose,
+  onSaved,
 }: {
   mode: 'create' | 'edit';
   role: Role | null;
@@ -144,12 +143,18 @@ function RoleModal({
   const handlePermChange = (pageKey: string, action: Action, value: boolean) => {
     setPermissions((prev) => ({
       ...prev,
-      [pageKey]: { ...(prev[pageKey] ?? { add: false, view: false, edit: false, delete: false }), [action]: value },
+      [pageKey]: {
+        ...(prev[pageKey] ?? { add: false, view: false, edit: false, delete: false }),
+        [action]: value,
+      },
     }));
   };
 
   const handleSubmit = async () => {
-    if (!name.trim()) { toast.error('Role name is required'); return; }
+    if (!name.trim()) {
+      toast.error('Role name is required');
+      return;
+    }
     setSubmitting(true);
     try {
       if (mode === 'create') {
@@ -161,8 +166,8 @@ function RoleModal({
       }
       onSaved();
       onClose();
-    } catch (err: any) {
-      toast.error(err.message || 'Something went wrong');
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Something went wrong');
     } finally {
       setSubmitting(false);
     }
@@ -173,44 +178,51 @@ function RoleModal({
       isOpen={true}
       onClose={onClose}
       title={mode === 'create' ? 'Create New Role' : 'Edit Role'}
-      description={mode === 'create' ? 'Define a role name and set granular permissions' : 'Update the role name and permissions'}
+      description={
+        mode === 'create'
+          ? 'Define a role name and set granular permissions by module'
+          : 'Update the role name and permission matrix'
+      }
       maxWidth="2xl"
       accent="blue"
       footer={
         <div className="flex justify-end gap-3">
           <button
+            type="button"
             onClick={onClose}
             className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
           >
             Cancel
           </button>
           <button
+            type="button"
             onClick={handleSubmit}
             disabled={submitting}
-            className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+            className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-primary hover:bg-primary/90 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
           >
-            {submitting
-              ? (mode === 'create' ? 'Creating…' : 'Saving…')
-              : (mode === 'create' ? 'Create Role' : 'Save Changes')}
+            {submitting ? (mode === 'create' ? 'Creating…' : 'Saving…') : mode === 'create' ? 'Create Role' : 'Save Changes'}
           </button>
         </div>
       }
     >
       <div className="space-y-5">
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
             Role Name <span className="text-red-500">*</span>
           </label>
           <input
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g., Shelter Manager"
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+            placeholder="e.g. Facility Manager"
+            className="w-full px-3 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-primary/30 focus:border-primary outline-none transition"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Permissions</label>
+          <div className="flex items-center justify-between mb-2">
+            <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Permission Matrix</label>
+            <span className="text-xs text-gray-500 dark:text-gray-400">{PERMISSION_PAGES.length} modules</span>
+          </div>
           <PermissionTable permissions={permissions} onChange={handlePermChange} />
         </div>
       </div>
@@ -218,9 +230,17 @@ function RoleModal({
   );
 }
 
-// ─── Delete Confirm Modal ─────────────────────────────────────────────────────
-function DeleteModal({ role, onClose, onDeleted }: { role: Role; onClose: () => void; onDeleted: () => void; }) {
+function DeleteModal({
+  role,
+  onClose,
+  onDeleted,
+}: {
+  role: Role;
+  onClose: () => void;
+  onDeleted: () => void;
+}) {
   const [submitting, setSubmitting] = useState(false);
+
   const handleDelete = async () => {
     setSubmitting(true);
     try {
@@ -228,12 +248,13 @@ function DeleteModal({ role, onClose, onDeleted }: { role: Role; onClose: () => 
       toast.success('Role deleted');
       onDeleted();
       onClose();
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to delete role');
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete role');
     } finally {
       setSubmitting(false);
     }
   };
+
   return (
     <Modal
       isOpen={true}
@@ -245,12 +266,14 @@ function DeleteModal({ role, onClose, onDeleted }: { role: Role; onClose: () => 
       footer={
         <div className="flex justify-end gap-3">
           <button
+            type="button"
             onClick={onClose}
             className="px-4 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
           >
             Cancel
           </button>
           <button
+            type="button"
             onClick={handleDelete}
             disabled={submitting}
             className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
@@ -261,76 +284,161 @@ function DeleteModal({ role, onClose, onDeleted }: { role: Role; onClose: () => 
       }
     >
       <p className="text-sm text-gray-600 dark:text-gray-400">
-        All permissions associated with <span className="font-semibold text-gray-900 dark:text-white">&ldquo;{role.name}&rdquo;</span> will be permanently removed.
+        All permissions associated with{' '}
+        <span className="font-semibold text-gray-900 dark:text-white">&ldquo;{role.name}&rdquo;</span>{' '}
+        will be permanently removed.
       </p>
     </Modal>
   );
 }
 
-// ─── Role Card — compact permission preview ────────────────────────────────────
-function RoleCard({ role, onEdit, onDelete, canEdit = true, canDelete = true }: { role: Role; onEdit: () => void; onDelete: () => void; canEdit?: boolean; canDelete?: boolean; }) {
-  // Group pages that have at least one permission granted
-  const activeModules = PERMISSION_PAGES.reduce<Record<string, Action[]>>((acc, page) => {
-    const perms = role.permissions[page.key];
-    if (!perms) return acc;
-    const granted = ACTIONS.filter((a) => perms[a.key]).map((a) => a.key);
-    if (granted.length > 0) acc[page.label] = granted;
-    return acc;
-  }, {});
+function RoleCard({
+  role,
+  onEdit,
+  onDelete,
+  canEdit = true,
+  canDelete = true,
+}: {
+  role: Role;
+  onEdit: () => void;
+  onDelete: () => void;
+  canEdit?: boolean;
+  canDelete?: boolean;
+}) {
+  const stats = countGrantedPermissions(role);
 
-  const moduleKeys = Object.keys(activeModules);
+  const groupedModules = useMemo(() => {
+    const groups: Record<string, { label: string; actions: Action[] }[]> = {};
+    PERMISSION_PAGES.forEach((page) => {
+      const perms = role.permissions[page.key];
+      if (!perms) return;
+      const granted = ACTIONS.filter((a) => perms[a.key]).map((a) => a.key);
+      if (granted.length === 0) return;
+      if (!groups[page.group]) groups[page.group] = [];
+      groups[page.group].push({ label: page.label, actions: granted });
+    });
+    return groups;
+  }, [role]);
+
+  const groupNames = Object.keys(groupedModules);
 
   return (
-    <div className="bg-card border border-border rounded-xl p-4 space-y-3">
-      {/* Card header */}
-      <div className="flex items-center justify-between">
-        <h3 className="font-semibold text-foreground capitalize">{role.name}</h3>
-        <div className="flex items-center gap-1">
-          {canEdit && (
-          <button onClick={onEdit}
-            className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="Edit role">
-            <EditIcon />
-          </button>
-          )}
-          {canDelete && (
-          <button onClick={onDelete}
-            className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 text-muted-foreground hover:text-red-600 transition-colors" title="Delete role">
-            <TrashIcon />
-          </button>
-          )}
+    <div className="group bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-sm hover:shadow-md hover:border-primary/30 dark:hover:border-primary/40 transition-all duration-200 overflow-hidden flex flex-col">
+      <div className="p-5 border-b border-gray-100 dark:border-gray-700/80 bg-gradient-to-br from-gray-50/80 to-white dark:from-gray-800 dark:to-gray-800/50">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="flex-shrink-0 w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+              <Shield className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="font-semibold text-gray-900 dark:text-white capitalize truncate">{role.name}</h3>
+              <div className="flex flex-wrap gap-2 mt-2">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300">
+                  <KeyRound className="w-3 h-3" />
+                  {stats.modules} modules
+                </span>
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary">
+                  {stats.actions} permissions
+                </span>
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-0.5 opacity-80 group-hover:opacity-100">
+            {canEdit && (
+              <button
+                type="button"
+                onClick={onEdit}
+                className="p-2 rounded-lg text-gray-500 hover:text-primary hover:bg-primary/10 transition-colors"
+                title="Edit role"
+              >
+                <Pencil className="w-4 h-4" />
+              </button>
+            )}
+            {canDelete && (
+              <button
+                type="button"
+                onClick={onDelete}
+                className="p-2 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+                title="Delete role"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Module permission rows */}
-      {moduleKeys.length === 0 ? (
-        <p className="text-xs text-muted-foreground italic">No permissions granted</p>
-      ) : (
-        <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-          {moduleKeys.map((moduleName) => (
-            <div key={moduleName} className="flex items-start gap-2 min-w-0">
-              <span className="text-xs text-muted-foreground mt-0.5 shrink-0 w-24 truncate" title={moduleName}>{moduleName}</span>
-              <div className="flex flex-wrap gap-1">
-                {activeModules[moduleName].map((action) => (
-                  <span key={action} className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium leading-none ${ACTION_COLORS[action]}`}>
-                    {ACTIONS.find(a => a.key === action)?.label ?? action}
-                  </span>
-                ))}
+      <div className="p-4 flex-1 max-h-[280px] overflow-y-auto">
+        {groupNames.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-6 text-center">
+            <KeyRound className="w-8 h-8 text-gray-300 dark:text-gray-600 mb-2" />
+            <p className="text-sm text-gray-500 dark:text-gray-400">No permissions assigned yet</p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {groupNames.map((groupName) => (
+              <div key={groupName}>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-primary mb-2">{groupName}</p>
+                <div className="space-y-2">
+                  {groupedModules[groupName].map((mod) => (
+                    <div
+                      key={mod.label}
+                      className="flex items-center justify-between gap-2 py-1.5 px-2 rounded-lg bg-gray-50 dark:bg-gray-900/40"
+                    >
+                      <span className="text-xs text-gray-700 dark:text-gray-300 truncate flex-1" title={mod.label}>
+                        {mod.label}
+                      </span>
+                      <div className="flex flex-wrap gap-1 justify-end shrink-0">
+                        {mod.actions.map((action) => (
+                          <span
+                            key={action}
+                            className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold ring-1 ring-inset ${ACTION_COLORS[action]}`}
+                          >
+                            {ACTIONS.find((a) => a.key === action)?.label ?? action}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
-      )}
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
-// ─── Main Page ────────────────────────────────────────────────────────────────
+function LoadingSkeleton() {
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+      {[1, 2, 3].map((i) => (
+        <div key={i} className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5 animate-pulse">
+          <div className="flex gap-3 mb-4">
+            <div className="w-10 h-10 rounded-lg bg-gray-200 dark:bg-gray-700" />
+            <div className="flex-1 space-y-2">
+              <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-1/2" />
+              <div className="h-3 bg-gray-100 dark:bg-gray-700/80 rounded w-2/3" />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <div className="h-8 bg-gray-100 dark:bg-gray-700/60 rounded-lg" />
+            <div className="h-8 bg-gray-100 dark:bg-gray-700/60 rounded-lg" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function RolesPermissionsPage() {
   const { user } = useAuth();
   const permissions = getPermissions(user);
 
   const [roles, setRoles] = useState<Role[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [search, setSearch] = useState('');
   const [modalMode, setModalMode] = useState<'create' | 'edit' | null>(null);
   const [selectedRole, setSelectedRole] = useState<Role | null>(null);
   const [deleteRole_, setDeleteRole] = useState<Role | null>(null);
@@ -340,61 +448,152 @@ export default function RolesPermissionsPage() {
     try {
       const data = await getRoles();
       setRoles(Array.isArray(data) ? data : []);
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to load roles');
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to load roles');
     } finally {
       setIsLoading(false);
     }
   }, []);
 
-  useEffect(() => { fetchRoles(); }, [fetchRoles]);
+  useEffect(() => {
+    fetchRoles();
+  }, [fetchRoles]);
 
-  const openCreate = () => { setSelectedRole(null); setModalMode('create'); };
-  const openEdit   = (r: Role) => { setSelectedRole(r); setModalMode('edit'); };
-  const closeModal = () => { setModalMode(null); setSelectedRole(null); };
+  const filteredRoles = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return roles;
+    return roles.filter((r) => r.name.toLowerCase().includes(q));
+  }, [roles, search]);
+
+  const totalPermissions = useMemo(
+    () => roles.reduce((sum, r) => sum + countGrantedPermissions(r).actions, 0),
+    [roles],
+  );
+
+  const openCreate = () => {
+    setSelectedRole(null);
+    setModalMode('create');
+  };
+  const openEdit = (r: Role) => {
+    setSelectedRole(r);
+    setModalMode('edit');
+  };
+  const closeModal = () => {
+    setModalMode(null);
+    setSelectedRole(null);
+  };
 
   return (
-    <div className="p-6 space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
+    <div className="space-y-6">
+      {/* Page header */}
+      <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Roles &amp; Permissions</h1>
-          <p className="text-sm text-muted-foreground mt-1">Define roles with granular permissions for admin users</p>
+          <div className="flex items-center gap-3 mb-2">
+            <div className="w-11 h-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+              <Shield className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white">Roles & Permissions</h1>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
+                Control what each role can view, create, edit, and delete
+              </p>
+            </div>
+          </div>
         </div>
         {permissions.canAddRole && (
-        <button
-          onClick={openCreate}
-          className="flex items-center gap-2 px-4 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90 transition-colors"
-        >
-          <PlusIcon />
-          Add Role
-        </button>
+          <button
+            type="button"
+            onClick={openCreate}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-primary text-white rounded-lg text-sm font-semibold hover:bg-primary/90 shadow-sm transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            Add Role
+          </button>
         )}
       </div>
 
+      {/* Stats */}
+      {!isLoading && roles.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-4 flex items-center gap-4">
+            <div className="w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+              <Users className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-2xl font-bold text-gray-900 dark:text-white">{roles.length}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">Total roles</p>
+            </div>
+          </div>
+          <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-4 flex items-center gap-4">
+            <div className="w-10 h-10 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+              <KeyRound className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-2xl font-bold text-gray-900 dark:text-white">{totalPermissions}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">Permissions granted</p>
+            </div>
+          </div>
+          <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-4 flex items-center gap-4">
+            <div className="w-10 h-10 rounded-lg bg-violet-50 dark:bg-violet-950/40 text-violet-600 dark:text-violet-400 flex items-center justify-center">
+              <Shield className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-2xl font-bold text-gray-900 dark:text-white">{PERMISSION_PAGES.length}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">Available modules</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Toolbar */}
+      {!isLoading && roles.length > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="relative flex-1 max-w-md">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search roles…"
+              className="w-full pl-10 pr-4 py-2.5 border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-primary/30 focus:border-primary outline-none text-sm"
+            />
+          </div>
+          <p className="text-sm text-gray-500 dark:text-gray-400">
+            Showing {filteredRoles.length} of {roles.length} roles
+          </p>
+        </div>
+      )}
+
       {/* Content */}
       {isLoading ? (
-        <div className="flex items-center justify-center h-48">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-        </div>
+        <LoadingSkeleton />
       ) : roles.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-64 border border-border rounded-xl bg-card gap-4">
-          <ShieldIcon />
-          <div className="text-center">
-            <p className="font-semibold text-foreground text-base">No Roles Created</p>
-            <p className="text-sm text-muted-foreground mt-1">Create roles with specific permissions for your employees</p>
+        <div className="flex flex-col items-center justify-center py-16 px-6 border border-dashed border-gray-300 dark:border-gray-600 rounded-2xl bg-white dark:bg-gray-800/50">
+          <div className="w-16 h-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-4">
+            <Shield className="w-8 h-8" />
           </div>
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white">No roles yet</h2>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1 text-center max-w-sm">
+            Create custom roles and assign module-level permissions for your team members.
+          </p>
           {permissions.canAddRole && (
-          <button onClick={openCreate}
-            className="flex items-center gap-2 px-4 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90 transition-colors">
-            <PlusIcon />
-            Add Role
-          </button>
+            <button
+              type="button"
+              onClick={openCreate}
+              className="mt-6 inline-flex items-center gap-2 px-5 py-2.5 bg-primary text-white rounded-lg text-sm font-semibold hover:bg-primary/90 transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              Create your first role
+            </button>
           )}
         </div>
+      ) : filteredRoles.length === 0 ? (
+        <div className="text-center py-12 text-gray-500 dark:text-gray-400 bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700">
+          No roles match &ldquo;{search}&rdquo;
+        </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {roles.map((role) => (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+          {filteredRoles.map((role) => (
             <RoleCard
               key={role.id}
               role={role}
@@ -407,7 +606,6 @@ export default function RolesPermissionsPage() {
         </div>
       )}
 
-      {/* Modals */}
       {modalMode && (
         <RoleModal mode={modalMode} role={selectedRole} onClose={closeModal} onSaved={fetchRoles} />
       )}

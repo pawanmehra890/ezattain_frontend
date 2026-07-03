@@ -1,6 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+
+/** Survives React Strict Mode remounts — prevents duplicate /users list calls */
+const clientsListFetchState = {
+  inflightKey: null as string | null,
+  inflightPromise: null as Promise<void> | null,
+};
 import { SortableHeader, SortOrder } from '@/components/SortableHeader';
 import toast from 'react-hot-toast';
 import Link from 'next/link';
@@ -11,7 +17,7 @@ import { useTimezone } from '@/hooks/useTimezone';
 import { formatFullDateTimeInTimezone, formatFilenameTimestamp, getTodayISOInTimezone, formatDateInTimezone, formatTimeInTimezone, formatDateTimeInTimezone } from '@/lib/utils/timezone';
 import { getPermissions } from '@/lib/permissions';
 import { getShelterProfile } from '@/lib/api/profile';
-import { Upload, Plus, Search, X, RefreshCw, FileDown, Loader2, ClipboardList, Ticket, Pencil, Trash2, Download, FileText, Check } from 'lucide-react';
+import { Upload, Plus, Search, X, RefreshCw, FileDown, Loader2, ClipboardList, Ticket, Pencil, Trash2, Download, FileText, Check, UserX, ShieldCheck, Phone, MessageCircle } from 'lucide-react';
 import {
   getAllClients,
   addEmployee,
@@ -19,23 +25,36 @@ import {
   removeEmployee,
   uploadClientExcel,
   syncUsers,
-  getClientByEnrollId,
+  sendClientPhoneOtp,
+  validateAddClient,
+  inactivateClient,
   type ExtendedClient as ApiClient,
   type GetEmployeesParams,
   type AddEmployeeRequest,
   type UpdateUserRequest,
 } from '@/lib/api/clients';
+import OTPVerifyScreen from '@/components/OTPVerifyScreen';
+import VerificationWizardModal from '@/components/VerificationWizardModal';
 import { createPass, getPassesByClient, type PassRecord } from '@/lib/api/passes';
 import { getDepartments, syncDepartments } from '@/lib/api/departments';
 import { getShelters, getShelterById, getCurrentShelter, type Shelter as ShelterApi } from '@/lib/api/shelters';
 import { formatPhoneNumber, removePhoneFormatting } from '@/lib/utils/phone';
-import { filterNumbersFromName } from '@/lib/utils/nameValidation';
-import { setupPDFHeader, addPDFFooter } from '@/lib/utils/pdfHelpers';
+import { formatPersonNameInput } from '@/lib/utils/nameValidation';
+import { formatFacilityDisplay, formatFacilityFromRecord } from '@/lib/utils/facilityDisplay';
+import SearchablePhoneDropdown from '@/components/SearchablePhoneDropdown';
+import {
+  setupPDFHeader,
+  addPDFFooter,
+  drawPDFReportMeta,
+  renderPDFReportTable,
+} from '@/lib/utils/pdfHelpers';
 import Pagination from '@/components/Pagination';
 import { getMe } from '@/lib/api/employees';
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import moment from 'moment';
+import CompanyDropdown from '@/components/CompanyDropdown';
+import CompanyFacilityFilters from '@/components/CompanyFacilityFilters';
+import { type Company } from '@/lib/api/companies';
 
 interface Pass {
   id: string;
@@ -59,8 +78,15 @@ interface Client {
   lastName: string;
   name?: string;
   phone: string;
+  countryCode?: string;
   mobile?: string;
+  whatsappNumber?: string;
+  whatsappCountryCode?: string;
+  isPhoneVerified?: boolean;
+  isWhatsappVerified?: boolean;
   email?: string;
+  isEmailVerified?: boolean;
+  isActive?: boolean;
   caresId?: string;
   language?: string;
   country?: string;
@@ -102,7 +128,240 @@ interface Client {
   remark?: string;
   shelterId?: string;
   shelterName?: string;
+  shelterCode?: string;
 }
+
+const COUNTRY_CODES = [
+  { code: '+1', flag: '🇺🇸', name: 'United States' },
+  { code: '+1', flag: '🇨🇦', name: 'Canada' },
+  { code: '+91', flag: '🇮🇳', name: 'India' },
+  { code: '+44', flag: '🇬🇧', name: 'United Kingdom' },
+  { code: '+61', flag: '🇦🇺', name: 'Australia' },
+  { code: '+971', flag: '🇦🇪', name: 'United Arab Emirates' },
+  { code: '+55', flag: '🇧🇷', name: 'Brazil' },
+  { code: '+86', flag: '🇨🇳', name: 'China' },
+  { code: '+33', flag: '🇫🇷', name: 'France' },
+  { code: '+49', flag: '🇩🇪', name: 'Germany' },
+  { code: '+39', flag: '🇮🇹', name: 'Italy' },
+  { code: '+81', flag: '🇯🇵', name: 'Japan' },
+  { code: '+52', flag: '🇲🇽', name: 'Mexico' },
+  { code: '+7', flag: '🇷🇺', name: 'Russia' },
+  { code: '+27', flag: '🇿🇦', name: 'South Africa' },
+  { code: '+34', flag: '🇪🇸', name: 'Spain' },
+  { code: '+41', flag: '🇨🇭', name: 'Switzerland' },
+  { code: '+90', flag: '🇹🇷', name: 'Turkey' },
+  { code: '+54', flag: '🇦🇷', name: 'Argentina' },
+  { code: '+43', flag: '🇦🇹', name: 'Austria' },
+  { code: '+32', flag: '🇧🇪', name: 'Belgium' },
+  { code: '+56', flag: '🇨🇱', name: 'Chile' },
+  { code: '+57', flag: '🇨🇴', name: 'Colombia' },
+  { code: '+385', flag: '🇭🇷', name: 'Croatia' },
+  { code: '+420', flag: '🇨🇿', name: 'Czech Republic' },
+  { code: '+45', flag: '🇩🇰', name: 'Denmark' },
+  { code: '+20', flag: '🇪🇬', name: 'Egypt' },
+  { code: '+358', flag: '🇫🇮', name: 'Finland' },
+  { code: '+30', flag: '🇬🇷', name: 'Greece' },
+  { code: '+852', flag: '🇭🇰', name: 'Hong Kong' },
+  { code: '+36', flag: '🇭🇺', name: 'Hungary' },
+  { code: '+62', flag: '🇮🇩', name: 'Indonesia' },
+  { code: '+353', flag: '🇮🇪', name: 'Ireland' },
+  { code: '+972', flag: '🇮🇱', name: 'Israel' },
+  { code: '+60', flag: '🇲🇾', name: 'Malaysia' },
+  { code: '+31', flag: '🇳🇱', name: 'Netherlands' },
+  { code: '+64', flag: '🇳🇿', name: 'New Zealand' },
+  { code: '+47', flag: '🇳🇴', name: 'Norway' },
+  { code: '+63', flag: '🇵🇭', name: 'Philippines' },
+  { code: '+48', flag: '🇵🇱', name: 'Poland' },
+  { code: '+351', flag: '🇵🇹', name: 'Portugal' },
+  { code: '+65', flag: '🇸🇬', name: 'Singapore' },
+  { code: '+82', flag: '🇰🇷', name: 'South Korea' },
+  { code: '+46', flag: '🇸🇪', name: 'Sweden' },
+  { code: '+66', flag: '🇹🇭', name: 'Thailand' },
+  { code: '+380', flag: '🇺🇦', name: 'Ukraine' },
+  { code: '+58', flag: '🇻🇪', name: 'Venezuela' },
+  { code: '+84', flag: '🇻🇳', name: 'Vietnam' },
+  { code: '+93', flag: '🇦🇫', name: 'Afghanistan' },
+  { code: '+355', flag: '🇦🇱', name: 'Albania' },
+  { code: '+213', flag: '🇩🇿', name: 'Algeria' },
+  { code: '+376', flag: '🇦🇩', name: 'Andorra' },
+  { code: '+244', flag: '🇦🇴', name: 'Angola' },
+  { code: '+1-264', flag: '🇦🇮', name: 'Anguilla' },
+  { code: '+1-268', flag: '🇦🇬', name: 'Antigua and Barbuda' },
+  { code: '+374', flag: '🇦🇲', name: 'Armenia' },
+  { code: '+297', flag: '🇦🇼', name: 'Aruba' },
+  { code: '+994', flag: '🇦🇿', name: 'Azerbaijan' },
+  { code: '+1-242', flag: '🇧🇸', name: 'Bahamas' },
+  { code: '+973', flag: '🇧🇭', name: 'Bahrain' },
+  { code: '+880', flag: '🇧🇩', name: 'Bangladesh' },
+  { code: '+1-246', flag: '🇧🇧', name: 'Barbados' },
+  { code: '+375', flag: '🇧🇾', name: 'Belarus' },
+  { code: '+501', flag: '🇧🇿', name: 'Belize' },
+  { code: '+229', flag: '🇧🇯', name: 'Benin' },
+  { code: '+1-441', flag: '🇧🇲', name: 'Bermuda' },
+  { code: '+975', flag: '🇧🇹', name: 'Bhutan' },
+  { code: '+591', flag: '🇧🇴', name: 'Bolivia' },
+  { code: '+387', flag: '🇧🇦', name: 'Bosnia and Herzegovina' },
+  { code: '+267', flag: '🇧🇼', name: 'Botswana' },
+  { code: '+1-284', flag: '🇻🇬', name: 'British Virgin Islands' },
+  { code: '+673', flag: '🇧🇳', name: 'Brunei' },
+  { code: '+359', flag: '🇧🇬', name: 'Bulgaria' },
+  { code: '+226', flag: '🇧🇫', name: 'Burkina Faso' },
+  { code: '+257', flag: '🇧🇮', name: 'Burundi' },
+  { code: '+855', flag: '🇰🇭', name: 'Cambodia' },
+  { code: '+237', flag: '🇨🇲', name: 'Cameroon' },
+  { code: '+238', flag: '🇨🇻', name: 'Cape Verde' },
+  { code: '+1-345', flag: '🇰🇾', name: 'Cayman Islands' },
+  { code: '+236', flag: '🇨🇫', name: 'Central African Republic' },
+  { code: '+235', flag: '🇹🇩', name: 'Chad' },
+  { code: '+243', flag: '🇨🇩', name: 'DR Congo' },
+  { code: '+242', flag: '🇨🇬', name: 'Republic of the Congo' },
+  { code: '+506', flag: '🇨🇷', name: 'Costa Rica' },
+  { code: '+225', flag: '🇨🇮', name: 'Ivory Coast' },
+  { code: '+53', flag: '🇨🇺', name: 'Cuba' },
+  { code: '+357', flag: '🇨🇾', name: 'Cyprus' },
+  { code: '+253', flag: '🇩🇯', name: 'Djibouti' },
+  { code: '+1-767', flag: '🇩🇲', name: 'Dominica' },
+  { code: '+1-809', flag: '🇩🇴', name: 'Dominican Republic' },
+  { code: '+593', flag: '🇪🇨', name: 'Ecuador' },
+  { code: '+503', flag: '🇸🇻', name: 'El Salvador' },
+  { code: '+240', flag: '🇬🇶', name: 'Equatorial Guinea' },
+  { code: '+291', flag: '🇪🇷', name: 'Eritrea' },
+  { code: '+372', flag: '🇪🇪', name: 'Estonia' },
+  { code: '+251', flag: '🇪🇹', name: 'Ethiopia' },
+  { code: '+679', flag: '🇫🇯', name: 'Fiji' },
+  { code: '+594', flag: '🇬🇫', name: 'French Guiana' },
+  { code: '+241', flag: '🇬🇦', name: 'Gabon' },
+  { code: '+220', flag: '🇬🇲', name: 'Gambia' },
+  { code: '+995', flag: '🇬🇪', name: 'Georgia' },
+  { code: '+233', flag: '🇬🇭', name: 'Ghana' },
+  { code: '+350', flag: '🇬🇮', name: 'Gibraltar' },
+  { code: '+1-473', flag: '🇬🇩', name: 'Grenada' },
+  { code: '+590', flag: '🇬🇵', name: 'Guadeloupe' },
+  { code: '+502', flag: '🇬🇹', name: 'Guatemala' },
+  { code: '+224', flag: '🇬🇳', name: 'Guinea' },
+  { code: '+245', flag: '🇬🇼', name: 'Guinea-Bissau' },
+  { code: '+592', flag: '🇬🇾', name: 'Guyana' },
+  { code: '+509', flag: '🇭🇹', name: 'Haiti' },
+  { code: '+504', flag: '🇭🇳', name: 'Honduras' },
+  { code: '+354', flag: '🇮🇸', name: 'Iceland' },
+  { code: '+964', flag: '🇮🇶', name: 'Iraq' },
+  { code: '+98', flag: '🇮🇷', name: 'Iran' },
+  { code: '+1-876', flag: '🇯🇲', name: 'Jamaica' },
+  { code: '+962', flag: '🇯🇴', name: 'Jordan' },
+  { code: '+7', flag: '🇰🇿', name: 'Kazakhstan' },
+  { code: '+254', flag: '🇰🇪', name: 'Kenya' },
+  { code: '+965', flag: '🇰🇼', name: 'Kuwait' },
+  { code: '+996', flag: '🇰🇬', name: 'Kyrgyzstan' },
+  { code: '+856', flag: '🇱🇦', name: 'Laos' },
+  { code: '+371', flag: '🇱🇻', name: 'Latvia' },
+  { code: '+961', flag: '🇱🇧', name: 'Lebanon' },
+  { code: '+266', flag: '🇱🇸', name: 'Lesotho' },
+  { code: '+231', flag: '🇱🇷', name: 'Liberia' },
+  { code: '+218', flag: '🇱🇾', name: 'Libya' },
+  { code: '+370', flag: '🇱🇹', name: 'Lithuania' },
+  { code: '+352', flag: '🇱🇺', name: 'Luxembourg' },
+  { code: '+853', flag: '🇲🇴', name: 'Macau' },
+  { code: '+389', flag: '🇲🇰', name: 'North Macedonia' },
+  { code: '+261', flag: '🇲🇬', name: 'Madagascar' },
+  { code: '+265', flag: '🇲🇼', name: 'Malawi' },
+  { code: '+960', flag: '🇲🇻', name: 'Maldives' },
+  { code: '+223', flag: '🇲🇱', name: 'Mali' },
+  { code: '+356', flag: '🇲🇹', name: 'Malta' },
+  { code: '+596', flag: '🇲🇶', name: 'Martinique' },
+  { code: '+222', flag: '🇲🇷', name: 'Mauritania' },
+  { code: '+230', flag: '🇲🇺', name: 'Mauritius' },
+  { code: '+373', flag: '🇲🇩', name: 'Moldova' },
+  { code: '+377', flag: '🇲🇨', name: 'Monaco' },
+  { code: '+976', flag: '🇲🇳', name: 'Mongolia' },
+  { code: '+382', flag: '🇲🇪', name: 'Montenegro' },
+  { code: '+1-664', flag: '🇲🇸', name: 'Montserrat' },
+  { code: '+212', flag: '🇲🇦', name: 'Morocco' },
+  { code: '+258', flag: '🇲🇿', name: 'Mozambique' },
+  { code: '+95', flag: '🇲🇲', name: 'Myanmar' },
+  { code: '+264', flag: '🇳🇦', name: 'Namibia' },
+  { code: '+977', flag: '🇳🇵', name: 'Nepal' },
+  { code: '+505', flag: '🇳🇮', name: 'Nicaragua' },
+  { code: '+227', flag: '🇳🇪', name: 'Niger' },
+  { code: '+234', flag: '🇳🇬', name: 'Nigeria' },
+  { code: '+968', flag: '🇴🇲', name: 'Oman' },
+  { code: '+92', flag: '🇵🇰', name: 'Pakistan' },
+  { code: '+970', flag: '🇵🇸', name: 'Palestine' },
+  { code: '+507', flag: '🇵🇦', name: 'Panama' },
+  { code: '+675', flag: '🇵🇬', name: 'Papua New Guinea' },
+  { code: '+595', flag: '🇵🇾', name: 'Paraguay' },
+  { code: '+51', flag: '🇵🇪', name: 'Peru' },
+  { code: '+974', flag: '🇶🇦', name: 'Qatar' },
+  { code: '+262', flag: '🇷🇪', name: 'Reunion' },
+  { code: '+40', flag: '🇷🇴', name: 'Romania' },
+  { code: '+250', flag: '🇷🇼', name: 'Rwanda' },
+  { code: '+1-869', flag: '🇰🇳', name: 'Saint Kitts and Nevis' },
+  { code: '+1-758', flag: '🇱🇨', name: 'Saint Lucia' },
+  { code: '+1-784', flag: '🇻🇨', name: 'Saint Vincent' },
+  { code: '+685', flag: '🇼🇸', name: 'Samoa' },
+  { code: '+378', flag: '🇸🇲', name: 'San Marino' },
+  { code: '+966', flag: '🇸🇦', name: 'Saudi Arabia' },
+  { code: '+221', flag: '🇸🇳', name: 'Senegal' },
+  { code: '+381', flag: '🇷🇸', name: 'Serbia' },
+  { code: '+248', flag: '🇸🇨', name: 'Seychelles' },
+  { code: '+232', flag: '🇸🇱', name: 'Sierra Leone' },
+  { code: '+421', flag: '🇸🇰', name: 'Slovakia' },
+  { code: '+386', flag: '🇸🇮', name: 'Slovenia' },
+  { code: '+252', flag: '🇸🇴', name: 'Somalia' },
+  { code: '+94', flag: '🇱🇰', name: 'Sri Lanka' },
+  { code: '+249', flag: '🇸🇩', name: 'Sudan' },
+  { code: '+597', flag: '🇸🇷', name: 'Suriname' },
+  { code: '+268', flag: '🇸🇿', name: 'Eswatini' },
+  { code: '+963', flag: '🇸🇾', name: 'Syria' },
+  { code: '+886', flag: '🇹🇼', name: 'Taiwan' },
+  { code: '+992', flag: '🇹🇯', name: 'Tajikistan' },
+  { code: '+255', flag: '🇹🇿', name: 'Tanzania' },
+  { code: '+228', flag: '🇹🇬', name: 'Togo' },
+  { code: '+1-868', flag: '🇹🇹', name: 'Trinidad and Tobago' },
+  { code: '+216', flag: '🇹🇳', name: 'Tunisia' },
+  { code: '+993', flag: '🇹🇲', name: 'Turkmenistan' },
+  { code: '+1-649', flag: '🇹🇨', name: 'Turks and Caicos' },
+  { code: '+256', flag: '🇺🇬', name: 'Uganda' },
+  { code: '+598', flag: '🇺🇾', name: 'Uruguay' },
+  { code: '+998', flag: '🇺🇿', name: 'Uzbekistan' },
+  { code: '+967', flag: '🇾🇪', name: 'Yemen' },
+  { code: '+260', flag: '🇿🇲', name: 'Zambia' },
+  { code: '+263', flag: '🇿🇼', name: 'Zimbabwe' },
+];
+
+const parsePhone = (fullPhone: string) => {
+  const clean = fullPhone.trim();
+  if (clean.startsWith('+')) {
+    // Check if it starts with +1, +91, +44, etc.
+    const commonCodes = ['+1', '+91', '+44', '+61', '+971'];
+    for (const code of commonCodes) {
+      if (clean.startsWith(code)) {
+        return {
+          code,
+          number: clean.slice(code.length).replace(/\D/g, '')
+        };
+      }
+    }
+    const match = clean.match(/^\+(\d{1,3})/);
+    if (match) {
+      return {
+        code: `+${match[1]}`,
+        number: clean.slice(match[0].length).replace(/\D/g, '')
+      };
+    }
+  }
+  return {
+    code: '+1',
+    number: clean.replace(/\D/g, '')
+  };
+};
+
+const formatClientPhone = (phone: string, countryCode?: string) => {
+  if (!phone) return '';
+  if (countryCode) {
+    return `${countryCode} ${formatPhoneNumber(phone)}`;
+  }
+  return formatPhoneNumber(phone);
+};
 
 export default function ClientsPage() {
   const { user } = useAuth();
@@ -168,6 +427,7 @@ export default function ClientsPage() {
   const clearFieldErrors = () => setFieldErrors({});
   const [shelterHasCredentials, setShelterHasCredentials] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [mobileSearchQuery, setMobileSearchQuery] = useState('');
   const [filters, setFilters] = useState<GetEmployeesParams & { shelterId?: string }>({
     pageNum: 1,
     limit: 15,
@@ -178,17 +438,57 @@ export default function ClientsPage() {
     limit: 15,
     totalPages: 1,
   });
+
+  // ── Plan client-count limit (company & staff only) ──────────────────────────
+  const isCompanyOrStaff = user?.role === 'company' || user?.role === 'staff';
+  const planClientLimit: number | null = (() => {
+    if (!isCompanyOrStaff || user?.planClientCount === undefined) return null;
+    return typeof user.planClientCount === 'number' ? user.planClientCount : null;
+  })();
+  // Use pagination.total (server-side count) so the check is always accurate.
+  const totalClientCount = pagination.total > 0 ? pagination.total : clients.length;
+  const clientLimitReached = planClientLimit !== null && totalClientCount >= planClientLimit;
+
   const [pageSize, setPageSize] = useState(15);
-  const [selectedShelterId, setSelectedShelterId] = useState<string>('');
+  const [activeTab, setActiveTab] = useState<'active' | 'inactive'>('active');
+  const clientsInitRef = useRef(false);
+  const deptSyncStartedRef = useRef(false);
+  const lastFetchedClientsKeyRef = useRef<string | null>(null);
+  const [selectedShelterId, setSelectedShelterId] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      const stored = localStorage.getItem('user');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (parsed.role === 'company' && parsed.shelterId) {
+          return parsed.shelterId;
+        }
+      }
+    } catch { /* ignore */ }
+    return '';
+  });
+  const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
+  const [modalCompanyId, setModalCompanyId] = useState<string>('');
   const [selectedShelterDetails, setSelectedShelterDetails] = useState<ShelterApi | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
+  const [clientToVerify, setClientToVerify] = useState<Client | null>(null);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [clientToDelete, setClientToDelete] = useState<Client | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isInactivateModalOpen, setIsInactivateModalOpen] = useState(false);
+  const [clientToInactivate, setClientToInactivate] = useState<Client | null>(null);
+  const [isInactivating, setIsInactivating] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
+  const [editPhoneBaseline, setEditPhoneBaseline] = useState<{ phone: string; countryCode: string } | null>(null);
+  const [editEmailBaseline, setEditEmailBaseline] = useState<string | null>(null);
+  const [showPhoneOtpModal, setShowPhoneOtpModal] = useState(false);
+  const [otpError, setOtpError] = useState('');
+  const [otpSuccess, setOtpSuccess] = useState('');
+  const [otpLoading, setOtpLoading] = useState(false);
   const [isPassModalOpen, setIsPassModalOpen] = useState(false);
   const [selectedClientForPass, setSelectedClientForPass] = useState<Client | null>(null);
   const [passList, setPassList] = useState<PassRecord[]>([]);
@@ -197,7 +497,6 @@ export default function ClientsPage() {
   const [isPassSubmitting, setIsPassSubmitting] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   // Enroll ID lookup state: null = not checked, 'checking' = loading, 'available' = not found (OK to use), 'taken' = already exists
-  const [enrollIdStatus, setEnrollIdStatus] = useState<null | 'checking' | 'available' | 'taken'>(null);
   const today = getTodayISOInTimezone(timezone);
   const [passFormData, setPassFormData] = useState({
     startDate: today,
@@ -206,10 +505,10 @@ export default function ClientsPage() {
     endTime: '10:00',
   });
   const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([]);
-  const [shelters, setShelters] = useState<Array<{ _id: string; name: string; customerId?: number }>>([]);
+  const [shelters, setShelters] = useState<ShelterApi[]>([]);
   const [formData, setFormData] = useState({
     enrollId: '',
-    enrollIdManual: '', // Manual 3 digits part (for shelter users)
+    enrollIdManual: '', // Manual 3 digits part (for shelter users and facilities with codes)
     staffNumber: '',
     firstName: '',
     lastName: '',
@@ -219,6 +518,7 @@ export default function ClientsPage() {
     sex: '' as '' | '0' | '1',
     shelterId: '',
     email: '',
+    phoneCode: '+1',
     phone: '',
     caresId: '',
   });
@@ -239,55 +539,70 @@ export default function ClientsPage() {
     }
   }, [user?.role]);
 
-  // Fetch clients, departments, and shelters on mount
-  useEffect(() => {
-    // Sync departments first, then fetch clients and departments
-    const initializeData = async () => {
-      // Sync departments from live server to database (admin only)
-      if (user?.role === 'admin') {
-        try {
-          syncDepartments();
-        } catch (err) {
-          console.error('Failed to sync departments:', err);
-        }
-      }
-      // Fetch data after sync - await to ensure departments are loaded before rendering
-      await fetchDepartments(user?.shelterId || undefined);
-      fetchClients();
-      fetchShelters();
-    };
-    initializeData();
-  }, []);
-
-  // Auto-search removed — use Search button instead
-  useEffect(() => {
-    fetchClients({ page: 1 });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedShelterId, pageSize]);  // Shelter/page changes still re-fetch; search via button
-
   const fetchDepartments = async (shelterId?: string) => {
     try {
-      const response = await getDepartments(shelterId ? { shelterId } : {});
+      // If we have a matching shelter with a customerId, call API with customerId
+      const matched = shelterId ? shelters.find((s) => s._id === shelterId) : undefined;
+      let response;
+      if (matched && matched.customerId) {
+        // customerId from API may be string; convert to number when possible
+        const cid = typeof matched.customerId === 'string' ? parseInt(matched.customerId, 10) : matched.customerId;
+        response = await getDepartments({ customerId: Number(cid) });
+      } else {
+        response = await getDepartments({ shelterId });
+      }
+      console.log('Departments API response:', response);
+      if (response.error) {
+        console.error('getDepartments error:', response.error);
+        setDepartments([]);
+        return;
+      }
+      console.log('Departments API response.data:', response.data);
       if (response.data && response.data.data) {
+        const rawData = response.data.data as any;
+        console.log('Raw departments response data:', rawData);
+        console.log('Is rawData an object?', typeof rawData === 'object');
+        console.log('Does it have departments array?', Array.isArray((rawData as any)?.departments));
+
+        const depts = (typeof rawData === 'object' && Array.isArray((rawData as any).departments))
+          ? (rawData as any).departments
+          : Array.isArray(rawData)
+            ? rawData
+            : [];
+
+        console.log('Extracted departments (raw):', depts);
+        console.log('Extracted departments count:', depts.length);
+
         // Filter to show only sub-departments (those WITH a parentId)
         // This excludes the root/parent department
-        const subDepartments = response.data.data
-          .filter((dept: any) => dept.parentId)
-          .map((dept: any) => ({ id: dept.id, name: dept.name }));
+        const subDepartments = depts
+          .filter((dept: any) => dept.parentId && dept.departmentId != null)
+          .map((dept: any) => ({
+            id: dept.departmentId ?? dept.id,
+            name: dept.name,
+          }));
 
+        console.log('Departments after filtering:', subDepartments);
         setDepartments(subDepartments);
+      } else {
+        console.log('No departments data in response');
+        setDepartments([]);
       }
     } catch (err) {
       console.error('Failed to fetch departments:', err);
+      setDepartments([]);
     }
   };
 
   const fetchShelters = async () => {
     try {
-      const response = await getShelters({ noPagination: true });
+      console.log('Fetching shelters...');
+      const response = await getShelters({ noPagination: true, requireCredentials: true });
+      console.log('Shelters API response:', response);
       if (response.data && response.data.data) {
         const sheltersData: ShelterApi[] = Array.isArray(response.data.data) ? response.data.data as ShelterApi[] : [response.data.data as ShelterApi];
-        setShelters(sheltersData.map((s: any) => ({ _id: s._id, name: s.name, customerId: s.customerId })));
+        console.log('Fetched shelters:', sheltersData);
+        setShelters(sheltersData);
       }
     } catch (err) {
       console.error('Failed to fetch facilities:', err);
@@ -296,7 +611,7 @@ export default function ClientsPage() {
 
   // Fetch full shelter details when admin selects a shelter (for PDF header center)
   useEffect(() => {
-    if (!selectedShelterId || user?.role !== 'admin') {
+    if (!selectedShelterId || !(user?.role === 'admin' || user?.role === 'company' || user?.role === 'staff')) {
       setSelectedShelterDetails(null);
       return;
     }
@@ -311,87 +626,127 @@ export default function ClientsPage() {
     })();
   }, [selectedShelterId, user?.role]);
 
-  const fetchClients = async (overrides?: { shelterId?: string; search?: string; page?: number; sortBy?: string; sortOrder?: string }) => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const effectiveShelterId = overrides && 'shelterId' in overrides ? overrides.shelterId : selectedShelterId;
-      const effectiveSearch = overrides && 'search' in overrides ? overrides.search : searchQuery;
-      const effectivePage = overrides?.page ?? filters.pageNum ?? 1;
+  const resolveShelterIdForFetch = useCallback(
+    (overrideShelterId?: string) => {
+      if (overrideShelterId !== undefined) return overrideShelterId;
+      if (user?.role === 'company') return user.shelterId || selectedShelterId || undefined;
+      return selectedShelterId || user?.shelterId || undefined;
+    },
+    [user?.role, user?.shelterId, selectedShelterId],
+  );
 
-      // Build filter params with search
-      const filterParams: GetEmployeesParams & { shelterId?: string; sortBy?: string; sortOrder?: string } = {
-        pageNum: effectivePage,
-        limit: pageSize,
-        ...(effectiveSearch && effectiveSearch.trim() !== '' && { search: effectiveSearch.trim() }),
-        ...(effectiveShelterId && { shelterId: effectiveShelterId }),
-        sortBy: overrides?.sortBy ?? sortBy,
-        sortOrder: overrides?.sortOrder ?? sortOrder,
-      };
+  const fetchClients = async (overrides?: { shelterId?: string; search?: string; mobile?: string; page?: number; sortBy?: string; sortOrder?: string; isActive?: boolean }) => {
+    const effectiveShelterId = resolveShelterIdForFetch(
+      overrides && 'shelterId' in overrides ? overrides.shelterId : undefined,
+    );
+    const effectiveSearch = overrides && 'search' in overrides ? overrides.search : searchQuery;
+    const effectiveMobile = overrides && 'mobile' in overrides ? overrides.mobile : mobileSearchQuery;
+    const effectivePage = overrides?.page ?? filters.pageNum ?? 1;
+    const effectiveIsActive = overrides && 'isActive' in overrides
+      ? overrides.isActive
+      : (activeTab === 'inactive' ? false : undefined);
 
-      const response = await getAllClients(filterParams);
-      if (response.error) {
-        setError(response.error);
-      } else if (response.data) {
-        const transformedClients = response.data.map((client: ApiClient) => ({
-          _id: (client as any).id || client._id || '',
-          id: (client as any).id || client.enrollId || client._id,
-          firstName: client.firstName,
-          lastName: client.lastName,
-          phone: client.phone,
-          email: client.email,
-          caresId: client.caresId || '',
-          language: client.language,
-          country: client.country,
-          bedNumber: client.bedNumber,
-          bed: client.bed || (client.bedNumber ? { bedNumber: client.bedNumber } : undefined),
-          machineId: client.assignMachine || client.machineId,
-          checkInDate: client.checkInDate || getTodayISOInTimezone(timezone),
-          status: normalizeStatus(client.status),
-          passes: [],
-          // Extended employee fields
-          enrollId: client.enrollId,
-          staffNumber: client.staffNumber,
-          idNumber: client.idNumber,
-          icCard: client.icCard,
-          punchPwd: client.punchPwd,
-          departmentId: client.departmentId,
-          staffTypeId: client.staffTypeId,
-          staffType: client.staffType,
-          staffStatus: client.staffStatus,
-          // Handle both gender (string: "male"/"female") and sex (number: 0/1) formats from API
-          sex: (client as any).gender === 'male' ? 0 : (client as any).gender === 'female' ? 1 : (client.sex !== undefined ? client.sex : undefined),
-          stationId: client.stationId,
-          station: client.station,
-          address: client.address,
-          degreeId: client.degreeId,
-          degree: client.degree,
-          appLogin: client.appLogin,
-          punch: client.punch,
-          senior: client.senior,
-          admin: client.admin,
-          superAdmin: client.superAdmin,
-          adminRemark: client.adminRemark,
-          leave: client.leave,
-          leaveType: client.leaveType,
-          leaveDate: client.leaveDate,
-          leaveDateStr: client.leaveDateStr,
-          leaveReason: client.leaveReason,
-          photo: client.photo,
-          customerId: client.customerId,
-          remark: client.remark,
-          shelterId: client.shelterId,
-          shelterName: client.shelterName,
-        }));
-        setClients(transformedClients);
-        if (response.pagination) {
-          setPagination(response.pagination);
-        };
+    const filterParams: GetEmployeesParams & { shelterId?: string; sortBy?: string; sortOrder?: string; mobile?: string; isActive?: boolean } = {
+      pageNum: effectivePage,
+      limit: pageSize,
+      ...(effectiveSearch && effectiveSearch.trim() !== '' && { search: effectiveSearch.trim() }),
+      ...(effectiveMobile && effectiveMobile.trim() !== '' && { mobile: effectiveMobile.trim() }),
+      ...(effectiveShelterId && { shelterId: effectiveShelterId }),
+      sortBy: overrides?.sortBy ?? sortBy,
+      sortOrder: overrides?.sortOrder ?? sortOrder,
+      ...(effectiveIsActive === false && { isActive: false }),
+    };
+
+    const requestKey = JSON.stringify(filterParams);
+    if (clientsListFetchState.inflightKey === requestKey && clientsListFetchState.inflightPromise) {
+      return clientsListFetchState.inflightPromise;
+    }
+
+    const run = async () => {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const response = await getAllClients(filterParams);
+        if (response.error) {
+          setError(response.error);
+        } else if (response.data) {
+          const transformedClients = response.data.map((client: ApiClient) => ({
+            _id: (client as any).id || client._id || '',
+            id: (client as any).id || client.enrollId || client._id,
+            firstName: client.firstName,
+            lastName: client.lastName,
+            phone: client.phone,
+            countryCode: client.countryCode,
+            whatsappNumber: (client as any).whatsappNumber,
+            whatsappCountryCode: (client as any).whatsappCountryCode,
+            isPhoneVerified: (client as any).isPhoneVerified === true,
+            isWhatsappVerified: (client as any).isWhatsappVerified === true,
+            email: client.email,
+            isEmailVerified: client.isEmailVerified === true,
+            caresId: client.caresId || client.icCard || '',
+            language: client.language,
+            country: client.country,
+            bedNumber: client.bedNumber,
+            bed: client.bed || (client.bedNumber ? { bedNumber: client.bedNumber } : undefined),
+            machineId: client.assignMachine || client.machineId,
+            checkInDate: client.checkInDate || getTodayISOInTimezone(timezone),
+            status: normalizeStatus(client.status),
+            passes: [],
+            enrollId: client.enrollId,
+            staffNumber: client.staffNumber,
+            idNumber: client.idNumber,
+            icCard: client.icCard,
+            punchPwd: client.punchPwd,
+            departmentId: client.departmentId,
+            staffTypeId: client.staffTypeId,
+            staffType: client.staffType,
+            staffStatus: client.staffStatus,
+            sex: (client as any).gender === 'male' ? 0 : (client as any).gender === 'female' ? 1 : (client.sex !== undefined ? client.sex : undefined),
+            stationId: client.stationId,
+            station: client.station,
+            address: client.address,
+            degreeId: client.degreeId,
+            degree: client.degree,
+            appLogin: client.appLogin,
+            punch: client.punch,
+            senior: client.senior,
+            admin: client.admin,
+            superAdmin: client.superAdmin,
+            adminRemark: client.adminRemark,
+            leave: client.leave,
+            leaveType: client.leaveType,
+            leaveDate: client.leaveDate,
+            leaveDateStr: client.leaveDateStr,
+            leaveReason: client.leaveReason,
+            photo: client.photo,
+            customerId: client.customerId,
+            remark: client.remark,
+            shelterId: client.shelterId,
+            shelterName: client.shelterName,
+            shelterCode: client.shelterCode,
+            isActive: client.isActive !== false,
+          }));
+          setClients(transformedClients);
+          if (response.pagination) {
+            setPagination(response.pagination);
+          }
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to fetch clients');
+      } finally {
+        setIsLoading(false);
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch clients');
+    };
+
+    clientsListFetchState.inflightKey = requestKey;
+    clientsListFetchState.inflightPromise = run();
+    try {
+      await clientsListFetchState.inflightPromise;
     } finally {
-      setIsLoading(false);
+      if (clientsListFetchState.inflightKey === requestKey) {
+        clientsListFetchState.inflightKey = null;
+        clientsListFetchState.inflightPromise = null;
+      }
     }
   };
 
@@ -406,22 +761,93 @@ export default function ClientsPage() {
   const [sortBy, setSortBy] = useState<string>('createdAt');
   const [sortOrder, setSortOrder] = useState<SortOrder>('DESC');
 
+  const getClientsScopeKey = () => {
+    const shelterPart =
+      user?.role === 'company'
+        ? user.shelterId || selectedShelterId || '__all__'
+        : selectedShelterId || user?.shelterId || '';
+    return `${user?.email}|${user?.role}|${shelterPart}|${activeTab}|${filters.pageNum ?? 1}|${pageSize}|${sortBy}|${sortOrder}`;
+  };
+
+  /** Admin: page facility dropdown; company: header facility dropdown */
+  const getReportFacilityId = () => {
+    if (user?.role === 'company') return user?.shelterId || '';
+    if (user?.role === 'admin') return selectedShelterId || '';
+    return selectedShelterId || user?.shelterId || '';
+  };
+
+  const hasReportFacility = !!getReportFacilityId();
+  const reportRequiresFacility = user?.role === 'admin' || user?.role === 'company';
+
+  // Company header dropdown: keep page state aligned with auth facility
+  useEffect(() => {
+    if (user?.role !== 'company') return;
+    setSelectedShelterId(user?.shelterId || '');
+  }, [user?.shelterId, user?.role]);
+
+  // Shelters + departments once per session (not client list)
+  useEffect(() => {
+    if (!user?.email) return;
+    if (clientsInitRef.current) return;
+    clientsInitRef.current = true;
+
+    (async () => {
+      if (user.role === 'shelter' && !deptSyncStartedRef.current) {
+        deptSyncStartedRef.current = true;
+        try {
+          await syncDepartments();
+        } catch (err) {
+          console.error('Failed to sync departments:', err);
+        }
+      }
+      await fetchShelters();
+      await fetchDepartments(user.shelterId || selectedShelterId || undefined);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.email]);
+
+  // Single client fetch when list scope changes (pagination uses fetchClients directly)
+  useEffect(() => {
+    if (!user?.email) return;
+
+    const scopeKey = getClientsScopeKey();
+    if (lastFetchedClientsKeyRef.current === scopeKey) return;
+
+    const prevShelter = lastFetchedClientsKeyRef.current?.split('|')[2];
+    const nextShelter = scopeKey.split('|')[2];
+    const shelterChanged = prevShelter != null && prevShelter !== nextShelter;
+    lastFetchedClientsKeyRef.current = scopeKey;
+
+    if (shelterChanged) {
+      setFilters((prev) => ({ ...prev, pageNum: 1 }));
+    }
+
+    void fetchClients({
+      page: shelterChanged ? 1 : (filters.pageNum ?? 1),
+      sortBy,
+      sortOrder,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.email, user?.role, user?.shelterId, selectedShelterId, pageSize, sortBy, sortOrder, activeTab]);
+
   const handleSort = (field: string, order: SortOrder) => {
     setSortBy(field);
     setSortOrder(order);
-    fetchClients({ shelterId: selectedShelterId, search: searchQuery, sortBy: field, sortOrder: order });
+    fetchClients({ shelterId: selectedShelterId, search: searchQuery, mobile: mobileSearchQuery, sortBy: field, sortOrder: order });
   };
 
   const handleSearch = () => {
     setFilters((prev) => ({ ...prev, pageNum: 1 }));
-    fetchClients({ shelterId: selectedShelterId, search: searchQuery, sortBy, sortOrder });
+    fetchClients({ shelterId: selectedShelterId, search: searchQuery, mobile: mobileSearchQuery, sortBy, sortOrder });
   };
 
   const handleResetSearch = () => {
     setSearchQuery('');
+    setMobileSearchQuery('');
     setSelectedShelterId('');
+    setSelectedCompany(null);
     setFilters({ pageNum: 1, limit: 10, shelterId: undefined });
-    fetchClients({ shelterId: '', search: '', page: 1 });
+    fetchClients({ shelterId: '', search: '', mobile: '', page: 1 });
   };
 
   const handleSyncUsers = async () => {
@@ -446,6 +872,28 @@ export default function ClientsPage() {
 
   // Sorting is now server-side via sortBy/sortOrder params
   const filteredClients = clients;
+  const selectedFacility = shelters.find((s) => s._id === formData.shelterId);
+  const facilityCode =
+    selectedFacility?.code?.toString() ||
+    ((user?.role === 'shelter' || user?.role === 'staff') ? user?.shelterCode?.toString() : '');
+
+  const stripFacilityPrefix = (value: string, code?: string) => {
+    const prefix = code || '';
+    if (!prefix) return value;
+    return value.startsWith(prefix) ? value.slice(prefix.length) : value;
+  };
+
+  const displayedStaffNumber = facilityCode && !formData.enrollId
+    ? stripFacilityPrefix(formData.staffNumber, facilityCode)
+    : formData.staffNumber;
+
+  const normalizeStaffNumber = (value: string, code?: string) => {
+    const digits = value.replace(/\D/g, '');
+    const prefix = code || '';
+    if (!prefix) return digits;
+    if (digits.startsWith(prefix)) return digits;
+    return prefix + digits;
+  };
 
   const handleOpenModal = (client?: Client) => {
     if (!client && user?.role === 'shelter' && !shelterHasCredentials) {
@@ -454,6 +902,8 @@ export default function ClientsPage() {
     }
     if (client) {
       setEditingClient(client);
+      const matchingShelter = client.shelterId ? shelters.find(s => s._id === client.shelterId) : undefined;
+      setModalCompanyId(matchingShelter?.organisationId || '');
       // Split name into firstName and lastName if available, otherwise use firstName and lastName from client
       let firstName = client.firstName || '';
       let lastName = client.lastName || '';
@@ -477,7 +927,9 @@ export default function ClientsPage() {
       }
       // Format phone number for display
       const phoneValue = client.phone || client.mobile || '';
-      const formattedPhone = phoneValue ? formatPhoneNumber(phoneValue) : '';
+      const parsedPhone = client.countryCode
+        ? { code: client.countryCode, number: phoneValue.replace(/\D/g, '') }
+        : parsePhone(phoneValue);
 
       // Split enrollId if it's 6 digits and user is shelter/staff (first 3 = shelter code, last 3 = manual)
       let enrollIdFull = client.enrollId?.toString() || '';
@@ -524,20 +976,35 @@ export default function ClientsPage() {
         sex: sexValue, // Set gender field by default
         shelterId: shelterId,
         email: client.email || '',
-        phone: formattedPhone,
+        phoneCode: parsedPhone.code,
+        phone: parsedPhone.number,
         caresId: client.caresId ?? '', // Use nullish coalescing to ensure it's always a string
       });
+      setEditPhoneBaseline({
+        phone: parsedPhone.number.replace(/\D/g, ''),
+        countryCode: parsedPhone.code,
+      });
+      setEditEmailBaseline((client.email || '').trim().toLowerCase());
+      // Fetch departments for this shelter so department dropdown is populated
+      if (shelterId) fetchDepartments(shelterId);
     } else {
       setEditingClient(null);
-      // For shelter/staff users, auto-select their shelter
+      setEditPhoneBaseline(null);
+      setEditEmailBaseline(null);
+      setModalCompanyId(selectedCompany?.id || '');
+      // For shelter/staff users, auto-select their shelter; company users keep the selected facility if there is one
       let shelterId = '';
+      let staffNumber = '';
       if (user?.role === 'shelter' || user?.role === 'staff') {
         shelterId = user?.shelterId || '';
+      } else if (user?.role === 'company' && selectedShelterId) {
+        shelterId = selectedShelterId;
+        staffNumber = shelters.find((s) => s._id === selectedShelterId)?.code?.toString() || '';
       }
       setFormData({
         enrollId: '',
         enrollIdManual: '',
-        staffNumber: '',
+        staffNumber,
         firstName: '',
         lastName: '',
         name: '',
@@ -546,9 +1013,12 @@ export default function ClientsPage() {
         sex: '',
         shelterId: shelterId,
         email: '',
+        phoneCode: '+1',
         phone: '',
         caresId: '',
       });
+      // Fetch departments for this shelter so department dropdown is populated
+      if (shelterId) fetchDepartments(shelterId);
     }
     setIsModalOpen(true);
   };
@@ -688,40 +1158,28 @@ export default function ClientsPage() {
     }
   };
 
-  const handleEnrollIdBlur = async (enrollId: string) => {
-    if (!enrollId || enrollId.length < 1) {
-      setEnrollIdStatus(null);
-      return;
-    }
-    setEnrollIdStatus('checking');
-    try {
-      const res = await getClientByEnrollId(enrollId);
-      // res.data is a single ExtendedClient object if found; res.error if not found
-      if (res.data && typeof res.data === 'object' && !Array.isArray(res.data)) {
-        // Found an existing user with this enroll ID
-        setEnrollIdStatus('taken');
-      } else {
-        // Not found = free to use
-        setEnrollIdStatus('available');
-      }
-    } catch {
-      setEnrollIdStatus(null);
-    }
-  };
-
   const handleCloseModal = () => {
     setIsModalOpen(false);
     setEditingClient(null);
-    setEnrollIdStatus(null);
-    // For shelter/staff users, auto-select their shelter
+    setEditPhoneBaseline(null);
+    setEditEmailBaseline(null);
+    setShowPhoneOtpModal(false);
+    setOtpError('');
+    setOtpSuccess('');
+    setModalCompanyId('');
+    // For shelter/staff users, auto-select their shelter; company users keep the selected facility if there is one
     let shelterId = '';
+    let staffNumber = '';
     if (user?.role === 'shelter' || user?.role === 'staff') {
       shelterId = user?.shelterId || '';
+    } else if (user?.role === 'company' && selectedShelterId) {
+      shelterId = selectedShelterId;
+      staffNumber = shelters.find((s) => s._id === selectedShelterId)?.code?.toString() || '';
     }
     setFormData({
       enrollId: '',
       enrollIdManual: '',
-      staffNumber: '',
+      staffNumber,
       firstName: '',
       lastName: '',
       name: '',
@@ -730,6 +1188,7 @@ export default function ClientsPage() {
       sex: '',
       shelterId: shelterId,
       email: '',
+      phoneCode: '+1',
       phone: '',
       caresId: '',
     });
@@ -737,40 +1196,119 @@ export default function ClientsPage() {
     setError(null);
   };
 
+  const isPhoneChangedForEdit = (phoneDigits: string) => {
+    if (!editingClient || !editPhoneBaseline) return false;
+    return (
+      phoneDigits !== editPhoneBaseline.phone.replace(/\D/g, '') ||
+      formData.phoneCode !== editPhoneBaseline.countryCode
+    );
+  };
+
+  const buildAddClientPayload = (phoneOtp?: string): AddEmployeeRequest => {
+    const fullName = `${formData.firstName} ${formData.lastName}`.trim();
+    const phoneDigits = formData.phone.replace(/\D/g, '');
+    const genderValue = formData.sex === '0' ? 'male' : formData.sex === '1' ? 'female' : undefined;
+    return {
+      name: fullName,
+      departmentId: parseInt(formData.departmentId),
+      punchPwd: formData.punchPwd,
+      gender: genderValue,
+      ...(formData.shelterId && { shelterId: formData.shelterId }),
+      email: formData.email,
+      phone: phoneDigits,
+      countryCode: formData.phoneCode,
+      caresId: formData.caresId?.trim() || '',
+      ...(phoneOtp && { phoneOtp }),
+    };
+  };
+
+  const performClientSave = async (phoneOtp?: string) => {
+    const fullName = `${formData.firstName} ${formData.lastName}`.trim();
+    const finalEnrollId = formData.enrollId;
+
+    const phoneDigits = formData.phone.replace(/\D/g, '');
+    const genderValue = formData.sex === '0' ? 'male' : formData.sex === '1' ? 'female' : undefined;
+    const emailChanged =
+      editingClient &&
+      editEmailBaseline !== null &&
+      formData.email.trim().toLowerCase() !== editEmailBaseline;
+
+    if (editingClient) {
+      const updateData: UpdateUserRequest = {
+        enrollId: parseInt(finalEnrollId),
+        name: fullName,
+        staffNumber: formData.staffNumber,
+        departmentId: parseInt(formData.departmentId),
+        punchPwd: formData.punchPwd,
+        gender: genderValue,
+        ...(formData.shelterId && { shelterId: formData.shelterId }),
+        email: formData.email,
+        phone: phoneDigits,
+        countryCode: formData.phoneCode,
+        caresId: formData.caresId?.trim() || '',
+        ...(phoneOtp && { phoneOtp }),
+      };
+
+      const response = await updateUser(updateData);
+      if (response.error) {
+        toast.error(response.error);
+        setError(response.error);
+        if (showPhoneOtpModal) setOtpError(response.error);
+        return false;
+      }
+
+      toast.success('Client updated successfully!');
+      if (emailChanged && formData.email.trim()) {
+        toast.success('A verification email was sent to the new address.');
+      }
+      handleCloseModal();
+      await fetchClients();
+      return true;
+    }
+
+    const employeeData = buildAddClientPayload(phoneOtp);
+
+    const response = await addEmployee(employeeData);
+    if (response.error) {
+      toast.error(response.error);
+      setError(response.error);
+      if (showPhoneOtpModal) setOtpError(response.error);
+      return false;
+    }
+
+    const assignedEnrollId = response.data?.localUser?.enrollId ?? response.data?.localUser?.staffUserId;
+    const assignedStaffNumber = response.data?.localUser?.staffNumber;
+    if (assignedEnrollId != null && assignedStaffNumber) {
+      toast.success(`Client added — Enroll ID ${assignedEnrollId}, Client Number ${assignedStaffNumber}`);
+    } else {
+      toast.success('Client added successfully!');
+    }
+    if (formData.email.trim()) {
+      toast.success('A verification email was sent to the client.');
+    }
+    handleCloseModal();
+    await fetchClients();
+    return true;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
     setError(null);
+    setOtpError('');
+    setOtpSuccess('');
 
     try {
-      // Concatenate firstName and lastName into name
-      const fullName = `${formData.firstName} ${formData.lastName}`.trim();
-
-      // For shelter/staff users, combine shelter code + manual part for enrollId
-      let finalEnrollId = formData.enrollId;
-      if ((user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode && !editingClient) {
-        const shelterCode = (user.shelterCode || '').padStart(3, '0');
-        const manualPart = formData.enrollIdManual.padStart(3, '0');
-        finalEnrollId = shelterCode + manualPart;
-      }
-
-      // Run full field validation and collect all errors
       const fieldsToValidate: Record<string, string> = {
         firstName: formData.firstName,
         lastName: formData.lastName,
         sex: String(formData.sex),
-        email: formData.email,
-        phone: formData.phone,
         departmentId: String(formData.departmentId),
         punchPwd: formData.punchPwd,
         caresId: formData.caresId || '',
       };
-      if (!editingClient) {
-        if ((user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode) {
-          fieldsToValidate.enrollIdManual = formData.enrollIdManual;
-        } else {
-          fieldsToValidate.enrollId = formData.enrollId;
-        }
+      if (editingClient) {
+        fieldsToValidate.staffNumber = formData.staffNumber;
       }
 
       const errors: Record<string, string> = {};
@@ -785,70 +1323,52 @@ export default function ClientsPage() {
         return;
       }
 
-      // If editing, use update API
-      if (editingClient) {
-        // Convert sex (0/1) to gender string ("male"/"female")
-        const genderValue = formData.sex === '0' ? 'male' : formData.sex === '1' ? 'female' : undefined;
-
-        const updateData: UpdateUserRequest = {
-          enrollId: parseInt(finalEnrollId),
-          name: fullName, // Use concatenated name
-          staffNumber: formData.staffNumber,
-          departmentId: parseInt(formData.departmentId),
-          punchPwd: formData.punchPwd, // Required field
-          gender: genderValue, // Send as "male" or "female" string
-          ...(formData.shelterId && { shelterId: formData.shelterId }),
-          email: formData.email,
-          phone: removePhoneFormatting(formData.phone.trim()),
-          caresId: formData.caresId?.trim() || '', // Always include caresId (empty string if not provided)
-        };
-
-        const response = await updateUser(updateData);
-        if (response.error) {
-          toast.error(response.error);
-          setError(response.error);
-          return;
-        }
-
-        toast.success('Client updated successfully!');
-        handleCloseModal();
-        await fetchClients();
-        return;
-      }
-
-      // Add new client
-      // Convert sex (0/1) to gender string ("male"/"female")
-      const genderValue = formData.sex === '0' ? 'male' : formData.sex === '1' ? 'female' : undefined;
-
-      const employeeData: AddEmployeeRequest = {
-        enrollId: parseInt(finalEnrollId),
-        staffNumber: formData.staffNumber,
-        name: fullName, // Use concatenated name
-        departmentId: parseInt(formData.departmentId),
-        punchPwd: formData.punchPwd, // Required field
-        gender: genderValue, // Send as "male" or "female" string
-        ...(formData.shelterId && { shelterId: formData.shelterId }),
-        email: formData.email,
-        phone: removePhoneFormatting(formData.phone.trim()),
-        caresId: formData.caresId?.trim() || '', // Always include caresId (empty string if not provided)
-      };
-
-      const response = await addEmployee(employeeData);
-      if (response.error) {
-        toast.error(response.error);
-        setError(response.error);
-        return;
-      }
-
-      // Show success message
-      toast.success('Client added successfully!');
-      handleCloseModal();
-      await fetchClients();
+      await performClientSave();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save client');
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handlePhoneOtpSubmit = async (otpString: string) => {
+    setOtpError('');
+    setOtpSuccess('');
+    setOtpLoading(true);
+    try {
+      const ok = await performClientSave(otpString);
+      if (ok) {
+        setShowPhoneOtpModal(false);
+      }
+    } catch (err) {
+      setOtpError(err instanceof Error ? err.message : 'Failed to save client');
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
+  const handleResendPhoneOtp = async () => {
+    setOtpError('');
+    setOtpSuccess('');
+    setOtpLoading(true);
+    try {
+      const phoneDigits = formData.phone.replace(/\D/g, '');
+      const otpRes = await sendClientPhoneOtp(phoneDigits, formData.phoneCode);
+      if (otpRes.error) {
+        setOtpError(otpRes.error);
+        return;
+      }
+      setOtpSuccess(otpRes.message || 'OTP resent');
+    } catch (err) {
+      setOtpError(err instanceof Error ? err.message : 'Failed to resend OTP');
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
+  const handleVerifyClick = (client: Client) => {
+    setClientToVerify(client);
+    setIsVerifyModalOpen(true);
   };
 
   const handleDeleteClick = (client: Client) => {
@@ -858,6 +1378,45 @@ export default function ClientsPage() {
     }
     setClientToDelete(client);
     setIsDeleteModalOpen(true);
+  };
+
+  const handleInactivateClick = (client: Client) => {
+    if (!client?.enrollId) {
+      setError('Cannot inactivate client: Invalid Enroll ID');
+      return;
+    }
+    setClientToInactivate(client);
+    setIsInactivateModalOpen(true);
+  };
+
+  const handleInactivateConfirm = async () => {
+    if (!clientToInactivate?.enrollId) {
+      setError('Cannot inactivate client: Invalid Enroll ID');
+      setIsInactivateModalOpen(false);
+      setClientToInactivate(null);
+      return;
+    }
+
+    setIsInactivating(true);
+    setError(null);
+    try {
+      const response = await inactivateClient(clientToInactivate.enrollId);
+      if (response.error) {
+        toast.error(response.error);
+        setError(response.error);
+        return;
+      }
+      toast.success(response.message || 'Client inactivated successfully');
+      setIsInactivateModalOpen(false);
+      setClientToInactivate(null);
+      await fetchClients();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to inactivate client';
+      toast.error(message);
+      setError(message);
+    } finally {
+      setIsInactivating(false);
+    }
   };
 
   const handleDeleteConfirm = async () => {
@@ -925,13 +1484,15 @@ export default function ClientsPage() {
       toast.loading('Generating PDF...', { id: 'pdf-export' });
 
       // Fetch ALL clients for PDF (ignore current page / pagination)
-      const pdfParams: GetEmployeesParams & { shelterId?: string } = {
+      const reportFacilityId = getReportFacilityId();
+      const pdfParams: GetEmployeesParams & { shelterId?: string; isActive?: boolean } = {
         pageNum: 1,
         limit: 10000,
         ...(searchQuery && searchQuery.trim() !== '' && { search: searchQuery.trim() }),
-        ...(selectedShelterId && { shelterId: selectedShelterId }),
+        ...(reportFacilityId && { shelterId: reportFacilityId }),
         ...(sortBy && { sortBy }),
         ...(sortOrder && { sortOrder }),
+        ...(activeTab === 'inactive' && { isActive: false }),
       };
       const pdfResponse = await getAllClients(pdfParams);
       const allClientsForPDF = (Array.isArray(pdfResponse.data) ? pdfResponse.data : []);
@@ -954,11 +1515,13 @@ export default function ClientsPage() {
       let employeeOrganisationLogo: string | null = null;
       let employeeOrganisationName: string | null = null;
       let employeeShelterDetails: ShelterApi | null = null;
+      let staffShelterId: string | null = user?.shelterId || null;
       if (user?.role === 'employee' || user?.role === 'staff') {
         try {
           const employeeProfileResponse = await getMe();
           if (employeeProfileResponse.data?.shelterId && typeof employeeProfileResponse.data.shelterId === 'object') {
             const shelterId = employeeProfileResponse.data.shelterId as any;
+            staffShelterId = shelterId._id || staffShelterId;
             employeeShelterLogo = shelterId.logo || null;
             employeeOrganisationLogo = shelterId.organisationId?.logo || null;
             employeeOrganisationName = shelterId.organisationId?.name || null;
@@ -974,6 +1537,18 @@ export default function ClientsPage() {
             } else if (shelterId.name) {
               employeeShelterDetails = shelterId as ShelterApi;
             }
+          } else if (employeeProfileResponse.data?.shelterId) {
+            staffShelterId = String(employeeProfileResponse.data.shelterId);
+          }
+          // getShelterLogo returns both facility and organisation logos reliably
+          if (staffShelterId) {
+            const { getShelterLogo } = await import('@/lib/api/logos');
+            const logoRes = await getShelterLogo(staffShelterId);
+            if (logoRes.data) {
+              employeeShelterLogo = employeeShelterLogo || logoRes.data.logo || logoRes.data.file || null;
+              employeeOrganisationLogo = employeeOrganisationLogo || logoRes.data.organisationLogo || null;
+              employeeOrganisationName = employeeOrganisationName || logoRes.data.organisationName || null;
+            }
           }
         } catch (error) {
           console.error('Failed to fetch employee profile for logo:', error);
@@ -983,17 +1558,23 @@ export default function ClientsPage() {
       let adminOrganisationLogo: string | null = null;
       let adminShelterLogo: string | null = null;
       let adminOrganisationName: string | null = null;
-      if (user?.role === 'admin' && selectedShelterId) {
+      let pdfShelterDetails: ShelterApi | null = selectedShelterDetails;
+      const pdfShelterId = reportFacilityId || selectedShelterId || user?.shelterId || '';
+      if ((user?.role === 'admin' || user?.role === 'company') && pdfShelterId) {
         try {
           const { getShelterLogo } = await import('@/lib/api/logos');
-          const shelterLogoResponse = await getShelterLogo(selectedShelterId);
+          const shelterLogoResponse = await getShelterLogo(pdfShelterId);
           if (shelterLogoResponse.data) {
-            adminOrganisationLogo = (shelterLogoResponse.data as any).organisationLogo || null;
+            adminOrganisationLogo = shelterLogoResponse.data.organisationLogo || null;
             adminShelterLogo = shelterLogoResponse.data.logo || shelterLogoResponse.data.file || null;
-            adminOrganisationName = (shelterLogoResponse.data as any).organisationName || null;
+            adminOrganisationName = shelterLogoResponse.data.organisationName || null;
+          }
+          if (!pdfShelterDetails) {
+            const shelterRes = await getShelterById(pdfShelterId);
+            if (shelterRes.data) pdfShelterDetails = shelterRes.data as ShelterApi;
           }
         } catch (error) {
-          console.error('Failed to fetch shelter logos for admin:', error);
+          console.error('Failed to fetch shelter logos for PDF:', error);
         }
       }
 
@@ -1035,11 +1616,11 @@ export default function ClientsPage() {
         headerY: 30,
         hideAdminLogo: true,
         useShelterLogoOnLeft: user?.role === 'shelter' || user?.role === 'employee' || user?.role === 'staff',
-        customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || shelterUserLogo || null,
-        customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || adminOrganisationLogo || null,
+        customLeftLogo: adminOrganisationLogo || employeeOrganisationLogo || null,
+        customRightLogo: adminShelterLogo || employeeShelterLogo || shelterUserLogo || null,
         customOrganisationName: adminOrganisationName || employeeOrganisationName || shelterOrganisationName || null,
-        selectedShelterId: selectedShelterId || undefined,
-        customShelter: selectedShelterDetails || shelterUserDetails || employeeShelterDetails || undefined,
+        selectedShelterId: pdfShelterId || undefined,
+        customShelter: pdfShelterDetails || shelterUserDetails || employeeShelterDetails || undefined,
       });
 
       // Get organization name for footer
@@ -1047,32 +1628,25 @@ export default function ClientsPage() {
         ? 'Ezattain'
         : (currentShelter?.name || 'Ezattain');
 
-      // Report details section – right-aligned (same as attendance)
-      const rightMargin = 10;
-      let yPos = headerYPos;
-      doc.setFontSize(8);
-      doc.setFont('helvetica', 'normal');
-
-      const reportTypeText = `Report type: Clients Report`;
-      doc.text(reportTypeText, pageWidth - rightMargin - doc.getTextWidth(reportTypeText), yPos);
-      yPos += 5;
-
-      const totalRecordsText = `Total Records: ${allClientsForPDF.length}`;
-      doc.text(totalRecordsText, pageWidth - rightMargin - doc.getTextWidth(totalRecordsText), yPos);
-      yPos += 5;
-
-      const generatedText = `Generated: ${formatFullDateTimeInTimezone(new Date(), timezone)}`;
-      doc.text(generatedText, pageWidth - rightMargin - doc.getTextWidth(generatedText), yPos);
-      yPos += 5;
-
-      const generatedByText = `Generated by: ${generatedByName}`;
-      doc.text(generatedByText, pageWidth - rightMargin - doc.getTextWidth(generatedByText), yPos);
-      yPos += 8;
+      const yPos = drawPDFReportMeta({
+        doc,
+        startY: headerYPos,
+        pageWidth,
+        reportType: 'Clients Report',
+        totalRecords: allClientsForPDF.length,
+        generatedAt: formatFullDateTimeInTimezone(new Date(), timezone),
+        generatedBy: generatedByName,
+      });
 
       // Prepare table data
       const tableData = allClientsForPDF.map((client: any, index: number) => {
         const name = `${client.firstName || ''} ${client.lastName || ''}`.trim() || '-';
-        const mobile = client.phone || client.mobile ? formatPhoneNumber(client.phone || client.mobile || '') : '-';
+        const mobile = client.phone || client.mobile
+          ? formatClientPhone(client.phone || client.mobile || '', client.countryCode)
+          : '-';
+        const whatsapp = client.whatsappNumber
+          ? formatClientPhone(client.whatsappNumber, client.whatsappCountryCode)
+          : '-';
         const email = client.email || '-';
         const roomNumber = client.bed?.roomNumber || '-';
         const bedNumber = client.bed?.bedNumber || client.bedNumber || '-';
@@ -1083,8 +1657,10 @@ export default function ClientsPage() {
           roomNumber, // Room Number
           bedNumber, // Bed Number
           name, // Client Name
+          client.caresId || client.icCard || '-', // Client CARES ID
           client.enrollId || '-',
           mobile, // Mobile Number
+          whatsapp, // WhatsApp Number
           email, // Email
         ];
 
@@ -1092,63 +1668,16 @@ export default function ClientsPage() {
       });
 
       // Define column headers - Room No, Bed No, Client Name first
-      const headers: string[] = ['S. No', 'Room no.', 'Bed no.', 'Client Name', 'Client ID', 'Mobile Number', 'Email'];
+      const headers: string[] = ['S. No', 'Room no.', 'Bed no.', 'Client Name', 'Client CARES ID', 'Client ID', 'Mobile Number', 'WhatsApp Number', 'Email'];
 
-      // Max table width 175mm, centered (same as attendance)
-      const isAdmin = user?.role === 'admin';
-      const pageMargin = 10;
-      const maxTableWidth = pageWidth - pageMargin * 2;
-      const rawWidthsAdmin = [15, 20, 20, 50, 20, 25, 55];
-      const rawWidthsNonAdmin = [15, 20, 20, 50, 20, 25, 55];
-      const rawSum = isAdmin ? rawWidthsAdmin.reduce((a, b) => a + b, 0) : rawWidthsNonAdmin.reduce((a, b) => a + b, 0);
-      const scale = maxTableWidth / rawSum;
-      const colWidths = isAdmin
-        ? rawWidthsAdmin.map((w) => Math.round(w * scale * 10) / 10)
-        : rawWidthsNonAdmin.map((w) => Math.round(w * scale * 10) / 10);
-      const equalMargin = pageMargin;
-      const tableFontSize = 7;
-
-      const columnStyles: Record<number, { cellWidth: number; halign: 'left' | 'center' }> = {};
-      colWidths.forEach((w, i) => {
-        columnStyles[i] = {
-          cellWidth: w,
-          halign: (i === 0 ? 'center' : (i === 1 || i === 2 ? 'left' : (i === 4 ? 'center' : 'left'))) as 'left' | 'center',
-        };
-      });
-
-      autoTable(doc, {
+      renderPDFReportTable({
+        doc,
         startY: yPos,
-        head: [headers],
+        pageWidth,
+        headers,
         body: tableData,
-        theme: 'grid',
-        tableWidth: maxTableWidth,
-        margin: { left: equalMargin, right: equalMargin, bottom: 25 },
-        headStyles: {
-          fillColor: [12, 95, 242],
-          textColor: [255, 255, 255],
-          fontStyle: 'bold',
-          fontSize: tableFontSize,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          cellPadding: 2,
-        },
-        bodyStyles: {
-          fillColor: [255, 255, 255],
-          textColor: [75, 85, 99],
-          fontSize: tableFontSize,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          cellPadding: 2,
-        },
-        alternateRowStyles: { fillColor: [255, 255, 255] },
-        styles: {
-          fontSize: tableFontSize,
-          cellPadding: 2,
-          lineColor: [229, 231, 235],
-          lineWidth: 0.5,
-          overflow: 'linebreak',
-        },
-        columnStyles,
+        rawColWidths: [10, 16, 16, 28, 22, 16, 20, 20, 32],
+        centerColumns: [0, 5],
       });
 
       // Generate filename with timestamp
@@ -1173,18 +1702,7 @@ export default function ClientsPage() {
     }
   };
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'checked in':
-        return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200';
-      case 'awol':
-        return 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200';
-      case 'checked out':
-        return 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300';
-      default:
-        return 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300';
-    }
-  };
+
 
 
   return (
@@ -1197,9 +1715,9 @@ export default function ClientsPage() {
         <div className="flex items-center gap-2 flex-wrap">
           <button
             onClick={handleExportPDF}
-            disabled={isExportingPDF || filteredClients.length === 0 || (user?.role === 'admin' && !selectedShelterId)}
+            disabled={isExportingPDF || filteredClients.length === 0 || !getReportFacilityId()}
             className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            title={user?.role === 'admin' && !selectedShelterId ? 'Please select a shelter first' : ''}
+            title={!getReportFacilityId() ? 'Please select a facility first' : ''}
           >
             <FileDown className="w-5 h-5" />
             {isExportingPDF ? 'Generating…' : 'Generate Report'}
@@ -1215,8 +1733,16 @@ export default function ClientsPage() {
           )}
           {permissions.canAddClient && (
             <button
-              onClick={() => handleOpenModal()}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md transition-colors cursor-pointer"
+              onClick={() => {
+                if (clientLimitReached) return;
+                handleOpenModal();
+              }}
+              disabled={clientLimitReached}
+              title={clientLimitReached ? `Plan limit reached (${planClientLimit} clients). Upgrade your plan to add more.` : ''}
+              className={`inline-flex items-center gap-2 px-4 py-2 text-white font-medium rounded-md transition-colors ${clientLimitReached
+                ? 'bg-gray-400 cursor-not-allowed opacity-60'
+                : 'bg-blue-600 hover:bg-blue-700 cursor-pointer'
+                }`}
             >
               <Plus className="w-5 h-5" />
               Add Client
@@ -1225,6 +1751,21 @@ export default function ClientsPage() {
         </div>
       </div>
 
+      {/* Plan client limit banner */}
+      {isCompanyOrStaff && planClientLimit !== null && (
+        <div className={`mb-4 p-3 rounded-lg border flex items-center gap-3 text-sm ${clientLimitReached
+          ? 'bg-red-50 dark:bg-red-900/20 border-red-300 dark:border-red-700 text-red-800 dark:text-red-300'
+          : 'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-700 text-blue-800 dark:text-blue-300'
+          }`}>
+          <span className="text-lg">{clientLimitReached ? '🚫' : 'ℹ️'}</span>
+          <span>
+            {clientLimitReached
+              ? `Client limit reached: your plan allows up to ${planClientLimit} active clients (currently ${totalClientCount}). Please upgrade your plan to add more.`
+              : `Plan usage: ${totalClientCount} / ${planClientLimit} clients used.`}
+          </span>
+        </div>
+      )}
+
       {error && (
         <div className="mb-4 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md">
           <p className="text-sm text-red-800 dark:text-red-200">{error}</p>
@@ -1232,62 +1773,60 @@ export default function ClientsPage() {
       )}
 
       {/* Filters Section */}
-      <div className="mb-6">
-        <div className="flex flex-wrap items-end gap-4">
-          <div>
+      <div className="mb-6 bg-white dark:bg-gray-800 p-4 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 items-end">
+          <CompanyFacilityFilters
+            selectedCompanyId={selectedCompany?.id}
+            onCompanyChange={(company) => {
+              setSelectedCompany(company);
+              setSelectedShelterId('');
+              fetchDepartments(undefined);
+              fetchClients({ shelterId: undefined, page: 1 });
+            }}
+            selectedShelterId={selectedShelterId}
+            onShelterChange={(shelterId) => {
+              setSelectedShelterId(shelterId);
+              fetchDepartments(shelterId || undefined);
+              fetchClients({ shelterId: shelterId || undefined, page: 1 });
+            }}
+          />
+
+          <div className="w-full">
             <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Search
+              Client (Client ID, Name, CARES ID, Phone number)
             </label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <Search className="w-5 h-5 text-gray-400" />
+                <Search className="w-4 h-4 text-gray-400" />
               </div>
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-                placeholder="Search by Client ID, Name, Mobile, Room Number, etc..."
-                className="w-full pl-10 pr-10 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
+                placeholder="Search by name, ID, CARES ID..."
+                className="w-full pl-9 pr-10 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-sm h-10"
               />
               {searchQuery && (
                 <button
-                  onClick={handleResetSearch}
+                  onClick={() => {
+                    setSearchQuery('');
+                    fetchClients({ search: '', page: 1 });
+                  }}
                   className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
                   title="Clear search"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-4 h-4" />
                 </button>
               )}
             </div>
           </div>
 
-          {/* Shelter filter for admin users */}
-          {user?.role === 'admin' && (
-            <div>
-              <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Facility
-              </label>
-              <select
-                value={selectedShelterId}
-                onChange={(e) => setSelectedShelterId(e.target.value)}
-                className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              >
-                <option value="">All Facilities</option>
-                {shelters.map((shelter) => (
-                  <option key={shelter._id} value={shelter._id}>
-                    {shelter.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
           {/* Filter Actions */}
-          <div className="flex gap-3 mt-4 items-center justify-end flex-wrap">
+          <div className="flex items-center gap-2 h-10">
             <button
               onClick={handleSearch}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-[#ff2d78] hover:bg-[#e0266a] text-white font-medium rounded-md transition-colors"
+              className="inline-flex items-center justify-center gap-2 px-4 bg-[#ff2d78] hover:bg-[#e0266a] text-white text-sm font-medium rounded-md h-10 transition-colors cursor-pointer"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -1296,9 +1835,9 @@ export default function ClientsPage() {
             </button>
             <button
               onClick={handleResetSearch}
-              className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+              className="inline-flex items-center justify-center gap-2 px-4 border border-gray-300 dark:border-gray-600 rounded-md text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 h-10 transition-colors cursor-pointer"
             >
-              <RefreshCw className="w-5 h-5" />
+              <RefreshCw className="w-4 h-4" />
               Reset
             </button>
           </div>
@@ -1306,10 +1845,29 @@ export default function ClientsPage() {
       </div>
 
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
+        <div className="flex border-b border-gray-200 dark:border-gray-700">
+          {(['active', 'inactive'] as const).map((tab) => (
+            <button
+              key={tab}
+              onClick={() => {
+                setActiveTab(tab);
+                setFilters((prev) => ({ ...prev, pageNum: 1 }));
+              }}
+              className={`px-6 py-3 text-sm font-medium capitalize transition-colors border-b-2 -mb-px ${activeTab === tab
+                ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400'
+                : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
+                }`}
+            >
+              {tab === 'active' ? 'Active' : 'Inactive'} Clients
+            </button>
+          ))}
+        </div>
         <div className="p-4 border-b border-gray-200 dark:border-gray-700">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Clients</h2>
+              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                {activeTab === 'active' ? 'Active' : 'Inactive'} Clients
+              </h2>
               <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
                 Total: {pagination.total} records | Page {pagination.page} of {pagination.totalPages || 1}
               </p>
@@ -1346,10 +1904,10 @@ export default function ClientsPage() {
                   <SortableHeader label="Room No." field="roomNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Bed No.</th>
                   <SortableHeader label="Client Name" field="name" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                  <SortableHeader label="Client ID" field="staffNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
-                  {user?.role === 'admin' && (
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
-                  )}
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">CARES ID</th>
+                  <SortableHeader label="Enroll ID" field="enrollId" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                  <SortableHeader label="Client Number" field="staffNumber" currentSortBy={sortBy} currentSortOrder={sortOrder} onSort={handleSort} />
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Facility</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Mobile Number</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
@@ -1358,8 +1916,8 @@ export default function ClientsPage() {
               <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                 {filteredClients.length === 0 ? (
                   <tr>
-                    <td colSpan={user?.role === 'admin' ? 10 : 9} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
-                      No clients found
+                    <td colSpan={11} className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                      No {activeTab === 'inactive' ? 'inactive ' : ''}clients found
                     </td>
                   </tr>
                 ) : (
@@ -1377,19 +1935,55 @@ export default function ClientsPage() {
                       <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                         {client.firstName} {client.lastName}
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400 font-mono">
+                        {client.caresId || client.icCard || '-'}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400 font-mono">
                         {client.enrollId || '-'}
                       </td>
-                      {user?.role === 'admin' && (
-                        <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                          {client.shelterName || '-'}
-                        </td>
-                      )}
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {client.phone || client.mobile ? formatPhoneNumber(client.phone || client.mobile || '') : '-'}
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400 font-mono">
+                        {client.staffNumber || '-'}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
-                        {client.email || '-'}
+                        {formatFacilityFromRecord(client)}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                        {(() => {
+                          const phoneNumber = client.phone || client.mobile || '';
+                          const hasPhone = !!phoneNumber.trim();
+                          const hasWhatsapp = !!client.whatsappNumber?.trim();
+                          if (!hasPhone && !hasWhatsapp) return '-';
+                          return (
+                            <div className="flex flex-col gap-1">
+                              {hasPhone && (
+                                <span className="inline-flex items-center gap-1.5" title="Phone number">
+                                  <Phone className="w-3.5 h-3.5 shrink-0 text-blue-500" />
+                                  {formatClientPhone(phoneNumber, client.countryCode)}
+                                </span>
+                              )}
+                              {hasWhatsapp && (
+                                <span className="inline-flex items-center gap-1.5" title="WhatsApp number">
+                                  <MessageCircle className="w-3.5 h-3.5 shrink-0 text-green-500" />
+                                  {formatClientPhone(client.whatsappNumber || '', client.whatsappCountryCode)}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-sm">
+                        {!client.email?.trim() ? (
+                          <span className="text-gray-400 dark:text-gray-500">—</span>
+                        ) : client.isEmailVerified ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold rounded-full bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300">
+                            <Check className="w-3 h-3 shrink-0" />
+                            {client.email}
+                          </span>
+                        ) : (
+                          <span className="inline-flex px-2 py-0.5 text-xs font-semibold rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                            {client.email}
+                          </span>
+                        )}
                       </td>
 
                       {/* <td className="px-4 py-3 whitespace-nowrap">
@@ -1410,7 +2004,7 @@ export default function ClientsPage() {
                           >
                             <ClipboardList className="w-4 h-4" />
                           </Link>
-                          {(user?.role === 'shelter' || user?.role === 'admin') && (
+                          {activeTab === 'active' && (user?.role === 'shelter' || user?.role === 'admin') && (
                             <button
                               onClick={() => handleOpenPassModal(client)}
                               disabled={!client.enrollId}
@@ -1420,7 +2014,27 @@ export default function ClientsPage() {
                               <Ticket className="w-4 h-4" />
                             </button>
                           )}
-                          {permissions.canEditClient && (
+                          {activeTab === 'active' && permissions.canEditClient && (
+                            <button
+                              onClick={() => handleInactivateClick(client)}
+                              disabled={!client.enrollId || client.isActive === false}
+                              className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-orange-600 dark:text-orange-400 hover:text-orange-800 dark:hover:text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-900/20 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                              title={client.enrollId ? 'Inactivate client' : 'Cannot inactivate: No Enroll ID'}
+                            >
+                              <UserX className="w-4 h-4" />
+                            </button>
+                          )}
+                          {activeTab === 'active' && (
+                            <button
+                              onClick={() => handleVerifyClick(client)}
+                              disabled={!client.enrollId}
+                              className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-emerald-600 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                              title={client.enrollId ? 'Verify Client (SMS, WhatsApp, Email)' : 'Cannot verify: No Enroll ID'}
+                            >
+                              <ShieldCheck className="w-4 h-4" />
+                            </button>
+                          )}
+                          {activeTab === 'active' && permissions.canEditClient && (
                             <button
                               onClick={() => handleOpenModal(client)}
                               disabled={!client.enrollId}
@@ -1430,7 +2044,7 @@ export default function ClientsPage() {
                               <Pencil className="w-4 h-4" />
                             </button>
                           )}
-                          {permissions.canDeleteClient && (
+                          {activeTab === 'active' && permissions.canDeleteClient && (
                             <button
                               onClick={() => handleDeleteClick(client)}
                               disabled={!client.enrollId}
@@ -1544,7 +2158,7 @@ export default function ClientsPage() {
         isOpen={isModalOpen}
         onClose={handleCloseModal}
         title={editingClient ? 'Edit Client' : 'Add New Client'}
-        description={editingClient ? 'Update the client information below' : 'Fill in the details to register a new client'}
+        description={editingClient ? 'Update the client information below' : 'Fill in the details to register a new client testing'}
         maxWidth="xl"
         accent="blue"
         footer={
@@ -1579,90 +2193,124 @@ export default function ClientsPage() {
       >
         <form id="client-form" onSubmit={handleSubmit}>
 
-          {/* ── Section: Identity ── */}
-          <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Identity</p>
+          {/* Company (admin only) */}
+          {user?.role === 'admin' && (
+            <div className="mb-4">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Company <span className="text-red-500">*</span>
+              </label>
+              <CompanyDropdown
+                value={modalCompanyId}
+                onChange={(company) => {
+                  setModalCompanyId(company?.id || '');
+                  setFormData((prev) => ({
+                    ...prev,
+                    shelterId: '',
+                    departmentId: '',
+                  }));
+                }}
+                placeholder="Select company"
+              />
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 mb-5">
             {/* Enroll ID */}
-            {(user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode && !editingClient ? (
-              <div className="sm:col-span-2">
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Enroll ID <span className="text-red-500">*</span>
-                </label>
-                <div className="flex items-center gap-2">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Facility <span className="text-red-500">*</span>
+              </label>
+              <select
+                required
+                value={formData.shelterId || ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  const selectedShelter = shelters.find((s) => s._id === val);
+                  const oldFacilityCode = facilityCode;
+                  const suffix = stripFacilityPrefix(formData.staffNumber, oldFacilityCode);
+                  const staffNumber = normalizeStaffNumber(suffix, selectedShelter?.code?.toString());
+                  setFormData({
+                    ...formData,
+                    shelterId: val,
+                    departmentId: '',
+                    staffNumber,
+                  });
+                  fetchDepartments(val || undefined);
+                }}
+                disabled={user?.role === 'admin' && !modalCompanyId}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <option value="">
+                  {user?.role === 'admin' && !modalCompanyId ? 'Select company first' : 'Select Facility'}
+                </option>
+                {shelters
+                  .filter((shelter) => !modalCompanyId || shelter.organisationId === modalCompanyId)
+                  .map((shelter) => (
+                    <option key={shelter._id} value={shelter._id}>
+                      {shelter.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            {/* {editingClient && (
+              (user?.role === 'shelter' || user?.role === 'staff') && user?.shelterCode ? (
+                <div className="sm:col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                    Enroll ID
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={(user?.shelterCode || '').padStart(3, '0')}
+                      disabled readOnly maxLength={3}
+                      className="w-16 px-2 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 cursor-not-allowed text-center font-mono text-sm"
+                    />
+                    <span className="text-gray-400 font-mono">—</span>
+                    <input
+                      type="text"
+                      value={formData.enrollIdManual}
+                      disabled readOnly
+                      className="w-24 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 cursor-not-allowed text-center font-mono text-sm"
+                    />
+                  </div>
+                  <p className="mt-1 text-xs text-gray-400">Enroll ID cannot be changed</p>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                    Enroll ID
+                  </label>
                   <input
                     type="text"
-                    value={(user?.shelterCode || '').padStart(3, '0')}
-                    disabled readOnly maxLength={3}
-                    className="w-16 px-2 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 cursor-not-allowed text-center font-mono text-sm"
+                    value={formData.enrollId}
+                    disabled readOnly
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 cursor-not-allowed focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
                   />
-                  <span className="text-gray-400 font-mono">—</span>
-                  <input
-                    type="text" required
-                    value={formData.enrollIdManual}
-                    onChange={(e) => {
-                      const value = e.target.value.replace(/\D/g, '').slice(0, 3);
-                      const shelterCode = (user?.shelterCode || '').padStart(3, '0');
-                      const combinedEnrollId = value.length === 3 ? shelterCode + value : '';
-                      setEnrollIdStatus(null);
-                      setFormData({ ...formData, enrollIdManual: value, enrollId: combinedEnrollId, staffNumber: editingClient ? formData.staffNumber : (combinedEnrollId || formData.staffNumber) });
-                      setFieldError('enrollIdManual', value);
-                    }}
-                    onBlur={() => {
-                      const shelterCode = (user?.shelterCode || '').padStart(3, '0');
-                      const combined = formData.enrollIdManual.length === 3 ? shelterCode + formData.enrollIdManual : '';
-                      if (combined) handleEnrollIdBlur(combined);
-                    }}
-                    placeholder="123" maxLength={3}
-                    className={`w-24 px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none text-center font-mono text-sm transition ${fieldErrors.enrollIdManual ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
-                  />
-                  {enrollIdStatus === 'checking' && <Loader2 className="animate-spin h-4 w-4 text-blue-500" />}
-                  {enrollIdStatus === 'available' && <Check className="h-4 w-4 text-green-500" />}
-                  {enrollIdStatus === 'taken' && <X className="h-4 w-4 text-red-500" />}
+                  <p className="mt-1 text-xs text-gray-400">Enroll ID cannot be changed</p>
                 </div>
-                {enrollIdStatus === 'taken' && <p className="mt-1 text-xs text-red-500">This Enroll ID is already registered.</p>}
-                {enrollIdStatus === 'available' && <p className="mt-1 text-xs text-green-600">Enroll ID is available.</p>}
-                {(!enrollIdStatus || enrollIdStatus === 'checking') && !fieldErrors.enrollIdManual && <p className="mt-1 text-xs text-gray-400">Shelter code + 3 digits</p>}
-                {fieldErrors.enrollIdManual && <p className="mt-1 text-xs text-red-500">{fieldErrors.enrollIdManual}</p>}
-              </div>
-            ) : (
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Enroll ID <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="number" required
-                  value={formData.enrollId}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setEnrollIdStatus(null);
-                    setFormData({ ...formData, enrollId: v, staffNumber: editingClient ? formData.staffNumber : v });
-                    setFieldError('enrollId', v);
-                  }}
-                  onBlur={() => { if (!editingClient && formData.enrollId) handleEnrollIdBlur(formData.enrollId); }}
-                  disabled={!!editingClient} readOnly={!!editingClient}
-                  placeholder="Client registration number"
-                  className={`w-full px-3 py-2 border rounded-lg ${editingClient ? 'bg-gray-100 dark:bg-gray-700 text-gray-500 cursor-not-allowed' : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white'} focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition ${!editingClient && fieldErrors.enrollId ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
-                />
-                {editingClient && <p className="mt-1 text-xs text-gray-400">Enroll ID cannot be changed</p>}
-                {!editingClient && fieldErrors.enrollId && <p className="mt-1 text-xs text-red-500">{fieldErrors.enrollId}</p>}
-              </div>
-            )}
+              )
+            )} */}
 
-            {/* Client Number */}
+            {/* {editingClient && (
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Client Number <span className="text-red-500">*</span>
               </label>
-              <input
-                type="text" required
-                value={formData.staffNumber}
-                onChange={(e) => setFormData({ ...formData, staffNumber: e.target.value })}
-                placeholder="Client ID"
-                disabled={!!formData.enrollId} readOnly={!!formData.enrollId}
-                className={`w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg ${formData.enrollId ? 'bg-gray-100 dark:bg-gray-700 text-gray-500 cursor-not-allowed' : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white'} focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition`}
-              />
-              {formData.enrollId && <p className="mt-1 text-xs text-gray-400">Auto-filled from Enroll ID</p>}
+              <div className="flex items-center gap-2 ">
+                <input
+                  type="text" required
+                  value={displayedStaffNumber}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    const newStaffNumber = normalizeStaffNumber(value, facilityCode);
+                    setFormData({ ...formData, staffNumber: newStaffNumber });
+                  }}
+                  placeholder={facilityCode ? `e.g. ${facilityCode}33` : 'Client ID'}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                />
+              </div>
             </div>
+            )} */}
 
             {/* CARES ID */}
             <div>
@@ -1695,7 +2343,7 @@ export default function ClientsPage() {
               <input
                 type="text" required
                 value={formData.firstName}
-                onChange={(e) => { const v = filterNumbersFromName(e.target.value); setFormData({ ...formData, firstName: v, name: `${v} ${formData.lastName}`.trim() }); setFieldError('firstName', v); }}
+                onChange={(e) => { const v = formatPersonNameInput(e.target.value); setFormData({ ...formData, firstName: v, name: `${v} ${formData.lastName}`.trim() }); setFieldError('firstName', v); }}
                 placeholder="e.g., John"
                 className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition ${fieldErrors.firstName ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
               />
@@ -1708,7 +2356,7 @@ export default function ClientsPage() {
               <input
                 type="text" required
                 value={formData.lastName}
-                onChange={(e) => { const v = filterNumbersFromName(e.target.value); setFormData({ ...formData, lastName: v, name: `${formData.firstName} ${v}`.trim() }); setFieldError('lastName', v); }}
+                onChange={(e) => { const v = formatPersonNameInput(e.target.value); setFormData({ ...formData, lastName: v, name: `${formData.firstName} ${v}`.trim() }); setFieldError('lastName', v); }}
                 placeholder="e.g., Doe"
                 className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition ${fieldErrors.lastName ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
               />
@@ -1731,36 +2379,7 @@ export default function ClientsPage() {
             </div>
           </div>
 
-          {/* ── Section: Contact ── */}
-          <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Contact</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 mb-5">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Email <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="email" required
-                value={formData.email}
-                onChange={(e) => { setFormData({ ...formData, email: e.target.value }); setFieldError('email', e.target.value); }}
-                placeholder="client@example.com"
-                className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition ${fieldErrors.email ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
-              />
-              {fieldErrors.email && <p className="mt-1 text-xs text-red-500">{fieldErrors.email}</p>}
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Phone <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text" required
-                value={formData.phone}
-                onChange={(e) => { const v = formatPhoneNumber(e.target.value); setFormData({ ...formData, phone: v }); setFieldError('phone', v); }}
-                placeholder="XXX-XXX-XXXX" maxLength={12}
-                className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition ${fieldErrors.phone ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
-              />
-              {fieldErrors.phone && <p className="mt-1 text-xs text-red-500">{fieldErrors.phone}</p>}
-            </div>
-          </div>
+
 
           {/* ── Section: Facility Settings ── */}
           <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Facility Settings</p>
@@ -1804,7 +2423,20 @@ export default function ClientsPage() {
                 </label>
                 <select
                   value={formData.shelterId}
-                  onChange={(e) => setFormData({ ...formData, shelterId: e.target.value })}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const selectedShelter = shelters.find((s) => s._id === val);
+                    const oldFacilityCode = facilityCode;
+                    const suffix = stripFacilityPrefix(formData.staffNumber, oldFacilityCode);
+                    const staffNumber = normalizeStaffNumber(suffix, selectedShelter?.code?.toString());
+                    setFormData({
+                      ...formData,
+                      shelterId: val,
+                      departmentId: '',
+                      staffNumber,
+                    });
+                    fetchDepartments(val || undefined);
+                  }}
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
                 >
                   <option value="">Select Facility</option>
@@ -1817,6 +2449,37 @@ export default function ClientsPage() {
           </div>
 
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={showPhoneOtpModal}
+        onClose={() => {
+          setShowPhoneOtpModal(false);
+          setOtpError('');
+          setOtpSuccess('');
+        }}
+        title="Verify Phone Number"
+        description={`Enter the 6-digit code sent to ${formData.phoneCode}${formData.phone.replace(/\D/g, '')}`}
+        maxWidth="md"
+        accent="blue"
+      >
+        <OTPVerifyScreen
+          email={formData.email}
+          destinationLabel={`${formData.phoneCode}${formData.phone.replace(/\D/g, '')}`}
+          onSubmit={handlePhoneOtpSubmit}
+          onResend={handleResendPhoneOtp}
+          onBack={() => {
+            setShowPhoneOtpModal(false);
+            setOtpError('');
+            setOtpSuccess('');
+          }}
+          loading={otpLoading}
+          error={otpError}
+          success={otpSuccess}
+          submitLabel={editingClient ? 'Verify & Update' : 'Verify & Save'}
+          inputIdPrefix="client-phone-otp"
+          otpExpiresInSeconds={120}
+        />
       </Modal>
 
       {/* Pass Modal: list of passes for client + Add pass form */}
@@ -1862,8 +2525,12 @@ export default function ClientsPage() {
                     : passListFilter === 'expired'
                       ? passList.filter((p) => p.isExpired)
                       : passList.filter((p) => !p.isExpired);
-                const shelterName = (p: PassRecord) =>
-                  typeof p.shelterId === 'object' && p.shelterId?.name ? p.shelterId.name : typeof p.shelterId === 'string' ? p.shelterId : '—';
+                const shelterName = (p: PassRecord) => {
+                  if (typeof p.shelterId === 'object' && p.shelterId?.name) {
+                    return formatFacilityDisplay(p.shelterId.name, (p.shelterId as { code?: string }).code);
+                  }
+                  return typeof p.shelterId === 'string' ? p.shelterId : '—';
+                };
                 const formatPassDate = (iso: string) => (iso ? formatDateInTimezone(iso, timezone) : '—');
                 // startDate/endDate are full UTC ISO datetimes — convert directly to display timezone
                 const formatPassDateTime = (isoDate: string): string =>
@@ -1994,6 +2661,38 @@ export default function ClientsPage() {
         cancelText="Cancel"
         confirmButtonColor="red"
         isLoading={isDeleting}
+      />
+
+      {/* Inactivate Confirmation Modal */}
+      <ConfirmationModal
+        isOpen={isInactivateModalOpen}
+        onClose={() => {
+          setIsInactivateModalOpen(false);
+          setClientToInactivate(null);
+        }}
+        onConfirm={handleInactivateConfirm}
+        title="Inactivate Client"
+        message={
+          clientToInactivate
+            ? `Inactivate ${clientToInactivate.firstName} ${clientToInactivate.lastName}? This client will be removed from the active list and cannot be reactivated.`
+            : 'Are you sure you want to inactivate this client?'
+        }
+        confirmText="Inactivate"
+        cancelText="Cancel"
+        confirmButtonColor="red"
+        isLoading={isInactivating}
+      />
+
+      <VerificationWizardModal
+        isOpen={isVerifyModalOpen}
+        onClose={() => {
+          setIsVerifyModalOpen(false);
+          setClientToVerify(null);
+        }}
+        client={clientToVerify}
+        onVerificationComplete={async () => {
+          await fetchClients();
+        }}
       />
     </div>
   );
