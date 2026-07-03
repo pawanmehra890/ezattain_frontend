@@ -605,8 +605,9 @@ export default function MenusPage() {
         onConfirm={handleDelete}
         title="Delete Menu"
         message={`Are you sure you want to delete "${menuToDelete?.menuLabel}"? This action cannot be undone and may affect submenus.`}
-        confirmText={isSubmitting ? 'Deleting…' : 'Delete'}
-        confirmVariant="danger"
+        confirmText="Delete"
+        confirmButtonColor="red"
+        isLoading={isSubmitting}
       />
     </div>
   );
