@@ -1724,8 +1724,16 @@ export default function ClientsPage() {
           </button>
           {permissions.canUploadClientExcel && (
             <button
-              onClick={() => setIsUploadModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-md transition-colors cursor-pointer"
+              onClick={() => {
+                if (clientLimitReached) return;
+                setIsUploadModalOpen(true);
+              }}
+              disabled={clientLimitReached}
+              title={clientLimitReached ? `Plan limit reached (${planClientLimit} clients). Upgrade your plan to add more.` : ''}
+              className={`inline-flex items-center gap-2 px-4 py-2 text-white font-medium rounded-md transition-colors ${clientLimitReached
+                ? 'bg-gray-400 cursor-not-allowed opacity-60'
+                : 'bg-green-600 hover:bg-green-700 cursor-pointer'
+                }`}
             >
               <Upload className="w-5 h-5" />
               Upload Excel
@@ -1759,9 +1767,19 @@ export default function ClientsPage() {
           }`}>
           <span className="text-lg">{clientLimitReached ? '🚫' : 'ℹ️'}</span>
           <span>
-            {clientLimitReached
-              ? `Client limit reached: your plan allows up to ${planClientLimit} active clients (currently ${totalClientCount}). Please upgrade your plan to add more.`
-              : `Plan usage: ${totalClientCount} / ${planClientLimit} clients used.`}
+            {clientLimitReached ? (
+              <>
+                Client limit reached: your plan allows up to {planClientLimit} active clients (currently {totalClientCount}).{' '}
+                <Link
+                  href="/company/select-plan"
+                  className="font-semibold underline underline-offset-2 hover:text-red-900 dark:hover:text-red-200"
+                >
+                  Please upgrade your plan to add more.
+                </Link>
+              </>
+            ) : (
+              `Plan usage: ${totalClientCount} / ${planClientLimit} clients used.`
+            )}
           </span>
         </div>
       )}

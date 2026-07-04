@@ -231,7 +231,7 @@ function NavItemComponent({ item, pathname, isOpen, onToggle, allTopLevel, isCol
                             const isChildActive = pathname === child.path;
                             return (
                                 <Link
-                                    key={child.path}
+                                    key={child.id}
                                     href={child.path}
                                     className={`flex items-center gap-2 px-4 py-2 text-xs font-medium transition-colors ${isChildActive
                                         ? 'bg-sidebar-primary text-sidebar-primary-foreground'
@@ -253,7 +253,7 @@ function NavItemComponent({ item, pathname, isOpen, onToggle, allTopLevel, isCol
                             const isChildActive = pathname === child.path;
                             return (
                                 <Link
-                                    key={child.path}
+                                    key={child.id}
                                     href={child.path}
                                     className={`flex items-center gap-3 px-4 py-2.5 pl-12 text-sm transition-colors ${isChildActive
                                         ? 'bg-sidebar-primary text-sidebar-primary-foreground'

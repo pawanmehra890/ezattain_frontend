@@ -203,25 +203,61 @@ function filterMenus(
 }
 
 
+// ─── Global Cache ─────────────────────────────────────────────────────────────
+
+let cachedMenus: Menu[] | null = null;
+let fetchPromise: Promise<Menu[]> | null = null;
+const updateListeners = new Set<() => void>();
+
+export function refreshNavigationMenus() {
+  cachedMenus = null;
+  fetchPromise = null;
+  updateListeners.forEach(listener => listener());
+}
+
 // ─── Hook ─────────────────────────────────────────────────────────────────────
 
 export function useNavigationMenus(user: AuthUser | null): {
   navItems: DynamicNavItem[];
   isLoading: boolean;
 } {
-  const [flatMenus, setFlatMenus] = useState<Menu[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const fetchedRef = useRef(false);
+  const [flatMenus, setFlatMenus] = useState<Menu[]>(cachedMenus || []);
+  const [isLoading, setIsLoading] = useState(!cachedMenus);
 
   useEffect(() => {
-    if (!user || fetchedRef.current) return;
-    fetchedRef.current = true;
+    if (!user) return;
 
-    setIsLoading(true);
-    getNavigationMenus()
-      .then((menus) => setFlatMenus(menus))
-      .catch(() => setFlatMenus([]))
-      .finally(() => setIsLoading(false));
+    const loadMenus = () => {
+      if (cachedMenus) {
+        setFlatMenus(cachedMenus);
+        setIsLoading(false);
+        return;
+      }
+
+      setIsLoading(true);
+      if (!fetchPromise) {
+        fetchPromise = getNavigationMenus()
+          .then((menus) => {
+            cachedMenus = menus;
+            return menus;
+          })
+          .catch(() => {
+            return [];
+          });
+      }
+
+      fetchPromise.then((menus) => {
+        setFlatMenus(menus);
+        setIsLoading(false);
+      });
+    };
+
+    loadMenus();
+
+    updateListeners.add(loadMenus);
+    return () => {
+      updateListeners.delete(loadMenus);
+    };
   }, [user]);
 
   // Re-run filtering whenever user's plan/permissions change (no re-fetch)

@@ -10,6 +10,7 @@ import ConfirmationModal from '@/components/ConfirmationModal';
 import IconPicker from '@/components/IconPicker';
 import toast from 'react-hot-toast';
 import { useAuth } from '@/contexts/AuthContext';
+import { refreshNavigationMenus } from '@/hooks/useNavigationMenus';
 import * as LucideIcons from 'lucide-react';
 import { ChevronDown, ChevronRight, Plus, Edit, Search, Star, GripVertical } from 'lucide-react';
 
@@ -155,6 +156,7 @@ export default function MenusPage() {
         try {
           await reorderMenus(reorderedItems);
           toast.success('Order saved');
+          refreshNavigationMenus();
         } catch (err: any) {
           toast.error(err.message || 'Failed to save order');
           fetchMenus();
@@ -217,6 +219,7 @@ export default function MenusPage() {
     try {
       await upsertMenuFeature(selectedFeatureMenu.id, featureFormData.name, featureFormData.description);
       toast.success('Feature saved successfully');
+      refreshNavigationMenus();
       setIsFeatureModalOpen(false);
       fetchMenus();
     } catch (error: any) {
@@ -239,6 +242,7 @@ export default function MenusPage() {
         await createMenu(payload);
         toast.success('Menu created successfully');
       }
+      refreshNavigationMenus();
       setIsFormModalOpen(false);
       fetchMenus();
     } catch (error: any) {
@@ -254,6 +258,7 @@ export default function MenusPage() {
     try {
       await deleteMenu(menuToDelete.id);
       toast.success('Menu deleted successfully');
+      refreshNavigationMenus();
       setIsDeleteModalOpen(false);
       setMenuToDelete(null);
       fetchMenus();
