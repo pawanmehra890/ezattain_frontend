@@ -1243,8 +1243,7 @@ export default function ClientsPage() {
         gender: genderValue,
         ...(formData.shelterId && { shelterId: formData.shelterId }),
         email: formData.email,
-        phone: phoneDigits,
-        countryCode: formData.phoneCode,
+        // phone is intentionally excluded — there is no phone input in the edit client modal
         caresId: formData.caresId?.trim() || '',
         ...(phoneOtp && { phoneOtp }),
       };

@@ -82,12 +82,12 @@ export interface UpdateUserRequest {
     departmentId: number;
     punchPwd?: string;
     email: string;
-    phone: string;
-    countryCode?: string;
-    gender?: 'male' | 'female'; // Gender as string: "male" or "female"
+    phone?: string;       // optional — only sent when phone input is present in the form
+    countryCode?: string; // optional — only sent alongside phone
+    gender?: 'male' | 'female';
     shelterId?: string;
-    caresId?: string; // CARES ID
-    phoneOtp?: string; // Required when phone number changes
+    caresId?: string;
+    phoneOtp?: string;
 }
 
 export interface RemoveEmployeeRequest {
@@ -633,8 +633,9 @@ export async function updateUser(userData: UpdateUserRequest): Promise<ApiRespon
             ...(userData.punchPwd && { punchPwd: userData.punchPwd }),
             ...(userData.shelterId && { shelterId: userData.shelterId }),
             email: userData.email,
-            phone: userData.phone,
-            countryCode: userData.countryCode || '+1',
+            // phone & countryCode only included when explicitly provided (edit modal has no phone field)
+            ...(userData.phone !== undefined && userData.phone !== '' && { phone: userData.phone }),
+            ...(userData.phone !== undefined && userData.phone !== '' && { countryCode: userData.countryCode || '+1' }),
         };
 
         // Always include gender if provided (as "male" or "female" string)
