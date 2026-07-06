@@ -20,7 +20,7 @@ export interface SyncResult {
 const SYNC_ENDPOINTS: Record<SyncModule, string> = {
   attendance: '/attendance/sync-now',
   departments: '/departments/sync-now',
-  users: '/users/sync-now',
+  users: '/clients/sync-now',
   'day-reports': '/day-reports/sync-now',
   'month-reports': '/month-reports/sync-now',
   'leave-records': '/leave-records/sync-now',
