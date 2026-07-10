@@ -119,17 +119,17 @@ export function canAddPlanResource(
   return limits.usage[resource] < max;
 }
 
-export async function createPaymentIntent(
+export async function createCheckoutSession(
   planId: string,
   options: { billingInterval: 'monthly' | 'yearly'; clientCount: number; yearCount?: number; monthCount?: number; couponCode?: string },
 ): Promise<ApiResponse<{
-  clientSecret: string | null;
+  checkoutUrl: string | null;
   totalAmount: number;
   discountAmount: number;
   payableAmount: number;
 }>> {
   try {
-    const response = await axiosInstance.post(getApiUrl('/member-plans/company/create-payment-intent'), {
+    const response = await axiosInstance.post(getApiUrl('/member-plans/company/create-checkout-session'), {
       planId,
       billingInterval: options.billingInterval,
       clientCount: options.clientCount,
@@ -145,7 +145,7 @@ export async function createPaymentIntent(
 }
 
 export async function subscribeToPlan(
-  planId: string,
+  planId: string | undefined,
   options: {
     billingInterval: 'monthly' | 'yearly';
     clientCount: number;
@@ -154,6 +154,7 @@ export async function subscribeToPlan(
     monthCount?: number;
     couponCode?: string;
     paymentIntentId?: string;
+    sessionId?: string;
   },
 ): Promise<ApiResponse<{
   hasPlan: boolean;
@@ -167,7 +168,8 @@ export async function subscribeToPlan(
 }>> {
   try {
     const response = await axiosInstance.post(getApiUrl('/member-plans/company/subscribe'), {
-      planId,
+      // Only include planId if it is a non-empty string
+      ...(planId ? { planId } : {}),
       billingInterval: options.billingInterval,
       clientCount: options.clientCount,
       shelterId: options.shelterId,
@@ -175,6 +177,7 @@ export async function subscribeToPlan(
       monthCount: options.monthCount,
       couponCode: options.couponCode,
       paymentIntentId: options.paymentIntentId,
+      sessionId: options.sessionId,
     });
     const payload = response.data?.data ?? response.data;
     return { data: payload };
@@ -182,3 +185,4 @@ export async function subscribeToPlan(
     return { error: extractApiErrorMessage(error, 'Failed to subscribe to plan') };
   }
 }
+

@@ -12,18 +12,14 @@ import {
   getCompanySubscription,
   getCompanySubscriptionHistory,
   subscribeToPlan,
-  createPaymentIntent,
+  createCheckoutSession,
   type MemberPlanOption,
   type CompanySubscriptionHistoryItem,
 } from '@/lib/api/memberPlans';
 import { getShelters } from '@/lib/api/shelters';
 import { validateCoupon } from '@/lib/api/coupons';
 import { generateInvoicePDF } from '@/lib/utils/invoice';
-import { loadStripe } from '@stripe/stripe-js';
-import { Elements } from '@stripe/react-stripe-js';
-import StripePaymentForm from '@/components/StripePaymentForm';
 
-const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || 'pk_test_okmNcclinBsSnEJIuuDyxNWM');
 
 const BILLING_LABELS: Record<string, string> = {
   monthly: 'month',
@@ -283,8 +279,7 @@ export default function CompanySelectPlanPage() {
   const [couponDiscountAmount, setCouponDiscountAmount] = useState(0);
   const [couponError, setCouponError] = useState('');
   const [isValidatingCoupon, setIsValidatingCoupon] = useState(false);
-  const [clientSecret, setClientSecret] = useState<string | null>(null);
-  const [showStripePayment, setShowStripePayment] = useState(false);
+  const [isRedirectingToStripe, setIsRedirectingToStripe] = useState(false);
   const initialBillingTabSet = useRef(false);
 
   const loadPlanData = async (shelterId?: string) => {
@@ -337,6 +332,53 @@ export default function CompanySelectPlanPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoading, user?.email, user?.shelterId]);
 
+  // Handle return from Stripe Hosted Checkout (session_id in URL)
+  useEffect(() => {
+    if (isLoading || !user || user.role !== 'company') return;
+
+    const params = new URLSearchParams(window.location.search);
+    const sessionId = params.get('session_id');
+    const cancelled = params.get('payment_cancelled');
+
+    // Clean URL immediately
+    if (sessionId || cancelled) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
+    if (cancelled) {
+      toast.error('Payment was cancelled. Your plan was not activated.');
+      return;
+    }
+
+    if (!sessionId) return;
+
+    const verifySession = async () => {
+      const toastId = toast.loading('Completing your subscription...');
+      try {
+        const res = await subscribeToPlan(undefined, {
+          sessionId,
+          billingInterval: 'monthly', // placeholder; backend reads from session metadata
+          clientCount: 1,
+        });
+        if (res.error) {
+          toast.error(res.error, { id: toastId });
+          return;
+        }
+        toast.success(res.data?.message || 'Plan activated successfully!', { id: toastId });
+        if (res.data?.planId) setSelectedPlanId(res.data.planId);
+        updateUser({ hasPlan: true });
+        await refreshPlanFeatures();
+        await loadPlanData(user.shelterId);
+        await completeCompanyLogin();
+      } catch (err: any) {
+        toast.error(err.message || 'Payment verification failed.', { id: toastId });
+      }
+    };
+
+    void verifySession();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoading, user]);
+
   useEffect(() => {
     if (isLoading) return;
     if (!user || user.role !== 'company') {
@@ -376,8 +418,7 @@ export default function CompanySelectPlanPage() {
     setCouponCode('');
     setCouponDiscountAmount(0);
     setCouponError('');
-    setClientSecret(null);
-    setShowStripePayment(false);
+    setIsRedirectingToStripe(false);
     setSubscribeModalPlan(plan);
   };
 
@@ -403,7 +444,7 @@ export default function CompanySelectPlanPage() {
     }
   };
 
-  const handleConfirmSubscribe = async (paymentIntentId?: string) => {
+  const handleConfirmSubscribe = async () => {
     if (!subscribeModalPlan) return;
     const clients = Math.max(1, Number(clientCount) || 1);
     const plan = subscribeModalPlan;
@@ -412,10 +453,11 @@ export default function CompanySelectPlanPage() {
     const subtotal = calcTotal(getUnitPrice(plan, billingPeriod), clients, billingPeriod, yearCount, monthCount);
     const payableAmount = Math.max(0, subtotal - couponDiscountAmount);
 
-    if (payableAmount > 0 && !paymentIntentId) {
-      setSubscribingId(plan.id);
+    if (payableAmount > 0) {
+      // Paid plan: redirect to Stripe Hosted Checkout
+      setIsRedirectingToStripe(true);
       try {
-        const res = await createPaymentIntent(plan.id, {
+        const res = await createCheckoutSession(plan.id, {
           billingInterval: billingPeriod,
           clientCount: clients,
           yearCount: billingPeriod === 'yearly' ? yearCount : undefined,
@@ -428,16 +470,17 @@ export default function CompanySelectPlanPage() {
           return;
         }
 
-        if (res.data?.clientSecret) {
-          setClientSecret(res.data.clientSecret);
-          setShowStripePayment(true);
+        if (res.data?.checkoutUrl) {
+          // Redirect to Stripe's hosted checkout page
+          window.location.href = res.data.checkoutUrl;
           return;
         }
       } finally {
-        setSubscribingId(null);
+        setIsRedirectingToStripe(false);
       }
     }
 
+    // Free plan: activate directly
     setSubscribingId(plan.id);
     try {
       const res = await subscribeToPlan(plan.id, {
@@ -446,7 +489,6 @@ export default function CompanySelectPlanPage() {
         yearCount: billingPeriod === 'yearly' ? yearCount : undefined,
         monthCount: billingPeriod === 'monthly' ? monthCount : undefined,
         couponCode: couponDiscountAmount > 0 ? couponCode : undefined,
-        paymentIntentId,
       });
       if (res.error) {
         toast.error(res.error);
@@ -462,8 +504,6 @@ export default function CompanySelectPlanPage() {
       // Refresh plan features in context so sidebar updates immediately
       await refreshPlanFeatures();
       setSubscribeModalPlan(null);
-      setClientSecret(null);
-      setShowStripePayment(false);
 
       if (res.data?.message === 'Plan already selected') {
         toast.success(`You are on the ${res.data?.planName || plan.name} plan`);
@@ -787,16 +827,16 @@ export default function CompanySelectPlanPage() {
           <Modal
             isOpen={true}
             onClose={() => !subscribingId && setSubscribeModalPlan(null)}
-            title={showStripePayment ? "Secure Payment" : `Subscribe to ${subscribeModalPlan.name}`}
-            description={showStripePayment ? "Provide your card details to finalize subscription" : "Set your client count and review your total before confirming"}
+            title={`Subscribe to ${subscribeModalPlan.name}`}
+            description="Set your client count and review your total before confirming"
             maxWidth="md"
             accent="blue"
-            footer={showStripePayment ? null : (
+            footer={(
               <div className="flex justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setSubscribeModalPlan(null)}
-                  disabled={!!subscribingId}
+                  disabled={!!subscribingId || isRedirectingToStripe}
                   className="px-4 py-2 text-sm font-medium border border-border rounded-lg text-foreground bg-background hover:bg-muted transition-colors disabled:opacity-50"
                 >
                   Cancel
@@ -804,29 +844,27 @@ export default function CompanySelectPlanPage() {
                 <button
                   type="button"
                   onClick={() => handleConfirmSubscribe()}
-                  disabled={!!subscribingId || clientCount < 1}
+                  disabled={!!subscribingId || isRedirectingToStripe || clientCount < 1}
                   className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-gradient-to-r from-[hsl(var(--coral))] to-[hsl(var(--magenta))] hover:opacity-90 text-white rounded-lg transition-all disabled:opacity-50 shadow-md"
                 >
-                  {subscribingId ? 'Processing…' : 'Confirm & Pay'}
-                  {!subscribingId && <ArrowRight className="w-4 h-4" />}
+                  {isRedirectingToStripe ? (
+                    <>
+                      <svg className="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                      </svg>
+                      Redirecting to Stripe…
+                    </>
+                  ) : subscribingId ? 'Processing…' : (
+                    <>
+                      Confirm &amp; Pay
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
                 </button>
               </div>
             )}
           >
-            {showStripePayment && clientSecret ? (
-              <Elements stripe={stripePromise} options={{ clientSecret }}>
-                <StripePaymentForm
-                  payableAmount={payableAmount}
-                  onCancel={() => {
-                    setShowStripePayment(false);
-                    setClientSecret(null);
-                  }}
-                  onSuccess={async (paymentIntentId) => {
-                    await handleConfirmSubscribe(paymentIntentId);
-                  }}
-                />
-              </Elements>
-            ) : (
               <div className="space-y-5">
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/20 px-4 py-3">
                   <div className="flex items-center gap-2">
@@ -1046,7 +1084,6 @@ export default function CompanySelectPlanPage() {
                   </div>
                 </div>
               </div>
-            )}
           </Modal>
         );
       })()}
