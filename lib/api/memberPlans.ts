@@ -119,9 +119,42 @@ export function canAddPlanResource(
   return limits.usage[resource] < max;
 }
 
+export async function createPaymentIntent(
+  planId: string,
+  options: { billingInterval: 'monthly' | 'yearly'; clientCount: number; yearCount?: number; monthCount?: number; couponCode?: string },
+): Promise<ApiResponse<{
+  clientSecret: string | null;
+  totalAmount: number;
+  discountAmount: number;
+  payableAmount: number;
+}>> {
+  try {
+    const response = await axiosInstance.post(getApiUrl('/member-plans/company/create-payment-intent'), {
+      planId,
+      billingInterval: options.billingInterval,
+      clientCount: options.clientCount,
+      yearCount: options.yearCount,
+      monthCount: options.monthCount,
+      couponCode: options.couponCode,
+    });
+    const payload = response.data?.data ?? response.data;
+    return { data: payload };
+  } catch (error) {
+    return { error: extractApiErrorMessage(error, 'Failed to initialize payment') };
+  }
+}
+
 export async function subscribeToPlan(
   planId: string,
-  options: { billingInterval: 'monthly' | 'yearly'; clientCount: number; shelterId?: string; yearCount?: number; monthCount?: number; couponCode?: string },
+  options: {
+    billingInterval: 'monthly' | 'yearly';
+    clientCount: number;
+    shelterId?: string;
+    yearCount?: number;
+    monthCount?: number;
+    couponCode?: string;
+    paymentIntentId?: string;
+  },
 ): Promise<ApiResponse<{
   hasPlan: boolean;
   planId?: string;
@@ -141,6 +174,7 @@ export async function subscribeToPlan(
       yearCount: options.yearCount,
       monthCount: options.monthCount,
       couponCode: options.couponCode,
+      paymentIntentId: options.paymentIntentId,
     });
     const payload = response.data?.data ?? response.data;
     return { data: payload };

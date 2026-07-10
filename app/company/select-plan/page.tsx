@@ -12,12 +12,18 @@ import {
   getCompanySubscription,
   getCompanySubscriptionHistory,
   subscribeToPlan,
+  createPaymentIntent,
   type MemberPlanOption,
   type CompanySubscriptionHistoryItem,
 } from '@/lib/api/memberPlans';
 import { getShelters } from '@/lib/api/shelters';
 import { validateCoupon } from '@/lib/api/coupons';
 import { generateInvoicePDF } from '@/lib/utils/invoice';
+import { loadStripe } from '@stripe/stripe-js';
+import { Elements } from '@stripe/react-stripe-js';
+import StripePaymentForm from '@/components/StripePaymentForm';
+
+const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || 'pk_test_okmNcclinBsSnEJIuuDyxNWM');
 
 const BILLING_LABELS: Record<string, string> = {
   monthly: 'month',
@@ -277,6 +283,8 @@ export default function CompanySelectPlanPage() {
   const [couponDiscountAmount, setCouponDiscountAmount] = useState(0);
   const [couponError, setCouponError] = useState('');
   const [isValidatingCoupon, setIsValidatingCoupon] = useState(false);
+  const [clientSecret, setClientSecret] = useState<string | null>(null);
+  const [showStripePayment, setShowStripePayment] = useState(false);
   const initialBillingTabSet = useRef(false);
 
   const loadPlanData = async (shelterId?: string) => {
@@ -326,7 +334,7 @@ export default function CompanySelectPlanPage() {
   useEffect(() => {
     if (isLoading || !user || user.role !== 'company') return;
     void loadPlanData(user.shelterId);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoading, user?.email, user?.shelterId]);
 
   useEffect(() => {
@@ -368,6 +376,8 @@ export default function CompanySelectPlanPage() {
     setCouponCode('');
     setCouponDiscountAmount(0);
     setCouponError('');
+    setClientSecret(null);
+    setShowStripePayment(false);
     setSubscribeModalPlan(plan);
   };
 
@@ -393,10 +403,40 @@ export default function CompanySelectPlanPage() {
     }
   };
 
-  const handleConfirmSubscribe = async () => {
+  const handleConfirmSubscribe = async (paymentIntentId?: string) => {
     if (!subscribeModalPlan) return;
     const clients = Math.max(1, Number(clientCount) || 1);
     const plan = subscribeModalPlan;
+
+    // Check if Stripe payment is needed
+    const subtotal = calcTotal(getUnitPrice(plan, billingPeriod), clients, billingPeriod, yearCount, monthCount);
+    const payableAmount = Math.max(0, subtotal - couponDiscountAmount);
+
+    if (payableAmount > 0 && !paymentIntentId) {
+      setSubscribingId(plan.id);
+      try {
+        const res = await createPaymentIntent(plan.id, {
+          billingInterval: billingPeriod,
+          clientCount: clients,
+          yearCount: billingPeriod === 'yearly' ? yearCount : undefined,
+          monthCount: billingPeriod === 'monthly' ? monthCount : undefined,
+          couponCode: couponDiscountAmount > 0 ? couponCode : undefined,
+        });
+
+        if (res.error) {
+          toast.error(res.error);
+          return;
+        }
+
+        if (res.data?.clientSecret) {
+          setClientSecret(res.data.clientSecret);
+          setShowStripePayment(true);
+          return;
+        }
+      } finally {
+        setSubscribingId(null);
+      }
+    }
 
     setSubscribingId(plan.id);
     try {
@@ -406,6 +446,7 @@ export default function CompanySelectPlanPage() {
         yearCount: billingPeriod === 'yearly' ? yearCount : undefined,
         monthCount: billingPeriod === 'monthly' ? monthCount : undefined,
         couponCode: couponDiscountAmount > 0 ? couponCode : undefined,
+        paymentIntentId,
       });
       if (res.error) {
         toast.error(res.error);
@@ -421,6 +462,8 @@ export default function CompanySelectPlanPage() {
       // Refresh plan features in context so sidebar updates immediately
       await refreshPlanFeatures();
       setSubscribeModalPlan(null);
+      setClientSecret(null);
+      setShowStripePayment(false);
 
       if (res.data?.message === 'Plan already selected') {
         toast.success(`You are on the ${res.data?.planName || plan.name} plan`);
@@ -601,7 +644,7 @@ export default function CompanySelectPlanPage() {
                               ? 'Current Plan'
                               : custom
                                 ? 'Request Demo'
-                                : 'Start Free Trial'}
+                                : 'Get Started'}
                           {!isSubmitting && !selected && <ArrowRight className="w-4 h-4" />}
                         </button>
                       </div>
@@ -737,257 +780,276 @@ export default function CompanySelectPlanPage() {
         )}
       </div>
 
-      {subscribeModalPlan && (
-        <Modal
-          isOpen={true}
-          onClose={() => !subscribingId && setSubscribeModalPlan(null)}
-          title={`Subscribe to ${subscribeModalPlan.name}`}
-          description="Set your client count and review your total before confirming"
-          maxWidth="md"
-          accent="blue"
-          footer={
-            <div className="flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setSubscribeModalPlan(null)}
-                disabled={!!subscribingId}
-                className="px-4 py-2 text-sm font-medium border border-border rounded-lg text-foreground bg-background hover:bg-muted transition-colors disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmSubscribe}
-                disabled={!!subscribingId || clientCount < 1}
-                className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-gradient-to-r from-[hsl(var(--coral))] to-[hsl(var(--magenta))] hover:opacity-90 text-white rounded-lg transition-all disabled:opacity-50 shadow-md"
-              >
-                {subscribingId ? 'Processing…' : 'Confirm Subscription'}
-                {!subscribingId && <ArrowRight className="w-4 h-4" />}
-              </button>
-            </div>
-          }
-        >
-          <div className="space-y-5">
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/20 px-4 py-3">
-              <div className="flex items-center gap-2">
-                {billingPeriod === 'monthly' ? (
-                  <Calendar className="w-4 h-4 text-primary" />
-                ) : (
-                  <Clock className="w-4 h-4 text-primary" />
-                )}
-                {/* <span className="text-sm font-medium text-foreground capitalize">{billingPeriod} billing</span> */}
-                <span className="text-sm font-medium text-foreground capitalize">Monthly billing</span>
+      {subscribeModalPlan && (() => {
+        const subtotal = calcTotal(getUnitPrice(subscribeModalPlan, billingPeriod), clientCount, billingPeriod, yearCount, monthCount);
+        const payableAmount = Math.max(0, subtotal - couponDiscountAmount);
+        return (
+          <Modal
+            isOpen={true}
+            onClose={() => !subscribingId && setSubscribeModalPlan(null)}
+            title={showStripePayment ? "Secure Payment" : `Subscribe to ${subscribeModalPlan.name}`}
+            description={showStripePayment ? "Provide your card details to finalize subscription" : "Set your client count and review your total before confirming"}
+            maxWidth="md"
+            accent="blue"
+            footer={showStripePayment ? null : (
+              <div className="flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setSubscribeModalPlan(null)}
+                  disabled={!!subscribingId}
+                  className="px-4 py-2 text-sm font-medium border border-border rounded-lg text-foreground bg-background hover:bg-muted transition-colors disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleConfirmSubscribe()}
+                  disabled={!!subscribingId || clientCount < 1}
+                  className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold bg-gradient-to-r from-[hsl(var(--coral))] to-[hsl(var(--magenta))] hover:opacity-90 text-white rounded-lg transition-all disabled:opacity-50 shadow-md"
+                >
+                  {subscribingId ? 'Processing…' : 'Confirm & Pay'}
+                  {!subscribingId && <ArrowRight className="w-4 h-4" />}
+                </button>
               </div>
-              <span className="text-sm font-bold text-foreground tabular-nums">
-                {formatMoney(modalUnitPrice)}<span className="text-muted-foreground font-medium"> /client/month</span>
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-foreground mb-2">
-                  Number of clients
-                </label>
-                <div className="flex items-center gap-2 max-w-[150px]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setClientCount((c) => Math.max(1, c - 1));
-                      setCouponDiscountAmount(0);
-                    }}
-                    disabled={clientCount <= 1 || !!subscribingId}
-                    className="w-8 h-8 rounded-lg border border-border bg-background text-foreground font-bold hover:bg-muted transition-colors disabled:opacity-40 flex items-center justify-center"
-                  >
-                    −
-                  </button>
-                  <input
-                    type="number"
-                    min={1}
-                    step={1}
-                    value={clientCount}
-                    onChange={(e) => {
-                      setClientCount(Math.max(1, parseInt(e.target.value, 10) || 1));
-                      setCouponDiscountAmount(0);
-                    }}
-                    className="w-14 py-1 border border-border rounded-lg bg-background text-foreground text-center text-base font-semibold tabular-nums focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setClientCount((c) => c + 1);
-                      setCouponDiscountAmount(0);
-                    }}
-                    disabled={!!subscribingId}
-                    className="w-8 h-8 rounded-lg border border-border bg-background text-foreground font-bold hover:bg-muted transition-colors disabled:opacity-40 flex items-center justify-center"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-
-              {billingPeriod === 'yearly' && (
-                <div>
-                  <label className="block text-sm font-medium text-foreground mb-2">
-                    Number of years
-                  </label>
-                  <div className="flex items-center gap-2 max-w-[150px]">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setYearCount((y) => Math.max(1, y - 1));
-                        setCouponDiscountAmount(0);
-                      }}
-                      disabled={yearCount <= 1 || !!subscribingId}
-                      className="w-8 h-8 rounded-lg border border-border bg-background text-foreground font-bold hover:bg-muted transition-colors disabled:opacity-40 flex items-center justify-center"
-                    >
-                      −
-                    </button>
-                    <input
-                      type="number"
-                      min={1}
-                      step={1}
-                      value={yearCount}
-                      onChange={(e) => {
-                        setYearCount(Math.max(1, parseInt(e.target.value, 10) || 1));
-                        setCouponDiscountAmount(0);
-                      }}
-                      className="w-14 py-1 border border-border rounded-lg bg-background text-foreground text-center text-base font-semibold tabular-nums focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setYearCount((y) => y + 1);
-                        setCouponDiscountAmount(0);
-                      }}
-                      disabled={!!subscribingId}
-                      className="w-8 h-8 rounded-lg border border-border bg-background text-foreground font-bold hover:bg-muted transition-colors disabled:opacity-40 flex items-center justify-center"
-                    >
-                      +
-                    </button>
+            )}
+          >
+            {showStripePayment && clientSecret ? (
+              <Elements stripe={stripePromise} options={{ clientSecret }}>
+                <StripePaymentForm
+                  payableAmount={payableAmount}
+                  onCancel={() => {
+                    setShowStripePayment(false);
+                    setClientSecret(null);
+                  }}
+                  onSuccess={async (paymentIntentId) => {
+                    await handleConfirmSubscribe(paymentIntentId);
+                  }}
+                />
+              </Elements>
+            ) : (
+              <div className="space-y-5">
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/20 px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    {billingPeriod === 'monthly' ? (
+                      <Calendar className="w-4 h-4 text-primary" />
+                    ) : (
+                      <Clock className="w-4 h-4 text-primary" />
+                    )}
+                    {/* <span className="text-sm font-medium text-foreground capitalize">{billingPeriod} billing</span> */}
+                    <span className="text-sm font-medium text-foreground capitalize">Monthly billing</span>
                   </div>
-                </div>
-              )}
-
-              {billingPeriod === 'monthly' && (
-                <div>
-                  <label className="block text-sm font-medium text-foreground mb-2">
-                    Number of months (max 6)
-                  </label>
-                  <div className="flex items-center gap-2 max-w-[150px]">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMonthCount((m) => Math.max(1, m - 1));
-                        setCouponDiscountAmount(0);
-                      }}
-                      disabled={monthCount <= 1 || !!subscribingId}
-                      className="w-8 h-8 rounded-lg border border-border bg-background text-foreground font-bold hover:bg-muted transition-colors disabled:opacity-40 flex items-center justify-center"
-                    >
-                      −
-                    </button>
-                    <input
-                      type="number"
-                      min={1}
-                      max={6}
-                      step={1}
-                      value={monthCount}
-                      onChange={(e) => {
-                        setMonthCount(Math.min(6, Math.max(1, parseInt(e.target.value, 10) || 1)));
-                        setCouponDiscountAmount(0);
-                      }}
-                      className="w-14 py-1 border border-border rounded-lg bg-background text-foreground text-center text-base font-semibold tabular-nums focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMonthCount((m) => Math.min(6, m + 1));
-                        setCouponDiscountAmount(0);
-                      }}
-                      disabled={monthCount >= 6 || !!subscribingId}
-                      className="w-8 h-8 rounded-lg border border-border bg-background text-foreground font-bold hover:bg-muted transition-colors disabled:opacity-40 flex items-center justify-center"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="mt-4">
-              <label className="block text-sm font-medium text-foreground mb-2">
-                Coupon Code
-              </label>
-              {couponDiscountAmount > 0 ? (
-                <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-green-500/40 bg-green-500/10">
-                  <svg className="w-4 h-4 text-green-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                  </svg>
-                  <span className="flex-1 text-sm font-semibold text-green-600 tracking-wide uppercase">{couponCode}</span>
-                  <span className="text-xs text-green-600 mr-2">-{formatMoney(couponDiscountAmount)} off</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCouponDiscountAmount(0);
-                      setCouponCode('');
-                      setCouponError('');
-                    }}
-                    className="text-xs font-medium text-red-500 hover:text-red-600 underline transition-colors"
-                  >
-                    Remove
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={couponCode}
-                      onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                      placeholder="Enter code"
-                      className="flex-1 px-3 py-2 border border-border rounded-xl bg-background text-foreground focus:ring-2 focus:ring-primary focus:border-transparent outline-none uppercase"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleValidateCoupon}
-                      disabled={isValidatingCoupon || !couponCode.trim()}
-                      className="px-4 py-2 bg-secondary text-secondary-foreground rounded-xl font-medium hover:bg-secondary/80 disabled:opacity-50 transition-colors"
-                    >
-                      {isValidatingCoupon ? '...' : 'Apply'}
-                    </button>
-                  </div>
-                  {couponError && <p className="text-red-500 text-xs mt-1">{couponError}</p>}
-                </>
-              )}
-            </div>
-
-            <div className="rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/10 via-primary/5 to-transparent p-5">
-              <p className="text-sm text-muted-foreground">Your total</p>
-              {couponDiscountAmount > 0 ? (
-                <div className="space-y-1 mt-1">
-                  <p className="text-xl font-medium text-muted-foreground line-through tabular-nums">{formatMoney(modalTotal)}</p>
-                  <p className="text-4xl font-bold text-green-600 tabular-nums">{formatMoney(Math.max(0, modalTotal - couponDiscountAmount))}</p>
-                  <p className="text-sm text-green-600 font-medium">Discount applied: -{formatMoney(couponDiscountAmount)}</p>
-                </div>
-              ) : (
-                <p className="text-4xl font-bold text-foreground mt-1 tabular-nums">{formatMoney(modalTotal)}</p>
-              )}
-              <div className="mt-3 pt-3 border-t border-primary/15 text-sm text-muted-foreground">
-                {billingPeriod === 'yearly' ? (
-                  <span>
-                    {formatMoney(modalUnitPrice)} × {Math.max(1, clientCount)} client{clientCount !== 1 ? 's' : ''} × {12 * yearCount} months ({yearCount} year{yearCount !== 1 ? 's' : ''})
+                  <span className="text-sm font-bold text-foreground tabular-nums">
+                    {formatMoney(modalUnitPrice)}<span className="text-muted-foreground font-medium"> /client/month</span>
                   </span>
-                ) : (
-                  <div className="flex items-center justify-between">
-                    <span>
-                      {formatMoney(modalUnitPrice)} × {Math.max(1, clientCount)} client{clientCount !== 1 ? 's' : ''} × {monthCount} month{monthCount !== 1 ? 's' : ''}
-                    </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-foreground mb-2">
+                      Number of clients
+                    </label>
+                    <div className="flex items-center gap-2 max-w-[150px]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClientCount((c) => Math.max(1, c - 1));
+                          setCouponDiscountAmount(0);
+                        }}
+                        disabled={clientCount <= 1 || !!subscribingId}
+                        className="w-8 h-8 rounded-lg border border-border bg-background text-foreground font-bold hover:bg-muted transition-colors disabled:opacity-40 flex items-center justify-center"
+                      >
+                        −
+                      </button>
+                      <input
+                        type="number"
+                        min={1}
+                        step={1}
+                        value={clientCount}
+                        onChange={(e) => {
+                          setClientCount(Math.max(1, parseInt(e.target.value, 10) || 1));
+                          setCouponDiscountAmount(0);
+                        }}
+                        className="w-14 py-1 border border-border rounded-lg bg-background text-foreground text-center text-base font-semibold tabular-nums focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClientCount((c) => c + 1);
+                          setCouponDiscountAmount(0);
+                        }}
+                        disabled={!!subscribingId}
+                        className="w-8 h-8 rounded-lg border border-border bg-background text-foreground font-bold hover:bg-muted transition-colors disabled:opacity-40 flex items-center justify-center"
+                      >
+                        +
+                      </button>
+                    </div>
                   </div>
-                )}
+
+                  {billingPeriod === 'yearly' && (
+                    <div>
+                      <label className="block text-sm font-medium text-foreground mb-2">
+                        Number of years
+                      </label>
+                      <div className="flex items-center gap-2 max-w-[150px]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setYearCount((y) => Math.max(1, y - 1));
+                            setCouponDiscountAmount(0);
+                          }}
+                          disabled={yearCount <= 1 || !!subscribingId}
+                          className="w-8 h-8 rounded-lg border border-border bg-background text-foreground font-bold hover:bg-muted transition-colors disabled:opacity-40 flex items-center justify-center"
+                        >
+                          −
+                        </button>
+                        <input
+                          type="number"
+                          min={1}
+                          step={1}
+                          value={yearCount}
+                          onChange={(e) => {
+                            setYearCount(Math.max(1, parseInt(e.target.value, 10) || 1));
+                            setCouponDiscountAmount(0);
+                          }}
+                          className="w-14 py-1 border border-border rounded-lg bg-background text-foreground text-center text-base font-semibold tabular-nums focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setYearCount((y) => y + 1);
+                            setCouponDiscountAmount(0);
+                          }}
+                          disabled={!!subscribingId}
+                          className="w-8 h-8 rounded-lg border border-border bg-background text-foreground font-bold hover:bg-muted transition-colors disabled:opacity-40 flex items-center justify-center"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {billingPeriod === 'monthly' && (
+                    <div>
+                      <label className="block text-sm font-medium text-foreground mb-2">
+                        Number of months (max 6)
+                      </label>
+                      <div className="flex items-center gap-2 max-w-[150px]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMonthCount((m) => Math.max(1, m - 1));
+                            setCouponDiscountAmount(0);
+                          }}
+                          disabled={monthCount <= 1 || !!subscribingId}
+                          className="w-8 h-8 rounded-lg border border-border bg-background text-foreground font-bold hover:bg-muted transition-colors disabled:opacity-40 flex items-center justify-center"
+                        >
+                          −
+                        </button>
+                        <input
+                          type="number"
+                          min={1}
+                          max={6}
+                          step={1}
+                          value={monthCount}
+                          onChange={(e) => {
+                            setMonthCount(Math.min(6, Math.max(1, parseInt(e.target.value, 10) || 1)));
+                            setCouponDiscountAmount(0);
+                          }}
+                          className="w-14 py-1 border border-border rounded-lg bg-background text-foreground text-center text-base font-semibold tabular-nums focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMonthCount((m) => Math.min(6, m + 1));
+                            setCouponDiscountAmount(0);
+                          }}
+                          disabled={monthCount >= 6 || !!subscribingId}
+                          className="w-8 h-8 rounded-lg border border-border bg-background text-foreground font-bold hover:bg-muted transition-colors disabled:opacity-40 flex items-center justify-center"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-4">
+                  <label className="block text-sm font-medium text-foreground mb-2">
+                    Coupon Code
+                  </label>
+                  {couponDiscountAmount > 0 ? (
+                    <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-green-500/40 bg-green-500/10">
+                      <svg className="w-4 h-4 text-green-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                      </svg>
+                      <span className="flex-1 text-sm font-semibold text-green-600 tracking-wide uppercase">{couponCode}</span>
+                      <span className="text-xs text-green-600 mr-2">-{formatMoney(couponDiscountAmount)} off</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCouponDiscountAmount(0);
+                          setCouponCode('');
+                          setCouponError('');
+                        }}
+                        className="text-xs font-medium text-red-500 hover:text-red-600 underline transition-colors"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={couponCode}
+                          onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                          placeholder="Enter code"
+                          className="flex-1 px-3 py-2 border border-border rounded-xl bg-background text-foreground focus:ring-2 focus:ring-primary focus:border-transparent outline-none uppercase"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleValidateCoupon}
+                          disabled={isValidatingCoupon || !couponCode.trim()}
+                          className="px-4 py-2 bg-secondary text-secondary-foreground rounded-xl font-medium hover:bg-secondary/80 disabled:opacity-50 transition-colors"
+                        >
+                          {isValidatingCoupon ? '...' : 'Apply'}
+                        </button>
+                      </div>
+                      {couponError && <p className="text-red-500 text-xs mt-1">{couponError}</p>}
+                    </>
+                  )}
+                </div>
+
+                <div className="rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/10 via-primary/5 to-transparent p-5">
+                  <p className="text-sm text-muted-foreground">Your total</p>
+                  {couponDiscountAmount > 0 ? (
+                    <div className="space-y-1 mt-1">
+                      <p className="text-xl font-medium text-muted-foreground line-through tabular-nums">{formatMoney(modalTotal)}</p>
+                      <p className="text-4xl font-bold text-green-600 tabular-nums">{formatMoney(Math.max(0, modalTotal - couponDiscountAmount))}</p>
+                      <p className="text-sm text-green-600 font-medium">Discount applied: -{formatMoney(couponDiscountAmount)}</p>
+                    </div>
+                  ) : (
+                    <p className="text-4xl font-bold text-foreground mt-1 tabular-nums">{formatMoney(modalTotal)}</p>
+                  )}
+                  <div className="mt-3 pt-3 border-t border-primary/15 text-sm text-muted-foreground">
+                    {billingPeriod === 'yearly' ? (
+                      <span>
+                        {formatMoney(modalUnitPrice)} × {Math.max(1, clientCount)} client{clientCount !== 1 ? 's' : ''} × {12 * yearCount} months ({yearCount} year{yearCount !== 1 ? 's' : ''})
+                      </span>
+                    ) : (
+                      <div className="flex items-center justify-between">
+                        <span>
+                          {formatMoney(modalUnitPrice)} × {Math.max(1, clientCount)} client{clientCount !== 1 ? 's' : ''} × {monthCount} month{monthCount !== 1 ? 's' : ''}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
-        </Modal>
-      )}
+            )}
+          </Modal>
+        );
+      })()}
     </div>
   );
 }
